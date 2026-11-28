@@ -24,7 +24,7 @@ export const VEIN: Rgb = [176, 168, 146];
 
 // ---- facets: the cells of sites scattered on a grid of `FACET` px, of which `FACET_DROP` are left out, so facets differ much in size.
 const FACET = 34, FACET_DROP = 0.4;
-/** On a wall the facets are this share of the ground's in size (a wall is two tiles tall), and this much longer along the wall than tall (strata). */
+/** On a wall the facets are this share of the ground's in size (a wall is taller than a tile), and this much longer along the wall than tall (strata). */
 const WALL_FACET = 0.65, STRATA = 1.5;
 /** The slopes a facet takes along each axis, on the ground and on a wall (steeper: a wall is rougher than ground to walk on). */
 const GROUND_LEAN = [-0.25, -0.1, -0.1, 0, 0, 0.1, 0.1, 0.25], WALL_LEAN = [-0.5, -0.25, -0.25, -0.1, 0.1, 0.25, 0.25, 0.5];

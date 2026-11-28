@@ -19,9 +19,9 @@ pub const FALL_TIME: f64 = 0.7;
 /// Barrels only: how long a barrel takes to sink in deep water. A hero or monster drowns by breath (`BREATH`).
 pub const DROWN_TIME: f64 = 0.9;
 /// Seconds in deep water until the head is under (balancing pass).
+pub const HEAD_UNDER: f64 = 1.2;
 /// The wall height of every level, in sixteenths of a tile (#450).
 pub const WALL_TOP: u8 = 32;
-pub const HEAD_UNDER: f64 = 1.2;
 /// Total seconds in deep water before drowning, at baseline CON (balancing pass).
 pub const BREATH: f64 = 2.2;
 /// Change of that breath per CON point, through `factor` (balancing pass).

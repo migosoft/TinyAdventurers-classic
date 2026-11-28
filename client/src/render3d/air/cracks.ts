@@ -129,7 +129,7 @@ export function crackMask(c: Crack, x: number, y: number, z: number): number {
  * tallest shaft's reach along the flattest view (`HEIGHT_RANGE[1] / tan(PITCH_MIN)`: the march from a bottom-edge pixel meets a shaft that far
  * beyond the footprint) plus a tile, so no shaft pops in at the screen edge. `base` is the page's own look (default the run's).
  */
-export function selectCracks(field: LightField, fp: Footprint, mask: SightMask | null, cap: number, base: SunLook = sunLook, top = 0): StaticLight[] {
+export function selectCracks(field: LightField, fp: Footprint, mask: SightMask | null, cap: number, base: SunLook = sunLook, top: number):StaticLight[] {
   // the crack's ceiling is max(look.height, top + 1) (`crackOf`): the shaft and its slant reach that high
   const reach = Math.max(HEIGHT_RANGE[1], top + 1) / Math.tan((PITCH_MIN * Math.PI) / 180);
   const mx = (fp.x0 + fp.x1) / 2;

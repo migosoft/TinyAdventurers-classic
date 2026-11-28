@@ -134,18 +134,18 @@ describe('selectCracks', () => {
   }
 
   it('keeps Daylight lights on in the footprint, nearest to its centre first', () => {
-    const got = selectCracks(field([sun(1, 14, 10), sun(2, 10, 10), sun(3, 8, 10)]), fp, null, 8);
+    const got = selectCracks(field([sun(1, 14, 10), sun(2, 10, 10), sun(3, 8, 10)]), fp, null, 8, sunLook, 0);
     expect(got.map((l) => l.id)).toEqual([2, 3, 1]);
   });
   it('drops a light that is off, a torch, one far outside the footprint and anything beyond cap', () => {
     const torch: StaticLight = { id: 9, kind: LIGHT_KIND.Torch, colour: 0xffffff, x: 10, y: 10, on: true, wall: 0 };
     const f = field([sun(1, 10, 10, false), torch, sun(3, 35, 35), sun(4, 9, 10), sun(5, 11, 10), sun(6, 12, 10)]);
-    expect(selectCracks(f, fp, null, 8).map((l) => l.id)).toEqual([4, 5, 6]);
-    expect(selectCracks(f, fp, null, 2).map((l) => l.id)).toEqual([4, 5]);
+    expect(selectCracks(f, fp, null, 8, sunLook, 0).map((l) => l.id)).toEqual([4, 5, 6]);
+    expect(selectCracks(f, fp, null, 2, sunLook, 0).map((l) => l.id)).toEqual([4, 5]);
   });
   it('drops a light whose tile is hidden', () => {
     const m = mask();
-    const got = selectCracks(field([sun(1, 10, 10), sun(2, 15, 10)]), fp, m, 8);
+    const got = selectCracks(field([sun(1, 10, 10), sun(2, 15, 10)]), fp, m, 8, sunLook, 0);
     expect(got.map((l) => l.id)).toEqual([1]);
   });
 });
@@ -178,14 +178,14 @@ describe('selectCracks margin (#307 review)', () => {
     return f;
   };
   it('keeps a crack a few tiles beyond the south edge (its shaft reaches into the view at a flat pitch) and drops one far beyond', () => {
-    const got = selectCracks(field([sun(1, 25, 38), sun(2, 25, 60)]), fp, null, 8);
+    const got = selectCracks(field([sun(1, 25, 38), sun(2, 25, 60)]), fp, null, 8, sunLook, 0);
     expect(got.map((l) => l.id)).toEqual([1]);
   });
   it('takes the page\'s own look for the slant', () => {
     const wide = { ...sunLook, slant: 30 };
     const l = field([sun(1, 25, 62)]);
-    expect(selectCracks(l, fp, null, 8)).toHaveLength(0);
-    expect(selectCracks(l, fp, null, 8, wide)).toHaveLength(1);
+    expect(selectCracks(l, fp, null, 8, sunLook, 0)).toHaveLength(0);
+    expect(selectCracks(l, fp, null, 8, wide, 0)).toHaveLength(1);
   });
 });
 

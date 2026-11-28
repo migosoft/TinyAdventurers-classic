@@ -39,7 +39,7 @@ export function wallhParam(q: URLSearchParams): number | undefined {
   return Math.round(n * 16) >= 1 && n <= 255 / 16 ? n : undefined;
 }
 
-/** The map with every wall at `wallh` tiles: a dev page calls it once its tiles are final (`set()` would reset the bytes). No `wallh`: the map itself. */
+/** The map with every wall at `wallh` tiles: a dev page calls it once its tiles are final (the returned map carries fixed bytes, so a later `set()` leaves them stale). No `wallh`: the map itself. */
 export function withHeight(map: TileMap, wallh: number | undefined): TileMap {
   return wallh === undefined ? map : new TileMap(map.w, map.h, map.tiles, wallTopsOf(map.tiles, wallh));
 }
