@@ -1,7 +1,7 @@
 // The stone paint job (#380 part 3): the whole map painted in small units, nearest the spawn first, a few milliseconds per frame, as the
 // woodland's ground job does. A unit is 32 px rows of one ground page, or a few faces of one chunk. Pure: no three.
 import type { TileMap } from '../../sim/map';
-import { PAGE, FACE_H, FACE_W } from './format';
+import { PAGE, FACE_W } from './format';
 import { CHUNK, chunkGrid } from './grid';
 import { STONE_PX, type StoneField } from './field';
 import { paintDone, paintFace, paintGroundRows } from './paint';
@@ -53,7 +53,7 @@ export function stoneJob(f: StoneField, map: TileMap, plan: SheetPlan, marks: Ma
     for (let i = 0; i < faces.length; i += FACES_PER_UNIT) {
       units.push(() => {
         for (const face of faces.slice(i, i + FACES_PER_UNIT)) {
-          const px = new Uint8Array(FACE_W * FACE_H * 4);
+          const px = new Uint8Array(FACE_W * plan.faceH * 4);
           paintFace(f, map, marks, face, px);
           out.faces.push({ slot: plan.slotOf(face), px });
         }

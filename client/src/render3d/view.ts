@@ -437,7 +437,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const sight = makeSight();
   // The ground cover (#330): a 1x1 stand-in with the layer off until `setCover` uploads the image.
   const cover = makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat, UnsignedByteType));
-  const wm = worldMaterial(lighting, groundStart, mask.texture, sight, cover, sheets);
+  const wm = worldMaterial(lighting, groundStart, mask.texture, sight, cover, sheets, plan.faceH);
   const material = wm.material;
   const dm = dipMaterial(lighting, groundStart, sight, cover, sheets);
   // The water (#345). The field: the bed's height, the water's outline mask and the current (#360), half floats, filtered linearly (the

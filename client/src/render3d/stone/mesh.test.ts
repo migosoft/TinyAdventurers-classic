@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CONST, LIGHT_KIND, TILE_ID } from '../../generated/defs';
-import { TileMap } from '../../sim/map';
+import { TileMap, wallTopsOf } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
 import { heightAt } from '../heights';
 import { LEVEL_STEP, floorBlockAt, ironPx, type Block } from './blocks';
 import { GRATE_DEPTH } from './laidMesh';
-import { FACE_H, FACE_W, FLAG, PAGE, decodeRelief } from './format';
+import { FACE_W, FLAG, PAGE, decodeRelief } from './format';
 import { paintGroundRows } from './paint';
 import { CHUNK, KIND } from './grid';
 import { stoneField } from './field';
@@ -330,11 +330,13 @@ describe('buildStoneChunk', () => {
     expect(skirts).toBeGreaterThan(1000);
   });
 
-  it('a face vertex\'s faceA or faceB lies inside its slot: a block\'s front reads the px in front of it, v = 0 at the wall\'s top', () => {
+  for (const WALL_H of [2, 4]) it(`a face vertex's faceA or faceB lies inside its slot: a block's front reads the px in front of it, v = 0 at the wall's top (walls ${WALL_H} tiles tall)`, () => {
     // a wall five cells long (x 1..5, z 1) in open floor: its long faces have blocks that stand back between the corner stones
-    const m = floorMap(7, 3);
-    for (let x = 1; x <= 5; x++) m.set(x, 1, TILE_ID.Wall);
+    const t = new Uint8Array(7 * 3).fill(TILE_ID.Floor);
+    for (let x = 1; x <= 5; x++) t[7 + x] = TILE_ID.Wall;
+    const m = new TileMap(7, 3, t, wallTopsOf(t, WALL_H));
     const { a, plan } = build(m);
+    const FACE_H = plan.faceH;
     const sideOf = (d: number[]): number => (d[1] > 0.9 ? 0 : d[1] < -0.9 ? 1 : d[0] > 0.9 ? 2 : 3);
     /** The slot of the face on `side` whose cell the vertex lies in (a vertex on a cell line may be either cell's), if `own` lies in it. */
     const slotOf = (v: V, own: number[], side: number) => (side === 2 ? [5] : side === 3 ? [1] : [Math.floor(v.p[0]), Math.floor(v.p[0]) - 1]).filter((x) => x >= 1 && x <= 5)

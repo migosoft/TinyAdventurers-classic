@@ -2,8 +2,16 @@
 
 /** A page of a sheet is one chunk: PAGE by PAGE px (16 tiles of 32 px). */
 export const PAGE = 512;
-/** A wall face's slot in a wall page: one tile wide, `FACE_H` px tall (2 tiles at today's wall height). */
-export const FACE_W = 32, FACE_H = 64;
+/** A wall face's slot in a wall page is one tile wide (`FACE_W` px) and `faceH(map)` px tall: 32 px per tile of the tallest wall, so stones keep their size. */
+export const FACE_W = 32;
+
+/** The height of a wall face's slot in px: 2 px per sixteenth of the map's tallest wall (at least 2, so a wall-less map still has a valid slot). */
+export function faceH(map: { readonly maxTop: number }): number {
+  return Math.max(1, map.maxTop) * 2;
+}
+
+/** The shader nudges a fragment's slot lookup this far (px): a point on a slot's left or top edge belongs to the slot before it. */
+export const SLOT_BIAS = 0.005;
 
 /** What the relief's flag says about a texel: a joint or crack (embers and moss follow it), or the black of a crevice. */
 export const FLAG = { plain: 0, groove: 1, pit: 2 } as const;

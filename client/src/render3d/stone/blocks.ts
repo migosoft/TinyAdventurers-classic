@@ -5,6 +5,7 @@ import type { TileMap } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
 import { heightAt } from '../heights';
 import { hash, rockAmount, STONE_PX, type StoneField } from './field';
+import { faceH } from './format';
 import type { FloorPiece, Grate, Marks } from './place';
 import type { Face } from './plan';
 
@@ -47,9 +48,29 @@ const BROWN = 0.5, GREY = 0.27;
 const SLAB_U = 34, SLAB_V = 22, SLAB_JU = 11, SLAB_JV = 7;
 /** A slab at least this long (px) is cut in two with this chance; the cut lies at `SPLIT_FROM` to `SPLIT_FROM + SPLIT_SPAN` of its length. */
 const SPLIT_MIN = 26, SPLIT_SHARE = 0.4, SPLIT_FROM = 0.35, SPLIT_SPAN = 0.3;
-/** The walls' courses: their edges in px down from the wall's top (64 px), and the one that is the frieze, just below the top third. */
-export const COURSES = [0, 10, 21, 29, 41, 52, 64];
+/** The top 64 px of a wall's courses (edges in px down from the wall's top); the frieze is course 2, just below the top third. */
+const TOP_COURSES = [0, 10, 21, 29, 41, 52, 64];
+/** The heights of the courses below the top 64 px, repeated down to the foot: a taller wall has more courses, never taller stones. */
+const LOWER_COURSES = [10, 11, 8, 12, 11, 12];
 const FRIEZE_COURSE = 2;
+const MIN_COURSE = 8;
+const coursesMade = new Map<number, readonly number[]>();
+/**
+ * The courses of a wall `facePx` px tall: their edges in px down from the top. The top 64 px are always the same (a face shorter than that is
+ * cut at its height); below, `LOWER_COURSES` repeat, and a last course shorter than `MIN_COURSE` joins the one above.
+ */
+export function coursesOf(facePx: number): readonly number[] {
+  const made = coursesMade.get(facePx);
+  if (made) return made;
+  const e = TOP_COURSES.filter((v) => v < facePx);
+  if (facePx > 64) {
+    for (let i = 0; e[e.length - 1] + LOWER_COURSES[i % LOWER_COURSES.length] < facePx; i++) e.push(e[e.length - 1] + LOWER_COURSES[i % LOWER_COURSES.length]);
+    if (facePx - e[e.length - 1] < MIN_COURSE && e.length > TOP_COURSES.length) e.pop();
+  }
+  e.push(facePx);
+  coursesMade.set(facePx, e);
+  return e;
+}
 /** A frieze block's width (px): all alike, so the carving repeats. */
 const FRIEZE_W = 16;
 /** A wall course's upright joints: one per this many px, shifted by up to the jitter; odd courses start half a step on. A joint is left out with the share `WALL_DROP`. */
@@ -279,9 +300,11 @@ const jointStands = (seed: number, row: number, k: number): boolean => (k + Math
 export function wallBlockAt(f: StoneField, map: TileMap, face: Face, pu: number, pv: number): Block | null {
   const across = face.side < 2, plane = face.side * 1024 + (across ? face.z : face.x);
   if (lastPlane === plane && holds(lastWall, f, map, pu, pv)) return lastWall.rock ? null : lastWall.b;
+  const courses = coursesOf(faceH(map));
   let course = 0;
-  while (course < COURSES.length - 2 && pv >= COURSES[course + 1]) course++;
-  const row = plane * 8 + course, frieze = course === FRIEZE_COURSE;
+  while (course < courses.length - 2 && pv >= courses[course + 1]) course++;
+  // the first 8 courses keep the ids of a 2-tile wall; the rows of the lower ones start above them (`row` also seeds the joints, and its parity staggers the courses)
+  const row = course < 8 ? plane * 8 + course : 32768 + plane * 64 + course, frieze = course === FRIEZE_COURSE;
   let k = Math.floor(pu / FRIEZE_W), u0 = k * FRIEZE_W, u1 = u0 + FRIEZE_W;
   if (!frieze) {
     k = Math.floor(pu / WALL_U) + 1;
@@ -292,7 +315,9 @@ export function wallBlockAt(f: StoneField, map: TileMap, face: Face, pu: number,
   }
   // the block's centre on the ground: on the edge of the face's cell that the side looks out of
   const along = (u0 + u1) / 2 / STONE_PX, off = face.side === 0 || face.side === 2 ? 1 : 0;
-  lastWall = block(f, map, null, WALL_ID + row * 4096 + k + 8, u0, COURSES[course], u1, COURSES[course + 1], across ? along : face.x + off, across ? face.z + off : along, frieze);
+  // ids: courses 0..7 at WALL_ID + row * 4096 (below 2 ** 27 of it); lower courses above that, 4096 planes * 2304 joints each, 40 courses
+  const id = WALL_ID + (course < 8 ? row * 4096 : 2 ** 27 + ((course - 8) * 4096 + plane) * 2304) + k + 8;
+  lastWall = block(f, map, null, id, u0, courses[course], u1, courses[course + 1], across ? along : face.x + off, across ? face.z + off : along, frieze);
   lastPlane = plane;
   return lastWall.rock ? null : lastWall.b;
 }

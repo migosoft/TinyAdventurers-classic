@@ -118,7 +118,7 @@ export function buildField(map: TileMap): { position: Float32Array; edge: Float3
   for (let i = 0; i < count; i++) {
     // the top cap is no rim; a side's rim flag rode in the uv
     edge[i] = sink.normal[i * 3 + 1] === 1 ? 0 : sink.uv[i * 2];
-    y01[i] = sink.position[i * 3 + 1] / H;
+    y01[i] = H > 0 ? sink.position[i * 3 + 1] / H : 0;
   }
   return { position: new Float32Array(sink.position), edge, y01, count };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
-import { CIRCLE_RINGS, CIRCLE_STONES, COURSES, floorBlockAt, RUNE_RING, wallBlockAt, type Block } from './blocks';
+import { CIRCLE_RINGS, CIRCLE_STONES, coursesOf, floorBlockAt, RUNE_RING, wallBlockAt, type Block } from './blocks';
 import { LAID, ROCK, rockAmount, STONE_PX, stoneField, type StoneField } from './field';
 import { noMarks, type FloorPiece, type Marks } from './place';
 import type { Face } from './plan';
@@ -9,7 +9,8 @@ import type { Face } from './plan';
 const W = 100, H = 100;
 /** Rock west of the column `rockWest`, laid stone east of it. */
 const kinds = (rockWest: number): Uint8Array => Uint8Array.from({ length: W * H }, (_, i) => (i % W < rockWest ? ROCK : LAID));
-const map = new TileMap(W, H, new Uint8Array(W * H).fill(TILE_ID.Floor)), laid = stoneField(map, null, 7), none = noMarks();
+// wall_top of 2 tiles in every cell: the walls' courses follow the map's tallest wall (the floor tiles themselves never read it)
+const map = new TileMap(W, H, new Uint8Array(W * H).fill(TILE_ID.Floor), new Uint8Array(W * H).fill(32)), laid = stoneField(map, null, 7), none = noMarks();
 const face: Face = { x: 10, z: 3, side: 0 };
 
 /** The blocks a scan of `w` by `h` px from (u0, v0) meets, each once, in the order met. */
@@ -22,7 +23,7 @@ function met(at: (u: number, v: number) => Block | null, u0: number, v0: number,
   return [...out.values()];
 }
 const floorBlocksOf = (f: StoneField, map: TileMap, marks: Marks, x: number, z: number): Block[] => met((u, v) => floorBlockAt(f, map, marks, u, v), x * STONE_PX, z * STONE_PX, STONE_PX, STONE_PX);
-const wallBlocksOf = (f: StoneField, map: TileMap, face: Face): Block[] => met((u, v) => wallBlockAt(f, map, face, u, v), (face.side < 2 ? face.x : face.z) * STONE_PX, 0, STONE_PX, COURSES[COURSES.length - 1]);
+const wallBlocksOf = (f: StoneField, map: TileMap, face: Face): Block[] => met((u, v) => wallBlockAt(f, map, face, u, v), (face.side < 2 ? face.x : face.z) * STONE_PX, 0, STONE_PX, 64);
 
 /** Every px of a 64 by 64 window has one block whose rect holds it, and the rects (cut to the window) add up to the window: none overlaps. */
 function tiles(at: (u: number, v: number) => Block | null, u0: number, v0: number): void {
@@ -169,5 +170,37 @@ describe('the block layout', () => {
     expect([[40, 40], [300, 500], [1000, 77], [2222, 3111]].map(([x, z]) => pin(floorBlockAt(laid, map, none, x, z)))).toEqual(['65542:37,39,61,59:10', '393236:270,484,311,502:00', '81982:988,73,1031,87:20', '2343046:2207,3106,2232,3121:10']);
     expect([[330, 3], [340, 25], [350, 40], [361, 60]].map(([u, v]) => pin(wallBlockAt(laid, map, face, u, v)))).toEqual(['536969244:323,0,334,10:20', '536977437:336,21,352,29:21f', '536981533:344,29,361,41:00', '536989726:359,52,373,64:01']);
     expect(floorBlockAt(stoneField(map, null, 8), map, none, 300, 500)).not.toEqual(floorBlockAt(laid, map, none, 300, 500));
+  });
+});
+
+describe('walls of any height (#450)', () => {
+  it('courses keep the stone size', () => {
+    expect(coursesOf(64)).toEqual([0, 10, 21, 29, 41, 52, 64]);
+    expect(coursesOf(32)).toEqual([0, 10, 21, 29, 32]);
+    for (const h of [96, 128, 160, 510]) {
+      const c = coursesOf(h);
+      expect(c[0]).toBe(0);
+      expect(c[c.length - 1]).toBe(h);
+      for (let i = 1; i < c.length; i++) { expect(c[i] - c[i - 1]).toBeGreaterThanOrEqual(8); expect(c[i] - c[i - 1]).toBeLessThanOrEqual(12); }
+      expect(c[3] - c[2]).toBe(8); // the frieze course, 21..29
+      expect(c[2]).toBe(21);
+    }
+  });
+
+  it('wall block ids stay unique when tall', () => {
+    const t = new Uint8Array(16).fill(TILE_ID.Wall), tall = new TileMap(4, 4, t, new Uint8Array(16).fill(255));
+    const f = stoneField(tall, null, 7), cs = coursesOf(510), ids = new Set<number>();
+    for (const [c, pu] of [[0, 32760], [0, 32000], [7, 32760], [8, 32760], [cs.length - 2, 32760], [cs.length - 2, 32000], [cs.length - 2, 100], [cs.length - 3, 32760]]) {
+      for (const plane of [{ x: 1023, z: 0, side: 3 as const }, { x: 0, z: 1023, side: 0 as const }, { x: 0, z: 0, side: 1 as const }]) {
+        const b = wallBlockAt(f, tall, plane, pu, cs[c] + 1)!;
+        expect(b, `${c},${pu}`).not.toBeNull();
+        expect(b.id).toBeGreaterThanOrEqual(2 ** 29);
+        expect(b.id).toBeLessThan(2 ** 30);
+        expect(ids.has(b.id), `${c},${pu},${plane.side}`).toBe(false);
+        ids.add(b.id);
+        const nb = wallBlockAt(f, tall, plane, b.u1, cs[c] + 1)!;
+        expect(nb.id).not.toBe(b.id);
+      }
+    }
   });
 });

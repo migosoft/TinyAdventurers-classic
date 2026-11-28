@@ -1,10 +1,10 @@
 // Which chunk and which wall face owns which part of the stone sheets (#380). Pure: no three.
-// The ground sheet has one page (layer) per chunk that shows ground. The wall sheet is cut into slots of FACE_W by FACE_H px, one per wall face
-// (a wall cell and a side that borders a lower cell); a chunk owns whole wall pages of 16 by 8 slots, so a chunk's faces never share a page with another's.
+// The ground sheet has one page (layer) per chunk that shows ground. The wall sheet is cut into slots of FACE_W by `faceH(map)` px, one per wall face
+// (a wall cell and a side that borders a lower cell); a chunk owns whole wall pages of 16 by `floor(PAGE / faceH)` slots, so a chunk's faces never share a page with another's.
 import { TILE_ID } from '../../generated/defs';
 import type { TileMap } from '../../sim/map';
 import { heightAt } from '../heights';
-import { FACE_H, FACE_W, PAGE } from './format';
+import { FACE_W, PAGE, faceH } from './format';
 import { CHUNK, SIDE_STEP, chunkGrid, chunksOfTile } from './grid';
 
 /** A wall cell and the side (worldMesh's order: 0 south, 1 north, 2 east, 3 west) that borders a lower cell. */
@@ -13,6 +13,8 @@ export interface Face { x: number; z: number; side: 0 | 1 | 2 | 3 }
 export interface FaceSlot { layer: number; u: number; v: number }
 export interface SheetPlan {
   groundLayers: number; wallLayers: number;
+  /** The height of a face's slot in px (`faceH(map)`). */
+  faceH: number;
   /** The chunk's ground layer, or -1 for a chunk with no open and no Wall cell. */
   groundOf(cx: number, cz: number): number;
   /** The chunk's faces in a fixed order: z, x, side. */
@@ -20,8 +22,8 @@ export interface SheetPlan {
   slotOf(f: Face): FaceSlot;
 }
 
-/** Slots per wall page: 16 across, 8 down. */
-export const SLOTS_PER_PAGE = (PAGE / FACE_W) * (PAGE / FACE_H);
+/** Slots per wall page: 16 across, `floor(PAGE / faceH)` down (8 at 2 tiles; the rows of a face that does not divide the page leave a strip unused). */
+export const slotsPerPage = (faceHeight: number): number => (PAGE / FACE_W) * Math.floor(PAGE / faceHeight);
 const ACROSS = PAGE / FACE_W;
 
 /** Whether the chunk shows ground: any open cell (height 0) or a Wall cell (its top reads the ground sheet). A chunk of only Void does not. */
@@ -59,19 +61,20 @@ export function planSheets(map: TileMap): SheetPlan {
   const faces: Face[][] = [];
   const slots = new Map<number, FaceSlot>();
   let groundLayers = 0, wallLayers = 0;
+  const H = faceH(map), perPage = slotsPerPage(H);
   for (let cz = 0; cz < nz; cz++) for (let cx = 0; cx < nx; cx++) {
     ground[cz * nx + cx] = groundNeeded(map, cx, cz) ? groundLayers++ : -1;
     const list = chunkFaces(map, cx, cz);
     faces.push(list);
     const first = wallLayers;
     list.forEach((f, i) => {
-      const j = i % SLOTS_PER_PAGE;
-      slots.set((f.z * map.w + f.x) * 4 + f.side, { layer: first + Math.floor(i / SLOTS_PER_PAGE), u: (j % ACROSS) * FACE_W, v: Math.floor(j / ACROSS) * FACE_H });
+      const j = i % perPage;
+      slots.set((f.z * map.w + f.x) * 4 + f.side, { layer: first + Math.floor(i / perPage), u: (j % ACROSS) * FACE_W, v: Math.floor(j / ACROSS) * H });
     });
-    wallLayers += Math.ceil(list.length / SLOTS_PER_PAGE);
+    wallLayers += Math.ceil(list.length / perPage);
   }
   return {
-    groundLayers, wallLayers,
+    groundLayers, wallLayers, faceH: H,
     groundOf: (cx, cz) => (cx < 0 || cz < 0 || cx >= nx || cz >= nz ? -1 : ground[cz * nx + cx]),
     facesOf: (cx, cz) => (cx < 0 || cz < 0 || cx >= nx || cz >= nz ? [] : faces[cz * nx + cx]),
     slotOf(f) {
@@ -103,7 +106,7 @@ export function layoutMoved(map: TileMap, x: number, z: number, keys: readonly s
 
 /** The plan of a map that draws no stone sheets (the woodland): no layers, so every sheet read has weight 0 and the stone cells show the flat stone colour. */
 export function unplanned(): SheetPlan {
-  return { groundLayers: 0, wallLayers: 0, groundOf: () => -1, facesOf: () => [], slotOf: () => ({ layer: -1, u: 0, v: 0 }) };
+  return { groundLayers: 0, wallLayers: 0, faceH: 2, groundOf: () => -1, facesOf: () => [], slotOf: () => ({ layer: -1, u: 0, v: 0 }) };
 }
 
 /** Whether two plans of `map` lay out the same pages and slots (a rebuilt view's plan against the one its sheets were painted for). */

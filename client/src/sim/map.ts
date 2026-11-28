@@ -34,7 +34,7 @@ export function wallTopsOf(tiles: Uint8Array, height: number): Uint8Array {
   return Uint8Array.from(tiles, (t) => (t === TILE_ID.Wall || t === TILE_ID.Void ? top : 0));
 }
 
-/** Tile grid shared by prediction, FOV and rendering. Mirrors `Map` in server/src/dungeon/mod.rs. */
+/** Tile grid shared by prediction, FOV and rendering. Mirrors `Map` in server/src/dungeon/mod.rs. Tiles change only through `set()`: a direct write to `tiles[]` leaves a derived `wallTop` stale. */
 export class TileMap {
   /** Wall height per cell in sixteenths of a tile, row-major (the server's `wall_top`). */
   readonly wallTop: Uint8Array;

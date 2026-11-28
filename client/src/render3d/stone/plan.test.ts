@@ -1,12 +1,55 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_ID } from '../../generated/defs';
-import { TileMap } from '../../sim/map';
+import { TileMap, wallTopsOf } from '../../sim/map';
 import { MAP_ROWS, parseMap } from '../demoMap';
-import { FACE_H, FACE_W, PAGE } from './format';
+import { FACE_W, PAGE, SLOT_BIAS, faceH } from './format';
 import { CHUNK, chunkGrid } from './grid';
-import { facesKey, layoutMoved, planKeys, planSheets, samePlan } from './plan';
+import { facesKey, layoutMoved, planKeys, planSheets, samePlan, slotsPerPage } from './plan';
 
 const filled = (w: number, h: number, t: number) => new TileMap(w, h, new Uint8Array(w * h).fill(t));
+/** A floor field with a comb of single wall cells, walls `h` tiles tall. */
+const combAt = (h: number): TileMap => {
+  const t = new Uint8Array(CHUNK * CHUNK).fill(TILE_ID.Floor);
+  for (let z = 1; z < CHUNK - 1; z += 2) for (let x = 1; x < CHUNK - 1; x += 2) t[z * CHUNK + x] = TILE_ID.Wall;
+  return new TileMap(CHUNK, CHUNK, t, wallTopsOf(t, h));
+};
+
+describe('slots by wall height (#450)', () => {
+  it('slots fit the face height', () => {
+    for (const h of [2, 3, 4, 5]) {
+      const map = combAt(h), plan = planSheets(map), FACE_H = faceH(map);
+      expect(plan.faceH).toBe(h * 32);
+      const seen = new Set<string>();
+      for (const f of plan.facesOf(0, 0)) {
+        const s = plan.slotOf(f);
+        expect(s.v % FACE_H).toBe(0);
+        expect(s.v + FACE_H).toBeLessThanOrEqual(PAGE);
+        const key = `${s.layer}:${s.u}:${s.v}`;
+        expect(seen.has(key)).toBe(false);
+        seen.add(key);
+      }
+      expect(seen.size).toBe(plan.facesOf(0, 0).length);
+    }
+    expect(slotsPerPage(96)).toBe(16 * 5);
+    expect(slotsPerPage(160)).toBe(16 * 3);
+  });
+
+  it('the shader\'s slot lookup finds the planned slot', () => {
+    for (const h of [3, 5]) {
+      const map = combAt(h), plan = planSheets(map), H = faceH(map);
+      for (const f of plan.facesOf(0, 0)) {
+        const s = plan.slotOf(f);
+        for (const [du, dv] of [[0, 0], [FACE_W - 0.5, H - 0.5], [16, H / 2]]) {
+          // the mirror of materials.ts `slotOf`: floor((q - bias) / slot) * slot
+          const lo = (q: number, size: number) => Math.floor((q - SLOT_BIAS) / size) * size;
+          const u = s.u + du, v = s.v + dv;
+          if (du === 0 && dv === 0) continue; // a corner texel sits on the bias edge by design
+          expect([lo(u, FACE_W), lo(v, H)]).toEqual([s.u, s.v]);
+        }
+      }
+    }
+  });
+});
 
 describe('planSheets', () => {
   it('gives every face exactly one slot, inside its page, with no two slots overlapping', () => {
@@ -21,9 +64,9 @@ describe('planSheets', () => {
       expect(s.layer).toBeGreaterThanOrEqual(0);
       expect(s.layer).toBeLessThan(plan.wallLayers);
       expect(s.u % FACE_W).toBe(0);
-      expect(s.v % FACE_H).toBe(0);
+      expect(s.v % plan.faceH).toBe(0);
       expect(s.u + FACE_W).toBeLessThanOrEqual(PAGE);
-      expect(s.v + FACE_H).toBeLessThanOrEqual(PAGE);
+      expect(s.v + plan.faceH).toBeLessThanOrEqual(PAGE);
       const key = `${s.layer}:${s.u}:${s.v}`;
       expect(seen.has(key)).toBe(false);
       seen.add(key);

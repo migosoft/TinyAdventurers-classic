@@ -8,8 +8,8 @@
 import type { TileMap } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
 import { heightAt, maxHeight } from '../heights';
-import { COURSES, LEVEL_STEP, floorBlockAt, slabOf, wallBlockAt, type Block } from './blocks';
-import { FACE_H, FACE_W } from './format';
+import { coursesOf, LEVEL_STEP, floorBlockAt, slabOf, wallBlockAt, type Block } from './blocks';
+import { FACE_W, faceH } from './format';
 import { CHUNK, KIND, SIDE_STEP } from './grid';
 import { STONE_PX, rockWall, type StoneField } from './field';
 import { onPiece, piecesOf, type Marks } from './place';
@@ -334,10 +334,11 @@ export function faceOf(c: Laid, x: number, z: number, s: number): FaceShape | nu
   if (h > 0 && hn < h) {
     const face: Face = { x, z, side: s as 0 | 1 | 2 | 3 }, U0 = (s < 2 ? x : z) * STONE_PX, V0 = (maxHeight(c.map) - h) * STONE_PX, V1 = (maxHeight(c.map) - hn) * STONE_PX;
     fs = { face, h, hn, rock: rockWall(c.f, c.map, x, z), surfs: [] };
-    courses: for (let k = 0; !fs.rock && k + 1 < COURSES.length; k++) {
-      if (COURSES[k + 1] <= V0 || COURSES[k] >= V1) continue;
+    const cs = coursesOf(faceH(c.map));
+    courses: for (let k = 0; !fs.rock && k + 1 < cs.length; k++) {
+      if (cs[k + 1] <= V0 || cs[k] >= V1) continue;
       for (let u = U0; u < U0 + STONE_PX;) {
-        const b = wallBlockAt(c.f, c.map, face, u, COURSES[k]);
+        const b = wallBlockAt(c.f, c.map, face, u, cs[k]);
         if (!b) { fs.rock = true; fs.surfs = []; break courses; }
         fs.surfs.push({ u0: Math.max(b.u0, U0), v0: Math.max(b.v0, V0), u1: Math.min(b.u1, U0 + STONE_PX), v1: Math.min(b.v1, V1), p: wallPlane(c, face, b) });
         u = b.u1;
@@ -374,7 +375,7 @@ export function laidFace(c: Laid, fs: FaceShape, out: Out): void {
       const reach = -h + (skirt ? SKIRT_PUSH : 0), push: [number, number] = [dx * reach, dz * reach];
       if (skirt) {
         // both wall planes read the block's own px, whichever way the skirt faces
-        const own: Vec3 = [slot.u + Math.min(FACE_W, Math.max(0, su - U0)), slot.v + Math.min(FACE_H, Math.max(0, sv)), slot.layer];
+        const own: Vec3 = [slot.u + Math.min(FACE_W, Math.max(0, su - U0)), slot.v + Math.min(c.plan.faceH, Math.max(0, sv)), slot.layer];
         return { p: pos, sheet: NONE, a: own, b: own, push };
       }
       const own: Vec3 = [slot.u + u - U0, slot.v + v, slot.layer];

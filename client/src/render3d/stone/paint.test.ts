@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LIGHT_KIND, TILE_ID } from '../../generated/defs';
-import { TileMap } from '../../sim/map';
+import { TileMap, wallTopsOf } from '../../sim/map';
 import { CIRCLE_STONES, RUNE_RING, floorBlockAt, wallBlockAt } from './blocks';
 import { ROCK, stoneField } from './field';
-import { FACE_H, FACE_W, FLAG, FLAT_A, PAGE, decodeRelief } from './format';
+import { FACE_W, FLAG, FLAT_A, PAGE, decodeRelief, faceH } from './format';
+
+/** The face height of the 2-tile test maps. */
+const FACE_H = 64;
 import { paintFace, paintGroundRows } from './paint';
 import { CRACK, MEAN_TOLERANCE, OLD_FLOOR, RUNES, touchesDip } from './paintLaid';
 import { VEIN } from './paintRock';
@@ -93,6 +96,22 @@ describe('the painter of laid stone', () => {
     const face = new Uint8Array(FACE_W * FACE_H * 4);
     paintFace(stoneField(wall, null, SEED), wall, marks, { x: 5, z: 5, side: 0 }, face);
     for (const v of [0, 10, 21, 29, 41, 52]) for (let u = 0; u < FACE_W; u++) expect(decodeRelief(face[(v * FACE_W + u) * 4 + 3]).flag).toBe(FLAG.groove);
+  });
+
+  it('paints a face at the wall\'s height: 4 tiles fill 32 by 128 px, with more courses than 2 tiles (#450)', () => {
+    const joints = (h: number): number => {
+      const t = new Uint8Array(16 * 16).fill(TILE_ID.Floor);
+      t[5 * 16 + 5] = TILE_ID.Wall;
+      const wall = new TileMap(16, 16, t, wallTopsOf(t, h)), H = faceH(wall);
+      const face = new Uint8Array(FACE_W * H * 4);
+      paintFace(stoneField(wall, null, SEED), wall, noMarks(), { x: 5, z: 5, side: 0 }, face);
+      expect(face.length).toBe(32 * h * 32 * 4);
+      let n = 0;
+      for (let v = 0; v < H; v++) if (Array.from({ length: FACE_W }, (_, u) => decodeRelief(face[(v * FACE_W + u) * 4 + 3]).flag).every((g) => g === FLAG.groove)) n++; // a joint runs the whole row
+      return n;
+    };
+    expect(joints(2)).toBe(6); // twice the face: twice the joints (a course is still about 10 px)
+    expect(joints(4)).toBe(12);
   });
 
   it('gives no px alpha 0, on floors, tops, rims, rock and faces', () => {

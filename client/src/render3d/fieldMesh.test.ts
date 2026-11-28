@@ -40,6 +40,11 @@ describe('fieldMesh', () => {
     expect(Math.max(...ys)).toBe(4);
     for (let i = 0; i < f.count; i++) expect(f.y01[i]).toBeCloseTo(ys[i] / 4, 6);
   });
+  it('a map with no walls has no NaN in y01', () => {
+    const t = new Uint8Array(4).fill(TILE_ID.DoorClosed);
+    const f = buildField(new TileMap(2, 2, t, new Uint8Array(4)));
+    for (let i = 0; i < f.count; i++) expect(Number.isNaN(f.y01[i])).toBe(false);
+  });
   it('two adjacent DoorClosed cells have no side between them', () => {
     const f = buildField(rows(['####', '.DD.', '####']));
     expect(f.count).toBe(2 * (6 + 18));

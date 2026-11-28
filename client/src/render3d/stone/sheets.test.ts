@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
-import { FACE_H, FACE_W, FLAT_A, FLAT_RGB, PAGE } from './format';
+import { FACE_W, FLAT_A, FLAT_RGB, PAGE } from './format';
+
+const FACE_H = 64; // the 2-tile test map
 import { planSheets, unplanned } from './plan';
 import { StoneTooLargeError, makeSheets } from './sheets';
 

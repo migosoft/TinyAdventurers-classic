@@ -2,7 +2,7 @@
 import { AdditiveBlending, CustomBlending, DoubleSide, MaxEquation, MeshBasicNodeMaterial, NodeMaterial, OneFactor, Vector2, Vector3 } from 'three/webgpu';
 import type { Texture } from 'three/webgpu';
 import { attribute, clamp, mx_noise_float, dot, float, floor, fwidth, fract, int, ivec2, length, max, mix, mod, normalize, positionGeometry, positionWorld, round, screenCoordinate, screenUV, select, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { FACE_H, FACE_W, FLAG, PAGE, SLOPES } from './stone/format';
+import { FACE_W, FLAG, PAGE, SLOPES, SLOT_BIAS } from './stone/format';
 import type { Lighting } from './lightNodes';
 import type { Sight } from './sightNodes';
 import { coverTexel, kindLook, type CoverShared } from './cover/coverRead';
@@ -111,9 +111,7 @@ const slopeOf = (i: N): N => {
   return r;
 };
 
-/** The edge (px) beyond a slot's right or bottom edge a fragment may sit by float error: the slot is told from the point, biased this much toward the slot before it. */
-// shortcut: a fragment within SLOT_BIAS px of a slot's left or top edge is told to be in the slot before it (its clamp then reads 0.5 px outside), because the slot is derived from the point; pass the slot's corner as an attribute if that ever shows.
-const SLOT_BIAS = 0.005;
+// shortcut: a fragment within SLOT_BIAS px (`stone/format.ts`) of a slot's left or top edge is told to be in the slot before it (its clamp then reads 0.5 px outside), because the slot is derived from the point; pass the slot's corner as an attribute if that ever shows.
 
 /**
  * One read of a sheet at the px point `p` of layer `layer` (a float node; -1 gives layer 0 and the caller gives it weight 0), inside the
@@ -144,7 +142,7 @@ function sheetRead(base: N, p: N, layer: N, lo: N, hi: N, smooth: N): { rgb: N; 
  * horizontal normal; a layer of -1 has weight 0 and the rest is renormalised; where that leaves nothing (a block's skirt) every layer the
  * vertex has counts; with no layer at all the colour is `STONE`.
  */
-export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, faces: boolean): FlatTexel {
+export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, faces: boolean, faceHeight = 64): FlatTexel {
   const isGround = kind.greaterThan(2.5);
   const p0 = uv();
   // Derivatives are taken here, at the top level of the fragment code and outside any branch (WGSL requires uniform control flow).
@@ -169,7 +167,7 @@ export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, 
   let stone: N, bend: N;
   if (faces) {
     const n = attribute('normal', 'vec3');
-    const slot = vec2(FACE_W, FACE_H);
+    const slot = vec2(FACE_W, faceHeight);
     const slotOf = (q: N): { lo: N; hi: N } => {
       const lo = floor(q.sub(SLOT_BIAS).div(slot)).mul(slot);
       return { lo, hi: lo.add(slot) };
@@ -238,11 +236,11 @@ export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, 
  * `smooth` (0 or 1) switches floor and ground to a sharpened linear read; it is a uniform, so flipping it recompiles nothing.
  * The vertex attribute `push` (tiles, xz) moves the point where the light and the sight mask are read.
  */
-export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex: Texture, sight: Sight, cover: CoverShared, sheets: SheetTextures): WorldMaterial {
+export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex: Texture, sight: Sight, cover: CoverShared, sheets: SheetTextures, faceHeight = 64): WorldMaterial {
   const kind = attribute('kind', 'float');
   const isTop = kind.greaterThan(1.5).and(kind.lessThan(2.5));
   const isFace = kind.greaterThan(0.5).and(kind.lessThan(1.5));
-  const { texel, bend, smooth, setGround, setSheets } = flatTexel(sheets, groundStart, kind, true);
+  const { texel, bend, smooth, setGround, setSheets } = flatTexel(sheets, groundStart, kind, true, faceHeight);
 
   // The unmoved point (the vertex stage lowers the drawn one, #347): paint, light, sight and shadows read this. World chunks sit at the origin.
   const wp = varying(positionGeometry, 'worldPos');

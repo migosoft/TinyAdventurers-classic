@@ -9,7 +9,7 @@ import { STONE } from '../light';
 import type { TileMap } from '../../sim/map';
 import { CIRCLE_RINGS, CIRCLE_STONES, MOSAIC_BORDER_RING, MOSAIC_TESSERA, RUNE_RING, circleTurn, floorBlockAt, ironPx, wallBlockAt, type Block } from './blocks';
 import { STONE_PX, hash, type StoneField } from './field';
-import { FACE_H, FLAG, FLAT_A, encodeRelief } from './format';
+import { FLAG, FLAT_A, encodeRelief, faceH } from './format';
 import { CHUNK } from './grid';
 import type { FloorPiece, Marks } from './place';
 import type { Face } from './plan';
@@ -323,7 +323,7 @@ export const planeSeed = (seed: number, face: Face): number => seed ^ Math.imul(
 export function laidFacePx(f: StoneField, map: TileMap, face: Face, dampCol: readonly boolean[], u: number, v: number, out: Uint8Array, at: number): boolean {
   const pu = (face.side < 2 ? face.x : face.z) * STONE_PX + u, b = wallBlockAt(f, map, face, pu, v);
   if (!b) return false;
-  const dl = pu - b.u0, dt = v - b.v0, damp = dampCol[u] ? (v / FACE_H) ** 2 : 0, seed = planeSeed(f.seed, face);
+  const dl = pu - b.u0, dt = v - b.v0, damp = dampCol[u] ? (v / faceH(map)) ** 2 : 0, seed = planeSeed(f.seed, face);
   if (dl === 0 || dt === 0) groove(out, at, seed, pu, v, MORTAR, damp);
   else if (b.frieze && cut(FRIEZE, dl, dt - 2)) {
     // the carving: its walls fall into the cut from every side that is not cut, its ground is two tones darker

@@ -1,7 +1,7 @@
 // The painter of the stone sheets (#380): laid stone is painted px by px by `paintLaid.ts`, and where the block layout has no block
 // (rock, and the gaps of the border where masonry breaks up) by `paintRock.ts`. Pure: no three.
 import type { TileMap } from '../../sim/map';
-import { FACE_H, FACE_W, PAGE } from './format';
+import { FACE_W, PAGE, faceH } from './format';
 import { CHUNK } from './grid';
 import type { StoneField } from './field';
 import { forgetBlocks } from './blocks';
@@ -27,12 +27,12 @@ export function paintGroundRows(f: StoneField, map: TileMap, marks: Marks, cx: n
 }
 
 /**
- * Paints one wall face into `out` (FACE_W by FACE_H RGBA). u grows with world +x (sides 0, 1) or +z (sides 2, 3), v grows downward from the
+ * Paints one wall face into `out` (FACE_W by `faceH(map)` RGBA). u grows with world +x (sides 0, 1) or +z (sides 2, 3), v grows downward from the
  * wall's top.
  */
 export function paintFace(f: StoneField, map: TileMap, marks: Marks, face: Face, out: Uint8Array): void {
   const damp = faceDamp(map, marks, face), l = rockLines(f, map, marks);
-  for (let v = 0; v < FACE_H; v++) for (let u = 0; u < FACE_W; u++) {
+  for (let v = 0, H = faceH(map); v < H; v++) for (let u = 0; u < FACE_W; u++) {
     const at = (v * FACE_W + u) * 4;
     if (!laidFacePx(f, map, face, damp, u, v, out, at)) rockFacePx(f, map, l, face, damp, u, v, out, at);
   }

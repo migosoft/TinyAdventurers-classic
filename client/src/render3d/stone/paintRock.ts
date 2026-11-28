@@ -7,7 +7,7 @@ import { heightAt } from '../heights';
 import type { TileMap } from '../../sim/map';
 import { wallBlockAt } from './blocks';
 import { STONE_PX, hash, type StoneField } from './field';
-import { FACE_H, FLAG } from './format';
+import { FLAG, faceH } from './format';
 import { CAP, CRACK, MORTAR, MOSS_CREEP, SPAN, dampAt, dipMask, groove, keyAt, planeSeed, put, relief, tones, type GroundCtx } from './paintLaid';
 import { onPiece, type Marks } from './place';
 import type { Face } from './plan';
@@ -225,9 +225,9 @@ export function rockGroundPx(c: GroundCtx, l: RockLines, u: number, v: number, o
  * the face's lower tile as if it were the ground of the wall's cell folded up along the wall's foot, so a crevice that meets a wall is black on both.
  */
 export function rockFacePx(f: StoneField, map: TileMap, l: RockLines, face: Face, dampCol: readonly boolean[], u: number, v: number, out: Uint8Array, at: number): void {
-  const pu = (face.side < 2 ? face.x : face.z) * STONE_PX + u, seed = planeSeed(f.seed, face), damp = dampCol[u] ? (v / FACE_H) ** 2 : 0;
+  const pu = (face.side < 2 ? face.x : face.z) * STONE_PX + u, seed = planeSeed(f.seed, face), damp = dampCol[u] ? (v / faceH(map)) ** 2 : 0;
   if (wallBlockAt(f, map, face, pu - 1, v) || (v > 0 && wallBlockAt(f, map, face, pu, v - 1))) return groove(out, at, seed, pu, v, MORTAR, damp);
-  const up = FACE_H - 1 - v, s = face.side;
+  const up = faceH(map) - 1 - v, s = face.side;
   // (only within the wall's own cell: beyond it lies whatever is behind the wall, another room's floor perhaps)
   const mark = up >= STONE_PX ? 0 : s === 0 ? lineAt(l, pu, (face.z + 1) * STONE_PX - 1 - up) : s === 1 ? lineAt(l, pu, face.z * STONE_PX + up) : s === 2 ? lineAt(l, (face.x + 1) * STONE_PX - 1 - up, pu) : lineAt(l, face.x * STONE_PX + up, pu);
   facetAt(seed, pu / (WALL_FACET * STRATA), v / WALL_FACET);

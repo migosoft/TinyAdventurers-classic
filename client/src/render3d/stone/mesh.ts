@@ -5,7 +5,7 @@
 import type { TileMap } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
 import { heightAt, maxHeight } from '../heights';
-import { FACE_H, FACE_W } from './format';
+import { FACE_W } from './format';
 import { KIND, SIDE_STEP, chunkBounds } from './grid';
 import { STONE_PX, type StoneField } from './field';
 import { NONE, faceOf, laid, laidFace, laidFloor, type Corner, type Out, type Vec3 } from './laidMesh';
@@ -88,7 +88,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
     for (let k = Math.floor(hn); k < h; k++) {
       const lo = Math.max(hn, k), hi = Math.min(h, k + 1);
       if (hi <= lo) continue;
-      const vt = slot.v + (top - hi) * (FACE_H / top), vb = slot.v + (top - lo) * (FACE_H / top);
+      const vt = slot.v + (top - hi) * STONE_PX, vb = slot.v + (top - lo) * STONE_PX;
       // u grows with world +x on sides 0 and 1, with +z on sides 2 and 3.
       const u = (px: number, pz: number): number => slot.u + (s < 2 ? px - x : pz - z) * FACE_W;
       const corner = (ex: number, ey: number, ez: number, v: number): Corner => {
@@ -103,7 +103,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
   const foot = (x: number, z: number, s: number, hn: number, slot: FaceSlot): void => {
     const [dx, dz] = SIDE_STEP[s], [ax, az, bx, bz] = EDGE[s];
     const corner = (ex: number, y: number, ez: number): Corner => {
-      const own: Vec3 = [slot.u + (s < 2 ? ex : ez) * FACE_W, slot.v + FACE_H - 0.5, slot.layer];
+      const own: Vec3 = [slot.u + (s < 2 ? ex : ez) * FACE_W, slot.v + plan.faceH - 0.5, slot.layer];
       return { p: [x + ex, y, z + ez], sheet: NONE, a: own, b: own };
     };
     quad([corner(ax, hn, az), corner(bx, hn, bz), corner(bx, hn - FOOT, bz), corner(ax, hn - FOOT, az)], [dx, 0, dz], KIND.face);
