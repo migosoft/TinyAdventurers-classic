@@ -417,6 +417,7 @@ impl Run {
             height: self.layout.map.h as u16,
             tiles: self.layout.map.tiles.clone(),
             stone: self.layout.stone.clone(),
+            wall_top: self.layout.map.wall_top.clone(),
             tile_size: crate::dungeon::TILE as u16,
             you: p.id,
             players: self.players.iter().map(|q| PlayerInfo { ent: q.id, name: q.name.clone(), class: q.class, melee: q.weapons.0, ranged: q.weapons.1 }).collect(),
@@ -1859,6 +1860,14 @@ pub mod tests {
         let ServerMsg::RunStarted(info) = run.start_info(&run.players[0]) else { panic!() };
         assert_eq!((info.players[0].melee, info.players[0].ranged), (ItemId::WarHammer, None));
         assert_eq!((info.players[1].melee, info.players[1].ranged), (ItemId::Rapier, Some(ItemId::ElvenBow)));
+    }
+
+    #[test]
+    fn start_info_carries_the_wall_tops() {
+        let run = test_run(&[ClassId::Wizard], BossId::Lich);
+        let ServerMsg::RunStarted(info) = run.start_info(&run.players[0]) else { panic!() };
+        assert_eq!(info.wall_top, run.layout.map.wall_top);
+        assert_eq!(info.wall_top.len(), info.tiles.len());
     }
 
     #[test]

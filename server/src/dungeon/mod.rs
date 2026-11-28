@@ -19,6 +19,8 @@ pub const FALL_TIME: f64 = 0.7;
 /// Barrels only: how long a barrel takes to sink in deep water. A hero or monster drowns by breath (`BREATH`).
 pub const DROWN_TIME: f64 = 0.9;
 /// Seconds in deep water until the head is under (balancing pass).
+/// The wall height of every level, in sixteenths of a tile (#450).
+pub const WALL_TOP: u8 = 32;
 pub const HEAD_UNDER: f64 = 1.2;
 /// Total seconds in deep water before drowning, at baseline CON (balancing pass).
 pub const BREATH: f64 = 2.2;
@@ -138,11 +140,17 @@ pub struct Map {
     pub tiles: Vec<u8>,
     /// Counts the tiles changed by `set`: a cache of something derived from the tiles (a view, wall edges) is current while it matches.
     pub rev: u32,
+    /// The height of every cell's wall in sixteenths of a tile (#450): 0 = no wall. Set once at the level's build; the simulation never reads it.
+    pub wall_top: Vec<u8>,
 }
 
 impl Map {
     pub fn new(w: i32, h: i32) -> Self {
-        Map { w, h, tiles: vec![Tile::Void as u8; (w * h) as usize], rev: 0 }
+        Map { w, h, tiles: vec![Tile::Void as u8; (w * h) as usize], rev: 0, wall_top: vec![0; (w * h) as usize] }
+    }
+    /// Wall and Void cells get the level's wall height, every other cell 0.
+    pub fn fill_wall_tops(&mut self, top: u8) {
+        self.wall_top = self.tiles.iter().map(|&t| if t == Tile::Wall as u8 || t == Tile::Void as u8 { top } else { 0 }).collect();
     }
     pub fn in_bounds(&self, x: i32, y: i32) -> bool {
         x >= 0 && y >= 0 && x < self.w && y < self.h
@@ -458,6 +466,14 @@ impl Dungeon {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fill_wall_tops_follows_the_tiles() {
+        let mut m = Map::new(3, 1);
+        m.tiles = vec![Tile::Wall as u8, Tile::Floor as u8, Tile::Void as u8];
+        m.fill_wall_tops(48);
+        assert_eq!(m.wall_top, [48, 0, 48]);
+    }
 
     /// Every `Tile`. `Tile` has no list of its own: the match stops compiling when a variant is added, and the
     /// array must then get it too, so no test using this list can skip the new tile.

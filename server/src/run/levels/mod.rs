@@ -72,7 +72,7 @@ macro_rules! dispatch {
 
 impl Level {
     pub fn build(seed: u64, choice: &LevelChoice, rng: &mut ChaCha8Rng) -> (Layout, Level) {
-        match choice {
+        let (mut layout, level) = match choice {
             LevelChoice::Dungeon { boss } => {
                 let (layout, d) = DungeonLevel::build(seed, *boss, rng);
                 (layout, Level::Dungeon(d))
@@ -81,7 +81,9 @@ impl Level {
                 let (layout, w) = WoodlandLevel::build(seed);
                 (layout, Level::Woodland(w))
             }
-        }
+        };
+        layout.map.fill_wall_tops(crate::dungeon::WALL_TOP);
+        (layout, level)
     }
 
     pub fn id(&self) -> LevelId {
@@ -139,6 +141,23 @@ mod tests {
     use crate::run::tests::test_run;
     use crate::run::Run;
     use rand::{RngExt, SeedableRng};
+
+    #[test]
+    fn every_level_sends_its_wall_tops() {
+        use crate::dungeon::{Tile, WALL_TOP};
+        for seed in 1..=5u64 {
+            for choice in [LevelChoice::Dungeon { boss: None }, LevelChoice::Woodland {}] {
+                let (layout, _) = Level::build(seed, &choice, &mut ChaCha8Rng::seed_from_u64(seed));
+                let m = &layout.map;
+                assert_eq!(m.wall_top.len(), (m.w * m.h) as usize);
+                for (i, &top) in m.wall_top.iter().enumerate() {
+                    let wall = m.tiles[i] == Tile::Wall as u8 || m.tiles[i] == Tile::Void as u8;
+                    assert_eq!(top != 0, wall);
+                    assert!(top == 0 || top == WALL_TOP);
+                }
+            }
+        }
+    }
 
     #[test]
     fn dungeon_build_matches_the_generator() {

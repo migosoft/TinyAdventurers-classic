@@ -338,6 +338,8 @@ impl Run {
     /// and rebuilds the light map (a door or wall changes what light reaches).
     pub fn set_tile(&mut self, x: i32, y: i32, t: crate::dungeon::Tile) {
         use crate::dungeon::Tile;
+        let is_wall = |t: u8| t == Tile::Wall as u8 || t == Tile::Void as u8;
+        debug_assert!(!is_wall(self.layout.map.get(x, y)) && !is_wall(t as u8), "set_tile never touches wall_top");
         let was_lava = self.layout.map.get(x, y) == Tile::Lava as u8;
         self.layout.map.set(x, y, t);
         self.event(Ev::Tile { x: x as u16, y: y as u16, v: t as u8 }, None);

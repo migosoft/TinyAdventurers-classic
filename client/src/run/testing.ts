@@ -56,6 +56,7 @@ export function startInfo(rows: string[], over: Partial<RunStartInfo> = {}): Run
     height,
     tiles,
     stone: new Uint8Array(0),
+    wall_top: new Uint8Array(width * height),
     tile_size: 16,
     you: 1,
     players: [{ ent: 1, name: 'Hero', class: 'Wizard', melee: 'KnightSword', ranged: null }],

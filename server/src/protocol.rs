@@ -193,6 +193,10 @@ pub struct RunStartInfo {
     #[serde(with = "serde_bytes")]
     #[ts(type = "Uint8Array")]
     pub stone: Vec<u8>,
+    /// The wall height of every tile (#450): one byte per tile, row-major, sixteenths of a tile, 0 = no wall.
+    #[serde(with = "serde_bytes")]
+    #[ts(type = "Uint8Array")]
+    pub wall_top: Vec<u8>,
     pub tile_size: u16,
     /// Entity id of the receiving player.
     pub you: u32,

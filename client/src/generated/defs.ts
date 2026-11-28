@@ -206,7 +206,8 @@ export const CONST = {
   "UNDER_SPEED": 0.35,
   "USE_REACH": 6.0,
   "VOLLEY_ARROWS": 3,
-  "VOLLEY_SPREAD": 0.5235987755982988
+  "VOLLEY_SPREAD": 0.5235987755982988,
+  "WALL_TOP": 32
 } as const;
 
 export const CLASSES = {
