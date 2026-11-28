@@ -23,7 +23,7 @@ function layer(hasSun: boolean, now?: () => number, withCast = false): { l: Tree
   const sun = hasSun ? new Scene() : null;
   const cast = withCast ? new Scene() : null;
   const made = { n: 0 };
-  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: hasSun });
+  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: hasSun });
   const l = new TreeLayer(scene, sun, cast, (palette, shared) => {
     made.n++;
     return treeMaterials({ lighting, sight: makeSight(), see: seeUniforms(), mask: new Texture(), palette, shared, hasSun, cast: withCast, brush: makeBrushUniforms() });

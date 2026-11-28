@@ -2,6 +2,7 @@
 // objects and shots, and a corridor behind a full-height wall where things walk for the see-through check. It runs on the real
 // path of a run: a synthetic `RunFrame` goes through `Figures3d`, its openers through `seenOpeners` (all visible here), and the
 // result into `FrameInput.see`. No server, no login.
+import { maxHeight } from './heights';
 import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND, LIGHT_KIND, SIDE } from '../generated/defs';
 import { LightField } from '../game/light';
 import type { PictureEv } from '../run/view';
@@ -537,7 +538,7 @@ export function createGalleryStage(assets: Assets, initial: { pitch: number; yaw
       let inView = 0;
       if (torch) {
         const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
-        const sel = selectLights([...staticCands(field, t), ...pass.out.lights], lightView(fp, cam), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap));
+        const sel = selectLights([...staticCands(field, t), ...pass.out.lights], lightView(fp, cam, maxHeight(map)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
         casters = selectCasters(fo.casters, lights, Math.min(CASTER_CAP, c.params.ccap));

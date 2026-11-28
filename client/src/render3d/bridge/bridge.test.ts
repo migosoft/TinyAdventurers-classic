@@ -158,7 +158,7 @@ describe('the bridge materials', () => {
   for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
     it(`${B.name}: the material builds, with the sun's light and the sight step`, () => {
       for (const sun of [true, false]) {
-        const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun });
+        const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun });
         const code = fragment(B, bridgeMaterial(lighting, makeSight()), { geometry: geometry() });
         expect(code).toContain('sightMode');
         expect(code).toContain('sightOrigin');

@@ -33,7 +33,7 @@ function rowsTexture(): DataTexture {
 }
 
 function make(hasSun: boolean, eyes?: EyeSpec | null) {
-  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: hasSun });
+  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: hasSun });
   const mats = figureMaterials({ lighting, sight: makeSight(), hasSun, rows: rowsTexture(), paint: new Texture(), stone: new Texture(), sky: new Texture(), shared: makeFigureShared(), idTex: new Texture(), ...(eyes !== undefined ? { eyes } : {}) });
   return { mats, lighting };
 }

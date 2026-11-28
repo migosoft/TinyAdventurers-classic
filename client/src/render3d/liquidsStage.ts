@@ -7,6 +7,7 @@
 // imp's drowning, their droplets through the effects); a pinned page steps it in its replay loop too, so the rings, splashes and bubbles of the last seconds show.
 // `&models=stag|deer|boar|bunny|wolf` (#357) lets that kind play all four roles, drawn as its 3D model (the stage makes a kit and ends it).
 // The run's own light list (torches, lava), the sight off, the game light; WASD pans a free camera.
+import { maxHeight } from './heights';
 import { KIND, LIGHT_KIND } from '../generated/defs';
 import type { PictureEv } from '../run/view';
 import { LightField } from '../game/light';
@@ -218,7 +219,7 @@ export function createLiquidsStage(assets: Assets, p: R3dParams, search: string,
       let lights: ReturnType<typeof selectLights>['list'] = [];
       let inView = 0;
       if (game) {
-        const sel = selectLights(staticCands(field, t), lightView(fp, cam), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap));
+        const sel = selectLights(staticCands(field, t), lightView(fp, cam, maxHeight(map)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
       }

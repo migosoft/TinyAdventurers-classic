@@ -1,30 +1,28 @@
-import { TILE_ID } from '../generated/defs';
 import type { TileMap } from '../sim/map';
 
-/** Height of a wall block in world units. */
-export const WALL_H = 2;
+/** The height texture stores wall_top (sixteenths of a tile) in an 8-bit channel; the shader reads r * HEIGHT_SCALE. */
+export const HEIGHT_SCALE = 255 / 16;
 
-/** Height of one tile: Wall and Void rise to WALL_H, every other tile is flat. */
-export function cellHeight(tile: number): number {
-  return tile === TILE_ID.Wall || tile === TILE_ID.Void ? WALL_H : 0;
+/** The tallest wall of the map in tiles; everything outside the map counts as this. */
+export function maxHeight(map: TileMap): number {
+  return map.maxTop / 16;
 }
 
-/** Tile height at a cell; everything outside the map counts as wall (TileMap.get gives Void there). */
+/** Wall height at a cell in tiles (0 on open ground); outside the map it is `maxHeight`. */
 export function heightAt(map: TileMap, x: number, z: number): number {
-  return cellHeight(map.get(x, z));
+  if (x < 0 || z < 0 || x >= map.w || z >= map.h) return maxHeight(map);
+  return map.wallTop[z * map.w + x] / 16;
 }
 
 /** The floor level at (x, z) that the wall cut's stub rises from. */
-// shortcut: one floor level (0) for the whole map; #450 replaces the body with the top of the span the hero stands on
+// shortcut: one floor level (0) for the whole map; a future layered-layout issue replaces the body with the top of the span the hero stands on
 export function floorAt(_map: TileMap, _x: number, _z: number): number {
   return 0;
 }
 
-/** round(height * 100) per tile, row by row; the shader reads r * 2.55. */
+/** A copy of the map's wall_top, row by row, for the height texture. */
 export function heightBytes(map: TileMap): Uint8Array {
-  const out = new Uint8Array(map.w * map.h);
-  for (let i = 0; i < out.length; i++) out[i] = Math.round(cellHeight(map.tiles[i]) * 100);
-  return out;
+  return map.wallTop.slice();
 }
 
 /** The wall a light hangs on: the point on the wall cell's edge and the normal into the room. wall 0: the tile's centre, normal 0. */

@@ -1,6 +1,7 @@
 // The 3D view of a run (#302): a `RunView` for the run session. The camera follows the own hero (or the spectated
 // teammate) or flies free, the figures and shots are cards (`Figures3d`), and the lights come from the page's parameters. The three.js
 // `View` comes and goes (a lost device), so it is attached and detached from outside.
+import { maxHeight } from './heights';
 import type { FrameBounds } from '../game/anim/pose';
 import { settleOwnAim } from '../run/aim';
 import { dir8 } from '../run/input';
@@ -509,7 +510,7 @@ export class RunView3d implements RunView {
         ...(this.cove ? this.cove.lights(c.now) : []),
         ...this.fxPass.out.lights,
       ];
-      const sel = selectLights(cands, lightView(fp, cam), focus, c.params.lcap);
+      const sel = selectLights(cands, lightView(fp, cam, maxHeight(this.map)), focus, c.params.lcap);
       lights = sel.list;
       casters = selectCasters(fo.casters, lights, c.params.ccap);
       assignSkips(lights, casters);

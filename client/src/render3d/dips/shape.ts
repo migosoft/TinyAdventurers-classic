@@ -1,5 +1,5 @@
 import { TILE_ID } from '../../generated/defs';
-import { cellHeight } from '../heights';
+import { heightAt } from '../heights';
 import type { TileMap } from '../../sim/map';
 import type { PondField } from '../pond/pondField';
 import { deepSlope } from '../pond/pondField';
@@ -32,7 +32,7 @@ export function dipOf(tile: number): DipKind {
 
 /** A height-0 cell that is a tile of dip kind `dip`, or has one among its eight neighbours (the rounded outline reaches into those): the cells a liquid's surface covers. */
 export function liquidCell(map: TileMap, x: number, z: number, dip: DipKind): boolean {
-  if (cellHeight(map.get(x, z)) !== 0) return false;
+  if (heightAt(map, x, z) !== 0) return false;
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
     if (dipOf(map.get(x + dx, z + dz)) === dip) return true;
   }
@@ -294,7 +294,7 @@ export function hidingHeightAt(map: TileMap, x: number, z: number): number {
 export function inDipMesh(map: TileMap, x: number, z: number): boolean {
   const t = map.get(x, z);
   if (dipOf(t) !== DIP.none) return true;
-  if (cellHeight(t) !== 0) return false;
+  if (heightAt(map, x, z) !== 0) return false;
   for (let dj = -1; dj <= 1; dj++) {
     for (let di = -1; di <= 1; di++) {
       if ((di || dj) && dipOf(map.get(x + di, z + dj)) !== DIP.none) return true;

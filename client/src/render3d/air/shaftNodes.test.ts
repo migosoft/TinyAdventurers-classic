@@ -9,7 +9,7 @@ import { SHAFT_GAIN, SHAFT_STEPS } from './shafts';
 
 function pass() {
   const tex = (): DataTexture => new DataTexture(new Float32Array(4 * 4 * 4), 4, 4, RGBAFormat, FloatType);
-  return makeShaftPass(makeLighting(tex(), { w: 4, h: 4 }, tex()), makeSight());
+  return makeShaftPass(makeLighting(tex(), { w: 4, h: 4, top: 2 }, tex()), makeSight());
 }
 
 describe('the shaft pass', () => {

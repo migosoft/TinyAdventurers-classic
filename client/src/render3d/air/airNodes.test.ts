@@ -17,7 +17,7 @@ const HAZE_ATTRS: [string, number][] = [['position', 3], ['sheet', 4]];
 
 function build(sun: boolean) {
   const heights = new DataTexture(new Uint8Array(12), 4, 3);
-  const lighting = makeLighting(heights, { w: 4, h: 3 }, new Texture(), { sun });
+  const lighting = makeLighting(heights, { w: 4, h: 3, top: 2 }, new Texture(), { sun });
   return airMaterials(lighting, makeSight(), { sun, toward: viewTowardUniform() });
 }
 

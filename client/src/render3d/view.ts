@@ -33,7 +33,7 @@ import {
 import type { StoneField } from './stone/field';
 import { sharpCopyNode } from './sharpCopy';
 import { snapGround, viewRay, type Cam } from './camera';
-import { WALL_H, cellHeight, floorAt as cutFloorAt, heightBytes } from './heights';
+import { floorAt as cutFloorAt, heightBytes, maxHeight } from './heights';
 import type { TileMap } from '../sim/map';
 import type { Dynamic, Quads } from './cards';
 import type { SightMask } from './sightmask';
@@ -425,7 +425,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const groundStart = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat, UnsignedByteType);
   pixelTexture(groundStart);
   const aw = assets.image.naturalWidth, ah = assets.image.naturalHeight;
-  const lighting = makeLighting(heights, map, atlas, { sun: world.painted, plants: !!world.cove });
+  const lighting = makeLighting(heights, { w: map.w, h: map.h, top: maxHeight(map) }, atlas, { sun: world.painted, plants: !!world.cove });
   // The see-through mask: a quarter of the scene's size, half floats (red: opening strength, green: depth, alpha: coverage), linear so the
   // discs' soft edges stay soft; resized in place (`setSize` keeps the texture object the wall shader holds).
   const mask = new RenderTarget(1, 1, { depthBuffer: false, type: HalfFloatType, format: RGBAFormat, magFilter: LinearFilter, minFilter: LinearFilter, generateMipmaps: false });
@@ -634,7 +634,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
     const i = cz * nx + cx;
     dropChunk(worldChunks, i);
     const c = buildChunk(map, world.painted, cx, cz, kit);
-    if (c.world.count > 0) worldChunks[i] = makeChunkMesh(c.world, cx, cz, WALL_H);
+    if (c.world.count > 0) worldChunks[i] = makeChunkMesh(c.world, cx, cz, maxHeight(map));
     dropChunk(dipChunks, i);
     const d = buildDipChunk(map, world.painted, cx, cz, kit.plan);
     if (d) dipChunks[i] = makeDipMesh(d);
@@ -682,11 +682,11 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const boxesOfWater = (): GroundBox[] => (waterBoxes ??= boxesOf(waterChunks));
   const boxesOfLava = (): GroundBox[] => (lavaBoxes ??= boxesOf(lavaChunks));
   // The ceiling only the mirror pass draws (#345): one quad over the map at the walls' height, facing down. A painted map has none: its water (#360) mirrors the sky where the mirror pass drew nothing.
-  const ceilingMat = world.painted ? null : ceilingMaterial(lighting, sight);
+  const ceilingMat = world.painted || maxHeight(map) === 0 ? null : ceilingMaterial(lighting, sight);
   let ceiling: Mesh | null = null;
   if (ceilingMat) {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array([0, WALL_H, 0, map.w, WALL_H, 0, map.w, WALL_H, map.h, 0, WALL_H, 0, map.w, WALL_H, map.h, 0, WALL_H, map.h]), 3));
+    const g = new BufferGeometry(), top = maxHeight(map);
+    g.setAttribute('position', new BufferAttribute(new Float32Array([0, top, 0, map.w, top, 0, map.w, top, map.h, 0, top, 0, map.w, top, map.h, 0, top, map.h]), 3));
     ceiling = new Mesh(g, ceilingMat);
     ceiling.frustumCulled = false;
     ceiling.layers.set(CEILING_LAYER);
@@ -1050,14 +1050,12 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       if (disposed || lost || x < 0 || z < 0 || x >= map.w || z >= map.h) return;
       const cell = z * map.w + x, was = builtTiles[cell];
       // The sheets' layout first (#380): a move (a face appeared or went; a door opening or closing is none) re-plans, and a StoneTooLargeError leaves the view as it was.
-      const moved = world.stone !== null && layoutMoved(map, x, z, was, keys);
+      const moved = world.stone !== null && layoutMoved(map, x, z, keys);
       const hadPuddles = kit.marks.puddles.length > 0;
       if (moved) {
         replan();
         coverLayer.rebuild(); // the cover stands on the new marks' floor
       }
-      (heights.image.data as Uint8Array)[cell] = Math.round(cellHeight(map.tiles[cell]) * 100);
-      heights.needsUpdate = true;
       builtTiles[cell] = map.tiles[cell];
       const dips = dipClassChanged(was, map.tiles[cell]);
       // The water's field around the cell (the rows `refreshWaterField` can change), only when the dip class changed (its kind, height

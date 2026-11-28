@@ -134,7 +134,8 @@ export class RunSession {
     this.now = deps.now ?? (() => performance.now() / 1000);
     const info = deps.info;
     const tiles = info.tiles instanceof Uint8Array ? info.tiles : Uint8Array.from(info.tiles as ArrayLike<number>);
-    this.map = new TileMap(info.width, info.height, new Uint8Array(tiles));
+    const wallTop = info.wall_top instanceof Uint8Array ? info.wall_top : Uint8Array.from(info.wall_top as ArrayLike<number>);
+    this.map = new TileMap(info.width, info.height, new Uint8Array(tiles), new Uint8Array(wallTop));
     for (const t of tiles) if (t === TILE_ID.DoorClosed) this.sealedCells++;
     this.myKind = CLASSES[deps.myClass].kind;
     this.pred = new Predictor(this.map, info.speed, info.abilities, info.fallback, info.spawn_x, info.spawn_y);

@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LIGHT_KIND, TILE_ID } from '../../generated/defs';
+import { CONST, LIGHT_KIND, TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
-import { WALL_H, heightAt } from '../heights';
+import { heightAt } from '../heights';
 import { LEVEL_STEP, floorBlockAt, ironPx, type Block } from './blocks';
 import { GRATE_DEPTH } from './laidMesh';
 import { FACE_H, FACE_W, FLAG, PAGE, decodeRelief } from './format';
@@ -14,6 +14,9 @@ import { noMarks, placeMarks, type Marks } from './place';
 import { planSheets } from './plan';
 import { floorHeight } from './shape';
 import { STONE_SEED, STONE_SPAWN, TORCH_TILES, stoneMap, zoneKinds } from './stoneMap';
+
+/** The wall height every test map is built with (the server's default). */
+const WALL_H = CONST.WALL_TOP / 16;
 
 // Heavy painting and meshing: well over vitest's 5 s default on a loaded machine (#402).
 vi.setConfig({ testTimeout: 30_000 });

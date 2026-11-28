@@ -4,7 +4,7 @@
 // Pure: no three.
 import type { TileMap } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
-import { WALL_H, heightAt } from '../heights';
+import { heightAt, maxHeight } from '../heights';
 import { FACE_H, FACE_W } from './format';
 import { KIND, SIDE_STEP, chunkBounds } from './grid';
 import { STONE_PX, type StoneField } from './field';
@@ -82,12 +82,13 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
   };
 
   /** A face of rock, one quad per tile of height; (ax, az) is the left edge end seen from outside. */
+  const top = maxHeight(map);
   const side = (x: number, z: number, s: number, h: number, hn: number, slot: FaceSlot): void => {
     const [dx, dz] = SIDE_STEP[s], [ax, az, bx, bz] = EDGE[s];
     for (let k = Math.floor(hn); k < h; k++) {
       const lo = Math.max(hn, k), hi = Math.min(h, k + 1);
       if (hi <= lo) continue;
-      const vt = slot.v + (WALL_H - hi) * (FACE_H / WALL_H), vb = slot.v + (WALL_H - lo) * (FACE_H / WALL_H);
+      const vt = slot.v + (top - hi) * (FACE_H / top), vb = slot.v + (top - lo) * (FACE_H / top);
       // u grows with world +x on sides 0 and 1, with +z on sides 2 and 3.
       const u = (px: number, pz: number): number => slot.u + (s < 2 ? px - x : pz - z) * FACE_W;
       const corner = (ex: number, ey: number, ez: number, v: number): Corner => {

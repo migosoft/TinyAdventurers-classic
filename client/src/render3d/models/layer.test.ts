@@ -57,7 +57,7 @@ const frame = (insts: FigureInst[]): FigureFrame => ({ insts, kit, built: [] });
 /** `hasSun`: the materials carry a sun material; `sunScene`: the layer is given a scene for it. */
 function layerOf(hasSun: boolean, withSunScene = hasSun): { layer: FigureLayer; scene: Scene; sunScene: Scene | null; idScene: Scene; made: number; models: FigureModel[] } {
   const scene = new Scene(), sunScene = withSunScene ? new Scene() : null, idScene = new Scene();
-  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: hasSun });
+  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: hasSun });
   const sight = makeSight();
   const looks = figureLooks();
   const out = { layer: null as unknown as FigureLayer, scene, sunScene, idScene, made: 0, models: [] as FigureModel[] };

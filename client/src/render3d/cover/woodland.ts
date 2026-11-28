@@ -16,7 +16,7 @@ const WET_LINE = 2;
 function remapped(map: TileMap, from: number[], to: number): TileMap {
   const tiles = map.tiles.slice();
   for (let i = 0; i < tiles.length; i++) if (from.includes(tiles[i])) tiles[i] = to;
-  return new TileMap(map.w, map.h, tiles);
+  return new TileMap(map.w, map.h, tiles, map.wallTop);
 }
 
 /** `shore`: the pond's drawn shore (#360), by default the field of `map` (the view's map); the painters' map copies carry none, so it is handed on. */

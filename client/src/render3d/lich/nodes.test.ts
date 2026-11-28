@@ -9,7 +9,7 @@ import { builtPoint, newBuiltBuf, type V3 } from '../built';
 import { CLAW_ORDER, YAW_TURN, lichMaterials } from './nodes';
 
 function make() {
-  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: false });
+  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
   // The real picture's kind of texture: filtered with mips (WGSL then samples with derivatives, which must not sit in a branch).
   const paint = imageTexture({ w: 2, h: 2, data: new Uint8Array(16) }, { mips: true });
   return lichMaterials({ lighting, sight: makeSight(), shared: makeFigureShared(), paint });

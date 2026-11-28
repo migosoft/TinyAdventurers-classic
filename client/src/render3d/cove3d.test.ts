@@ -80,7 +80,7 @@ describe('coveWillow', () => {
 describe('the cove tree in the colour pass without a sun', () => {
   for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
     it(`builds the willow's materials and the falling leaves for ${B.name}`, () => {
-      const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: false });
+      const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
       const mats = treeMaterials({ lighting, sight: makeSight(), see: seeUniforms(), mask: new Texture(), palette: new Texture(), shared: makeTreeShared(), hasSun: false, brush: makeBrushUniforms() });
       expect(mats.sun).toBeNull();
       const built = buildTree(coveWillow(room(1)));

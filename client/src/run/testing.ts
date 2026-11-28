@@ -1,7 +1,8 @@
 // Fakes for the run session's tests (and for a 3D view's tests): a net that
 // records what is sent, a HUD that records its calls, a view that records its
 // frames, and builders for a small run.
-import { TILE_ID } from '../generated/defs';
+import { CONST, TILE_ID } from '../generated/defs';
+import { wallTopsOf } from '../sim/map';
 import type { ClientMsg } from '../generated/ClientMsg';
 import type { ResolvedAbility } from '../generated/ResolvedAbility';
 import type { RunStartInfo } from '../generated/RunStartInfo';
@@ -56,7 +57,7 @@ export function startInfo(rows: string[], over: Partial<RunStartInfo> = {}): Run
     height,
     tiles,
     stone: new Uint8Array(0),
-    wall_top: new Uint8Array(width * height),
+    wall_top: wallTopsOf(tiles, CONST.WALL_TOP / 16),
     tile_size: 16,
     you: 1,
     players: [{ ent: 1, name: 'Hero', class: 'Wizard', melee: 'KnightSword', ranged: null }],

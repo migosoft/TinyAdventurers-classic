@@ -6,12 +6,12 @@ import { BRUSH_LANE, BRUSH_LANE_PLANTS, brushWalk, DEAD_TREE, KNIGHT_START, LEAF
 describe('the woodland stage map', () => {
   const map = woodlandStageMap();
 
-  it('is 40 x 26 tiles with Void beyond the edge rows', () => {
+  it('is 40 x 26 tiles with Thicket on the edge rows', () => {
     expect([map.w, map.h]).toEqual([40, 26]);
     expect([WOODLAND_W, WOODLAND_H]).toEqual([40, 26]);
     for (let x = 0; x < map.w; x++) {
-      expect(map.get(x, 0)).toBe(TILE_ID.Void);
-      expect(map.get(x, map.h - 1)).toBe(TILE_ID.Void);
+      expect(map.get(x, 0)).toBe(TILE_ID.Thicket);
+      expect(map.get(x, map.h - 1)).toBe(TILE_ID.Thicket);
     }
   });
 

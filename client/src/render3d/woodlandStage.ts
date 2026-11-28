@@ -2,6 +2,7 @@
 // north of it, the ground painted as in a run, a knight to walk with WASD, a few standing figures and a fireball circling, under the
 // sun and sky of the time of day (sun.ts): `?hour=` picks the hour, `?hourRate=` the pace (0 stops time),
 // `?wind=0` and `?clouds=0` switch those off. The daylight mist's sight mask runs around the knight as in a run.
+import { maxHeight } from './heights';
 import { ANIM, CONST, KIND, LEAF_PALETTE, LIGHT_KIND, SIDE } from '../generated/defs';
 import { DEFAULT_HAZE } from '../game/sightField';
 import type { MovingLight } from '../generated/MovingLight';
@@ -224,7 +225,7 @@ export function createWoodlandStage(assets: Assets, p: R3dParams, search: string
       let lights: ReturnType<typeof selectLights>['list'] = [];
       let inView = 0;
       if (game) {
-        const sel = selectLights([...movingCands([fireballAt(seconds)], [], () => null, seconds), ...pixie.lights(seconds)], lightView(fp, cam), viewer, Math.min(LIGHT_CAP, params.lcap));
+        const sel = selectLights([...movingCands([fireballAt(seconds)], [], () => null, seconds), ...pixie.lights(seconds)], lightView(fp, cam, maxHeight(map)), viewer, Math.min(LIGHT_CAP, params.lcap));
         lights = sel.list;
         inView = sel.inView;
       }

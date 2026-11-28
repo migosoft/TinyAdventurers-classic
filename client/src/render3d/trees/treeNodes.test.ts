@@ -41,7 +41,7 @@ function treeGeometry(): BufferGeometry {
 }
 
 function build(hasSun: boolean, cast = false): { mats: TreeMaterials; geometry: BufferGeometry } {
-  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: hasSun });
+  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: hasSun });
   const mats = treeMaterials({ lighting, sight: makeSight(), see: seeUniforms(), mask: new Texture(), palette: new Texture(), shared: makeTreeShared(), hasSun, cast, brush: makeBrushUniforms() });
   return { mats, geometry: treeGeometry() };
 }

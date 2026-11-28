@@ -22,7 +22,7 @@ describe('wall torches on a cut wall (#347)', () => {
   for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
     it(`${B.name}: the vertex stage of the holder and the flame reads the cut's uniforms`, () => {
       const t = new Texture(), sight = makeSight();
-      const l = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture());
+      const l = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture());
       const wm = worldMaterial(l, t, t, sight, makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1)), makeSheets(unplanned(), { size: 4096, layers: 256 }));
       const holder = holderMaterial(l, sight, wm.cut, wm.see);
       const flame = flameMaterial(sight, viewTowardUniform(), wm.cut, wm.see).material;

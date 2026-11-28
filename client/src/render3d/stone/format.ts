@@ -2,7 +2,7 @@
 
 /** A page of a sheet is one chunk: PAGE by PAGE px (16 tiles of 32 px). */
 export const PAGE = 512;
-/** A wall face's slot in a wall page: one tile wide, `WALL_H` (2) tiles tall, in px. */
+/** A wall face's slot in a wall page: one tile wide, `FACE_H` px tall (2 tiles at today's wall height). */
 export const FACE_W = 32, FACE_H = 64;
 
 /** What the relief's flag says about a texel: a joint or crack (embers and moss follow it), or the black of a crevice. */

@@ -22,7 +22,7 @@ function stub(): Lighting {
     cellH: () => float(0),
   } as unknown as Lighting;
 }
-const real = (sun: boolean): Lighting => makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun });
+const real = (sun: boolean): Lighting => makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun });
 const standIn = () => new DataTexture(new Uint8Array(4), 1, 1);
 
 describe('GH_MAX', () => {

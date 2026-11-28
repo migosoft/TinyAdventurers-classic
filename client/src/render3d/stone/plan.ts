@@ -3,7 +3,7 @@
 // (a wall cell and a side that borders a lower cell); a chunk owns whole wall pages of 16 by 8 slots, so a chunk's faces never share a page with another's.
 import { TILE_ID } from '../../generated/defs';
 import type { TileMap } from '../../sim/map';
-import { cellHeight, heightAt } from '../heights';
+import { heightAt } from '../heights';
 import { FACE_H, FACE_W, PAGE } from './format';
 import { CHUNK, SIDE_STEP, chunkGrid, chunksOfTile } from './grid';
 
@@ -29,7 +29,7 @@ export function groundNeeded(map: TileMap, cx: number, cz: number): boolean {
   const x1 = Math.min(map.w, (cx + 1) * CHUNK), z1 = Math.min(map.h, (cz + 1) * CHUNK);
   for (let z = cz * CHUNK; z < z1; z++) for (let x = cx * CHUNK; x < x1; x++) {
     const t = map.get(x, z);
-    if (t === TILE_ID.Wall || cellHeight(t) === 0) return true;
+    if (t === TILE_ID.Wall || heightAt(map, x, z) === 0) return true;
   }
   return false;
 }
@@ -92,12 +92,11 @@ export function planKeys(map: TileMap): string[] {
 }
 
 /**
- * Whether the tile change at (x, z) (it was tile `was`, the map holds the new one) moves the sheets' layout, so the plan, sheets and job are made
- * again: the cell's height changed, or a chunk it touches has other faces or gained or lost its ground page. A door opening or closing does not.
+ * Whether the tile change at (x, z) (the map holds the new tile) moves the sheets' layout, so the plan, sheets and job are made
+ * again: a chunk it touches has other faces or gained or lost its ground page. A door opening or closing does not.
  * `keys` are the plan's `planKeys`; on a move the caller makes new ones.
  */
-export function layoutMoved(map: TileMap, x: number, z: number, was: number, keys: readonly string[]): boolean {
-  if (cellHeight(was) !== heightAt(map, x, z)) return true;
+export function layoutMoved(map: TileMap, x: number, z: number, keys: readonly string[]): boolean {
   const { nx } = chunkGrid(map);
   return chunksOfTile(map, x, z).some(([cx, cz]) => planKey(map, cx, cz) !== keys[cz * nx + cx]);
 }

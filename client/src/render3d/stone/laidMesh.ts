@@ -7,7 +7,7 @@
 // that plane in tiles: a floor's height is y (never above 0), a wall's is how far it stands out of the cell's edge (never above 0 either).
 import type { TileMap } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
-import { WALL_H, heightAt } from '../heights';
+import { heightAt, maxHeight } from '../heights';
 import { COURSES, LEVEL_STEP, floorBlockAt, slabOf, wallBlockAt, type Block } from './blocks';
 import { FACE_H, FACE_W } from './format';
 import { CHUNK, KIND, SIDE_STEP } from './grid';
@@ -332,7 +332,7 @@ export function faceOf(c: Laid, x: number, z: number, s: number): FaceShape | nu
   const h = heightAt(c.map, x, z), hn = heightAt(c.map, x + SIDE_STEP[s][0], z + SIDE_STEP[s][1]);
   fs = null;
   if (h > 0 && hn < h) {
-    const face: Face = { x, z, side: s as 0 | 1 | 2 | 3 }, U0 = (s < 2 ? x : z) * STONE_PX, V0 = (WALL_H - h) * STONE_PX, V1 = (WALL_H - hn) * STONE_PX;
+    const face: Face = { x, z, side: s as 0 | 1 | 2 | 3 }, U0 = (s < 2 ? x : z) * STONE_PX, V0 = (maxHeight(c.map) - h) * STONE_PX, V1 = (maxHeight(c.map) - hn) * STONE_PX;
     fs = { face, h, hn, rock: rockWall(c.f, c.map, x, z), surfs: [] };
     courses: for (let k = 0; !fs.rock && k + 1 < COURSES.length; k++) {
       if (COURSES[k + 1] <= V0 || COURSES[k] >= V1) continue;
@@ -356,7 +356,7 @@ const surfAt = (fs: FaceShape, u: number, v: number): Surf | null => fs.surfs.fi
  */
 export function laidFace(c: Laid, fs: FaceShape, out: Out): void {
   const { x, z, side: s } = fs.face, [dx, dz] = SIDE_STEP[s], U0 = (s < 2 ? x : z) * STONE_PX, U1 = U0 + STONE_PX;
-  const V0 = (WALL_H - fs.h) * STONE_PX, V1 = (WALL_H - fs.hn) * STONE_PX, slot = c.plan.slotOf(fs.face);
+  const top = maxHeight(c.map), V0 = (top - fs.h) * STONE_PX, V1 = (top - fs.hn) * STONE_PX, slot = c.plan.slotOf(fs.face);
   /** The plane of the cell's edge the face looks out of. */
   const edge = (s < 2 ? z : x) + (s === 0 || s === 2 ? 1 : 0);
   const sp: Space = {
@@ -370,7 +370,7 @@ export function laidFace(c: Laid, fs: FaceShape, out: Out): void {
       return heightAt(c.map, bx, bz) < fs.h ? null : OUT; // an outer corner (its stones lie in the edge), or the wall goes on without a face
     },
     corner(u, v, h, su, sv, skirt) {
-      const y = WALL_H - v / STONE_PX, pos: Vec3 = s < 2 ? [u / STONE_PX, y, edge + dz * h] : [edge + dx * h, y, u / STONE_PX];
+      const y = top - v / STONE_PX, pos: Vec3 = s < 2 ? [u / STONE_PX, y, edge + dz * h] : [edge + dx * h, y, u / STONE_PX];
       const reach = -h + (skirt ? SKIRT_PUSH : 0), push: [number, number] = [dx * reach, dz * reach];
       if (skirt) {
         // both wall planes read the block's own px, whichever way the skirt faces

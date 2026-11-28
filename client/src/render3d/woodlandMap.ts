@@ -1,12 +1,12 @@
 // The map and the plants of the ?r3d=woodland stage (#306). Tile coordinates, x east, z south; the camera looks north at yaw 0.
 //
-//   z 0        Void (beyond the map's edge)
+//   z 0        Thicket (the map has no walls, so no Void border, #450)
 //   z 1..2     the forest edge: Thicket, with a bush on some tiles
 //   z 3        Trunk tiles with a tree on each, Floor between them
 //   z 4..13    grass; the shape row at z 10 (round, wide and tall trees at three seeds each)
 //   z 14..15   the road across the map
 //   z 16..24   grass; the willow at z 19 (x 36), the leaf row at z 22 (one tree at five leaf amounts) and the dead tree at z 22 (x 29)
-//   z 25       Void
+//   z 25       Thicket
 import { TILE_ID } from '../generated/defs';
 import type { PlantInfo } from '../generated/PlantInfo';
 import { PLANT_KINDS, type PlantKind } from './trees/kinds';
@@ -31,7 +31,7 @@ const BUSHES: [number, number][] = [[7, 2], [13, 1], [19, 2], [25, 1], [31, 2], 
 
 /**
  * The line-ups (tiles). Trees are about 5 tiles tall on the screen, so the rows keep that far apart: five round trees of one seed with leaf 0, 25, 50, 75
- * and 100, the dead tree and the willow south of the road (a row at the map's last row would hide its trunks behind the Void wall); round, wide and tall trees at three seeds each north of the road.
+ * and 100, the dead tree and the willow south of the road (a row at the map's last row would hide its trunks behind the last row's Thicket); round, wide and tall trees at three seeds each north of the road.
  */
 export const LEAF_ROW = { z: 22, xs: [3, 8, 13, 18, 23], seed: 301, leaf: [0, 25, 50, 75, 100] } as const;
 export const SHAPE_ROW = { z: 10, xs: [4, 8, 12, 17, 22, 27, 32, 35, 38], seeds: [311, 312, 313] } as const;
@@ -53,7 +53,7 @@ export function woodlandStageMap(brush = false): TileMap {
   const row = (z: number, tile: number): void => {
     tiles.fill(tile, z * WOODLAND_W, (z + 1) * WOODLAND_W);
   };
-  row(0, TILE_ID.Void);
+  row(0, TILE_ID.Thicket);
   row(1, TILE_ID.Thicket);
   row(2, TILE_ID.Thicket);
   for (const [, x] of TREES) tiles[TREE_Z * WOODLAND_W + x] = TILE_ID.Trunk;
@@ -63,7 +63,7 @@ export function woodlandStageMap(brush = false): TileMap {
   tiles[WILLOW.z * WOODLAND_W + WILLOW.x] = TILE_ID.Trunk;
   if (brush) tiles[BRUSH_LANE.tree.tz * WOODLAND_W + BRUSH_LANE.tree.tx] = TILE_ID.Trunk;
   for (const z of ROAD_ROWS) row(z, TILE_ID.Road);
-  row(WOODLAND_H - 1, TILE_ID.Void);
+  row(WOODLAND_H - 1, TILE_ID.Thicket);
   return new TileMap(WOODLAND_W, WOODLAND_H, tiles);
 }
 

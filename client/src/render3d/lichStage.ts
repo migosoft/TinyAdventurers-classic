@@ -9,6 +9,7 @@
 // `Figures3d.frame` in ms: seeded with the first sample after 30 frames of warm-up, exponential afterwards). `&at=` without `&t=` pins the page at 3 s.
 //
 // The hall itself (its map, torches, knight, frame loop and pinned replay) is `createHallStage`, which the demon's page shares (#379).
+import { maxHeight } from './heights';
 import { ANIM, EFFECT, FLAG, KIND, LIGHT_KIND, SIDE, TILE_ID } from '../generated/defs';
 import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
@@ -236,7 +237,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
       const dynamic: Dynamic = { cards: quadsOf(fo.cards), ghosts: quadsOf(fo.ghosts), decals: quadsOf(fo.decals), shadows: shadowsOf(fo.shadows), glows: glowsOf(fo.glows) };
       c.timer.lap('cards');
       let lights: Cand[] = [];
-      if (game) lights = selectLights([...staticCands(field, clock), ...pass.out.lights], lightView(fp, cam), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap)).list as Cand[];
+      if (game) lights = selectLights([...staticCands(field, clock), ...pass.out.lights], lightView(fp, cam, maxHeight(map)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap)).list as Cand[];
       const casters = game ? selectCasters(fo.casters, lights, Math.min(CASTER_CAP, c.params.ccap)) : [];
       assignSkips(lights, casters);
       c.timer.lap('lights');

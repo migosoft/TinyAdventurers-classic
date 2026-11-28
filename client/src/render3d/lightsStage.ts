@@ -3,6 +3,7 @@
 // beside the lava pool on a free light, without a torch model), a lava pool, a fireball, a frost bolt and an explosion flash. The lights go through
 // the run's own light-list functions (lights.ts): the static field, the moving lights, the choice for the shader's slots, the lava
 // texels. A knight walks a loop past the pillars so its shadow can be seen. V cycles the viewer's darkvision 0 / 50 / 100 %.
+import { maxHeight } from './heights';
 import { ANIM, CONST, KIND, LIGHT, LIGHT_KIND, SIDE } from '../generated/defs';
 import { nextDarkvision } from '../game/darkvisionSteps';
 import { LightField } from '../game/light';
@@ -174,7 +175,7 @@ export function createLightsStage(assets: Assets, p: R3dParams, search: string, 
       const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
       if (game) {
         const cands = [...staticCands(field, t), ...movingCands(movingAt(t), [], () => null, t)];
-        const sel = selectLights(cands, lightView(fp, cam), viewer, Math.min(LIGHT_CAP, c.params.lcap));
+        const sel = selectLights(cands, lightView(fp, cam, maxHeight(map)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
         // Only the cracks the viewer sees (as runView3d); the mask is up to date above.

@@ -1,6 +1,7 @@
 // The stage of the ?r3d=stone page (#380): the stonework's own level on the real code, no server. A knight walks with WASD.
 // `&stone=laid|rock|zones` (default: the map's own kinds), `&at=cave|border|hall|circle|mosaic|cave2|door|grate|torch|rocktorch|puddle` (puddle: just west of the puddle nearest the cave, #401), `&lamp=0` (the light that walks with the knight off),
 // `&break=1` (every crystal broken: its light is off and its cluster is stumps), `&t=<s>` shifts the clock of the lights' flicker and the puddles' drops; `&refl=0` turns the puddles' reflections off.
+import { maxHeight } from '../heights';
 import { LIGHT, LIGHT_KIND } from '../../generated/defs';
 import { LightField } from '../../game/light';
 import { closeCam, keysToWorld } from '../camera';
@@ -88,7 +89,7 @@ export function createStoneStage(assets: Assets, p: R3dParams, search: string): 
       const game = c.params.light === 'game';
       const ambient = game ? dungeonAmbient(c.params.amb) : WORK_AMBIENT;
       const lights = game
-        ? selectLights([...staticCands(field, t), ...movingCands(lamp ? [[scene.player.x * TILE, scene.player.z * TILE, LIGHT_KIND.Torch, LIGHT[LIGHT_KIND.Torch].colour]] : [], [], () => null, t)], lightView(footprint(cam, c.plan.halfW, c.plan.halfH), cam), cam, Math.min(LIGHT_CAP, c.params.lcap)).list
+        ? selectLights([...staticCands(field, t), ...movingCands(lamp ? [[scene.player.x * TILE, scene.player.z * TILE, LIGHT_KIND.Torch, LIGHT[LIGHT_KIND.Torch].colour]] : [], [], () => null, t)], lightView(footprint(cam, c.plan.halfW, c.plan.halfH), cam, maxHeight(map)), cam, Math.min(LIGHT_CAP, c.params.lcap)).list
         : [];
       c.timer.lap('lights');
       // The puddles' drops and the knight's feet in them, on the page's clock `t`.

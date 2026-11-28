@@ -10,7 +10,7 @@ import { DemonLayer } from './layer';
 type Mats = ReturnType<typeof demonMaterials>;
 const shared = makeFigureShared();
 const paint = new DataTexture(new Uint8Array(16), 2, 2, RGBAFormat, UnsignedByteType);
-const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: false });
+const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
 const make = (): Mats => demonMaterials({ lighting, sight: makeSight(), shared, paint, idTex: new Texture() });
 
 const inst = (owner: number, o: Partial<BuiltInst> = {}): BuiltInst => {

@@ -256,7 +256,7 @@ describe('buildDipChunk', () => {
     const kinds = [CH['.'], CH['.'], CH['#'], CH['~'], CH.C, CH.L];
     const N = 24;
     const m = filled(N, N);
-    for (let i = 0; i < N * N; i++) m.tiles[i] = kinds[Math.floor(rnd() * kinds.length)];
+    for (let i = 0; i < N * N; i++) m.set(i % N, Math.floor(i / N), kinds[Math.floor(rnd() * kinds.length)]);
     const c = buildDipChunk(m, false, 0, 0)!;
     const { position: p, normal: n } = c.arrays;
     let skirt = 0;

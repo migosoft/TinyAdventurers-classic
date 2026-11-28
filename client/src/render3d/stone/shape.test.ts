@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { LIGHT_KIND, TILE_ID } from '../../generated/defs';
+import { CONST, LIGHT_KIND, TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
-import { WALL_H, heightAt } from '../heights';
+import { heightAt } from '../heights';
 import { ROCK, stoneField } from './field';
 import { noMarks, placeMarks } from './place';
 import { REACH_MAX, floorHeight, stoneHeight } from './shape';
 import { CRYSTAL_TILES, STONE_SEED, STONE_SPAWN, stoneMap } from './stoneMap';
 import { PLATE_H, PLATE_W, PLATE_Y } from '../torch/torch';
+
+/** The wall height every test map is built with (the server's default). */
+const WALL_H = CONST.WALL_TOP / 16;
 
 /** A cave of 8 by 6 cells in solid rock, with a lone wall cell at (4, 4) and a group of two at (7, 5) and (8, 5). */
 function cave(): TileMap {

@@ -4,6 +4,7 @@
 // The page keeps its own `SunLook` (the shared `sunLook` stays the run's). Keys: 2 second crack, R reroll (new ids, so new looks),
 // V vary on/off. URL: second=1, vary=0 and, with vary=0, shape, patch, slant, from, clouds, often, height, style, rays, glow;
 // `shafts=0` turns the shafts off. WASD pans a free camera.
+import { maxHeight } from './heights';
 import { ANIM, CONST, KIND, LIGHT, LIGHT_KIND, SIDE } from '../generated/defs';
 import { LightField } from '../game/light';
 import { DEFAULT_HAZE } from '../game/sightField';
@@ -175,7 +176,7 @@ export function createSunlightStage(assets: Assets, p: R3dParams, search: string
       if (game) {
         // The cracks the viewer sees (as runView3d), and the torch and the bounce fill of each crack as lights.
         cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, look).map((l) => crackOf(l, look, c.now));
-        const sel = selectLights(staticCands(field, c.now, look), lightView(fp, cam), viewer, Math.min(LIGHT_CAP, c.params.lcap));
+        const sel = selectLights(staticCands(field, c.now, look), lightView(fp, cam, maxHeight(map)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
       }

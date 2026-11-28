@@ -9,7 +9,7 @@ import { cloudAt, lookFor, sunLook, type SunLook } from '../game/sunmath';
 import type { EntState } from '../game/world';
 import type { TileMap } from '../sim/map';
 import { groundAt, type Cam } from './camera';
-import { WALL_H, wallOf } from './heights';
+import { wallOf } from './heights';
 import type { Light } from './light';
 import { flameMid } from './torch/torch';
 import { CRYSTAL_RATE, CRYSTAL_STAND, CRYSTAL_Y } from './stone/crystals';
@@ -175,8 +175,8 @@ export function raised(fp: Footprint, cam: Cam, top: number): Footprint {
  * The ground whose lights the screen can show (#326): the footprint raised to the wall tops, so a torch just below the bottom
  * edge stays in the list while a wall top it lights is on screen.
  */
-export function lightView(fp: Footprint, cam: Cam): Footprint {
-  return raised(fp, cam, WALL_H);
+export function lightView(fp: Footprint, cam: Cam, top: number): Footprint {
+  return raised(fp, cam, top);
 }
 
 /** The lights that reach the footprint (reach = radius + `LIGHT_MARGIN`), most important first, at most `cap`; `inView` counts all that reach. */

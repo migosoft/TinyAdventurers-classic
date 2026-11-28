@@ -10,7 +10,7 @@ import { LichLayer } from './layer';
 const CLAW_LAYER = 1;
 const shared = makeFigureShared();
 const paint = new DataTexture(new Uint8Array(16), 2, 2, RGBAFormat, UnsignedByteType);
-const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: false });
+const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
 const made: LichMaterials[] = [];
 const make = (): LichMaterials => { const m = lichMaterials({ lighting, sight: makeSight(), shared, paint }); made.push(m); return m; };
 

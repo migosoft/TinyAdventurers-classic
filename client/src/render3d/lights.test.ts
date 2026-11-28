@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { LIGHT, LIGHT_KIND, TILE_ID } from '../generated/defs';
+import { CONST, LIGHT, LIGHT_KIND, TILE_ID } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { MovingLight } from '../generated/MovingLight';
 import { LightField } from '../game/light';
 import { sunLook } from '../game/sunmath';
 import { TileMap } from '../sim/map';
 import { project, type Cam } from './camera';
-import { WALL_H, wallOf } from './heights';
+import { wallOf } from './heights';
 import { flameMid } from './torch/torch';
 import { CARRY_PX, BOUNCE_GAIN, BOUNCE_Y, FLASH_Y, LIGHT_MARGIN, assignSkips, selectCasters, type ShadowCaster, footprint, lavaTexels, lightView, lightFlicker, lightRgb, movingCands, selectLights, staticCands, type Cand } from './lights';
+
+/** The wall height every test map is built with (the server's default). */
+const WALL_H = CONST.WALL_TOP / 16;
 
 const mapOf = (rows: string[]): TileMap => {
   const w = rows[0].length;
@@ -199,7 +202,7 @@ describe('lightView', () => {
   it('grows the footprint toward the camera by the wall top on the bottom edge', () => {
     const cam: Cam = { x: 10, z: 10, pitch: Math.PI / 3, yaw: 0 };
     const fp = footprint(cam, 8, 4);
-    const lv = lightView(fp, cam);
+    const lv = lightView(fp, cam, WALL_H);
     expect(lv.x0).toBeCloseTo(fp.x0, 6);
     expect(lv.x1).toBeCloseTo(fp.x1, 6);
     expect(lv.z0).toBeCloseTo(fp.z0, 6);
@@ -208,10 +211,15 @@ describe('lightView', () => {
     const top = project(cam, 10, WALL_H, lv.z1);
     expect(top.sy).toBeCloseTo(-4, 6);
   });
+  it('does not grow for a map without walls (#450)', () => {
+    const cam: Cam = { x: 10, z: 10, pitch: Math.PI / 3, yaw: 0 };
+    const fp = footprint(cam, 8, 4);
+    expect(lightView(fp, cam, 0)).toEqual(fp);
+  });
   it('grows toward the camera at a turned view', () => {
     const cam: Cam = { x: 10, z: 10, pitch: Math.PI / 3, yaw: Math.PI / 2 };
     const fp = footprint(cam, 8, 4);
-    const lv = lightView(fp, cam);
+    const lv = lightView(fp, cam, WALL_H);
     expect(lv.x0).toBeCloseTo(fp.x0 - grow, 6);
     expect(lv.x1).toBeCloseTo(fp.x1, 6);
     expect(lv.z0).toBeCloseTo(fp.z0, 6);
@@ -222,7 +230,7 @@ describe('lightView', () => {
     const fp = footprint(cam, 8, 4);
     const torch: Cand = { id: 's1', kind: 0, carrier: -1, x: 10, y: 1, z: fp.z1 + 4, radius: 3, r: 1, g: 0, b: 0, shadow: true, skip: -1, base: 1 };
     expect(selectLights([torch], fp, { x: 10, z: 10 }, 16).list).toEqual([]);
-    expect(selectLights([torch], lightView(fp, cam), { x: 10, z: 10 }, 16).list.map((c) => c.id)).toEqual(['s1']);
+    expect(selectLights([torch], lightView(fp, cam, WALL_H), { x: 10, z: 10 }, 16).list.map((c) => c.id)).toEqual(['s1']);
   });
 });
 

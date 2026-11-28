@@ -3,6 +3,7 @@
 // A group of rows is shown side by side; the page runs them through `galleryFrame`, `Figures3d.frame` and the same `Effects3d.frame`
 // as a run (`FxPass`). The clock is the page's own: `&t=<s>` pins it (the same picture again), `&fx=<group>` picks the group,
 // `Slow` runs it five times slower, `Cast now` restarts every row. Each later task of #308 adds its rows to `FX_ROWS`.
+import { maxHeight } from './heights';
 import { ANIM, EFFECT, EFFECT_LOOK, FLAG, KIND, LIGHT_KIND, RUNE_LOOK, SIDE, TILE_ID } from '../generated/defs';
 import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
@@ -529,7 +530,7 @@ export function createFxStage(assets: Assets, p: R3dParams, search: string, host
       let lights: Cand[] = [];
       if (game) {
         const cands = [...staticCands(field, t), ...pass.out.lights];
-        lights = selectLights(cands, lightView(footprint(cam, c.plan.halfW, c.plan.halfH), cam), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap)).list as Cand[];
+        lights = selectLights(cands, lightView(footprint(cam, c.plan.halfW, c.plan.halfH), cam, maxHeight(map)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap)).list as Cand[];
       }
       const casters = game ? selectCasters(fo.casters, lights, Math.min(CASTER_CAP, c.params.ccap)) : [];
       assignSkips(lights, casters);

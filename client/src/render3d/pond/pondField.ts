@@ -317,7 +317,7 @@ function deckOf(b: BridgeInfo): Deck {
 
 /** A copy of the map for drawing: a bridge's tiles are ShallowWater, so the bed and the water run on under the deck. */
 export function pondViewMap(rules: TileMap, pond: PondInfo): TileMap {
-  const view = new TileMap(rules.w, rules.h, rules.tiles.slice());
+  const view = new TileMap(rules.w, rules.h, rules.tiles.slice(), rules.wallTop);
   for (const b of pond.bridges) {
     const [x, z, w, h] = b.rect;
     for (let j = z; j < z + h; j++) for (let i = x; i < x + w; i++) view.set(i, j, TILE_ID.ShallowWater);

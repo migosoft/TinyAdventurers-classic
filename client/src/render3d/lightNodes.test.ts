@@ -6,9 +6,9 @@ import { GLINT, makeLighting } from './lightNodes';
 import { fragment, type Builder } from './shaderCode.testutil';
 
 /** The fragment shader of a material lit by `lightAt` (a card's options: its own slot, the dark flag). */
-function lightFragment(B: Builder, withSun = false, compare = false, plants = false): string {
+function lightFragment(B: Builder, withSun = false, compare = false, plants = false, top = 2): string {
   const tex = (): DataTexture => new DataTexture(new Float32Array(4 * 4 * 4), 4, 4, RGBAFormat, FloatType);
-  const lighting = makeLighting(tex(), { w: 4, h: 4 }, tex(), { sun: withSun, plants });
+  const lighting = makeLighting(tex(), { w: 4, h: 4, top }, tex(), { sun: withSun, plants });
   const m = new MeshBasicNodeMaterial();
   m.colorNode = vec4(lighting.lightAt(positionWorld, vec3(0, 1, 0), float(0.5), { self: float(0), darkOnly: float(0), ...(withSun ? { sun: { Ps: positionWorld, ndl: float(1) } } : {}) }).rgb, 1);
   return fragment(B, m, { compare });
@@ -58,7 +58,7 @@ describe('the lighting shader', () => {
     });
 
     it(`${B.name}: lightAt takes no selfFoot: a plant's own shadow falls on it`, () => {
-      const lighting = makeLighting(new DataTexture(new Float32Array(64), 4, 4, RGBAFormat, FloatType), { w: 4, h: 4 }, new DataTexture(new Float32Array(64), 4, 4, RGBAFormat, FloatType));
+      const lighting = makeLighting(new DataTexture(new Float32Array(64), 4, 4, RGBAFormat, FloatType), { w: 4, h: 4, top: 2 }, new DataTexture(new Float32Array(64), 4, 4, RGBAFormat, FloatType));
       // @ts-expect-error selfFoot is gone from the options (the compile is the check)
       lighting.lightAt(positionWorld, vec3(0, 1, 0), 0.5, { selfFoot: vec2(1, 2) });
     });
@@ -105,10 +105,19 @@ describe('the lighting shader', () => {
   }
 });
 
+describe('the sun march reaches the map\'s tallest wall (#450)', () => {
+  for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
+    it(`${B.name}: a map without walls builds, and the march height follows top`, () => {
+      expect(lightFragment(B, true, false, false, 0)).toMatch(/0\.1\b/);
+      expect(lightFragment(B, true, false, false, 4)).toMatch(/4\.1\b/);
+    });
+  }
+});
+
 describe('the lava light', () => {
   const tex = (): DataTexture => new DataTexture(new Float32Array(4 * 4 * 4), 4, 4, RGBAFormat, FloatType);
   const code = (B: Builder): string => {
-    const lighting = makeLighting(tex(), { w: 4, h: 4 }, tex());
+    const lighting = makeLighting(tex(), { w: 4, h: 4, top: 2 }, tex());
     const m = new MeshBasicNodeMaterial();
     // An upward face: the surface the lava cell's own glow used to be added on.
     m.colorNode = vec4(lighting.lightAt(positionWorld, vec3(0, 1, 0), float(0.5)).rgb, 1);
@@ -131,7 +140,7 @@ describe('the lava light', () => {
 describe('finish', () => {
   const finished = (B: Builder, grey?: unknown): string => {
     const tex = (): DataTexture => new DataTexture(new Float32Array(4 * 4 * 4), 4, 4, RGBAFormat, FloatType);
-    const lighting = makeLighting(tex(), { w: 4, h: 4 }, tex());
+    const lighting = makeLighting(tex(), { w: 4, h: 4, top: 2 }, tex());
     const m = new MeshBasicNodeMaterial();
     const lit = { rgb: vec3(positionWorld), dv: float(0.5) };
     m.colorNode = vec4(lighting.finish(vec3(0.25, 0.5, 0.75), lit, grey), 1);
@@ -152,7 +161,7 @@ describe('finish', () => {
 describe('glintAt', () => {
   const tex = (): DataTexture => new DataTexture(new Float32Array(4 * 4 * 4), 4, 4, RGBAFormat, FloatType);
   const glintCode = (B: Builder): string => {
-    const lighting = makeLighting(tex(), { w: 4, h: 4 }, tex());
+    const lighting = makeLighting(tex(), { w: 4, h: 4, top: 2 }, tex());
     const m = new MeshBasicNodeMaterial();
     m.colorNode = vec4(lighting.glintAt(positionWorld, vec3(0, 1, 0), vec3(0, 0.6, 0.8)), 1);
     return fragment(B, m);

@@ -20,7 +20,7 @@ import { bushelMaterial, coverSheetMaterial, makeCoverShared } from './cover/cov
 
 const lit = (plants = false) => {
   const heights = new DataTexture(new Uint8Array(12), 4, 3);
-  return makeLighting(heights, { w: 4, h: 3 }, new Texture(), { plants });
+  return makeLighting(heights, { w: 4, h: 3, top: 2 }, new Texture(), { plants });
 };
 
 // The air's vertex layouts (airQuads.ts); the builders read the attributes from the geometry.

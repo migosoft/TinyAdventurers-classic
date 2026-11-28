@@ -6,7 +6,7 @@ import { DV_DARK, EDGE } from '../game/light';
 import { AMBIENT, DV_EYE, DV_FADE, DV_MARGIN, LIGHT_CAP, packLights, type Light } from './light';
 import { makeCracks, type Cracks } from './air/crackNodes';
 import { CRACK_CAP } from './air/cracks';
-import { WALL_H } from './heights';
+import { HEIGHT_SCALE } from './heights';
 import { CASTER_CAP, LIGHT_MARGIN, type ShadowCaster } from './lights';
 import { makeSunLight, type SunLight } from './sunNodes';
 import { makePlantShadow, type PlantShadow } from './plantShadowNodes';
@@ -80,7 +80,7 @@ export interface Lighting {
 }
 
 /** `opts.sun`: the world has a sun (a woodland): `lightAt` then takes its `sun` option. Without it the shaders carry nothing of the sun. `opts.plants`: the world has a cove: the light and crack loops look up the plants' depth tiles (#333). */
-export function makeLighting(heightTex: DataTexture, map: { w: number; h: number }, atlas: Texture, opts: { sun?: boolean; plants?: boolean } = {}): Lighting {
+export function makeLighting(heightTex: DataTexture, map: { w: number; h: number; top: number }, atlas: Texture, opts: { sun?: boolean; plants?: boolean } = {}): Lighting {
   // The casters: (x, z, w, y0), (y1, 0, 0, 0) and the atlas rect (u0, v0, u1, v1) per slot; w 0 ends the list.
   const cA = sharedArray(Array.from({ length: CASTER_CAP }, () => new Vector4()), 'vec4');
   const cB = sharedArray(Array.from({ length: CASTER_CAP }, () => new Vector4()), 'vec4');
@@ -95,7 +95,7 @@ export function makeLighting(heightTex: DataTexture, map: { w: number; h: number
   const cellH = (cell: N): N => {
     const x = int(min(max(float(cell.x), 0), map.w - 1));
     const z = int(min(max(float(cell.y), 0), map.h - 1));
-    return textureLoad(heightTex, ivec2(x, z)).x.mul(2.55);
+    return textureLoad(heightTex, ivec2(x, z)).x.mul(HEIGHT_SCALE);
   };
 
   // 1 when nothing stands between P and L, else 0: a walk over the map's cells along the segment.
@@ -209,8 +209,8 @@ export function makeLighting(heightTex: DataTexture, map: { w: number; h: number
   const sunVis = (P: N, dir: N, self: N, slot: N): N => Fn(() => {
     const v = float(1).toVar();
     const sl = int(slot).toVar(); // a variable: the slot is the caller's loop index
-    If(P.y.lessThan(WALL_H + 0.05), () => {
-      v.assign(wallVis(P, P.add(dir.mul(float(WALL_H + 0.1).sub(P.y).div(dir.y)))));
+    If(P.y.lessThan(map.top + 0.05), () => {
+      v.assign(wallVis(P, P.add(dir.mul(float(map.top + 0.1).sub(P.y).div(dir.y)))));
     });
     If(v.greaterThan(0.5), () => {
       v.assign(cardVis(P, P.add(dir.mul(9)), self, float(-1)));

@@ -3,7 +3,7 @@ import { attribute, float, max, min, mix, positionWorld, sin, smoothstep, step, 
 import { TILE_ID } from '../generated/defs';
 import type { Sight } from './sightNodes';
 import type { TileMap } from '../sim/map';
-import { WALL_H, heightAt } from './heights';
+import { heightAt, maxHeight } from './heights';
 import { pushQuad, KIND } from './worldMesh';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -91,13 +91,13 @@ export function sealedCells(map: TileMap): [number, number][] {
 }
 
 /**
- * A box of WALL_H per DoorClosed cell: its top, and a side toward every neighbour that is lower than WALL_H and not DoorClosed.
+ * A box as tall as the map's tallest wall per DoorClosed cell: its top, and a side toward every neighbour that is lower and not DoorClosed.
  * 6 vertices per quad; a side is three quads (a rim band of 1 px at the floor, the middle, a rim band at the top) so that `edge`
- * (1 on a rim band, else 0) needs no interpolation. `y01` is the height over WALL_H.
+ * (1 on a rim band, else 0) needs no interpolation. `y01` is the height over that.
  */
 export function buildField(map: TileMap): { position: Float32Array; edge: Float32Array; y01: Float32Array; count: number } {
   const sink = { position: [] as number[], uv: [] as number[], normal: [] as number[], kind: [] as number[] };
-  const H = WALL_H;
+  const H = maxHeight(map);
   for (const [x, z] of sealedCells(map)) {
     pushQuad(sink, [[x, H, z, 0, 0], [x + 1, H, z, 0, 0], [x + 1, H, z + 1, 0, 0], [x, H, z + 1, 0, 0]], [0, 1, 0], KIND.top);
     // dx, dz, then the edge ends (left and right seen from outside)

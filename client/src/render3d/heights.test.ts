@@ -1,24 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { TILE_ID } from '../generated/defs';
-import { WALL_H, cellHeight, floorAt, heightAt, heightBytes, wallOf } from './heights';
+import { CONST, TILE_ID } from '../generated/defs';
+import { TileMap, wallTopsOf } from '../sim/map';
+import { floorAt, heightAt, heightBytes, maxHeight, wallOf } from './heights';
 import { parseMap } from './demoMap';
 
+const grid = (rows: string[], h: number) => {
+  const tiles = Uint8Array.from(rows.join(''), (c) => (c === '#' ? TILE_ID.Wall : TILE_ID.Floor));
+  return new TileMap(rows[0].length, rows.length, tiles, wallTopsOf(tiles, h));
+};
+
 describe('heights', () => {
-  it('gives Wall and Void the wall height and every other tile none', () => {
-    for (const [name, id] of Object.entries(TILE_ID)) {
-      const want = name === 'Wall' || name === 'Void' ? WALL_H : 0;
-      expect(cellHeight(id), name).toBe(want);
-    }
-    expect(WALL_H).toBe(2);
+  it('heightAt reads wall_top', () => {
+    const m = grid(['#.#', '###'], 4);
+    expect(heightAt(m, 0, 0)).toBe(4);
+    expect(heightAt(m, 1, 0)).toBe(0);
+    expect(heightAt(m, -1, 0)).toBe(4);
+    expect(maxHeight(m)).toBe(4);
   });
 
-  it('counts everything outside the map as wall', () => {
-    const m = parseMap(['#.']);
-    expect(heightAt(m, -1, 0)).toBe(2);
-    expect(heightAt(m, 0, 0)).toBe(2);
-    expect(heightAt(m, 1, 0)).toBe(0);
-    expect(heightAt(m, 2, 0)).toBe(2);
-    expect(heightAt(m, 1, 1)).toBe(2);
+  it('a map without walls is flat outside too', () => {
+    const m = grid(['..', '..'], 4);
+    expect(maxHeight(m)).toBe(0);
+    expect(heightAt(m, -1, 5)).toBe(0);
+  });
+
+  it('refuses a wall_top of the wrong length', () => {
+    expect(() => new TileMap(2, 1, new Uint8Array(2), new Uint8Array(1))).toThrow();
   });
 
   it('has one floor level for now: 0 on a floor, a wall and outside the map (#347)', () => {
@@ -36,7 +43,8 @@ describe('heights', () => {
     expect(wallOf({ ...at, wall: 0 })).toEqual({ x: 4.5, z: 6.5, nx: 0, nz: 0 });
   });
 
-  it('packs heights into bytes, row by row', () => {
-    expect(heightBytes(parseMap(['#.']))).toEqual(new Uint8Array([200, 0]));
+  it('heightBytes copies wall_top', () => {
+    expect(heightBytes(parseMap(['#.']))).toEqual(new Uint8Array([CONST.WALL_TOP, 0]));
+    expect(heightBytes(grid(['#.'], 3))).toEqual(new Uint8Array([48, 0]));
   });
 });

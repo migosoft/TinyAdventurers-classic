@@ -89,7 +89,7 @@ function shapeFor(f: StoneField, map: TileMap, marks: Marks, skip?: Skip): Shape
 }
 
 /**
- * The stone's height at a point (tiles): 0 or below on open ground (unevenness, basins, crevices), up to WALL_H inside a wall cell. Blended
+ * The stone's height at a point (tiles): 0 or below on open ground (unevenness, basins, crevices), up to the wall's height inside a wall cell. Blended
  * with the upright laid face by `rockAmount`. `skip`: the cells another mesh draws, as `buildStoneChunk` is given them (the woodland's ground).
  */
 export function stoneHeight(f: StoneField, map: TileMap, marks: Marks, x: number, z: number, skip?: Skip): number {

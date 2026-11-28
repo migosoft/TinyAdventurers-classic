@@ -41,6 +41,15 @@ describe('RunStarted stone kinds (#380)', () => {
   });
 });
 
+describe('RunStarted wall_top (#450)', () => {
+  it('the map keeps the server bytes; a wrong length throws', () => {
+    const { session } = make({ wall_top: Uint8Array.from([48, 0, 0, 0, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) });
+    expect(session.map.wallTop[0]).toBe(48);
+    expect(session.map.maxTop).toBe(48);
+    expect(() => make({ wall_top: new Uint8Array(0) })).toThrow(/wall_top/);
+  });
+});
+
 describe('RunSession start (#322)', () => {
   it('sends no Input and predicts nothing before RunBegins, then runs', () => {
     const net = fakeNet();
