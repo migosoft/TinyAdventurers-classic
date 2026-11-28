@@ -36,7 +36,7 @@ export function wallOf(l: { x: number; y: number; wall: number }): { x: number; 
 /** `&wallh=<tiles>` on a dev page: a number above 0 and at most 255/16 (the byte's range), else undefined. */
 export function wallhParam(q: URLSearchParams): number | undefined {
   const v = q.get('wallh'), n = v === null || v === '' ? NaN : Number(v);
-  return n > 0 && n <= 255 / 16 ? n : undefined;
+  return Math.round(n * 16) >= 1 && n <= 255 / 16 ? n : undefined;
 }
 
 /** The map with every wall at `wallh` tiles: a dev page calls it once its tiles are final (`set()` would reset the bytes). No `wallh`: the map itself. */

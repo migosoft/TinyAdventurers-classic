@@ -4,7 +4,7 @@ import { TileMap } from '../../sim/map';
 import { heightAt, withHeight } from '../heights';
 import { ROCK, stoneField } from './field';
 import { noMarks, placeMarks } from './place';
-import { REACH_MAX, floorHeight, stoneHeight, type RockLean } from './shape';
+import { REACH, REACH_MAX, floorHeight, stoneHeight, type RockLean } from './shape';
 import { CRYSTAL_TILES, STONE_SEED, STONE_SPAWN, stoneMap } from './stoneMap';
 import { PLATE_H, PLATE_W, PLATE_Y } from '../torch/torch';
 
@@ -92,8 +92,10 @@ describe('rock lean', () => {
       const s = tall(4, 'spread'), t = tall(4, 'foot');
       expect(stoneHeight(s.f, s.m, none, 1, z)).toBe(4);
       expect(stoneHeight(t.f, t.m, none, 1, z)).toBe(4);
-      expect(stoneHeight(t.f, t.m, none, 2 - 0.02, z)).toBeLessThanOrEqual(2.05);
-      expect(stoneHeight(s.f, s.m, none, 2 - 0.02, z)).toBeGreaterThan(stoneHeight(t.f, t.m, none, 2 - 0.02, z));
+      // a quarter of the reach in
+      const x = 2 - REACH * 0.25;
+      expect(stoneHeight(t.f, t.m, none, x, z)).toBeLessThanOrEqual(2.05);
+      expect(stoneHeight(s.f, s.m, none, x, z)).toBeGreaterThan(stoneHeight(t.f, t.m, none, x, z));
     }
   });
 });

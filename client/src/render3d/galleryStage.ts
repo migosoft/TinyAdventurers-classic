@@ -457,7 +457,7 @@ export function createGalleryStage(assets: Assets, initial: { pitch: number; yaw
   const map = withHeight(GALLERY.map, wallhParam(new URLSearchParams(search)));
   const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map) };
   const stoneRun = makeStoneRun(world, { x: map.w / 2, z: map.h / 2 });
-  const figures = new Figures3d(galleryInit(), assets.frames, atlasBounds(assets.image, assets.frames));
+  const figures = new Figures3d({ ...galleryInit(), map }, assets.frames, atlasBounds(assets.image, assets.frames));
   const water = new Water3d(map);
   // One kit for the stage, kept across a rebuilt view (the new layer draws from its cached models).
   const kit = deps.kit ?? createStageKit(assets);

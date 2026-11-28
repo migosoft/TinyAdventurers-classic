@@ -47,7 +47,7 @@ describe('heights', () => {
     const p = (v: string) => wallhParam(new URLSearchParams(`wallh=${v}`));
     expect(p('3')).toBe(3);
     expect(p('2.5')).toBe(2.5);
-    for (const v of ['0', '-1', 'x', '16', '']) expect(p(v)).toBeUndefined();
+    for (const v of ['0', '-1', 'x', '16', '', '0.01']) expect(p(v)).toBeUndefined();
     expect(wallhParam(new URLSearchParams(''))).toBeUndefined();
   });
 
