@@ -156,7 +156,7 @@ export function dipMaterial(lighting: Lighting, groundStart: Texture, sight: Sig
   const dip = attribute('dip', 'float');
   const normal = attribute('normal', 'vec3');
   // The floor above the lip reads the ground sheet through the vertex attribute `sheet` (no wall reads: the skirts read the ground too).
-  const flat = flatTexel(sheets, groundStart, kind, false);
+  const flat = flatTexel(sheets, groundStart, kind, false, 64); // faces are off: the height is unused
   const time = uniform(0);
 
   const wp = positionWorld;

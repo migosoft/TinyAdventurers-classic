@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { LIGHT_KIND, TILE_ID } from '../../generated/defs';
 import { LightField, type StaticLight } from '../../game/light';
 import { HEIGHT_RANGE, cloudAt, lookFor, sunLook } from '../../game/sunmath';
-import { TILE, TileMap } from '../../sim/map';
+import { TILE, TileMap, wallTopsOf } from '../../sim/map';
+import { maxHeight } from '../heights';
 import { View } from '../../sim/view';
 import { SightMask, type SightLook } from '../sightmask';
 import { CHASM_BED } from '../dips/shape';
@@ -17,8 +18,8 @@ function plain(over: Partial<Crack> = {}): Crack {
 
 describe('crackOf', () => {
   it('is the same for the same id and differs between ids', () => {
-    expect(crackOf(sun(4), sunLook, 0)).toEqual(crackOf(sun(4), sunLook, 0));
-    const a = crackOf(sun(4), sunLook, 0), b = crackOf(sun(5), sunLook, 0);
+    expect(crackOf(sun(4), sunLook, 0, 2)).toEqual(crackOf(sun(4), sunLook, 0, 2));
+    const a = crackOf(sun(4), sunLook, 0, 2), b = crackOf(sun(5), sunLook, 0, 2);
     expect(a.rot).not.toBe(b.rot);
     expect(a.rx).not.toBe(b.rx);
     expect(JSON.stringify(a.rays)).not.toBe(JSON.stringify(b.rays));
@@ -26,7 +27,7 @@ describe('crackOf', () => {
 
   it('puts the patch on the tile centre, the ceiling in range and the sun on the look side', () => {
     for (let id = 1; id < 30; id++) {
-      const c = crackOf(sun(id, 7, 9), sunLook, 0);
+      const c = crackOf(sun(id, 7, 9), sunLook, 0, 2);
       expect(c.fx).toBe(7.5);
       expect(c.fz).toBe(9.5);
       expect(c.ceil).toBeGreaterThanOrEqual(HEIGHT_RANGE[0]);
@@ -45,7 +46,7 @@ describe('crackOf', () => {
 
   it('keeps the rays inside the opening, floor and top', () => {
     for (let id = 1; id < 30; id++)
-      for (const r of crackOf(sun(id), sunLook, 0).rays) for (const v of r) expect(Math.abs(v)).toBeLessThanOrEqual(1 + 1e-9);
+      for (const r of crackOf(sun(id), sunLook, 0, 2).rays) for (const v of r) expect(Math.abs(v)).toBeLessThanOrEqual(1 + 1e-9);
   });
 
   it('dims the colour inside a cloud', () => {
@@ -54,8 +55,8 @@ describe('crackOf', () => {
     while (cloudAt(3, t, base) > 0.6) t += 0.05;
     let mid = 0;
     for (let s = 0; s < 40; s++) if (cloudAt(3, s * 0.25, base) < cloudAt(3, mid, base)) mid = s * 0.25;
-    const sunny = crackOf(sun(3), base, 0);
-    const cloudy = crackOf(sun(3), base, mid);
+    const sunny = crackOf(sun(3), base, 0, 2);
+    const cloudy = crackOf(sun(3), base, mid, 2);
     expect(cloudy.rgb[0]).toBeLessThan(sunny.rgb[0] * 0.8);
   });
 });
@@ -104,7 +105,7 @@ describe('crackMask', () => {
   });
   it('shades a crackOf crack inside its opening and stays finite and within sqrt(rays)', () => {
     for (let id = 1; id < 20; id++) {
-      const c = crackOf(sun(id), sunLook, 0);
+      const c = crackOf(sun(id), sunLook, 0, 2);
       for (let i = 0; i < 20; i++) {
         const m = crackMask(c, c.fx + (i - 10) * 0.2, (i % 5) * 0.8, c.fz + (i - 10) * 0.1);
         expect(m).toBeGreaterThanOrEqual(0);
@@ -151,7 +152,7 @@ describe('selectCracks', () => {
 
 describe('packCracks', () => {
   it('writes count and the fields, and zeroes the unused slots', () => {
-    const cs = [crackOf(sun(1), sunLook, 0), crackOf(sun(2), sunLook, 0)];
+    const cs = [crackOf(sun(1), sunLook, 0, 2), crackOf(sun(2), sunLook, 0, 2)];
     const p = packCracks(cs);
     expect(p.count).toBe(2);
     expect(p.a.length).toBe(CRACK_CAP * 4);
@@ -185,5 +186,19 @@ describe('selectCracks margin (#307 review)', () => {
     const l = field([sun(1, 25, 62)]);
     expect(selectCracks(l, fp, null, 8)).toHaveLength(0);
     expect(selectCracks(l, fp, null, 8, wide)).toHaveLength(1);
+  });
+});
+
+describe('crackOf above tall walls', () => {
+  it('the crack stays above the walls and the sun does not turn', () => {
+    const tiles = new Uint8Array(9 * 9).fill(TILE_ID.Floor);
+    tiles[0] = TILE_ID.Wall;
+    const top = maxHeight(new TileMap(9, 9, tiles, wallTopsOf(tiles, 7)));
+    expect(top).toBe(7);
+    for (let id = 1; id < 30; id++) {
+      const tall = crackOf(sun(id), sunLook, 0, top);
+      expect(tall.ceil).toBeGreaterThanOrEqual(8);
+      expect(tall.dir).toEqual(crackOf(sun(id), sunLook, 0, 2).dir);
+    }
   });
 });

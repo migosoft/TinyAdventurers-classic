@@ -51,7 +51,7 @@ function materials(plants = false): { name: string; m: NodeMaterial; world: bool
   const cover = makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1));
   const trees = treeMaterials({ lighting: l, sight, see: seeUniforms(), mask: t, palette: t, shared: makeTreeShared(), hasSun: false, cover, brush: makeBrushUniforms() });
   const air = airMaterials(l, sight, { sun: false, toward });
-  const wm = worldMaterial(l, t, t, sight, cover, sheets());
+  const wm = worldMaterial(l, t, t, sight, cover, sheets(), 64);
   return [
     { name: 'world', m: wm.material, world: true },
     // The ground cover (#330): sheets and bushels end with the sight step.
@@ -118,7 +118,7 @@ describe('a world without a sun', () => {
       const t = new Texture();
       const toward = viewTowardUniform();
       const cover = makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1));
-      const ms = [worldMaterial(l, t, t, sight, cover, sheets()).material, cardMaterial(t, 64, 64, l, toward, sight).material];
+      const ms = [worldMaterial(l, t, t, sight, cover, sheets(), 64).material, cardMaterial(t, 64, 64, l, toward, sight).material];
       for (const m of ms) {
         const code = fragment(B, m, { compare: true });
         expect(code).not.toMatch(B === WGSLNodeBuilder ? /texture_depth_2d|textureSampleCompare/ : /uniform sampler2DShadow/);

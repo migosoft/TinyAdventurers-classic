@@ -142,7 +142,7 @@ function sheetRead(base: N, p: N, layer: N, lo: N, hi: N, smooth: N): { rgb: N; 
  * horizontal normal; a layer of -1 has weight 0 and the rest is renormalised; where that leaves nothing (a block's skirt) every layer the
  * vertex has counts; with no layer at all the colour is `STONE`.
  */
-export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, faces: boolean, faceHeight = 64): FlatTexel {
+export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, faces: boolean, faceHeight: number): FlatTexel {
   const isGround = kind.greaterThan(2.5);
   const p0 = uv();
   // Derivatives are taken here, at the top level of the fragment code and outside any branch (WGSL requires uniform control flow).
@@ -236,7 +236,7 @@ export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, 
  * `smooth` (0 or 1) switches floor and ground to a sharpened linear read; it is a uniform, so flipping it recompiles nothing.
  * The vertex attribute `push` (tiles, xz) moves the point where the light and the sight mask are read.
  */
-export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex: Texture, sight: Sight, cover: CoverShared, sheets: SheetTextures, faceHeight = 64): WorldMaterial {
+export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex: Texture, sight: Sight, cover: CoverShared, sheets: SheetTextures, faceHeight: number): WorldMaterial {
   const kind = attribute('kind', 'float');
   const isTop = kind.greaterThan(1.5).and(kind.lessThan(2.5));
   const isFace = kind.greaterThan(0.5).and(kind.lessThan(1.5));

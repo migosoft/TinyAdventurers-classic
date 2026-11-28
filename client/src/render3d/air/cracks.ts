@@ -34,7 +34,7 @@ export interface Crack {
   /** The patch centre on the floor (the light's tile centre), tiles. */
   fx: number;
   fz: number;
-  /** The ceiling height: look.height (5..7). */
+  /** The ceiling height: max(look.height (5..7), tallest wall + 1). */
   ceil: number;
   /** Unit vector toward the sun: normalize(look.dir * look.slant / look.height, 1, CRACK_Z_TILT). */
   dir: [number, number, number];
@@ -59,8 +59,8 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** The crack of static light `l` at time `t` (s), with `base` as the sun look (slant, direction, cloud gap). */
-export function crackOf(l: StaticLight, base: SunLook, t: number): Crack {
+/** The crack of static light `l` at time `t` (s), with `base` as the sun look (slant, direction, cloud gap). `top` is the tallest wall (tiles): the ceiling stays above it, the sun's direction does not change (#450). */
+export function crackOf(l: StaticLight, base: SunLook, t: number, top: number): Crack {
   const look = lookFor(l.id, base);
   const cloud = cloudAt(l.id, t, look);
   const len = Math.hypot((look.dir * look.slant) / look.height, 1, CRACK_Z_TILT);
@@ -78,7 +78,7 @@ export function crackOf(l: StaticLight, base: SunLook, t: number): Crack {
     id: l.id,
     fx: l.x + 0.5,
     fz: l.y + 0.5,
-    ceil: look.height,
+    ceil: Math.max(look.height, top + 1),
     dir: [(look.dir * look.slant) / look.height / len, 1 / len, CRACK_Z_TILT / len],
     rx,
     rz: rx * RZ_SHARE,

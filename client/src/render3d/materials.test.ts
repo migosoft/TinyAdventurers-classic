@@ -78,7 +78,7 @@ describe('cardMaterial', () => {
 describe('worldMaterial', () => {
   it('passes no shade options to the light, only the sun', () => {
     const { lighting, calls } = stub();
-    worldMaterial(lighting, new Texture(), new Texture(), makeSight(), makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1)), sheets());
+    worldMaterial(lighting, new Texture(), new Texture(), makeSight(), makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1)), sheets(), 64);
     expect(calls).toHaveLength(1);
     expect(calls[0]?.self).toBeUndefined();
     expect(calls[0]?.darkOnly).toBeUndefined();
@@ -96,7 +96,7 @@ describe('worldMaterial shader code', () => {
   const build = () => {
     const t = new Texture();
     const l = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture());
-    return worldMaterial(l, t, t, makeSight(), makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1)), sheets()).material;
+    return worldMaterial(l, t, t, makeSight(), makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1)), sheets(), 64).material;
   };
   it('reads at most 8 vertex attributes: WebGPU allows 8 vertex buffers (a ninth failed the pipeline on the real card)', () => {
     const main = /fn main\(([\s\S]*?)\) -> /.exec(vertex(WGSLNodeBuilder, build(), { geometry: geometry() }))?.[1] ?? '';

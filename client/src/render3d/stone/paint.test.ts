@@ -4,9 +4,6 @@ import { TileMap, wallTopsOf } from '../../sim/map';
 import { CIRCLE_STONES, RUNE_RING, floorBlockAt, wallBlockAt } from './blocks';
 import { ROCK, stoneField } from './field';
 import { FACE_W, FLAG, FLAT_A, PAGE, decodeRelief, faceH } from './format';
-
-/** The face height of the 2-tile test maps. */
-const FACE_H = 64;
 import { paintFace, paintGroundRows } from './paint';
 import { CRACK, MEAN_TOLERANCE, OLD_FLOOR, RUNES, touchesDip } from './paintLaid';
 import { VEIN } from './paintRock';
@@ -14,6 +11,8 @@ import { noMarks, placeMarks } from './place';
 import { planSheets } from './plan';
 import { STONE_SEED, STONE_SPAWN, TORCH_TILES, stoneMap, zoneKinds } from './stoneMap';
 
+/** The face height of the 2-tile test maps. */
+const FACE_H = 64;
 // Heavy painting and meshing: well over vitest's 5 s default on a loaded machine (#402).
 vi.setConfig({ testTimeout: 30_000 });
 

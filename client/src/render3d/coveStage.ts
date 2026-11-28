@@ -171,7 +171,7 @@ export function createCoveStage(assets: Assets, p: R3dParams, search = ''): Stag
       const casters = selectCasters(fo.casters, lights, Math.min(CASTER_CAP, params.ccap));
       assignSkips(lights, casters);
       // The cracks of the suns the knight sees, and the plants' shadow tiles: the feet the mask hides cast nothing, as in a run.
-      const cracks = selectCracks(field, fp, params.sight ? mask : null, CRACK_CAP).map((l) => crackOf(l, sunLook, c.now));
+      const cracks = selectCracks(field, fp, params.sight ? mask : null, CRACK_CAP).map((l) => crackOf(l, sunLook, c.now, maxHeight(map)));
       const plants = cove.plants();
       const size = plantShadowOf(params);
       const plantShadows = size ? { plants, hidden: params.sight ? plants.filter((b) => hiddenAt(mask, b.x, b.z)) : [], ...size } : null;
