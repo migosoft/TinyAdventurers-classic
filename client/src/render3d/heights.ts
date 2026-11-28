@@ -1,4 +1,4 @@
-import type { TileMap } from '../sim/map';
+import { TileMap, wallTopsOf } from '../sim/map';
 
 /** The height texture stores wall_top (sixteenths of a tile) in an 8-bit channel; the shader reads r * HEIGHT_SCALE. */
 export const HEIGHT_SCALE = 255 / 16;
@@ -31,4 +31,15 @@ export function wallOf(l: { x: number; y: number; wall: number }): { x: number; 
   if (l.wall === 2) return { x: l.x, z: l.y + 0.5, nx: 1, nz: 0 };
   if (l.wall === 3) return { x: l.x + 1, z: l.y + 0.5, nx: -1, nz: 0 };
   return { x: l.x + 0.5, z: l.y + 0.5, nx: 0, nz: 0 };
+}
+
+/** `&wallh=<tiles>` on a dev page: a number above 0 and at most 255/16 (the byte's range), else undefined. */
+export function wallhParam(q: URLSearchParams): number | undefined {
+  const v = q.get('wallh'), n = v === null || v === '' ? NaN : Number(v);
+  return n > 0 && n <= 255 / 16 ? n : undefined;
+}
+
+/** The map with every wall at `wallh` tiles: a dev page calls it once its tiles are final (`set()` would reset the bytes). No `wallh`: the map itself. */
+export function withHeight(map: TileMap, wallh: number | undefined): TileMap {
+  return wallh === undefined ? map : new TileMap(map.w, map.h, map.tiles, wallTopsOf(map.tiles, wallh));
 }

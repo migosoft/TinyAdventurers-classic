@@ -189,6 +189,17 @@ describe('selectCracks margin (#307 review)', () => {
   });
 });
 
+describe('selectCracks above tall walls (#450)', () => {
+  it('keeps a shaft that only a tall wall height brings into the view', () => {
+    const map = new TileMap(80, 80, new Uint8Array(80 * 80).fill(TILE_ID.Floor));
+    const fp = { x0: 20, z0: 20, x1: 30, z1: 30 };
+    const f = new LightField(map);
+    f.add(sun(1, 25, 52));
+    expect(selectCracks(f, fp, null, 8, sunLook, 2)).toHaveLength(0);
+    expect(selectCracks(f, fp, null, 8, sunLook, 12)).toHaveLength(1);
+  });
+});
+
 describe('crackOf above tall walls', () => {
   it('the crack stays above the walls and the sun does not turn', () => {
     const tiles = new Uint8Array(9 * 9).fill(TILE_ID.Floor);

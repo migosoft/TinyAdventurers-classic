@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONST, TILE_ID } from '../generated/defs';
 import { TileMap, wallTopsOf } from '../sim/map';
-import { floorAt, heightAt, heightBytes, maxHeight, wallOf } from './heights';
+import { floorAt, heightAt, heightBytes, maxHeight, wallOf, wallhParam, withHeight } from './heights';
 import { parseMap } from './demoMap';
 
 const grid = (rows: string[], h: number) => {
@@ -41,6 +41,21 @@ describe('heights', () => {
     expect(wallOf({ ...at, wall: 2 })).toEqual({ x: 4, z: 6.5, nx: 1, nz: 0 });
     expect(wallOf({ ...at, wall: 3 })).toEqual({ x: 5, z: 6.5, nx: -1, nz: 0 });
     expect(wallOf({ ...at, wall: 0 })).toEqual({ x: 4.5, z: 6.5, nx: 0, nz: 0 });
+  });
+
+  it('wallhParam takes a height above 0 and at most 255/16', () => {
+    const p = (v: string) => wallhParam(new URLSearchParams(`wallh=${v}`));
+    expect(p('3')).toBe(3);
+    expect(p('2.5')).toBe(2.5);
+    for (const v of ['0', '-1', 'x', '16', '']) expect(p(v)).toBeUndefined();
+    expect(wallhParam(new URLSearchParams(''))).toBeUndefined();
+  });
+
+  it('withHeight rebuilds the wall bytes after the tiles are final', () => {
+    const m = parseMap(['#.#']);
+    m.set(1, 0, TILE_ID.Wall);
+    expect(maxHeight(withHeight(m, 4))).toBe(4);
+    expect(withHeight(m, undefined)).toBe(m);
   });
 
   it('heightBytes copies wall_top', () => {

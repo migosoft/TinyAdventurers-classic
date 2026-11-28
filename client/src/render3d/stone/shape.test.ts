@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CONST, LIGHT_KIND, TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
-import { heightAt } from '../heights';
+import { heightAt, withHeight } from '../heights';
 import { ROCK, stoneField } from './field';
 import { noMarks, placeMarks } from './place';
-import { REACH_MAX, floorHeight, stoneHeight } from './shape';
+import { REACH_MAX, floorHeight, stoneHeight, type RockLean } from './shape';
 import { CRYSTAL_TILES, STONE_SEED, STONE_SPAWN, stoneMap } from './stoneMap';
 import { PLATE_H, PLATE_W, PLATE_Y } from '../torch/torch';
 
@@ -76,6 +76,25 @@ describe('stoneHeight', () => {
       }
     }
     expect(walls).toBeGreaterThan(500);
+  });
+});
+
+describe('rock lean', () => {
+  const tall = (h: number, lean: RockLean) => {
+    const m = withHeight(cave(), h);
+    return { m, f: stoneField(m, new Uint8Array(m.w * m.h).fill(ROCK), 7, lean) };
+  };
+  it('the two leans agree on a 2-tile wall and reach the top on a 4-tile wall', () => {
+    const none = noMarks();
+    for (const z of [3.5, 5.5]) {
+      const a = tall(2, 'spread'), b = tall(2, 'foot');
+      for (const d of [0.02, 0.1, 0.3, 0.6]) expect(stoneHeight(b.f, b.m, none, 2 - d, z)).toBeCloseTo(stoneHeight(a.f, a.m, none, 2 - d, z), 9);
+      const s = tall(4, 'spread'), t = tall(4, 'foot');
+      expect(stoneHeight(s.f, s.m, none, 1, z)).toBe(4);
+      expect(stoneHeight(t.f, t.m, none, 1, z)).toBe(4);
+      expect(stoneHeight(t.f, t.m, none, 2 - 0.02, z)).toBeLessThanOrEqual(2.05);
+      expect(stoneHeight(s.f, s.m, none, 2 - 0.02, z)).toBeGreaterThan(stoneHeight(t.f, t.m, none, 2 - 0.02, z));
+    }
   });
 });
 

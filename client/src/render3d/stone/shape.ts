@@ -25,6 +25,9 @@ const REACH_THIN = 0.38;
  * The even share is small, so the floor runs into the foot almost without a bend and no lit line follows the cell's edge.
  */
 const FOOT_RISE = 0.05, STEEP = 2.2;
+/** How a rock wall's slope leans when the wall is taller than 2 tiles (#450): `spread` stretches the profile over the whole height; `foot` keeps today's foot in the lower 2 tiles and rises steeply above, within the last `UPRIGHT` share of the reach. */
+export type RockLean = 'spread' | 'foot';
+const UPRIGHT = 0.15;
 /** The rock stands back from a big crystal: no slope within `NICHE_IN` tiles of its foot, the full one from `NICHE_OUT`. */
 const NICHE_IN = 0.16, NICHE_OUT = 0.5;
 /** A rock floor's corners lie up to this far below 0 (tiles), a puddle's basin this deep at its middle. */
@@ -205,7 +208,11 @@ export function wallY(s: Shape, w: Wall, p: readonly number[], c: readonly numbe
     const k = Math.min(1, Math.max(0, (Math.hypot(px - b.x, pz - b.z) - NICHE_IN) / (NICHE_OUT - NICHE_IN)));
     t *= k * k * (3 - 2 * k);
   }
-  return w.h * (FOOT_RISE * t + (1 - FOOT_RISE) * t ** STEEP);
+  const profile = FOOT_RISE * t + (1 - FOOT_RISE) * t ** STEEP;
+  if (s.f.lean === 'spread') return w.h * profile;
+  // foot: today's foot in the lower 2 tiles, a steep continuous face above (equal to `spread` at 2 tiles)
+  const k = Math.min(1, Math.max(0, (t - (1 - UPRIGHT)) / UPRIGHT));
+  return Math.min(w.h, 2) * profile + Math.max(0, w.h - 2) * k * k * (3 - 2 * k);
 }
 
 /** A column's radius at ring `k` toward the angle `ang`: the cell's square at the foot; above it round, the squarer the less rock there is. */

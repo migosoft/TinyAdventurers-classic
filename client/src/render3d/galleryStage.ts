@@ -2,7 +2,7 @@
 // objects and shots, and a corridor behind a full-height wall where things walk for the see-through check. It runs on the real
 // path of a run: a synthetic `RunFrame` goes through `Figures3d`, its openers through `seenOpeners` (all visible here), and the
 // result into `FrameInput.see`. No server, no login.
-import { maxHeight } from './heights';
+import { maxHeight, wallhParam, withHeight } from './heights';
 import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND, LIGHT_KIND, SIDE } from '../generated/defs';
 import { LightField } from '../game/light';
 import type { PictureEv } from '../run/view';
@@ -454,7 +454,7 @@ const NO_IDS: ReadonlySet<number> = new Set();
 /** `deps.kit` is for tests; a stage makes its own and ends it. */
 export function createGalleryStage(assets: Assets, initial: { pitch: number; yaw: number }, search: string, deps: { kit?: FigureKit } = {}): Stage {
   const opts = parseGallery(search);
-  const map = GALLERY.map;
+  const map = withHeight(GALLERY.map, wallhParam(new URLSearchParams(search)));
   const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map) };
   const stoneRun = makeStoneRun(world, { x: map.w / 2, z: map.h / 2 });
   const figures = new Figures3d(galleryInit(), assets.frames, atlasBounds(assets.image, assets.frames));

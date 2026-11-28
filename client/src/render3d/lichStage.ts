@@ -9,7 +9,7 @@
 // `Figures3d.frame` in ms: seeded with the first sample after 30 frames of warm-up, exponential afterwards). `&at=` without `&t=` pins the page at 3 s.
 //
 // The hall itself (its map, torches, knight, frame loop and pinned replay) is `createHallStage`, which the demon's page shares (#379).
-import { maxHeight } from './heights';
+import { maxHeight, wallhParam, withHeight } from './heights';
 import { ANIM, EFFECT, FLAG, KIND, LIGHT_KIND, SIDE, TILE_ID } from '../generated/defs';
 import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
@@ -306,7 +306,7 @@ export function createLichStage(assets: Assets, p: R3dParams, search: string, ho
   /** Seconds of the act's loop at page time `t`: `&at=` pins it to the pinned time's end (the replay passes the release), else it runs from the act's start. */
   const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
 
-  return createHallStage(assets, p, lichMap(), {
+  return createHallStage(assets, p, withHeight(lichMap(), wallhParam(new URLSearchParams(search))), {
     name: 'lich', picture: builtOf(KIND.Lich)!.picture, at: lich, pin,
     buttons: (now) => [
       ...LICH_ACTS.filter((a) => a !== 'glide').map((a) => ({ name: NAMES[a], pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),

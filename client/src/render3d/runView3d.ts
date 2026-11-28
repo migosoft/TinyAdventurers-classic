@@ -528,7 +528,7 @@ export class RunView3d implements RunView {
     this.seen = seenOpeners(fo.openers, this.sightFor(f), this.hidden);
     c.timer.lap('sight');
     // The dungeon's sunlight through the ceiling (#307): the Daylight lights the viewer sees now (this frame's mask), as their cracks. A woodland and the work light have none.
-    if (!work && !skyNow) cracks = selectCracks(this.field, fp, c.params.sight ? this.mask : null, CRACK_CAP).map((l) => crackOf(l, sunLook, c.now, maxHeight(this.map)));
+    if (!work && !skyNow) cracks = selectCracks(this.field, fp, c.params.sight ? this.mask : null, CRACK_CAP, sunLook, maxHeight(this.map)).map((l) => crackOf(l, sunLook, c.now, maxHeight(this.map)));
     const air = this.airFrame(f, c, fp, lights, cracks, !!skyNow);
     // The figures that walk past plants (#331): after the air, which collected the movers; `hidden` is final.
     const brush = brushFrame(this.brushTracker, f, this.airMovers, this.hidden, cam);

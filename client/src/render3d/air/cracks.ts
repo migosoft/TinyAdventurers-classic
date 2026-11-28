@@ -129,14 +129,16 @@ export function crackMask(c: Crack, x: number, y: number, z: number): number {
  * tallest shaft's reach along the flattest view (`HEIGHT_RANGE[1] / tan(PITCH_MIN)`: the march from a bottom-edge pixel meets a shaft that far
  * beyond the footprint) plus a tile, so no shaft pops in at the screen edge. `base` is the page's own look (default the run's).
  */
-export function selectCracks(field: LightField, fp: Footprint, mask: SightMask | null, cap: number, base: SunLook = sunLook): StaticLight[] {
-  const reach = HEIGHT_RANGE[1] / Math.tan((PITCH_MIN * Math.PI) / 180);
+export function selectCracks(field: LightField, fp: Footprint, mask: SightMask | null, cap: number, base: SunLook = sunLook, top = 0): StaticLight[] {
+  // the crack's ceiling is max(look.height, top + 1) (`crackOf`): the shaft and its slant reach that high
+  const reach = Math.max(HEIGHT_RANGE[1], top + 1) / Math.tan((PITCH_MIN * Math.PI) / 180);
   const mx = (fp.x0 + fp.x1) / 2;
   const mz = (fp.z0 + fp.z1) / 2;
   const scored: { l: StaticLight; d: number }[] = [];
   for (const l of field.lights.values()) {
     if (l.kind !== LIGHT_KIND.Daylight || !l.on) continue;
-    const m = Math.abs(lookFor(l.id, base).slant) + reach + 1;
+    const look = lookFor(l.id, base);
+    const m = (Math.abs(look.slant) * Math.max(look.height, top + 1)) / look.height + reach + 1;
     const cx = l.x + 0.5, cz = l.y + 0.5;
     if (cx < fp.x0 - m || cx > fp.x1 + m || cz < fp.z0 - m || cz > fp.z1 + m) continue;
     if (mask && hiddenAt(mask, cx, cz)) continue;

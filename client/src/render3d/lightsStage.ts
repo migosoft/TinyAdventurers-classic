@@ -179,7 +179,7 @@ export function createLightsStage(assets: Assets, p: R3dParams, search: string, 
         lights = sel.list;
         inView = sel.inView;
         // Only the cracks the viewer sees (as runView3d); the mask is up to date above.
-        cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP).map((l) => crackOf(l, sunLook, c.now, maxHeight(map)));
+        cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, sunLook, maxHeight(map)).map((l) => crackOf(l, sunLook, c.now, maxHeight(map)));
         if (field.version !== lavaVersion) {
           lavaVersion = field.version;
           lava = new Float32Array(map.w * map.h * 4);

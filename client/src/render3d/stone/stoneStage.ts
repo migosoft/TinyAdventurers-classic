@@ -1,7 +1,8 @@
 // The stage of the ?r3d=stone page (#380): the stonework's own level on the real code, no server. A knight walks with WASD.
 // `&stone=laid|rock|zones` (default: the map's own kinds), `&at=cave|border|hall|circle|mosaic|cave2|door|grate|torch|rocktorch|puddle` (puddle: just west of the puddle nearest the cave, #401), `&lamp=0` (the light that walks with the knight off),
 // `&break=1` (every crystal broken: its light is off and its cluster is stumps), `&t=<s>` shifts the clock of the lights' flicker and the puddles' drops; `&refl=0` turns the puddles' reflections off.
-import { maxHeight } from '../heights';
+import { maxHeight, wallhParam, withHeight } from '../heights';
+import type { RockLean } from './shape';
 import { LIGHT, LIGHT_KIND } from '../../generated/defs';
 import { LightField } from '../../game/light';
 import { closeCam, keysToWorld } from '../camera';
@@ -24,10 +25,11 @@ const TILE = 16;
 
 export function createStoneStage(assets: Assets, p: R3dParams, search: string): Stage {
   const q = new URLSearchParams(search);
-  const map = stoneMap();
+  const map = withHeight(stoneMap(), wallhParam(q));
+  const lean: RockLean = q.get('rocklean') === 'foot' ? 'foot' : 'spread';
   const mode = q.get('stone');
   const kinds = mode === 'rock' ? new Uint8Array(map.w * map.h).fill(ROCK) : mode === 'laid' ? null : zoneKinds(map);
-  const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map, kinds, STONE_SEED) };
+  const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map, kinds, STONE_SEED, lean) };
   const [px, pz]: readonly [number, number] = PLACES[(q.get('at') ?? 'cave') as keyof typeof PLACES] ?? PLACES.cave;
   const stoneRun = makeStoneRun(world, { x: px, z: pz });
 
