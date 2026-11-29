@@ -5,6 +5,7 @@
 
 pub mod boss;
 pub mod dungeon;
+pub mod room;
 pub mod woodland;
 
 pub use boss::BossEncounter;

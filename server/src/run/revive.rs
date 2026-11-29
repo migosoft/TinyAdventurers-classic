@@ -20,6 +20,16 @@ pub fn left(run: &Run, at: f64) -> f64 {
     at + REVIVE_WINDOW - run.time
 }
 
+/// A body was left (`fell_at`) and its window is not over.
+pub fn open(run: &Run, fell_at: Option<f64>) -> bool {
+    fell_at.is_some_and(|at| left(run, at) > 0.0)
+}
+
+/// The hero has Revive in its primary or secondary.
+pub fn owns(p: &super::Player) -> bool {
+    [&p.sheet.primary, &p.sheet.secondary].iter().any(|a| a.id == AbilityId::Revivification)
+}
+
 /// How the messages call a monster of `kind` ("Knight").
 fn tag(kind: crate::defs::kinds::EntityKind) -> &'static str {
     super::rules_log::tags::tag_name(kind).unwrap_or("companion")
@@ -44,7 +54,7 @@ pub enum Refusal {
 /// Every revivable fallen of `side` (dead, a body left, inside its window): who, where, and the radius of its hit cylinder.
 /// Heroes come first, each group in index order.
 pub(super) fn fallen(run: &Run, side: Side) -> Vec<(Fallen, Vec2, f64)> {
-    let open = |at: Option<f64>| at.is_some_and(|at| left(run, at) > 0.0);
+    let open = |at: Option<f64>| open(run, at);
     let heroes = run.players.iter().enumerate().filter(|(_, p)| !p.alive && p.side == side && open(p.fell_at)).map(|(i, p)| (Fallen::Hero(i), p.pos(), hit_radius(PLAYER_RADIUS)));
     let bodies = run.bodies.iter().enumerate().filter(|(_, m)| m.side == side && open(m.fell_at) && !orphan(run, m)).map(|(i, m)| (Fallen::Body(i), m.pos, m.hit_radius()));
     heroes.chain(bodies).collect()
@@ -307,7 +317,7 @@ pub fn sweep(run: &mut Run) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::defs::damage::Damage;
     use crate::defs::effects::EffectKind;
@@ -477,11 +487,15 @@ mod tests {
     use crate::run::tests::test_run_with;
     use crate::run::DT;
 
+    /// The Paladin build with Revive in the secondary (CHA 16).
+    pub(crate) fn revive_build() -> Build {
+        let loadout = Loadout { secondary: Pick { ability: AbilityId::Revivification, source: Source::Own }, ..Loadout::start(ClassId::Paladin) };
+        Build { own: vec![AbilityId::Revivification], loadout, extra: Attributes::new(0, 0, 0, 0, 0, 2), ..Build::start(ClassId::Paladin) }
+    }
+
     /// A Paladin (hero 0, CHA 16) with Revive in the secondary, on open floor, and a hero of each class in `others`.
     fn paladin(others: &[ClassId]) -> Run {
-        let loadout = Loadout { secondary: Pick { ability: AbilityId::Revivification, source: Source::Own }, ..Loadout::start(ClassId::Paladin) };
-        let build = Build { own: vec![AbilityId::Revivification], loadout, extra: Attributes::new(0, 0, 0, 0, 0, 2), ..Build::start(ClassId::Paladin) };
-        let mut heroes = vec![(ClassId::Paladin, build)];
+        let mut heroes = vec![(ClassId::Paladin, revive_build())];
         heroes.extend(others.iter().map(|&c| (c, Build::start(c))));
         let mut run = test_run_with(&heroes, BossId::FireDemon);
         crate::run::ai::tests::open_floor(&mut run);
