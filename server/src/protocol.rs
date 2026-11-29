@@ -568,6 +568,8 @@ pub enum ServerMsg {
     Pong { time: f64 },
     /// The run's conversation box changed (#161); `None`: it closed. A struct variant because the `t` tag cannot wrap a bare `Option`.
     Talk { view: Option<TalkView> },
+    /// This creature will not talk any more (#161): the client drops its key cap.
+    Unwilling { id: u32 },
     /// The hero's speed or abilities changed (an Attribute effect started or ended): the numbers the client
     /// predicts with, as in `RunStartInfo`. `disabled`: the pick's requirement fails, so it does nothing; it names the Attribute requirement that fails.
     HeroChanged { speed: f64, abilities: [crate::sheet::ResolvedAbility; 2], fallback: crate::sheet::ResolvedAbility, disabled: [Option<(Attr, i32)>; 2] },

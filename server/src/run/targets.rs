@@ -682,11 +682,11 @@ mod tests {
     #[test]
     fn a_wild_animal_cannot_be_recruited() {
         let (mut run, _, _, ni) = wild_fixture();
-        assert!(!crate::run::companion::recruit(&mut run, 0));
+        assert_eq!(crate::run::companion::recruitable(&run, 0), None);
         assert_eq!(run.monsters[ni].side, Side::Neutral);
         assert!(run.monsters[ni].companion.is_none());
         run.monsters[ni].wild = None;
-        assert!(crate::run::companion::recruit(&mut run, 0), "control: the knight can");
+        assert_eq!(crate::run::companion::recruitable(&run, 0), Some(ni), "control: the knight can");
     }
 
     #[test]

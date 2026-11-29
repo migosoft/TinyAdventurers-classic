@@ -24,6 +24,7 @@ pub mod magic;
 pub mod minions;
 pub mod modules;
 pub mod objects;
+pub mod parley;
 pub mod perception;
 pub mod revive;
 pub mod rules_log;
@@ -179,6 +180,8 @@ pub struct Run {
     pub log: rules_log::RulesLog,
     /// The conversation box (#161).
     pub talk: talk::Talks,
+    /// The start room's knight's riddle and who he has refused (#161).
+    pub parley: parley::Parley,
     /// Test-only capture of the last `Damage` that reached `hurt_monster` or `hurt_player`.
     #[cfg(test)]
     pub last_hit: Option<Damage>,
@@ -229,6 +232,7 @@ impl Run {
             waiting: false,
             log: rules_log::RulesLog::default(),
             talk: talk::Talks::default(),
+            parley: parley::Parley::new(seed),
             #[cfg(test)]
             last_hit: None,
             layout,
@@ -619,6 +623,7 @@ impl Run {
         }
         Level::tick(self, DT);
         talk::tick(self, DT);
+        parley::tick(self);
         // Only what the creature walked itself turns it: knockback, separation and slides come after.
         for (mi, b) in before.into_iter().enumerate() {
             let moved = self.monsters[mi].pos - b;
