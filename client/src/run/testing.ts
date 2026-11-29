@@ -95,15 +95,26 @@ export function fakeNet(): NetLike & { sent: ClientMsg[]; emit(m: ServerMsg): vo
   };
 }
 
-export function fakeHud(): HudLike & Pick<Hud, 'setToggles' | 'setChoices'> & { calls: [name: string, ...args: unknown[]][]; statsOn: boolean; menuOpen: boolean } {
+export function fakeHud(): HudLike & Pick<Hud, 'setToggles' | 'setChoices'> & { calls: [name: string, ...args: unknown[]][]; talk: { open: boolean; show(v: unknown): void; key(code: string, repeat: boolean): boolean }; statsOn: boolean; menuOpen: boolean } {
   const calls: [string, ...unknown[]][] = [];
   const rec =
     (name: string) =>
     (...args: unknown[]) => {
       calls.push([name, ...args]);
     };
+  const talk = {
+    open: false,
+    show(v: unknown) {
+      this.open = !!v;
+    },
+    key(_code: string, _repeat: boolean) {
+      return this.open;
+    },
+  };
   return {
     calls,
+    talk,
+    send: rec('send') as (m: ClientMsg) => void,
     statsOn: false,
     menuOpen: false,
     startRun: rec('startRun'),

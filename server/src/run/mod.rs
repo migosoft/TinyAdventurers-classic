@@ -24,9 +24,11 @@ pub mod magic;
 pub mod minions;
 pub mod modules;
 pub mod objects;
+pub mod parley;
 pub mod perception;
 pub mod revive;
 pub mod rules_log;
+pub mod talk;
 pub mod targets;
 pub mod visibility;
 pub mod wolf;
@@ -176,6 +178,10 @@ pub struct Run {
     /// The run is held until every client has loaded the level (#322), see `loading.rs`.
     pub waiting: bool,
     pub log: rules_log::RulesLog,
+    /// The conversation box (#161).
+    pub talk: talk::Talks,
+    /// The start room's knight's riddle and who he has refused (#161).
+    pub parley: parley::Parley,
     /// Test-only capture of the last `Damage` that reached `hurt_monster` or `hurt_player`.
     #[cfg(test)]
     pub last_hit: Option<Damage>,
@@ -225,6 +231,8 @@ impl Run {
             srv_ms: 0.0,
             waiting: false,
             log: rules_log::RulesLog::default(),
+            talk: talk::Talks::default(),
+            parley: parley::Parley::new(seed),
             #[cfg(test)]
             last_hit: None,
             layout,
@@ -489,6 +497,8 @@ impl Run {
                     ClientMsg::DebugAntiMagic => self.debug_anti_magic(pi),
                     ClientMsg::DebugDispel => self.debug_dispel(pi),
                     ClientMsg::DebugIncorporeal => self.debug_incorporeal(pi),
+                    ClientMsg::TalkNext { id } => talk::next(self, pi, id),
+                    ClientMsg::TalkVote { id, answer } => talk::vote(self, pi, id, answer),
                     ClientMsg::RulesLog { on, details } => rules_log::set_prefs(self, pi, on, details),
                     _ => {}
                 }
@@ -612,6 +622,9 @@ impl Run {
             behaviour::tick(self, mi, DT, active);
         }
         Level::tick(self, DT);
+        talk::tick(self, DT);
+        parley::tick(self);
+        talk::flush(self);
         // Only what the creature walked itself turns it: knockback, separation and slides come after.
         for (mi, b) in before.into_iter().enumerate() {
             let moved = self.monsters[mi].pos - b;

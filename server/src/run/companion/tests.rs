@@ -82,7 +82,7 @@ fn recruited_stays_when_its_recruiter_falls() {
 // ---- The knight: follow, guard and fight through the enemy AI ----
 
 /// Open lit floor around the heroes; two heroes (host first).
-fn knight_run() -> Run {
+pub(crate) fn knight_run() -> Run {
     let mut run = test_run(&[ClassId::Wizard, ClassId::Paladin], BossId::FireDemon);
     run.monsters.retain(|m| m.is_boss);
     crate::run::ai::tests::open_floor(&mut run);
@@ -270,7 +270,7 @@ fn companion_falling_gives_nothing() {
 // ---- The start room's knight and recruiting with E ----
 
 /// A Neutral knight `dx` px east of hero 0.
-fn neutral_knight(run: &mut Run, dx: f64) -> usize {
+pub(crate) fn neutral_knight(run: &mut Run, dx: f64) -> usize {
     let id = run.spawn_enemy(EnemyType::Knight, run.players[0].pos() + Vec2::new(dx, 0.0), None);
     let mi = run.monster_idx(id).unwrap();
     run.monsters[mi].side = Side::Neutral;
@@ -278,7 +278,7 @@ fn neutral_knight(run: &mut Run, dx: f64) -> usize {
 }
 
 /// Hero `pi` presses E.
-fn press_e(run: &mut Run, pi: usize) {
+pub(crate) fn press_e(run: &mut Run, pi: usize) {
     let seq = run.players[pi].ack + 1;
     run.players[pi].inputs.push_back(crate::protocol::InputMsg { seq, act: true, ..Default::default() });
 }
@@ -303,21 +303,6 @@ fn every_dungeon_starts_with_a_neutral_knight() {
 }
 
 #[test]
-fn e_recruits_the_knight() {
-    let mut run = knight_run();
-    let ki = neutral_knight(&mut run, 12.0);
-    run.events.clear();
-    press_e(&mut run, 0);
-    run.step();
-    let k = &run.monsters[ki];
-    assert_eq!(k.side, Side::Friendly);
-    let c = k.companion.as_ref().expect("a companion");
-    assert_eq!((c.recruiter, c.leader, c.summoned), (run.players[0].id, run.players[0].id, false));
-    assert!(run.events.iter().any(|(e, _)| matches!(e, Ev::Msg { text } if text == "p0 recruited the Knight")), "the message");
-    assert!(run.events.iter().any(|(e, _)| matches!(e, Ev::Boom { k: 9, .. })), "the puff");
-}
-
-#[test]
 fn wake_comes_before_recruit() {
     use crate::run::effects::Creature;
     let mut run = knight_run();
@@ -331,10 +316,12 @@ fn wake_comes_before_recruit() {
     assert_eq!(run.monsters[ki].side, Side::Neutral, "the knight waited");
     press_e(&mut run, 0);
     run.step();
-    assert_eq!(run.monsters[ki].side, Side::Friendly, "the second E recruits");
+    assert_eq!(run.monsters[ki].side, Side::Neutral, "the second E opens his talk");
+    crate::run::parley::answer(&mut run, true);
+    assert_eq!(run.monsters[ki].side, Side::Friendly, "the right answer recruits");
 }
 
-fn move_player(run: &mut Run, pi: usize, to: Vec2) {
+pub(crate) fn move_player(run: &mut Run, pi: usize, to: Vec2) {
     run.players[pi].mv.x = to.x;
     run.players[pi].mv.y = to.y;
 }
@@ -353,7 +340,9 @@ fn second_recruit_falls_through() {
     press_e(&mut run, 0);
     press_e(&mut run, 1);
     run.step();
+    crate::run::parley::answer(&mut run, true);
     assert_eq!(run.monsters[ki].companion.as_ref().unwrap().recruiter, run.players[0].id, "the first hero recruited it");
+    press_e(&mut run, 1);
     for _ in 0..30 {
         run.step();
     }
@@ -413,7 +402,7 @@ fn monsters_ignore_the_neutral_knight_then_attack_it() {
     // Hero 0 recruits it, then stands back where the orc cannot see them.
     let k = run.monsters[ki].pos;
     move_player(&mut run, 0, k + Vec2::new(10.0, 0.0));
-    assert!(recruit(&mut run, 0));
+    crate::run::parley::recruit_by_talk(&mut run, 0);
     move_player(&mut run, 0, k + Vec2::new(-(vision * 0.9), 0.0));
     move_player(&mut run, 1, k + Vec2::new(-(vision * 0.9), 10.0));
     crate::run::tests::face(&mut run, oi, k);
@@ -490,7 +479,7 @@ fn a_recruited_knight_is_tagged_as_a_knight() {
     let mut run = knight_run();
     let ki = neutral_knight(&mut run, 12.0);
     let id = run.monsters[ki].id;
-    assert!(recruit(&mut run, 0));
+    crate::run::parley::recruit_by_talk(&mut run, 0);
     let tag = crate::run::rules_log::tags::tag_of(&run, id);
     assert!(!tag.contains("wolf"), "{tag}");
     assert!(tag.starts_with("Knight"), "{tag}");

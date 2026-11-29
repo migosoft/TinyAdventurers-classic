@@ -22,7 +22,9 @@ Gather a party of up to four heroes and crawl through a dungeon full of goblins,
 | **Mouse** | Aim |
 | **Left mouse button** | Primary attack, toward the mouse pointer. Hold it to keep attacking. |
 | **Right mouse button** | Secondary ability |
-| **E** (while alive) | Wake a sleeping teammate next to you (see Status effects), recruit the neutral knight next to you (see Sides and companions), push the barrel right next to you (see Explosive barrels), or light or put out the torch next to you (see Seeing in the dark) |
+| **E** (while alive) | Wake a sleeping teammate next to you (see Status effects), talk to the neutral knight next to you (see Sides and companions), push the barrel right next to you (see Explosive barrels), or light or put out the torch next to you (see Seeing in the dark) |
+| **Space** | While a conversation box is open: go on to the next line (see Conversations) |
+| **1 to 4** | While a conversation box is open: vote for that answer |
 | **Q / E** | After you die, switch which teammate you watch |
 | **Esc** | Menu: resume, Settings (including the picture Quality) or leave the dungeon |
 | **L** | Turn the rules log on or off (see The rules log) |
@@ -59,7 +61,7 @@ The keys sit in the same place on every keyboard layout: on a German (QWERTZ) ke
 
 The **Settings** view of the Esc menu has a checkbox for each switch: the rules log (L), its calculation lines (Shift+L) and the network stats (F3), and the **Quality** choice (see above). The keys and the checkboxes always agree.
 
-On the screen, the **E** hint is a small gold key cap that floats over the thing you can use (a barrel or a torch, a sleeping teammate with the word "Wake", the neutral knight with the word "Recruit"; chests open when you walk into them). A **critical hit** shows as a big gold number. Messages come in two kinds: story messages in the middle of the screen (a force field, a teammate leaving the dungeon) and small notices (such as "You have fallen").
+On the screen, the **E** hint is a small gold key cap that floats over the thing you can use (a barrel or a torch, a sleeping teammate with the word "Wake", the neutral knight with the word "Talk"; chests open when you walk into them). A **critical hit** shows as a big gold number. Messages come in two kinds: story messages in the middle of the screen (a force field, a teammate leaving the dungeon) and small notices (such as "You have fallen").
 
 ## The heroes
 
@@ -121,8 +123,9 @@ The two boxes at the bottom of the screen show your abilities. While an ability 
 
 Every creature fights for a side: the monsters against you, you and your friends for you. Some creatures stand on neither side until you ask them.
 
-- **The knight.** In the start room of every dungeon stands a **knight**, a human soldier with a sword, a little north of where the party begins. He shows a **blue-grey health bar and his name**, and a small **Recruit** key cap appears over him when you are within reach. He does nothing and nothing hurts him: your attacks, enemies and traps all pass him by, and no effect lands on him.
-- **Press E next to him to recruit him.** If a sleeping teammate is also in reach, E wakes the teammate first. The knight then joins you in green sparkles: his bar turns green like a hero's, and a message names who recruited him.
+- **The knight.** In the start room of every dungeon stands a **knight**, a human soldier with a sword, a little north of where the party begins. He shows a **blue-grey health bar and his name**, and a small **Talk** key cap appears over him when you are within reach. He does nothing and nothing hurts him: your attacks, enemies and traps all pass him by, and no effect lands on him.
+- **Press E next to him to talk to him.** If a sleeping teammate is also in reach, E wakes the teammate first. He asks whether you are worth following and then sets the party a **riddle** with four answers (see Conversations). Answer right and he says so and joins you in green sparkles: his bar turns green like a hero's, and a message names the hero who pressed E.
+- **A wrong answer** ends it for the whole run: he says he will not follow fools, stays where he is and the key cap over him goes. E next to him then only gets one more line from him. If nobody answers in time, or another box opens, he does not hold it against you: press E and he asks again.
 - **Whom he follows.** The hero who recruited him. If that hero falls, he follows the host, or the next living hero if the host has fallen too, and goes on fighting.
 - **He fights near his hero.** He stays close, attacks the enemies that come near you (or him) and does not chase far from you. If he falls far behind or you are in a sealed boss hall without him, he appears beside you again.
 - **Your side cannot hurt him.** No hero's attack hurts him, not your arrows, spells or swords nor your friends'; your shots fly past him. Enemies and their area attacks, however, do hurt him.
@@ -148,6 +151,15 @@ Every creature fights for a side: the monsters against you, you and your friends
 - An enemy's Charm can also take your wolf or the knight to the enemy side, for the same few seconds.
 
 The Elven Ranger's wolf is a companion of its own kind, summoned with the right button; see "Your wolf" above.
+
+## Conversations
+
+Some creatures talk to the whole party at once, in a box above the bottom of the screen. The first is the knight in the start room. The game does not stop while a box is open: you can still walk and fight.
+
+- **Lines.** The box shows the speaker's name and one line at a time. A line moves on when its reading time runs out, or sooner when **every** living hero has pressed **Space** (or clicked the box); a small mark shows who has pressed. One player alone cannot skip a line for the others.
+- **Questions.** After the last line the answers appear. Press **1 to 4** or click one. You may change your vote until it locks, and every vote shows live as a mark in the voter's class colour, so the party can talk it over.
+- **The answer locks** as soon as everyone alive has voted and one answer is ahead. If the votes are tied, the box says "Tied: agree on one answer" and waits. After **30 seconds** the answer in the lead wins; with a tie the answer that got its votes first wins; with no vote at all there is no answer. The chosen answer stays lit for 2 seconds before the box closes.
+- **Fallen heroes and spectators** see the same box but do not vote ("Watching"). A hero who falls during a question drops out of the count; one who is revived counts again.
 
 ## Seeing in the dark
 

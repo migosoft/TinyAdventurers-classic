@@ -266,22 +266,24 @@ pub fn knight_spot(layout: &Layout, room: &Rect) -> Option<Vec2> {
         .min_by(|a, b| a.dist(want).total_cmp(&b.dist(want)))
 }
 
-/// E beside a Neutral monster (the nearest in hand reach): it joins hero `pi` as a Friendly companion.
-/// False when there is none.
-pub fn recruit(run: &mut Run, pi: usize) -> bool {
+/// The Neutral monster nearest hero `pi` within hand reach that could join them (alive, not wild), if any.
+pub fn recruitable(run: &Run, pi: usize) -> Option<usize> {
     let at = run.players[pi].pos();
-    let near = run
-        .monsters
+    run.monsters
         .iter()
         .enumerate()
         .filter(|(_, m)| m.alive && m.side == Side::Neutral && m.wild.is_none())
         .map(|(i, m)| (i, m.pos.dist(at) - PLAYER_RADIUS - m.radius))
         .filter(|&(_, gap)| gap <= USE_REACH)
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    let Some((mi, _)) = near else { return false };
-    let hero = run.players[pi].id;
-    let (name, hero_name) = (run.monsters[mi].kind, run.players[pi].name.clone());
-    let name = super::rules_log::tags::tag_name(name).unwrap_or("companion");
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
+}
+
+/// Monster `mi` joins the hero with entity id `hero` as a Friendly companion (a hero who has left is still
+/// in `run.players`, so the message names them).
+pub fn join(run: &mut Run, mi: usize, hero: u32) {
+    let hero_name = run.players.iter().find(|p| p.id == hero).map_or_else(String::new, |p| p.name.clone());
+    let name = super::rules_log::tags::tag_name(run.monsters[mi].kind).unwrap_or("companion");
     let m = &mut run.monsters[mi];
     m.side = Side::Friendly;
     m.companion = Some(Companion { escort: &KNIGHT_ESCORT, leader: hero, recruiter: hero, summoned: false, prey: None, following: false, reach_t: 0.0 });
@@ -289,7 +291,6 @@ pub fn recruit(run: &mut Run, pi: usize) -> bool {
     let pos = m.pos;
     run.event(Ev::Msg { text: format!("{hero_name} recruited the {name}") }, None);
     run.event(Ev::Boom { x: pos.x as f32, y: pos.y as f32, r: 10.0, k: 9 }, None);
-    true
 }
 
 /// Companion `mi` has fallen: no XP, no coins, no kill.
@@ -304,4 +305,4 @@ pub fn died(run: &mut Run, mi: usize) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
