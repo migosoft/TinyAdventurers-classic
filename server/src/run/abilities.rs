@@ -5088,12 +5088,16 @@ mod hero_sides {
             let orc = put_enemy(&mut run, 0, EnemyType::OrcWarrior, 20.0, 50.0);
             run.monsters[orc].max_hp = 100.0;
             run.players[0].hp = run.players[0].max_hp - 20.0;
+            let skel = put_enemy(&mut run, 0, EnemyType::SkeletonWarrior, 20.0, 200.0);
+            let a = run.players[1].sheet.secondary.damage;
             let (hero, orc_hp) = (run.players[0].hp, run.monsters[orc].hp);
             if hostile {
                 run.players[1].side = Side::Hostile;
             }
             assert_eq!(run.players[1].sheet.secondary.id, AbilityId::HolyLight);
             try_use(&mut run, 1, false, 1);
+            // A hostile hero earns no credit (credit_of), so the same-side guard does not spare its side's skeletons.
+            assert!(((200.0 - run.monsters[skel].hp) - a * 1.4).abs() < 1e-9, "the skeleton is burned (hostile {hostile})");
             assert!(run.players[0].hp > hero, "the hero is healed (hostile {hostile})");
             assert!(run.monsters[orc].hp > orc_hp, "the orc is healed (hostile {hostile})");
             if hostile {
@@ -5128,7 +5132,9 @@ mod hero_sides {
     #[test]
     fn holy_light_reaches_a_ghost() {
         let (mut run, mi, a) = holy_light_on(EnemyType::Ghost);
+        run.monsters[mi].effects.add(EffectKind::Invisible, 30.0);
         try_use(&mut run, 1, false, 1);
+        assert!(!run.has_effect(Creature::Monster(mi), EffectKind::Invisible), "the hit reveals it");
         assert!(((200.0 - run.monsters[mi].hp) - a * 1.4).abs() < 1e-9, "lost {}", (200.0 - run.monsters[mi].hp));
     }
 
