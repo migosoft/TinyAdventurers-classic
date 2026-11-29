@@ -159,6 +159,7 @@ fn export_defs() {
     let water = json!({ "HEAD_UNDER": crate::dungeon::HEAD_UNDER, "BREATH": crate::dungeon::BREATH, "BREATH_PCT": crate::dungeon::BREATH_PCT, "SWIM_SPEED": crate::dungeon::SWIM_SPEED, "UNDER_SPEED": crate::dungeon::UNDER_SPEED });
     consts.as_object_mut().unwrap().extend(water.as_object().unwrap().clone());
     consts.as_object_mut().unwrap().insert("WALL_TOP".into(), json!(crate::dungeon::WALL_TOP));
+    consts.as_object_mut().unwrap().insert("HALL_WALL_TOP".into(), json!(crate::dungeon::HALL_WALL_TOP));
     let hero = json!({ "VOLLEY_ARROWS": ab::VOLLEY_ARROWS, "VOLLEY_SPREAD": ab::VOLLEY_SPREAD, "HERO_REACH": classes::HERO_REACH });
     consts.as_object_mut().unwrap().extend(hero.as_object().unwrap().clone());
     let objs = json!({

@@ -22,6 +22,8 @@ pub const DROWN_TIME: f64 = 0.9;
 pub const HEAD_UNDER: f64 = 1.2;
 /// The wall height of every level, in sixteenths of a tile (#450).
 pub const WALL_TOP: u8 = 32;
+/// The wall height of the boss hall's ring: 12 tiles (#454).
+pub const HALL_WALL_TOP: u8 = 192;
 /// Total seconds in deep water before drowning, at baseline CON (balancing pass).
 pub const BREATH: f64 = 2.2;
 /// Change of that breath per CON point, through `factor` (balancing pass).
@@ -151,6 +153,19 @@ impl Map {
     /// Wall and Void cells get the level's wall height, every other cell 0.
     pub fn fill_wall_tops(&mut self, top: u8) {
         self.wall_top = self.tiles.iter().map(|&t| if t == Tile::Wall as u8 || t == Tile::Void as u8 { top } else { 0 }).collect();
+    }
+    /// Raises the walls within 1 cell of `hall`, and the void within 4, to `top` (#454).
+    pub fn raise_hall(&mut self, hall: &Rect, top: u8) {
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let d = (hall.x - x).max(0).max(x - (hall.x + hall.w - 1)).max((hall.y - y).max(0).max(y - (hall.y + hall.h - 1)));
+                let i = (y * self.w + x) as usize;
+                let t = self.tiles[i];
+                if (t == Tile::Wall as u8 && d <= 1) || (t == Tile::Void as u8 && d <= 4) {
+                    self.wall_top[i] = top;
+                }
+            }
+        }
     }
     pub fn in_bounds(&self, x: i32, y: i32) -> bool {
         x >= 0 && y >= 0 && x < self.w && y < self.h
@@ -473,6 +488,39 @@ mod tests {
         m.tiles = vec![Tile::Wall as u8, Tile::Floor as u8, Tile::Void as u8];
         m.fill_wall_tops(48);
         assert_eq!(m.wall_top, [48, 0, 48]);
+    }
+
+    #[test]
+    fn raise_hall_lifts_the_ring_and_the_filler() {
+        // A 5x5 hall at (10,10); a corridor leaving east at y=12 through a door at x=15; one wall inside the hall.
+        let mut m = Map::new(40, 30);
+        for y in 0..30 {
+            for x in 0..40 {
+                let near = x >= 9 && x <= 15 && y >= 9 && y <= 15;
+                m.set(x, y, if near { Tile::Wall } else { Tile::Void });
+            }
+        }
+        for y in 10..15 {
+            for x in 10..15 {
+                m.set(x, y, Tile::Floor);
+            }
+        }
+        m.set(12, 12, Tile::Wall);
+        m.set(15, 12, Tile::DoorOpen);
+        for x in 16..30 {
+            m.set(x, 12, Tile::Floor);
+            m.set(x, 11, Tile::Wall);
+            m.set(x, 13, Tile::Wall);
+        }
+        m.fill_wall_tops(WALL_TOP);
+        m.raise_hall(&Rect { x: 10, y: 10, w: 5, h: 5 }, HALL_WALL_TOP);
+        let top = |x: i32, y: i32| m.wall_top[(y * m.w + x) as usize];
+        assert_eq!((top(9, 9), top(9, 12), top(14, 15), top(12, 12)), (192, 192, 192, 192));
+        assert_eq!((top(15, 12), top(12, 11), top(16, 12)), (0, 0, 0));
+        // Void at distance 2..4 is raised, at 5 it is not.
+        assert_eq!((top(8, 12), top(6, 12), top(10, 6), top(5, 12), top(10, 5)), (192, 192, 192, 32, 32));
+        // The corridor's walls at distance 2..4 stay low.
+        assert_eq!((top(17, 11), top(18, 13), top(19, 11)), (32, 32, 32));
     }
 
     /// Every `Tile`. `Tile` has no list of its own: the match stops compiling when a variant is added, and the
