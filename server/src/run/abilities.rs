@@ -856,7 +856,17 @@ fn use_gaze(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim
     Anim::Gaze
 }
 
-/// An effect or a heal on the user and the allies around: Holy Light, Haste, Purify.
+/// Undead and Demons: what Holy Light burns instead of healing.
+fn unholy(run: &Run, t: Creature) -> bool {
+    use crate::defs::races::Race;
+    let races = match t {
+        Creature::Player(i) => crate::defs::classes::races(run.players[i].class),
+        Creature::Monster(i) => run.monsters[i].races,
+    };
+    races.iter().any(|r| matches!(r, Race::Undead | Race::Demon))
+}
+
+/// An effect or a heal on the user and the allies around (Haste, Purify), or Holy Light, which heals or burns by race.
 fn use_self_area(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim {
     debug_assert!(ab::def(a.id).shape == Shape::SelfArea);
     let pos = run.creature_pos(c);
@@ -868,16 +878,22 @@ fn use_self_area(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) ->
             let mut total = 0.0;
             let by = Some((run.creature_id(c), What::Ability(a.id)));
             let user_side = side(run, c);
-            for qi in 0..run.players.len() {
-                let q = &run.players[qi];
-                if q.side == user_side && q.alive && q.pos().dist(pos) <= a.radius {
-                    total += run.heal_player(qi, a.damage, by);
-                }
-            }
-            for mi in 0..run.monsters.len() {
-                let m = &run.monsters[mi];
-                if m.side == user_side && m.alive && m.pos.dist(pos) <= a.radius {
-                    total += run.heal_monster(mi, a.damage, by);
+            let dmg = damage_of(run.creature_id(c), a);
+            let near = |p: Vec2| p.dist(pos) <= a.radius;
+            let heroes = run.players.iter().enumerate().filter(|(_, q)| q.alive && near(q.pos())).map(|(qi, _)| Creature::Player(qi));
+            let monsters = run.monsters.iter().enumerate().filter(|(_, m)| m.alive && near(m.pos)).map(|(mi, _)| Creature::Monster(mi));
+            let targets: Vec<Creature> = heroes.chain(monsters).collect();
+            for t in targets {
+                if unholy(run, t) {
+                    hurt(run, t, dmg.clone(), false, c);
+                } else {
+                    let healed = match t {
+                        Creature::Player(qi) => run.heal_player(qi, a.damage, by),
+                        Creature::Monster(mi) => run.heal_monster(mi, a.damage, by),
+                    };
+                    if side(run, t) == user_side {
+                        total += healed;
+                    }
                 }
             }
             // A hero on the enemy side keeps no healing statistics, as it keeps no damage or kills.
@@ -3174,7 +3190,7 @@ mod tests {
     }
 
     #[test]
-    fn judgement_is_holy_and_magical() {
+    fn judgement_is_holy() {
         use crate::defs::lights::LightKind;
         let mut run = run_with_ability(ClassId::Paladin, AbilitySlot::Primary, AbilityId::Judgement, Attributes::new(0, 0, 0, 0, 0, 6), Equipment::starter(ClassId::Paladin));
         let a = run.players[0].sheet.primary.clone();
@@ -3886,10 +3902,10 @@ mod tests {
 
     #[test]
     fn is_attack_by_def() {
-        for id in [AbilityId::Strike, AbilityId::MagicMissile, AbilityId::WarCry] {
+        for id in [AbilityId::Strike, AbilityId::MagicMissile, AbilityId::WarCry, AbilityId::HolyLight] {
             assert!(ab::is_attack(&ab::def(id)), "{id:?}");
         }
-        for id in [AbilityId::Haste, AbilityId::Purify, AbilityId::HolyLight, AbilityId::SummonWolf, AbilityId::PoisonCoat] {
+        for id in [AbilityId::Haste, AbilityId::Purify, AbilityId::SummonWolf, AbilityId::PoisonCoat] {
             assert!(!ab::is_attack(&ab::def(id)), "{id:?}");
         }
     }
@@ -5066,7 +5082,7 @@ mod hero_sides {
     }
 
     #[test]
-    fn holy_light_heals_only_the_users_side() {
+    fn holy_light_heals_the_living_of_either_side() {
         for hostile in [false, true] {
             let mut run = crowd(&[ClassId::Wizard, ClassId::Paladin]);
             let orc = put_enemy(&mut run, 0, EnemyType::OrcWarrior, 20.0, 50.0);
@@ -5078,9 +5094,62 @@ mod hero_sides {
             }
             assert_eq!(run.players[1].sheet.secondary.id, AbilityId::HolyLight);
             try_use(&mut run, 1, false, 1);
-            assert_eq!(run.players[0].hp > hero, !hostile, "hero 0 heals with the heroes' side only");
-            assert_eq!(run.monsters[orc].hp > orc_hp, hostile, "the orc heals with the enemies' side only");
+            assert!(run.players[0].hp > hero, "the hero is healed (hostile {hostile})");
+            assert!(run.monsters[orc].hp > orc_hp, "the orc is healed (hostile {hostile})");
+            if hostile {
+                assert_eq!(run.players[1].healing, 0.0, "a hero on the enemy side keeps no statistics");
+            } else {
+                assert!((run.players[1].healing - (run.players[0].hp - hero)).abs() < 1e-9, "only the hero's heal counts");
+            }
         }
+    }
+
+    /// Hero 1, a Paladin, with an enemy of type `t` (hp 200) at 20 px; returns the run, the monster and Holy Light's amount.
+    fn holy_light_on(t: EnemyType) -> (Run, usize, f64) {
+        let mut run = crowd(&[ClassId::Wizard, ClassId::Paladin]);
+        let mi = put_enemy(&mut run, 0, t, 20.0, 200.0);
+        let a = run.players[1].sheet.secondary.damage;
+        (run, mi, a)
+    }
+
+    #[test]
+    fn holy_light_burns_undead_and_demons() {
+        for t in [EnemyType::SkeletonWarrior, EnemyType::Imp] {
+            let (mut run, mi, a) = holy_light_on(t);
+            run.players[0].hp = run.players[0].max_hp - 20.0;
+            let hero = run.players[0].hp;
+            try_use(&mut run, 1, false, 1);
+            assert!(((200.0 - run.monsters[mi].hp) - a * 1.4).abs() < 1e-9, "{t:?} lost {}", (200.0 - run.monsters[mi].hp));
+            assert_eq!(run.last_hit.as_ref().unwrap().split, DamageSplit::pure(DamageType::Holy));
+            assert!(run.players[0].hp > hero, "the hero is still healed");
+        }
+    }
+
+    #[test]
+    fn holy_light_reaches_a_ghost() {
+        let (mut run, mi, a) = holy_light_on(EnemyType::Ghost);
+        try_use(&mut run, 1, false, 1);
+        assert!(((200.0 - run.monsters[mi].hp) - a * 1.4).abs() < 1e-9, "lost {}", (200.0 - run.monsters[mi].hp));
+    }
+
+    #[test]
+    fn holy_light_kill_is_the_paladins() {
+        let mut run = crowd(&[ClassId::Wizard, ClassId::Paladin]);
+        let mi = put_enemy(&mut run, 0, EnemyType::SkeletonWarrior, 20.0, 1.0);
+        let kills = run.players[1].kills;
+        try_use(&mut run, 1, false, 1);
+        assert!(!run.monsters[mi].alive);
+        assert_eq!(run.players[1].kills, kills + 1);
+    }
+
+    #[test]
+    fn holy_light_spares_a_friendly_skeleton() {
+        let mut run = crowd(&[ClassId::Wizard, ClassId::Paladin]);
+        let mi = put_enemy(&mut run, 0, EnemyType::SkeletonWarrior, 20.0, 50.0);
+        run.monsters[mi].max_hp = 100.0;
+        run.monsters[mi].side = Side::Friendly;
+        try_use(&mut run, 1, false, 1);
+        assert_eq!(run.monsters[mi].hp, 50.0, "neither hurt nor healed");
     }
 
     #[test]

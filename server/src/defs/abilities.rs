@@ -391,7 +391,7 @@ pub fn text(id: AbilityId) -> &'static str {
         AbilityId::Fireball => "Explodes where it lands, hurting everything nearby and pushing the light ones back.",
         AbilityId::Strike => "A sweeping blow with your melee weapon.",
         AbilityId::Cleave => "A wide, slow blow with a sword.",
-        AbilityId::HolyLight => "Heals you and the allies close to you.",
+        AbilityId::HolyLight => "Heals every living creature close to you, enemies too. Undead and Demons take holy damage instead.",
         AbilityId::Charge => "Dash toward the cursor, hitting everything in the way.",
         AbilityId::Shoot => "Shoot your ranged weapon. In melee you strike with your melee weapon instead.",
         AbilityId::SummonWolf => "Calls your Dire Wolf, or heals it while it lives.",
@@ -438,9 +438,9 @@ pub fn text(id: AbilityId) -> &'static str {
 }
 
 /// Does using it count as an attack (it ends Invisible)? Damage, a weapon, or a harmful own effect.
-/// A self area's `damage` is the amount it heals (Holy Light), so that is no attack.
+/// A self area with `damage` (Holy Light) is an attack too: it burns Undead and Demons.
 pub fn is_attack(d: &AbilityDef) -> bool {
-    (d.own.damage > 0.0 && d.shape != Shape::SelfArea) || d.uses != Uses::Nothing || d.own.effects.iter().any(|e| !super::effects::def(e.kind).positive)
+    d.own.damage > 0.0 || d.uses != Uses::Nothing || d.own.effects.iter().any(|e| !super::effects::def(e.kind).positive)
 }
 
 pub fn def(id: AbilityId) -> AbilityDef {
