@@ -350,7 +350,7 @@ Some rooms and halls hold terrain. **Chasms** appear in every dungeon. **Water**
 
 ## Final bosses
 
-The boss sleeps in a large hall at the far end of the dungeon. Each run has one of three bosses: the one the host picked in the lobby, or a random one. It wakes as soon as someone enters the hall. **When the whole party is inside, a shimmering blue force field seals the entrance**: from then on, it's you or the boss. Bosses have a lot of health, the same however many heroes come. Their health bar appears at the top of the screen.
+The boss waits in a large hall at the far end of the dungeon. Each run has one of three bosses: the one the host picked in the lobby, or a random one. The hall is empty until the whole party is inside: the first hero in sees a message that the hall waits for the rest. **When the last hero steps in, a shimmering blue force field seals the entrance and the boss appears** with its servants: from then on, it's you or the boss. A fallen hero who can still be revived counts as part of the party, so the hall waits for them; if nobody can revive, the fallen do not count. Bosses have a lot of health, the same however many heroes come. Their health bar appears at the top of the screen.
 
 **Every boss hall has chasms:** one or two drop-offs along the walls and one or two pits in the floor. The entrance and the middle of the hall stay clear. The demon, the dragon and the lich can **knock you in** (see Knockback).
 
