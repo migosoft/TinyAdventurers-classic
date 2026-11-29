@@ -1,3 +1,4 @@
+import { CONST } from '../generated/defs';
 import { TileMap, wallTopsOf } from '../sim/map';
 
 /** The height texture stores wall_top (sixteenths of a tile) in an 8-bit channel; the shader reads r * HEIGHT_SCALE. */
@@ -8,10 +9,17 @@ export function maxHeight(map: TileMap): number {
   return map.maxTop / 16;
 }
 
-/** Wall height at a cell in tiles (0 on open ground); outside the map it is `maxHeight`. */
+/** Wall height at a cell in tiles (0 on open ground); outside the map it is the ordinary wall's (the rock the level stands in), whatever the tallest cell. */
 export function heightAt(map: TileMap, x: number, z: number): number {
-  if (x < 0 || z < 0 || x >= map.w || z >= map.h) return maxHeight(map);
+  if (x < 0 || z < 0 || x >= map.w || z >= map.h) return CONST.WALL_TOP / 16;
   return map.wallTop[z * map.w + x] / 16;
+}
+
+/** The tallest `heightAt` (tiles) over the cells [x0, x1) by [z0, z1) that lie in the map; 0 if none. */
+export function topIn(map: TileMap, x0: number, z0: number, x1: number, z1: number): number {
+  let top = 0;
+  for (let z = Math.max(0, z0); z < Math.min(map.h, z1); z++) for (let x = Math.max(0, x0); x < Math.min(map.w, x1); x++) top = Math.max(top, map.wallTop[z * map.w + x]);
+  return top / 16;
 }
 
 /** The floor level at (x, z) that the wall cut's stub rises from. */

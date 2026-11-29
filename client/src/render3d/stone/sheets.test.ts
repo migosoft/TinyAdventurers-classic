@@ -75,6 +75,18 @@ describe('Sheets.setPage', () => {
     expect(Array.from(s.wall.layerUpdates)).toEqual([slot.layer]);
   });
 
+  it('setFace writes slot.h rows and refuses a buffer of another size (#454)', () => {
+    const t = new Uint8Array(16 * 16).fill(TILE_ID.Floor), top = new Uint8Array(16 * 16);
+    t[5 * 16 + 5] = TILE_ID.Wall;
+    top[5 * 16 + 5] = 192;
+    const p = planSheets(new TileMap(16, 16, t, top)), s = makeSheets(p, LIMITS), slot = p.slotOf(p.facesOf(0, 0)[0]);
+    expect(slot.h).toBe(384);
+    expect(() => s.setFace(slot, new Uint8Array(FACE_W * 64 * 4))).toThrow();
+    s.setFace(slot, new Uint8Array(FACE_W * slot.h * 4).fill(6));
+    const w = s.wall.image.data as Uint8Array;
+    expect(w[((slot.layer * PAGE + slot.v + slot.h - 1) * PAGE + slot.u) * 4]).toBe(6);
+  });
+
   it('refuses a page of the wrong size or a layer out of range', () => {
     const s = makeSheets(plan(), LIMITS);
     expect(() => s.setPage('ground', 0, new Uint8Array(10))).toThrow();

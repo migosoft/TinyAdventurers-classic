@@ -375,7 +375,7 @@ export function laidFace(c: Laid, fs: FaceShape, out: Out): void {
       const reach = -h + (skirt ? SKIRT_PUSH : 0), push: [number, number] = [dx * reach, dz * reach];
       if (skirt) {
         // both wall planes read the block's own px, whichever way the skirt faces
-        const own: Vec3 = [slot.u + Math.min(FACE_W, Math.max(0, su - U0)), slot.v + Math.min(c.plan.faceH, Math.max(0, sv)), slot.layer];
+        const own: Vec3 = [slot.u + Math.min(FACE_W, Math.max(0, su - U0)), slot.v + Math.min(slot.h, Math.max(0, sv)), slot.layer];
         return { p: pos, sheet: NONE, a: own, b: own, push };
       }
       const own: Vec3 = [slot.u + u - U0, slot.v + v, slot.layer];

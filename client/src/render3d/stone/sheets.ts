@@ -22,7 +22,7 @@ export interface Sheets {
   readonly painted: { ground: ReadonlySet<number>; wall: ReadonlySet<number> };
   /** Copies a whole page (PAGE by PAGE RGBA) into its layer and marks only that layer (`addLayerUpdate`). */
   setPage(which: SheetName, layer: number, px: Uint8Array): void;
-  /** Copies one face's FACE_W by `plan.faceH` RGBA into its slot of the wall sheet and marks the slot's layer. */
+  /** Copies one face's FACE_W by `slot.h` RGBA into its slot of the wall sheet and marks the slot's layer. */
   setFace(slot: FaceSlot, px: Uint8Array): void;
   /** Marks every layer set so far for upload again (a texture that must reach the GPU anew). */
   reupload(): void;
@@ -77,9 +77,9 @@ export function makeSheets(plan: SheetPlan, limits: { size: number; layers: numb
     },
     setFace(slot, px) {
       check('wall', slot.layer);
-      if (px.length !== FACE_W * plan.faceH * 4) throw new Error(`a face is ${FACE_W * plan.faceH * 4} bytes, got ${px.length}`);
+      if (px.length !== FACE_W * slot.h * 4) throw new Error(`a face is ${FACE_W * slot.h * 4} bytes, got ${px.length}`);
       const data = wall.image.data as Uint8Array;
-      for (let r = 0; r < plan.faceH; r++) data.set(px.subarray(r * FACE_W * 4, (r + 1) * FACE_W * 4), slot.layer * PAGE_BYTES + ((slot.v + r) * PAGE + slot.u) * 4);
+      for (let r = 0; r < slot.h; r++) data.set(px.subarray(r * FACE_W * 4, (r + 1) * FACE_W * 4), slot.layer * PAGE_BYTES + ((slot.v + r) * PAGE + slot.u) * 4);
       mark('wall', slot.layer);
     },
     reupload() {

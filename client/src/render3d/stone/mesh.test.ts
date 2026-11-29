@@ -336,12 +336,11 @@ describe('buildStoneChunk', () => {
     for (let x = 1; x <= 5; x++) t[7 + x] = TILE_ID.Wall;
     const m = new TileMap(7, 3, t, wallTopsOf(t, WALL_H));
     const { a, plan } = build(m);
-    const FACE_H = plan.faceH;
     const sideOf = (d: number[]): number => (d[1] > 0.9 ? 0 : d[1] < -0.9 ? 1 : d[0] > 0.9 ? 2 : 3);
     /** The slot of the face on `side` whose cell the vertex lies in (a vertex on a cell line may be either cell's), if `own` lies in it. */
     const slotOf = (v: V, own: number[], side: number) => (side === 2 ? [5] : side === 3 ? [1] : [Math.floor(v.p[0]), Math.floor(v.p[0]) - 1]).filter((x) => x >= 1 && x <= 5)
       .map((x) => ({ x, slot: plan.slotOf({ x, z: 1, side: side as 0 | 1 | 2 | 3 }) }))
-      .find(({ slot }) => own[2] === slot.layer && own[0] >= slot.u && own[0] <= slot.u + FACE_W && own[1] >= slot.v && own[1] <= slot.v + FACE_H);
+      .find(({ slot }) => own[2] === slot.layer && own[0] >= slot.u && own[0] <= slot.u + FACE_W && own[1] >= slot.v && own[1] <= slot.v + slot.h);
     let fronts = 0, skirts = 0;
     for (const v of vertices(a)) {
       if (v.kind !== KIND.face) continue;

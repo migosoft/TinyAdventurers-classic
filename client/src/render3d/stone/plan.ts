@@ -1,20 +1,19 @@
 // Which chunk and which wall face owns which part of the stone sheets (#380). Pure: no three.
-// The ground sheet has one page (layer) per chunk that shows ground. The wall sheet is cut into slots of FACE_W by `faceH(map)` px, one per wall face
-// (a wall cell and a side that borders a lower cell); a chunk owns whole wall pages of 16 by `floor(PAGE / faceH)` slots, so a chunk's faces never share a page with another's.
+// The ground sheet has one page (layer) per chunk that shows ground. The wall sheet is cut into slots of FACE_W by the face's stretch (`faceRows`) px, one per wall face
+// (a wall cell and a side that borders a lower cell); a chunk owns whole wall pages, one slot height per page (16 by `floor(PAGE / h)` slots), so a chunk's faces never share a page with another's.
 import { TILE_ID } from '../../generated/defs';
 import type { TileMap } from '../../sim/map';
 import { heightAt } from '../heights';
-import { FACE_W, PAGE, faceH } from './format';
+import { FACE_W, PAGE, SLOT_H_SCALE } from './format';
+import { STONE_PX } from './field';
 import { CHUNK, SIDE_STEP, chunkGrid, chunksOfTile } from './grid';
 
 /** A wall cell and the side (worldMesh's order: 0 south, 1 north, 2 east, 3 west) that borders a lower cell. */
 export interface Face { x: number; z: number; side: 0 | 1 | 2 | 3 }
-/** px of the slot's top-left texel in its wall page. */
-export interface FaceSlot { layer: number; u: number; v: number }
+/** px of the slot's top-left texel in its wall page, and the slot's height `h` in px (the face's stretch, `faceRows`). */
+export interface FaceSlot { layer: number; u: number; v: number; h: number }
 export interface SheetPlan {
   groundLayers: number; wallLayers: number;
-  /** The height of a face's slot in px (`faceH(map)`). */
-  faceH: number;
   /** The chunk's ground layer, or -1 for a chunk with no open and no Wall cell. */
   groundOf(cx: number, cz: number): number;
   /** The chunk's faces in a fixed order: z, x, side. */
@@ -22,7 +21,17 @@ export interface SheetPlan {
   slotOf(f: Face): FaceSlot;
 }
 
-/** Slots per wall page: 16 across, `floor(PAGE / faceH)` down (8 at 2 tiles; the rows of a face that does not divide the page leave a strip unused). */
+/** The slot's z in the mesh: the layer, with the slot's height in the fraction (the shader rounds the layer and reads the height off the rest). */
+export const slotZ = (s: FaceSlot): number => s.layer + s.h / SLOT_H_SCALE;
+
+/** The px a face stretches over: from the top of its cell down to the neighbour on its side. */
+export const faceRows = (map: TileMap, f: Face): number =>
+  (heightAt(map, f.x, f.z) - heightAt(map, f.x + SIDE_STEP[f.side][0], f.z + SIDE_STEP[f.side][1])) * STONE_PX;
+
+/** The px of the wall cell's whole column: its top down to the floor. */
+export const columnPx = (map: TileMap, f: Face): number => heightAt(map, f.x, f.z) * STONE_PX;
+
+/** Slots per wall page: 16 across, `floor(PAGE / faceHeight)` down (8 at 2 tiles; the rows of a face that does not divide the page leave a strip unused). */
 export const slotsPerPage = (faceHeight: number): number => (PAGE / FACE_W) * Math.floor(PAGE / faceHeight);
 const ACROSS = PAGE / FACE_W;
 
@@ -61,20 +70,27 @@ export function planSheets(map: TileMap): SheetPlan {
   const faces: Face[][] = [];
   const slots = new Map<number, FaceSlot>();
   let groundLayers = 0, wallLayers = 0;
-  const H = faceH(map), perPage = slotsPerPage(H);
   for (let cz = 0; cz < nz; cz++) for (let cx = 0; cx < nx; cx++) {
     ground[cz * nx + cx] = groundNeeded(map, cx, cz) ? groundLayers++ : -1;
     const list = chunkFaces(map, cx, cz);
     faces.push(list);
-    const first = wallLayers;
-    list.forEach((f, i) => {
-      const j = i % perPage;
-      slots.set((f.z * map.w + f.x) * 4 + f.side, { layer: first + Math.floor(i / perPage), u: (j % ACROSS) * FACE_W, v: Math.floor(j / ACROSS) * H });
-    });
-    wallLayers += Math.ceil(list.length / perPage);
+    // a page holds one slot height: the chunk's faces are grouped by height (lowest first, `facesOf` order inside), each group on whole pages
+    const groups = new Map<number, Face[]>();
+    for (const f of list) {
+      const h = faceRows(map, f);
+      groups.set(h, [...(groups.get(h) ?? []), f]);
+    }
+    for (const h of [...groups.keys()].sort((a, b) => a - b)) {
+      const group = groups.get(h)!, perPage = slotsPerPage(h), first = wallLayers;
+      group.forEach((f, i) => {
+        const j = i % perPage;
+        slots.set((f.z * map.w + f.x) * 4 + f.side, { layer: first + Math.floor(i / perPage), u: (j % ACROSS) * FACE_W, v: Math.floor(j / ACROSS) * h, h });
+      });
+      wallLayers += Math.ceil(group.length / perPage);
+    }
   }
   return {
-    groundLayers, wallLayers, faceH: H,
+    groundLayers, wallLayers,
     groundOf: (cx, cz) => (cx < 0 || cz < 0 || cx >= nx || cz >= nz ? -1 : ground[cz * nx + cx]),
     facesOf: (cx, cz) => (cx < 0 || cz < 0 || cx >= nx || cz >= nz ? [] : faces[cz * nx + cx]),
     slotOf(f) {
@@ -106,7 +122,7 @@ export function layoutMoved(map: TileMap, x: number, z: number, keys: readonly s
 
 /** The plan of a map that draws no stone sheets (the woodland): no layers, so every sheet read has weight 0 and the stone cells show the flat stone colour. */
 export function unplanned(): SheetPlan {
-  return { groundLayers: 0, wallLayers: 0, faceH: 2, groundOf: () => -1, facesOf: () => [], slotOf: () => ({ layer: -1, u: 0, v: 0 }) };
+  return { groundLayers: 0, wallLayers: 0, groundOf: () => -1, facesOf: () => [], slotOf: () => ({ layer: -1, u: 0, v: 0, h: 64 }) };
 }
 
 /** Whether two plans of `map` lay out the same pages and slots (a rebuilt view's plan against the one its sheets were painted for). */
@@ -120,7 +136,7 @@ export function samePlan(a: SheetPlan, b: SheetPlan, map: TileMap): boolean {
     for (let i = 0; i < fa.length; i++) {
       if (fa[i].x !== fb[i].x || fa[i].z !== fb[i].z || fa[i].side !== fb[i].side) return false;
       const sa = a.slotOf(fa[i]), sb = b.slotOf(fb[i]);
-      if (sa.layer !== sb.layer || sa.u !== sb.u || sa.v !== sb.v) return false;
+      if (sa.layer !== sb.layer || sa.u !== sb.u || sa.v !== sb.v || sa.h !== sb.h) return false;
     }
   }
   return true;

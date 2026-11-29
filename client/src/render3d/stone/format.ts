@@ -10,6 +10,9 @@ export function faceH(map: { readonly maxTop: number }): number {
   return Math.max(1, map.maxTop) * 2;
 }
 
+/** A slot's z coordinate in the mesh is `layer + h / SLOT_H_SCALE` (`slotZ`): the shader rounds the layer, so `h / SLOT_H_SCALE` must stay below 0.5 (h at most 510). */
+export const SLOT_H_SCALE = 1024;
+
 /** The shader nudges a fragment's slot lookup this far (px): a point on a slot's left or top edge belongs to the slot before it. */
 export const SLOT_BIAS = 0.005;
 

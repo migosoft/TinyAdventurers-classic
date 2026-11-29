@@ -103,7 +103,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
   const foot = (x: number, z: number, s: number, hn: number, slot: FaceSlot): void => {
     const [dx, dz] = SIDE_STEP[s], [ax, az, bx, bz] = EDGE[s];
     const corner = (ex: number, y: number, ez: number): Corner => {
-      const own: Vec3 = [slot.u + (s < 2 ? ex : ez) * FACE_W, slot.v + plan.faceH - 0.5, slot.layer];
+      const own: Vec3 = [slot.u + (s < 2 ? ex : ez) * FACE_W, slot.v + slot.h - 0.5, slot.layer];
       return { p: [x + ex, y, z + ez], sheet: NONE, a: own, b: own };
     };
     quad([corner(ax, hn, az), corner(bx, hn, bz), corner(bx, hn - FOOT, bz), corner(ax, hn - FOOT, az)], [dx, 0, dz], KIND.face);

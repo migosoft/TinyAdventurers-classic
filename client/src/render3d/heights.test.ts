@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONST, TILE_ID } from '../generated/defs';
 import { TileMap, wallTopsOf } from '../sim/map';
-import { floorAt, heightAt, heightBytes, maxHeight, wallOf, wallhParam, withHeight } from './heights';
+import { floorAt, heightAt, heightBytes, maxHeight, topIn, wallOf, wallhParam, withHeight } from './heights';
 import { parseMap } from './demoMap';
 
 const grid = (rows: string[], h: number) => {
@@ -14,14 +14,28 @@ describe('heights', () => {
     const m = grid(['#.#', '###'], 4);
     expect(heightAt(m, 0, 0)).toBe(4);
     expect(heightAt(m, 1, 0)).toBe(0);
-    expect(heightAt(m, -1, 0)).toBe(4);
+    expect(heightAt(m, -1, 0)).toBe(2);
     expect(maxHeight(m)).toBe(4);
+  });
+
+  it('outside the map is 2 tiles, whatever the tallest cell, and topIn finds the tallest cell of a rect (#454)', () => {
+    const tiles = new Uint8Array(16).fill(TILE_ID.Floor);
+    tiles[5] = TILE_ID.Wall;
+    const wt = new Uint8Array(16);
+    wt[5] = 192;
+    const m = new TileMap(4, 4, tiles, wt);
+    expect(heightAt(m, -1, 0)).toBe(2);
+    expect(heightAt(m, 9, 9)).toBe(2);
+    expect(topIn(m, 0, 0, 3, 3)).toBe(12);
+    expect(topIn(m, 2, 2, 4, 4)).toBe(0);
+    expect(topIn(m, -5, -5, 0, 0)).toBe(0);
+    expect(topIn(m, 1, 1, 2, 2)).toBe(12);
   });
 
   it('a map without walls is flat outside too', () => {
     const m = grid(['..', '..'], 4);
     expect(maxHeight(m)).toBe(0);
-    expect(heightAt(m, -1, 5)).toBe(0);
+    expect(heightAt(m, -1, 5)).toBe(2);
   });
 
   it('refuses a wall_top of the wrong length', () => {
