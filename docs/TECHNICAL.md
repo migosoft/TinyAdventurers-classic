@@ -2246,6 +2246,21 @@ The database, statistics, telemetry and the admin page take the level as text (`
 4. Add the item to the data tests' expected numbers if it needs pinning (`items_carry_the_listed_numbers`).
 
 **Attribute shop, skill trees and keystones (progression plan 4; spec §9 to §12).**
+- **The Plan 4 rulings** (approved with the plan, confirmed by the user 2026-10-22; "Ruling N" in this section refers to them; moved here from CLAUDE.md on 2026-11-29). The code and its tests are the source of truth:
+  1. Improvements apply to the equipped version from either source and stack with the item's mods.
+  2. Unbreakable: +4 CON for every save only (not HP, speed or prices).
+  3. Run-time keystones count the hero's own hits (not effect ticks, not the wolf).
+  4. Pyromancer and Deep Winter scale by the damage type's share of the hit.
+  5. Berserker: below 50 % HP, damage ×1.25, cooldowns ÷ 1.25, every resistance −0.10 (also below 0).
+  6. Deadeye: hits of abilities with `ranged: true`; Slowed, Chilled, Entangled or Sleep targets.
+  7. Radiant: replaced by #147: the hero's own hits × `(1 + 0.2 × holy share)`, plus the Radiant light (see the keystone table below). The old rule (Innate-category abilities; Undead or Demon races) is gone.
+  8. Build changes are refused during a run and while Ready.
+  9. `SetLoadout` stores any pick that fits its slot; the sheet reports the rest; Ready and Start refuse it.
+  10. Equip moves items between the inventory and a slot; starters are ordinary items.
+  11. Respec unequips items the build can no longer wear.
+  12. Unknown ids in a stored document are dropped with a warning.
+  13. The debug flag stays (whole class pool, Attribute lift), on top of the real build; `DebugGrantItem`. Debug runs bank (#151).
+  14. Admin statistics count tree nodes bought.
 - **Attribute shop.** `BuyAttribute` raises `Progress.bought` by one. The price is `attr_price(a, current)` = `(100 + 25 × max(0, current − 10)) × weight`, rounded, with `current` the Attribute without items (class, race and shop; items never raise the price) and `ATTR_WEIGHT` STR 1, DEX 1.25, CON 1, INT 1, WIL 0.8, CHA 1. `CharacterInfo.prices` carries the next price of each.
 - **Trees as data** (`defs/trees.rs`). `NodeId` is generated (`W0`, `WA2`, … per class; names keep their spec ids, so there are gaps; 63 nodes, one free start node per class) and `trees::def(id) -> NodeDef { class, pos, kind, name, text, cost, req, links }`, an exhaustive `match`. `NodeKind`: `Start`, `Unlock(ability)`, `Improve(ability, AbilityMod)`, `Proficiency(Prof)`, `Resist(type, fraction)`, `Keystone(Keystone)`. `links` are undirected (`neighbours`). `check_buy(class, owned, node, attrs)` (the Attributes with items) allows a node when it is the class's, unowned, next to an owned node (or the start), and its `req` holds against the Attributes **with** items (like ability requirements). `Progress::buy_node` then spends the XP; `nodes` is kept sorted and never holds the start. `trees::gains(&nodes)` folds the owned nodes into `TreeGains` (resistances, proficiencies, unlocks, per-ability improvements, `KeystoneSet`).
 - **What the sheet does with it.** `hero_sheet` adds the shop (`Build.extra`) to the class and race points, then the tree's resistances and proficiencies (`sheet::profs`, used by `check_equip`), pools the unlocks with `Build.own`, and appends an `Improve` to the mods of the equipped version of that ability, whatever its source (Ruling 1: it stacks with the item's mods by the same add-then-multiply rule, and it is dropped while the ability is not picked). `Sheet.armor` is gone: armor is only the armor item's physical resistance and weight (the rules log has no armor step).
