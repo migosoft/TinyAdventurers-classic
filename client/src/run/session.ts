@@ -5,7 +5,7 @@
 import { ABILITIES, ABILITY_RUNES, ANIM, CLASSES, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../generated/defs';
 import { has } from '../game/effectBits';
 import { lookOf } from '../game/looks';
-import { pickUseHint } from '../game/useHint';
+import { pickUseHint, talkable } from '../game/useHint';
 import { FIGURES } from '../game/anim/defs';
 import { reviveTarget } from '../game/revive';
 import { meleeFoe } from '../game/shotTargets';
@@ -21,6 +21,7 @@ import { TileMap } from '../sim/map';
 import type { Net } from '../net';
 import { hurtDirOf } from '../wire';
 import type { Disabled, Hud } from '../ui/hud';
+import type { TalkBox } from '../ui/talkBox';
 import { aimAt } from './aim';
 import { NO_INPUT, type StepInput } from './input';
 import { Shots } from './shots';
@@ -47,7 +48,8 @@ export type HudLike = Pick<
   | 'statsOn'
   | 'menuOpen'
   | 'setTurnHelp'
->;
+  | 'send'
+> & { talk: Pick<TalkBox, 'show' | 'key'> };
 /** The host's frame timer, as far as the session uses it. `FrameTimer` fits. */
 export interface FrameClock {
   on: boolean;
@@ -150,6 +152,7 @@ export class RunSession {
     // A debug run: the server puts every hero in debug mode, so the badge and F4/F7/F8/F9 work from the first frame.
     this.debug = { on: info.debug, path: [], ogre: [], cove: [], notice: [], dodges: [] };
     this.unsub = this.net.on((m) => this.onMessage(m));
+    this.hud.send = (m) => this.net.send(m);
     this.hud.startRun(info);
     if (info.debug) this.hud.setDebug(true, true, true);
   }
@@ -160,6 +163,28 @@ export class RunSession {
 
   get alive(): boolean {
     return this.isAlive;
+  }
+
+  /** Creatures that refused to talk (the server's `Unwilling`): no key cap over them. */
+  private readonly unwilling = new Set<number>();
+  /** The last frame's key cap label (null: none or a bare cap), for the e2e. */
+  hintLabel: 'Wake' | 'Talk' | null = null;
+
+  /** Space and 1 to 4 while a conversation box is open: true when the box took the key (#161). */
+  talkKey(code: string, repeat: boolean): boolean {
+    return this.hud.talk.key(code, repeat);
+  }
+
+  /** For the e2e: px from the own predicted hero to the nearest neutral creature that would talk, or null. */
+  talkTarget(): [number, number] | null {
+    let best: [number, number] | null = null;
+    let bestD = Infinity;
+    for (const e of this.ents.values()) {
+      if (!talkable(e) || this.unwilling.has(e.id)) continue;
+      const d = Math.hypot(e.x - this.pred.state.x, e.y - this.pred.state.y);
+      if (d < bestD) (bestD = d), (best = [e.x - this.pred.state.x, e.y - this.pred.state.y]);
+    }
+    return best;
   }
 
   viewInit(): RunViewInit {
@@ -268,7 +293,8 @@ export class RunSession {
     const hiddenShots = this.shots.hidden(this.ents, this.interp.latest(), this.runInfo.you);
     this.shots.update(dt, now, { map: this.map, ents: this.ents, rtt: this.net.rtt, interpDelay: this.interp.delay }, (s, how) => this.view?.shotEnded(s, how));
     const own = this.ownHero(px, py, now);
-    const useHint = this.isAlive && !this.pred.charmed && !this.pred.noAct && !this.pred.falling ? pickUseHint(this.ents.values(), this.runInfo.you, this.pred.state.x, this.pred.state.y) : null;
+    const useHint = this.isAlive && !this.pred.charmed && !this.pred.noAct && !this.pred.falling ? pickUseHint(this.ents.values(), this.runInfo.you, this.pred.state.x, this.pred.state.y, this.unwilling) : null;
+    this.hintLabel = useHint?.label ?? null;
     this.hud.setAsleep(this.isAlive && has(this.myEffects(), EFFECT.Sleep));
     // Dodge lines fade over 0.6 s; none while debug is off or the hero is dead. The session owns the array, so it prunes it.
     const dodges = this.debug.dodges;
@@ -601,8 +627,11 @@ export class RunSession {
       this.disabled = m.disabled;
       this.pred.setNumbers(m.speed, m.abilities, m.fallback);
       this.hud.setAbilities(m.abilities, m.disabled);
-    } else if (m.t === 'RunEnded') {
+    } else if (m.t === 'Talk') this.hud.talk.show(m.view);
+    else if (m.t === 'Unwilling') this.unwilling.add(m.id);
+    else if (m.t === 'RunEnded') {
       this.ended = true;
+      this.hud.talk.show(null);
       this.hud.showEnd(m);
     }
   }

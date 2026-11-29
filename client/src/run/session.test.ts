@@ -5,6 +5,7 @@ import type { EntSnap } from '../generated/EntSnap';
 import type { ClientMsg } from '../generated/ClientMsg';
 import type { Ev } from '../generated/Ev';
 import type { RunStartInfo } from '../generated/RunStartInfo';
+import type { Snapshot } from '../generated/Snapshot';
 import { NO_INPUT, type StepInput } from './input';
 import { RunSession } from './session';
 import { ability, fakeHud, fakeNet, fakeView, snap, startInfo } from './testing';
@@ -670,5 +671,58 @@ describe('the Revivification Ritual held on the button (#221)', () => {
     steps(session, 2);
     const v = session['view'] as unknown as { frames: { ownChannel?: { len: number; start: number } | null }[] };
     expect(v.frames.at(-1)!.ownChannel).toMatchObject({ len: 5 });
+  });
+});
+
+describe('the talk box in the run (#161)', () => {
+  const tv = { id: 5, speaker: 'Knight', kind: null, line: 'Hi', index: 0, count: 1, answers: [], left: 5, total: 5, voters: [1], pressed: [], votes: [], tied: false, chosen: null };
+  const knight: Snapshot['ents'] = [[9, KIND.Knight, 30, 24, 255, 0, 0, 0, 0, 0, 0, SIDE.Neutral, 0, 128, 0]];
+
+  function running() {
+    let t = 10;
+    const net = fakeNet();
+    const hud = fakeHud();
+    const session = new RunSession({ info: startInfo(ROWS), net, hud, myClass: 'Wizard', input: () => NO_INPUT, now: () => t });
+    session.receive({ t: 'RunBegins' });
+    const view = fakeView();
+    session.setView(view);
+    const feed = () => {
+      net.emit(snap({ tick: 1, ents: knight }));
+      t = 10.05;
+      net.emit(snap({ tick: 4, ents: knight }));
+      t = 10.2;
+      session.frame(16);
+    };
+    return { net, hud, session, view, feed };
+  }
+
+  it('routes_talk_messages', () => {
+    const { net, hud, session, view, feed } = running();
+    net.emit({ t: 'Talk', view: tv });
+    expect(hud.talk.open).toBe(true);
+    expect(session.talkKey('Space', false)).toBe(true);
+    net.emit({ t: 'Talk', view: null });
+    expect(hud.talk.open).toBe(false);
+    feed();
+    expect(view.frames.at(-1)!.useHint).toMatchObject({ label: 'Talk' });
+    expect(session.talkTarget()).toEqual([6, 0]);
+    net.emit({ t: 'Unwilling', id: 9 });
+    session.frame(16);
+    expect(view.frames.at(-1)!.useHint).toBeNull();
+    expect(session.talkTarget()).toBeNull();
+  });
+
+  it('closes_on_run_end_and_dispose', () => {
+    const { net, hud, session } = running();
+    net.emit({ t: 'Talk', view: tv });
+    net.emit({ t: 'RunEnded' } as never);
+    expect(hud.talk.open).toBe(false);
+    expect(session.talkKey('Space', false)).toBe(false);
+  });
+
+  it('the hud sends through the net', () => {
+    const { net, hud } = running();
+    hud.send({ t: 'TalkNext', id: 5 });
+    expect(net.sent).toContainEqual({ t: 'TalkNext', id: 5 });
   });
 });

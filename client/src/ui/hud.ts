@@ -231,7 +231,7 @@ export class Hud {
     this.menu.append(resume, settings, leave);
     this.buildView();
     this.charm = new CharmView(this.root);
-    this.root.append(this.party, this.boss, this.msgs, this.banner, this.talk.el, bottom,this.debug, this.debugBadge, this.menu, this.end);
+    this.root.append(this.party, this.boss, this.msgs, this.banner, this.talk.el, bottom, this.debug, this.debugBadge, this.menu, this.end);
     this.helpEl = el('div', 'help', helpHtml());
     this.root.append(this.helpEl);
     host.append(this.root);

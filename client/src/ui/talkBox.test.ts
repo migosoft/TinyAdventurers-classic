@@ -37,6 +37,13 @@ describe('TalkBox', () => {
     expect(dots[0].classList.contains('c-paladin')).toBe(true);
   });
 
+  it('show_keeps_the_callers_view_unchanged', () => {
+    const v = view();
+    box.show(v);
+    box.key('Space', false);
+    expect(v.pressed).toEqual([]);
+  });
+
   it('space_presses_continue_once', () => {
     box.show(view());
     expect(box.key('Space', false)).toBe(true);

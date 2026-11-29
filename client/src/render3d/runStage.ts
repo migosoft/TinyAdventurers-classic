@@ -267,6 +267,8 @@ export function createRunStage(
         r.lights = ls ? { list: ls.list, inView: ls.inView } : undefined;
         r.casters = ls?.casters;
         r.yaw = whole;
+        r.useHint = session.hintLabel;
+        r.talkTarget = session.talkTarget();
         if (c.view) r.chunks = c.view.chunks;
         const cr = job.result();
         if (cr) r.cover = { sheets: cr.sheets, bushels: cr.bushels.length };
@@ -329,6 +331,12 @@ export function createRunStage(
         case 'F9':
           if (!e.repeat) session.debugImmortal();
           return true;
+        case 'Space':
+        case 'Digit1':
+        case 'Digit2':
+        case 'Digit3':
+        case 'Digit4':
+          return session.talkKey(e.code, e.repeat); // false (the browser's own) while no box takes it
         default:
           return false;
       }
@@ -341,6 +349,7 @@ export function createRunStage(
       live = false;
       run.hud.setChoices([]);
       run.hud.setTurnHelp(null);
+      run.hud.talk.show(null);
       window.removeEventListener('keydown', onMod);
       window.removeEventListener('keyup', onMod);
       window.removeEventListener('blur', onBlur);

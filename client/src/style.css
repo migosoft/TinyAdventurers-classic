@@ -808,7 +808,7 @@ kbd {
 }
 .talk-box {
   position: absolute;
-  bottom: 84px; /* the .bottom row (54px slots, 14px up) plus 16px */
+  bottom: 124px; /* above the .bottom row (14px up) and the hp column's status hint over it (about 106px) */
   left: 50%;
   transform: translateX(-50%);
   width: 560px;

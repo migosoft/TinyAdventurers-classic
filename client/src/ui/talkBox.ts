@@ -34,7 +34,7 @@ export class TalkBox {
   }
 
   show(view: TalkView | null): void {
-    this.view = view;
+    this.view = view && { ...view, pressed: [...view.pressed], votes: [...view.votes] }; // the own optimistic mark must not change the caller's object
     this.el.hidden = view === null;
     if (!view) return;
     this.draw();

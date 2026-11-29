@@ -1,4 +1,4 @@
-// What E would do from the hero's spot, for the key cap: wake a sleeping teammate, recruit a neutral
+// What E would do from the hero's spot, for the key cap: wake a sleeping teammate, talk to a neutral
 // creature, or use a barrel or torch. The server's `act` takes them in this order.
 import { CONST, EFFECT, FLAG, KIND, SIDE } from '../generated/defs';
 import { FIGURES, isPlayerKind } from './anim/defs';
@@ -8,11 +8,14 @@ import type { EntState } from './world';
 export interface UseHint {
   ent: EntState;
   /** The words next to the key: null for the bare cap (barrels and torches). */
-  label: 'Wake' | 'Recruit' | null;
+  label: 'Wake' | 'Talk' | null;
 }
 
-/** The nearest thing in the first group that has one within `CONST.USE_REACH`, or null. */
-export function pickUseHint(ents: Iterable<EntState>, me: number, px: number, py: number): UseHint | null {
+/** A neutral creature that is not wild or dead (before the `unwilling` check). */
+export const talkable = (e: EntState): boolean => !!FIGURES[e.kind] && !isPlayerKind(e.kind) && e.side === SIDE.Neutral && !(e.flags & (FLAG.DEAD | FLAG.WILD));
+
+/** The nearest thing in the first group that has one within `CONST.USE_REACH`, or null. `unwilling`: creatures that refuse to talk (#161). */
+export function pickUseHint(ents: Iterable<EntState>, me: number, px: number, py: number, unwilling: ReadonlySet<number>): UseHint | null {
   const list = [...ents];
   const nearest = (label: UseHint['label'], pick: (e: EntState) => number | null): UseHint | null => {
     let best: UseHint | null = null;
@@ -28,8 +31,8 @@ export function pickUseHint(ents: Iterable<EntState>, me: number, px: number, py
   return (
     // A sleeping teammate in reach is woken first (like the server).
     nearest('Wake', (e) => (e.id !== me && isPlayerKind(e.kind) && !(e.flags & FLAG.DEAD) && has(e.effects, EFFECT.Sleep) ? CONST.PLAYER_RADIUS : null)) ??
-    // Then a neutral creature is recruited (objects are sent with side 0 too, but have no figure).
-    nearest('Recruit', (e) => (FIGURES[e.kind] && !isPlayerKind(e.kind) && e.side === SIDE.Neutral && !(e.flags & (FLAG.DEAD | FLAG.WILD)) ? (FIGURES[e.kind]?.baseR ?? 6) : null)) ??
+    // Then a neutral creature is talked to (objects are sent with side 0 too, but have no figure).
+    nearest('Talk', (e) => (talkable(e) && !unwilling.has(e.id) ?(FIGURES[e.kind]?.baseR ?? 6) : null)) ??
     nearest(null, (e) => (e.kind === KIND.Barrel && e.anim < 2 ? CONST.BARREL_RADIUS : e.kind === KIND.Torch ? CONST.TORCH_RADIUS : null))
   );
 }
