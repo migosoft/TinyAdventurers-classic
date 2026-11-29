@@ -109,6 +109,11 @@ pub fn result(run: &Run, id: TalkId) -> Option<Outcome> {
     run.talk.done.iter().find(|d| d.0 == id).map(|d| d.1)
 }
 
+/// Whether the box `id` is the one open now.
+pub fn is_open(run: &Run, id: TalkId) -> bool {
+    run.talk.open.as_ref().is_some_and(|o| o.id == id)
+}
+
 fn voters(run: &Run) -> Vec<u32> {
     run.players.iter().filter(|p| p.alive).map(|p| p.id).collect()
 }
@@ -237,6 +242,10 @@ pub fn tick(run: &mut Run, dt: f64) {
             t.finish(id, outcome);
         }
     }
+}
+
+/// Sends the view once when something changed; after the owners' own tick, so a reply box opened there goes out at once.
+pub fn flush(run: &mut Run) {
     if std::mem::take(&mut run.talk.dirty) {
         let msg = ServerMsg::Talk { view: view(run) };
         for p in &run.players {

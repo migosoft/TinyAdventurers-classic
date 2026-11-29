@@ -624,6 +624,7 @@ impl Run {
         Level::tick(self, DT);
         talk::tick(self, DT);
         parley::tick(self);
+        talk::flush(self);
         // Only what the creature walked itself turns it: knockback, separation and slides come after.
         for (mi, b) in before.into_iter().enumerate() {
             let moved = self.monsters[mi].pos - b;

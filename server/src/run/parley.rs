@@ -54,7 +54,7 @@ fn say(run: &mut Run, mi: usize, line: &str) {
 /// E's step after waking a teammate: false when no one in reach could talk (E goes on to barrels and torches).
 pub fn press(run: &mut Run, pi: usize) -> bool {
     let Some(mi) = recruitable(run, pi) else { return false };
-    let open = |id: Option<TalkId>| id.is_some_and(|id| talk::result(run, id).is_none());
+    let open = |id: Option<TalkId>| id.is_some_and(|id| talk::is_open(run, id));
     if open(run.parley.asking.as_ref().map(|a| a.talk)) || open(run.parley.line_box) {
         return true;
     }
@@ -233,6 +233,51 @@ mod tests {
         let v = talk::view(&run).expect("a box");
         assert_eq!((v.line.as_str(), v.count, v.answers.len()), (KNIGHT_DONE, 1, 0));
         assert!(run.parley.asking.is_none());
+    }
+
+    #[test]
+    fn a_refused_knights_box_opens_again_after_many_boxes_finished() {
+        let mut run = knight_run();
+        let ki = neutral_knight(&mut run, 12.0);
+        let id = open_box(&mut run).0;
+        answer(&mut run, false);
+        secs(&mut run, 12.0);
+        assert!(!talk::is_open(&run, id));
+        for _ in 0..10 {
+            talk::open(&mut run, talk::Talk { speaker: "X".into(), kind: None, lines: vec!["Hi.".into()], question: None });
+            secs(&mut run, 4.0);
+        }
+        assert!(talk::view(&run).is_none());
+        press_e(&mut run, 0);
+        run.step();
+        assert_eq!(run.monsters[ki].side, Side::Neutral);
+        assert_eq!(talk::view(&run).expect("a box").line, KNIGHT_DONE);
+    }
+
+    #[test]
+    fn the_reply_box_goes_out_in_the_tick_the_riddle_closes() {
+        let mut run = knight_run();
+        neutral_knight(&mut run, 12.0);
+        let (id, _) = open_box(&mut run);
+        let (tx, mut rx) = unbounded_channel();
+        run.players[0].tx = Some(tx);
+        let none = crate::protocol::encode(&ServerMsg::Talk { view: None });
+        let pick = run.parley.right;
+        for _ in 0..3000 {
+            if talk::view(&run).is_some_and(|v| v.id == id && !v.answers.is_empty() && v.chosen.is_none()) {
+                for pi in 0..run.players.len() {
+                    talk::vote(&mut run, pi, id, pick);
+                }
+            }
+            run.step();
+            while let Ok(Message::Binary(b)) = rx.try_recv() {
+                assert!(b[..] != none[..], "no tick shows the box shut");
+            }
+            if run.parley.asking.is_none() {
+                break;
+            }
+        }
+        assert_eq!(talk::view(&run).expect("the reply box").line, KNIGHT_RIGHT);
     }
 
     #[test]
