@@ -405,6 +405,23 @@ describe('buildStoneChunk', () => {
     }
   });
 
+  it('every face read of rock lies inside its own slot in a mixed map', () => {
+    // all rock: a 12-tile block (x 2..4, z 2..4) beside a row of 2-tile walls (x 5..9, z 3)
+    const walls: [number, number, number][] = [];
+    for (let z = 2; z <= 4; z++) for (let x = 2; x <= 4; x++) walls.push([x, z, 12]);
+    for (let x = 5; x <= 9; x++) walls.push([x, 3, 2]);
+    const m = hallMap(walls), plan = planSheets(m), a = buildStoneChunk(m, stoneField(m, new Uint8Array(256).fill(1), SEED), plan, noMarks(), 0, 0);
+    const slots = [...Array(256).keys()].flatMap((i) => [0, 1, 2, 3].map((side) => ({ x: i % 16, z: Math.floor(i / 16), side: side as 0 | 1 | 2 | 3 }))).filter((f) => plan.facesOf(0, 0).some((g) => g.x === f.x && g.z === f.z && g.side === f.side)).map((f) => plan.slotOf(f));
+    let reads = 0;
+    for (const v of faceVerts(a)) for (const w of [v.A, v.B]) {
+      if (w[2] < 0) continue;
+      reads++;
+      const layer = Math.round(w[2]), hh = Math.round((w[2] - layer) * 1024);
+      expect(slots.some((s) => s.layer === layer && s.h === hh && w[0] >= s.u - 1e-4 && w[0] <= s.u + FACE_W + 1e-4 && w[1] >= s.v - 1e-4 && w[1] <= s.v + s.h + 1e-4), `read ${w} at ${v.p}`).toBe(true);
+    }
+    expect(reads).toBeGreaterThan(100);
+  });
+
   it('a laid face ends where its plane changes height', () => {
     // a row of three 12-tile cells (x 3..5) and three 2-tile cells (x 6..8): their south faces lie in one plane
     const m = hallMap([3, 4, 5].map((x) => [x, 5, 12] as [number, number, number]).concat([6, 7, 8].map((x) => [x, 5, 2] as [number, number, number]))), { a, plan } = build(m);

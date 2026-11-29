@@ -47,7 +47,7 @@ function pushOf(e: RockEnv, w: Wall, px: number, pz: number): [number, number] {
 function wallCorner(e: RockEnv, w: Wall, px: number, y: number, pz: number, south: boolean, east: boolean): Corner {
   const texel = (side: number, x: number, z: number, own: boolean, at: number): Vec3 => {
     const slot = e.plan.slotOf({ x, z, side: side as 0 | 1 | 2 | 3 }), u = Math.min(1, Math.max(0, own ? at : 1 - at));
-    return [slot.u + u * FACE_W, slot.v + (heightAt(e.s.map, x, z) - y) * STONE_PX, slotZ(slot)];
+    return [slot.u + u * FACE_W, slot.v + Math.min(slot.h, Math.max(0, (heightAt(e.s.map, x, z) - y) * STONE_PX)), slotZ(slot)];
   };
   const sa = w.open[0] && w.open[1] ? (south ? 0 : 1) : w.open[1] ? 1 : w.open[0] ? 0 : south ? 0 : 1;
   const sb = w.open[2] && w.open[3] ? (east ? 2 : 3) : w.open[3] ? 3 : w.open[2] ? 2 : east ? 2 : 3;
