@@ -16,6 +16,7 @@ import { has } from '../../game/effectBits';
 import { isWindup, type FigureDef } from '../../game/anim/defs';
 import { MELEE_T, type ViewState } from '../../game/anim/pose';
 import { AMBUSH_WARNING } from '../../game/shadeHaze';
+import { castPhase } from '../castPhase';
 import { BONES, MAX_BENDS, MAX_BONES, weaponBoneOf } from './bones';
 import type { FigureModel } from './model';
 import { composeBones, identityLocal, type BoneLocal } from './rig';
@@ -80,6 +81,10 @@ export interface Pose3dMemory { clock: number; phi: number; walk: number; yaw: n
   out: Pose3d | null; atk: { style: AttackStyle; u: number };
   /** A Windup came before this attack (the figure already holds the wound-up pose): no blend-in. */
   woundUp: boolean;
+  /** The length (s) of the cast a Channel belongs to, when the server announced one (`Ev::Cast`); unset: the plain held pose. */
+  castLen?: number;
+  /** The last frame was a Channel (the figures clear their stored cast length when it ends). */
+  chan?: boolean;
   /** The scale of the hat bone (the antlers of a stag): 1 unless the caller sets it. */
   crest: number;
   /** The floating gait (`FLOAT`): the entity's own phase (the caller sets it; 0 by default), and how far the limbs trail and the body leans (rad; they follow the speed late). */
@@ -673,18 +678,24 @@ export function poseFigure(m: FigureModel, d: FigureDef, s: ViewState, dt: numbe
   // A sleeper does not attack. Stone and ice are posed like anything else on the frame they begin (that frame is then held).
   const style = styleOf(m, d, anim);
   const arc = s.swingArc ?? d.swing?.arc ?? 1.75;
-  let u = -1, windup = false, slam = false, struck = false;
+  let u = -1, windup = false, slam = false, struck = false, castW = 1;
   if (!asleep) {
     const T = TIMING[style];
     if (ATTACK_ANIMS.has(anim)) { u = uOf(style, animT); struck = u < 1; if (!struck) u = -1; }
     else if (isWindup(anim)) { u = T.hold; windup = true; }
-    else if (anim === ANIM.Channel) u = T.hold;
+    else if (anim === ANIM.Channel) {
+      u = T.hold;
+      if (mem.castLen) {   // a timed cast: blend in from idle, sway while held, blend out
+        const c = castPhase(animT, mem.castLen);
+        if (c.phase === 'start') castW = c.u; else if (c.phase === 'release') castW = 1 - c.u; else u += 0.03 * Math.sin(2 * Math.PI * c.u);
+      }
+    }
     else if (anim === ANIM.Slam) { slam = true; windup = true; }
   }
   // Remember a wind-up for the strike after it: the pose is held already, so the strike needs no blend-in.
   if (isWindup(anim)) mem.woundUp = true;
   else if (!ATTACK_ANIMS.has(anim)) mem.woundUp = false;
-  const weight = struck && !mem.woundUp ? Math.min(1, animT / ATTACK_IN_SECS) : 1;
+  const weight = (struck && !mem.woundUp ? Math.min(1, animT / ATTACK_IN_SECS) : 1) * castW;
   if (slam) slamPose(d, animT); else attackPose(style, u, arc);
   AP.k *= weight; AP.head *= weight; AP.back *= weight; AP.fwd *= weight;
   // The game's lunge: out and back over 0.15 s at the start of a melee animation.

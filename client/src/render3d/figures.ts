@@ -319,6 +319,8 @@ export class Figures3d {
   private readonly map: TileMap;
   /** The descents (falls into a chasm, drownings) of the entities and the fallers that outlived theirs (#324). */
   private readonly descents = new Descents<FallParts>();
+  /** The announced length (s) of each caster's timed cast (`Ev::Cast`), for its Channel pose. */
+  private readonly castLen = new Map<number, number>();
   /** The motion of every figure and barrel drawn, and the pieces a falling one was drawn from last frame (by id). */
   private readonly motions = new Map<number, Motion>();
   private readonly parts = new Map<number, FallParts>();
@@ -359,6 +361,7 @@ export class Figures3d {
       if (this.coins.length > COIN_CAP) this.coins.splice(0, this.coins.length - COIN_CAP);
       return false;
     }
+    if (ev.t === 'Cast') { if (ev.windup_ms > 0) this.castLen.set(ev.id, ev.windup_ms / 1000); else this.castLen.delete(ev.id); }
     const lost = this.states.event(ev, this.now);
     // A debug climb-out: the figure is back on safe ground, its fall (and a faller that outlived it) ends.
     if (ev.t === 'Sink' && ev.how === 2) { this.descents.end(ev.id); this.parts.delete(ev.id); }
@@ -894,6 +897,9 @@ export class Figures3d {
     const mem3 = (fig.mem3 ??= newPose3dMemory());
     mem3.crest = v.crest;
     if (sp) mem3.phase = ghostPhase(e.id);
+    // The announced cast's length drives a Channel's start, hold and release; it ends with the Channel.
+    if (s.anim === ANIM.Channel) mem3.castLen = this.castLen.get(e.id); else { mem3.castLen = undefined; if (mem3.chan) this.castLen.delete(e.id); }
+    mem3.chan = s.anim === ANIM.Channel;
     const p3 = poseFigure(m, d, s, f.dt, mem3);
 
     const { x, z, y } = foot;
