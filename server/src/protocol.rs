@@ -175,6 +175,8 @@ pub struct PlayerInfo {
     /// The worn melee weapon (the class starter when the slot is empty) and the worn ranged one.
     pub melee: ItemId,
     pub ranged: Option<ItemId>,
+    /// The hero's primary or secondary is the Revivification Ritual: the client shows it its fallen allies' seconds.
+    pub revives: bool,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -344,6 +346,8 @@ pub struct MovingLight(pub f32, pub f32, pub u8, pub Option<u32>);
 /// `[id, kind, x, y, hp(0-255), anim, aim, anim_ms, flags, extra, effects, side, hurt_dir, head, drown]`.
 /// `drown`: the drowning stage, `wire::drown_byte` (0 = not drowning).
 /// `extra` for projectiles is `(owner_id << 16) | shot_id`.
+/// `extra` of a `DEAD` creature is `window_ms | (ritual_ms << 16)`: the low 16 bits the ms left of its revive window
+/// (at most 45000; 0 = not revivable), the high 16 the ms left of a hero's ritual over it (0 = none; the window waits meanwhile).
 /// `effects`: bitmask of `EffectKind` ids (creatures only).
 /// `side`: a `Side` (0 Neutral, 1 Hostile, 2 Friendly) for creatures, 0 for everything else.
 /// `hurt_dir`: the direction of the last blow, `wire::hurt_byte` (0 = none); `head`: the head's angle, `wire::head_byte` (128 = ahead).
@@ -396,6 +400,8 @@ pub struct SelfState {
     pub cd_rate: f32,
     /// Who charmed the own hero (their name), `Some` only while an unpaused Charmed is on it.
     pub charmed_by: Option<String>,
+    /// Seconds left of the own hero's Revivification Ritual (0 = none), so the client can end a predicted one the server broke.
+    pub ritual: f32,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]

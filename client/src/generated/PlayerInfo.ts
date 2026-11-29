@@ -10,4 +10,8 @@ ent: number, name: string, class: ClassId,
 /**
  * The worn melee weapon (the class starter when the slot is empty) and the worn ranged one.
  */
-melee: ItemId, ranged: ItemId | null, };
+melee: ItemId, ranged: ItemId | null, 
+/**
+ * The hero's primary or secondary is the Revivification Ritual: the client shows it its fallen allies' seconds.
+ */
+revives: boolean, };

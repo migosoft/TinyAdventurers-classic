@@ -66,11 +66,11 @@ pub const DROWN_BREATHLESS: u8 = 128;
 #[ts(export)]
 pub struct EntW(pub u32, pub u8, pub u32, pub u32, pub u8, pub u8, pub u16, pub u16, pub u8, pub u32, pub u32, pub u8, pub u8, pub u8, pub u8);
 
-/// `[alive, hp, max_hp, x, y, dash_t, dash_dx, dash_dy, cd1, cd2, spectating, knock, darkvision, vision, effects, speed_mul, no_act, cd_mul, cd_rate, paused_items, paused_nodes, charmed_by, water_t, breath]`, exact values;
+/// `[alive, hp, max_hp, x, y, dash_t, dash_dx, dash_dy, cd1, cd2, spectating, knock, darkvision, vision, effects, speed_mul, no_act, cd_mul, cd_rate, paused_items, paused_nodes, charmed_by, water_t, breath, ritual]`, exact values;
 /// `knock` is `[vx, vy]` while pushed, nil otherwise (one byte); `darkvision` is the viewed hero's percentage, 0-100.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
-pub struct SelfW(pub bool, pub f32, pub f32, pub f64, pub f64, pub f64, pub f64, pub f64, pub f32, pub f32, pub Option<u32>, pub Option<(f64, f64)>, pub u8, pub f32, pub Vec<(u8, f32, i16, bool)>, pub f32, pub bool, pub f32, pub f32, pub Vec<ItemId>, pub Vec<NodeId>, pub Option<String>, pub f64, pub f64);
+pub struct SelfW(pub bool, pub f32, pub f32, pub f64, pub f64, pub f64, pub f64, pub f64, pub f32, pub f32, pub Option<u32>, pub Option<(f64, f64)>, pub u8, pub f32, pub Vec<(u8, f32, i16, bool)>, pub f32, pub bool, pub f32, pub f32, pub Vec<ItemId>, pub Vec<NodeId>, pub Option<String>, pub f64, pub f64, pub f32);
 
 /// `[kind, hp, max_hp, immune]`
 #[derive(Debug, Clone, Serialize, TS)]
@@ -181,7 +181,7 @@ fn ev_w(e: &Ev) -> EvW {
 pub fn encode_snap(s: &Snapshot) -> Vec<u8> {
     let ents = s.ents.iter().map(|e| EntW(e.0, e.1, q_pos(e.2 as f64), q_pos(e.3 as f64), e.4, e.5, q_aim_or_radius(e.1, e.6 as f64), e.7, e.8, e.9, e.10, e.11, e.12, e.13, e.14)).collect();
     let m = &s.me;
-    let me = SelfW(m.alive, m.hp, m.max_hp, m.x, m.y, m.dash_t, m.dash_dx, m.dash_dy, m.cd1, m.cd2, m.spectating, (m.knock_vx != 0.0 || m.knock_vy != 0.0).then_some((m.knock_vx, m.knock_vy)), m.darkvision, m.vision, m.effects.clone(), m.speed_mul, m.no_act, m.cd_mul, m.cd_rate, m.paused_items.clone(), m.paused_nodes.clone(), m.charmed_by.clone(), m.water_t, m.breath);
+    let me = SelfW(m.alive, m.hp, m.max_hp, m.x, m.y, m.dash_t, m.dash_dx, m.dash_dy, m.cd1, m.cd2, m.spectating, (m.knock_vx != 0.0 || m.knock_vy != 0.0).then_some((m.knock_vx, m.knock_vy)), m.darkvision, m.vision, m.effects.clone(), m.speed_mul, m.no_act, m.cd_mul, m.cd_rate, m.paused_items.clone(), m.paused_nodes.clone(), m.charmed_by.clone(), m.water_t, m.breath, m.ritual);
     let boss = s.boss.as_ref().map(|b| BossW(b.kind, b.hp, b.max_hp, b.immune));
     let drain = s.drain.as_ref().map(|d| d.iter().flat_map(|&(x, y)| [q_pos(x as f64), q_pos(y as f64)]).collect());
     let solids = s.solids.iter().flat_map(|&(x, y, half)| [q_pos(x as f64), q_pos(y as f64), q_pos(half as f64)]).collect();
@@ -204,6 +204,7 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             EntSnap(3, 1, 141.5, 470.25, 255, 0, 0.5, 0, 0, 0, (1 << 11) | (1 << 18), 2, 0, 128, drown_byte(1.4, true)),
             EntSnap(300, 5, 2000.5, 1800.27, 128, 1, -3.1406, 1200, 8, 1, 0, 1, 255, 1, 0),
             EntSnap(301, 26, 2010.5, 1810.27, 255, 0, 0.0, 0, 0, 0, 0, 0, 0, 128, 0),
+            EntSnap(302, 5, 2020.5, 1820.27, 0, 3, 0.0, 800, 32, 31500 | (2500 << 16), 0, 2, 0, 128, 0),
             EntSnap(70000, 12, 50.1, 60.9, 255, 0, 0.7854, 0, 0, (1 << 16) | 42, 0, 0, 0, 128, 0),
             EntSnap(70001, 12, 5000.25, 4100.0, 255, 0, 3.1416, 0, 0, 0, 0, 0, 0, 128, 0),
         ],
@@ -233,6 +234,7 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             cd_mul: 0.8,
             cd_rate: 1.25,
             charmed_by: Some("the Orc Warrior".into()),
+            ritual: 2.5,
         },
         boss: Some(BossBar { kind: BossId::FireDemon, hp: 1234.5, max_hp: 2000.0, immune: true }),
         ev: vec![
@@ -295,6 +297,7 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             cd_mul: 1.0,
             cd_rate: 1.0,
             charmed_by: None,
+            ritual: 0.0,
         },
         boss: None,
         ev: vec![],

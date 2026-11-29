@@ -596,6 +596,7 @@ export const TREES = {
         "kind": "Unlock",
         "links": [
           "PL3",
+          "PL2",
           "P0"
         ],
         "name": "Purify",
@@ -607,6 +608,23 @@ export const TREES = {
           "WIL 14"
         ],
         "text": "Unlocks Purify (secondary)."
+      },
+      "PL2": {
+        "ability": "Revivification",
+        "cost": 700,
+        "kind": "Unlock",
+        "links": [
+          "PL1"
+        ],
+        "name": "Revivification Ritual",
+        "pos": [
+          -1,
+          -1
+        ],
+        "req": [
+          "CHA 16"
+        ],
+        "text": "Unlocks the Revivification Ritual (secondary)."
       },
       "PL3": {
         "cost": 300,
@@ -2465,6 +2483,15 @@ export const ABILITY_INFO = {
     "category": "Spell",
     "req": [],
     "text": "Raises skeletons, half of them archers, that fight for the caster.",
+    "tint": null,
+    "uses": "Nothing"
+  },
+  "Revivification": {
+    "category": "Innate",
+    "req": [
+      "CHA 16"
+    ],
+    "text": "A 5 s ritual over a fallen ally close to you: it comes back to life where it fell, with part of its health.",
     "tint": null,
     "uses": "Nothing"
   },

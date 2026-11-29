@@ -609,6 +609,17 @@ export const ABILITIES = {
     "shape": "Summon",
     "slot": "Secondary"
   },
+  "Revivification": {
+    "arcs": false,
+    "classes": [
+      "Paladin"
+    ],
+    "hero": true,
+    "name": "Revivification Ritual",
+    "ranged": false,
+    "shape": "FallenAlly",
+    "slot": "Secondary"
+  },
   "RingOfFire": {
     "arcs": false,
     "classes": [],
@@ -1576,6 +1587,10 @@ export const ABILITY_RUNES: Partial<Record<AbilityId, { look: number; primary: b
   },
   "RaiseDead": {
     "look": 4,
+    "primary": false
+  },
+  "Revivification": {
+    "look": 3,
     "primary": false
   },
   "RingOfFire": {

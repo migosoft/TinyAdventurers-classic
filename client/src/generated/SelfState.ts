@@ -67,4 +67,8 @@ cd_rate: number,
 /**
  * Who charmed the own hero (their name), `Some` only while an unpaused Charmed is on it.
  */
-charmed_by: string | null, };
+charmed_by: string | null, 
+/**
+ * Seconds left of the own hero's Revivification Ritual (0 = none), so the client can end a predicted one the server broke.
+ */
+ritual: number, };

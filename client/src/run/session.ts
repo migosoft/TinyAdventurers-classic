@@ -516,6 +516,7 @@ export class RunSession {
       case 'GroundArea':
       case 'Buff':
       case 'Summon':
+      case 'FallenAlly':
       // No hero has these shapes (the bosses' breath and gaze).
       case 'Breath':
       case 'Gaze':

@@ -43,11 +43,29 @@ pub enum Refusal {
 
 /// Every revivable fallen of `side` (dead, a body left, inside its window): who, where, and the radius of its hit cylinder.
 /// Heroes come first, each group in index order.
-fn fallen(run: &Run, side: Side) -> Vec<(Fallen, Vec2, f64)> {
+pub(super) fn fallen(run: &Run, side: Side) -> Vec<(Fallen, Vec2, f64)> {
     let open = |at: Option<f64>| at.is_some_and(|at| left(run, at) > 0.0);
     let heroes = run.players.iter().enumerate().filter(|(_, p)| !p.alive && p.side == side && open(p.fell_at)).map(|(i, p)| (Fallen::Hero(i), p.pos(), hit_radius(PLAYER_RADIUS)));
     let bodies = run.bodies.iter().enumerate().filter(|(_, m)| m.side == side && open(m.fell_at) && !orphan(run, m)).map(|(i, m)| (Fallen::Body(i), m.pos, m.hit_radius()));
     heroes.chain(bodies).collect()
+}
+
+/// Milliseconds of `secs` (rounded up) for the wire's 16 bits.
+fn ms16(secs: f64) -> u32 {
+    (secs * 1000.0).ceil().clamp(0.0, u16::MAX as f64) as u32
+}
+
+/// Seconds left of the ritual a hero is running (0: none).
+pub fn ritual_left(p: &super::Player) -> f64 {
+    p.cast.filter(|&(id, ..)| id == AbilityId::Revivification).map_or(0.0, |(_, left, _)| left)
+}
+
+/// The `extra` of a `DEAD` snapshot entity `id` that fell at run time `fell_at`: the ms left of its window in the low
+/// 16 bits (0: not revivable), the ms left of a hero's ritual over it in the high 16 (0: none). The window waits during a ritual.
+pub fn packed_extra(run: &Run, id: u32, fell_at: Option<f64>) -> u32 {
+    let window = fell_at.map_or(0, |at| ms16(left(run, at)));
+    let ritual = run.players.iter().filter(|p| p.alive).find(|p| p.cast.is_some_and(|(_, _, t)| t == id)).map_or(0, |p| ms16(ritual_left(p)));
+    if window == 0 { 0 } else { window | (ritual << 16) }
 }
 
 /// A summon belongs to one living hero and stands in for their single wolf: with that hero fallen or a wolf again, its body is no use.
@@ -949,5 +967,89 @@ mod tests {
         assert!(run.players[1].alive);
         let k = run.monster_idx(kid).unwrap();
         assert_eq!(run.monsters[k].companion.as_ref().unwrap().leader, run.players[1].id);
+    }
+
+    // ---- the snapshot ----
+
+    /// What hero 0 is sent now, decoded off the wire: the snapshot as a JSON array.
+    fn sent(run: &mut Run) -> serde_json::Value {
+        let (chan, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        run.players[0].tx = Some(chan);
+        crate::run::visibility::send_snapshots(run);
+        let axum::extract::ws::Message::Binary(bytes) = rx.try_recv().unwrap() else { panic!() };
+        rmp_serde::from_slice(&bytes).unwrap()
+    }
+
+    /// `(flags, extra)` of entity `id` in the snapshot, `None` when it is not sent.
+    fn entry(s: &serde_json::Value, id: u32) -> Option<(u64, u64)> {
+        s[2].as_array().unwrap().iter().find(|e| e[0] == id as u64).map(|e| (e[8].as_u64().unwrap(), e[9].as_u64().unwrap()))
+    }
+
+    const DEAD: u64 = crate::defs::kinds::flags::DEAD as u64;
+
+    #[test]
+    fn a_fallen_hero_is_sent_with_its_seconds_left() {
+        let mut run = paladin(&[ClassId::Wizard]);
+        fall(&mut run, 1, 30.0);
+        let id = run.players[1].id;
+        for _ in 0..120 {
+            run.step();
+        }
+        let (flags, extra) = entry(&sent(&mut run), id).unwrap();
+        let at = run.players[1].fell_at.unwrap();
+        assert_ne!(flags & DEAD, 0);
+        assert_eq!(extra >> 16, 0, "no ritual");
+        assert!((extra as f64 - left(&run, at) * 1000.0).abs() < 20.0 && extra > 42000, "{extra}");
+        run.players[1].fell_at = None;
+        assert_eq!(entry(&sent(&mut run), id).unwrap().1, 0, "no body: 0");
+    }
+
+    #[test]
+    fn a_fallen_companion_is_sent_and_an_enemy_body_is_not() {
+        let mut run = paladin(&[ClassId::Wizard]);
+        let ki = knight(&mut run);
+        let (kid, at) = (run.monsters[ki].id, run.monsters[ki].pos);
+        let oi = orc(&mut run);
+        let oid = run.monsters[oi].id;
+        run.hurt_monster(ki, Damage::physical(1e6), false, None);
+        run.hurt_monster(oi, Damage::physical(1e6), false, None);
+        run.step();
+        assert_eq!(run.bodies.len(), 2);
+        let s = sent(&mut run);
+        let (flags, extra) = entry(&s, kid).expect("the knight's body is sent");
+        assert_ne!(flags & DEAD, 0);
+        assert!(extra > 44000, "{extra}");
+        assert_eq!(entry(&s, oid), None, "an enemy body is not");
+        // Out of sight it is still sent.
+        let far = run.players[0].pos() + Vec2::new(0.0, 900.0);
+        let bi = run.bodies.iter().position(|b| b.id == kid).unwrap();
+        run.bodies[bi].pos = far;
+        assert!(at.dist(far) > 800.0 && entry(&sent(&mut run), kid).is_some());
+    }
+
+    #[test]
+    fn a_ritual_over_a_body_is_sent_with_the_high_bits_and_the_window_waits() {
+        let (mut run, _) = ritual();
+        let id = run.players[1].id;
+        let before = entry(&sent(&mut run), id).unwrap().1;
+        for _ in 0..60 {
+            send(&mut run, 0, false, false);
+        }
+        let s = sent(&mut run);
+        let extra = entry(&s, id).unwrap().1;
+        assert_eq!(extra & 0xffff, before & 0xffff, "the window is frozen");
+        let ritual_ms = (extra >> 16) as f64;
+        assert!((ritual_ms - run.players[0].cast.unwrap().1 * 1000.0).abs() < 20.0 && ritual_ms > 3000.0, "{ritual_ms}");
+        let mine = s[3][24].as_f64().unwrap();
+        assert!((mine - run.players[0].cast.unwrap().1).abs() < 0.01 && mine > 3.0, "{mine}");
+        wind_up(&mut run);
+        assert_eq!(sent(&mut run)[3][24].as_f64().unwrap(), 0.0, "no ritual after the end");
+    }
+
+    #[test]
+    fn run_start_says_who_revives() {
+        let run = paladin(&[ClassId::Wizard]);
+        let crate::protocol::ServerMsg::RunStarted(info) = run.start_info(&run.players[0]) else { panic!() };
+        assert_eq!(info.players.iter().map(|p| p.revives).collect::<Vec<_>>(), [true, false]);
     }
 }

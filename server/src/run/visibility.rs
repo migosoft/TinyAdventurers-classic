@@ -212,10 +212,21 @@ pub(crate) fn snapshot_ents(run: &Run, view:&View, dark: &Dark) -> Sent {
             if !p.alive {
                 f |= flags::DEAD;
             }
-            EntSnap(p.id, p.kind() as u8, p.mv.x as f32, p.mv.y as f32, hp_byte(p.hp, p.max_hp), p.anim as u8, p.aim as f32, ms_since(run, p.anim_start), f, 0, p.effects.bits(), p.side as u8, hurt_byte(p.hurt_dir), 128, drown_byte(p.mv.water_t, false))
+            let extra = if p.alive { 0 } else { super::revive::packed_extra(run, p.id, p.fell_at) };
+            EntSnap(p.id, p.kind() as u8, p.mv.x as f32, p.mv.y as f32, hp_byte(p.hp, p.max_hp), p.anim as u8, p.aim as f32, ms_since(run, p.anim_start), f, extra, p.effects.bits(), p.side as u8, hurt_byte(p.hurt_dir), 128, drown_byte(p.mv.water_t, false))
         })
         .collect();
     ents.extend(run.monsters.iter().filter(|m| m.alive && m.side == Side::Friendly).map(|m| monster_snap(run, m, boss_immune, gaze)));
+    // The revivable bodies of the party's side, in sight or not (#221).
+    for (who, ..) in super::revive::fallen(run, Side::Friendly) {
+        if let super::revive::Fallen::Body(i) = who {
+            let b = &run.bodies[i];
+            let mut e = monster_snap(run, b, boss_immune, gaze);
+            e.8 |= flags::DEAD;
+            e.9 = super::revive::packed_extra(run, b.id, b.fell_at);
+            ents.push(e);
+        }
+    }
 
     let lights = &run.lights;
     let mut marked: Vec<u32> = Vec::new();
@@ -346,6 +357,7 @@ pub fn send_snapshots(run: &mut Run) {
                 no_act: me.effects.no_act(),
                 cd_mul: super::keystones::cd_mul(me),
                 cd_rate: me.effects.cooldown_rate() as f32,
+                ritual: super::revive::ritual_left(me) as f32,
                 charmed_by: super::charm::is_hero_charmed(me).then(|| me.charm.as_ref().map(|c| c.caster_name.clone())).flatten(),
             },
             boss: boss_bar.clone(),

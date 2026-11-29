@@ -427,7 +427,7 @@ impl Run {
             wall_top: self.layout.map.wall_top.clone(),
             tile_size: crate::dungeon::TILE as u16,
             you: p.id,
-            players: self.players.iter().map(|q| PlayerInfo { ent: q.id, name: q.name.clone(), class: q.class, melee: q.weapons.0, ranged: q.weapons.1 }).collect(),
+            players: self.players.iter().map(|q| PlayerInfo { ent: q.id, name: q.name.clone(), class: q.class, melee: q.weapons.0, ranged: q.weapons.1, revives: [&q.sheet.primary, &q.sheet.secondary].iter().any(|a| a.id == crate::defs::abilities::AbilityId::Revivification) }).collect(),
             spawn_x: p.mv.x,
             spawn_y: p.mv.y,
             speed: p.sheet.speed,
