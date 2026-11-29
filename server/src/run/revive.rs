@@ -715,6 +715,17 @@ mod tests {
     }
 
     #[test]
+    fn charm_breaks_the_ritual() {
+        let (mut run, _) = ritual();
+        run.events.clear();
+        let id = run.players[1].id;
+        let src = Some((id, run.players[1].pos()));
+        assert!(run.apply(Creature::Player(0), Apply { power: None, magical: true, source: src, ..Apply::plain(EffectKind::Charmed, Some(5.0)) }));
+        run.step();
+        broken(&run);
+    }
+
+    #[test]
     fn damage_alone_does_not_break_the_ritual() {
         let (mut run, at) = ritual();
         run.hurt_player(0, Damage::physical(1.0));

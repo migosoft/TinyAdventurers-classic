@@ -153,12 +153,13 @@ fn sync_hero(run: &mut Run, pi: usize) {
 fn hero_on(run: &mut Run, pi: usize, caster: u32) {
     let side = side_for(run, caster, Side::Friendly);
     let caster_name = caster_name(run, caster);
+    // A ritual does not carry on under a new master: it breaks, as any hold does.
+    super::revive::break_ritual(run, pi);
     let p = &mut run.players[pi];
     p.side = side;
     // A Ground Slam wound up before the charm must not land from the new side. A dash stays: it may be carrying
     // the hero over a chasm.
     p.slam = None;
-    p.cast = None;
     p.charm = Some(HeroCharm { caster, caster_name, side, brain: Brain::new() });
     rules_log::hero_charm(run, pi, true);
 }
@@ -184,11 +185,11 @@ fn hero_refresh(run: &mut Run, pi: usize, caster: u32) {
 /// started is dropped: no slam or dash carries on, and the next input is the player's.
 fn hero_off(run: &mut Run, pi: usize) {
     rules_log::hero_charm(run, pi, false);
+    super::revive::break_ritual(run, pi);
     let p = &mut run.players[pi];
     p.charm = None;
     p.side = Side::Friendly;
     p.slam = None;
-    p.cast = None;
     p.mv.dash_t = 0.0;
     p.dash_hit.clear();
 }
