@@ -365,6 +365,7 @@ mod tests {
     /// An open floor with the hero(es) and no monsters but the boss.
     fn arena(classes: &[ClassId]) -> Run {
         let mut run = test_run(classes, BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         crate::run::ai::tests::open_floor(&mut run);
         run.monsters.retain(|m| m.is_boss);
         run
@@ -829,6 +830,7 @@ mod tests {
     /// A boss run on open floor with the boss `dx` px from the hero, awake, the hero unhurtable.
     fn boss_run(boss: BossId, dx: f64) -> (Run, usize) {
         let mut run = test_run(&[ClassId::Wizard], boss);
+        crate::run::levels::boss::start(&mut run);
         crate::run::ai::tests::open_floor(&mut run);
         run.monsters.retain(|m| m.is_boss);
         run.players[0].debug = true;

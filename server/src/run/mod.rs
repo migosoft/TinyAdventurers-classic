@@ -1867,7 +1867,8 @@ pub mod tests {
     fn enemy_hp_ignores_party_size() {
         let four = [ClassId::Wizard, ClassId::Paladin, ClassId::Barbarian, ClassId::ElvenRanger];
         for b in BossId::ALL {
-            let run = test_run(&four, b);
+            let mut run = test_run(&four, b);
+            crate::run::levels::boss::start(&mut run);
             let boss = run.monsters.iter().find(|m| m.is_boss).unwrap();
             assert_eq!(boss.max_hp, crate::defs::bosses::def(b).hp, "{b:?} with four heroes");
             for m in run.monsters.iter().filter(|m| !m.is_boss) {
@@ -2279,15 +2280,17 @@ pub mod tests {
     }
 
     #[test]
-    fn a_mimic_is_hiding_not_dormant_and_the_boss_is_dormant_not_hiding() {
-        let run = (1..200)
+    fn a_mimic_is_hiding_not_dormant_and_the_boss_is_neither_and_comes_only_at_the_start() {
+        let mut run = (1..200)
             .map(|seed| test_run_seed(&[ClassId::Paladin], BossId::FireDemon, seed))
             .find(|r| r.monsters.iter().any(|m| m.etype == Some(EnemyType::Mimic)))
             .expect("some seed has a mimic");
         let mimics: Vec<&Monster> = run.monsters.iter().filter(|m| m.etype == Some(EnemyType::Mimic)).collect();
         assert!(mimics.iter().all(|m| m.hiding && !m.dormant));
+        assert!(!run.monsters.iter().any(|m| m.is_boss), "no boss before the start");
+        crate::run::levels::boss::start(&mut run);
         let boss = run.monsters.iter().find(|m| m.is_boss).unwrap();
-        assert!(boss.dormant && !boss.hiding);
+        assert!(!boss.dormant && !boss.hiding, "the boss appears awake and in the open");
     }
 
     #[test]
@@ -2517,13 +2520,12 @@ pub mod tests {
     /// The lich pinned on one tile of `tile` for three breaths with a hero in sight: did it cast, and how it ended.
     fn lich_pinned_on(tile: Tile) -> (bool, f64, bool) {
         let mut run = test_run(&[ClassId::Paladin], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let bi = bosses::boss_idx(&run).unwrap();
         assert_eq!(run.monsters[bi].mover, Mover::Breathless);
         let (tx, ty) = dungeon::Map::tile_of(run.monsters[bi].pos);
         run.layout.map.set(tx, ty, tile);
         run.monsters[bi].pos = dungeon::Map::center_of(tx, ty);
-        run.level.boss_mut().unwrap().started = true;
-        run.monsters[bi].dormant = false;
         // A hero in plain sight, where the lich would cast at once.
         let at = run.monsters[bi].pos + Vec2::new(100.0, 0.0);
         run.players[0].mv = MoveState::at(at.x, at.y);
@@ -2649,6 +2651,7 @@ pub mod tests {
     #[test]
     fn bosses_are_never_pushed() {
         let mut run = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         let from = run.monsters[bi].pos - Vec2::new(10.0, 0.0);
         run.knock_monster(bi, from, 40.0, PUSH_STR);
@@ -2992,11 +2995,13 @@ pub mod tests {
 
     #[test]
     fn only_demons_are_lava_walkers() {
-        let demon = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        let mut demon = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut demon);
         let boss = demon.monsters.iter().find(|m| m.is_boss).unwrap();
         assert_eq!(boss.mover, Mover::Demon);
         assert!(demon.monsters.iter().filter(|m| m.etype == Some(EnemyType::Imp)).all(|m| m.mover == Mover::Demon));
-        let lich = test_run(&[ClassId::Paladin], BossId::Lich);
+        let mut lich = test_run(&[ClassId::Paladin], BossId::Lich);
+        crate::run::levels::boss::start(&mut lich);
         // The undead wade (Breathless) and the rest walk as enemies: lava stops both.
         assert!(lich.monsters.iter().filter(|m| m.etype != Some(EnemyType::Ghost)).all(|m| matches!(m.mover, Mover::Enemy | Mover::Breathless) && dungeon::Map::terrain_blocks(Tile::Lava as u8, m.mover)));
     }
@@ -3004,6 +3009,7 @@ pub mod tests {
     #[test]
     fn the_ice_demon_walks_through_lava() {
         let mut run = test_run(&[ClassId::Paladin], BossId::IceDemon);
+        crate::run::levels::boss::start(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         assert_eq!(run.monsters[bi].mover, Mover::Demon);
         let (tx, ty) = dungeon::Map::tile_of(run.monsters[bi].pos);

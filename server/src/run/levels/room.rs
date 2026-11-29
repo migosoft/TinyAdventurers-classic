@@ -106,9 +106,11 @@ mod tests {
     #[test]
     fn without_a_reviver_the_fallen_do_not_count() {
         let (mut run, room) = setup(&[ClassId::Wizard, ClassId::Barbarian]);
+        inside(&mut run, room, 0);
         inside(&mut run, room, 1);
         run.hurt_player(2, Damage::physical(1e6));
-        // The Paladin (owner) is alive and outside: the Barbarian counts and holds the hall.
+        // The Paladin (owner) is alive and inside: the fallen Barbarian, outside, counts and holds the hall.
+        assert!(counts(&run, 2));
         assert!(!party_inside(&run, room));
         let (mut run, room) = setup(&[ClassId::Wizard]);
         inside(&mut run, room, 1);

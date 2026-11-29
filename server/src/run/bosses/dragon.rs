@@ -191,6 +191,7 @@ mod tests {
     fn dragon_with_ready(offs: &[Vec2], ready: &[AbilityId]) -> (Run, Dragon, usize) {
         let classes = vec![ClassId::Paladin; offs.len()];
         let mut run = test_run(&classes, BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
         run.monsters[bi].dormant = false;
         run.monsters[bi].aim = 0.0;

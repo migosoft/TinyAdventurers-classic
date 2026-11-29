@@ -302,7 +302,7 @@ mod tests {
         let c = arena.center_px();
         run.spawn_object(EntityKind::Barrel, c, ObjState::Barrel(Barrel::new()));
         let p = free_spot(&run, c, R, Mover::Enemy, arena);
-        let half = run.solids(None)[0].half;
+        let half = run.solids(None).iter().find(|s| s.x == c.x && s.y == c.y).unwrap().half;
         assert!((p.x - c.x).abs() >= half + R || (p.y - c.y).abs() >= half + R);
         assert!(box_clear(&run, p));
     }
@@ -325,6 +325,7 @@ mod tests {
     /// A run of `classes` with no monsters before the start (the hall holds none of the encounter's).
     fn bare(classes: &[ClassId], boss: BossId) -> Run {
         let mut run = test_run(classes, boss);
+        assert!(!run.monsters.iter().any(|m| m.is_boss), "the setup holds no boss");
         run.monsters.clear();
         run
     }
@@ -384,11 +385,13 @@ mod tests {
             let arena = run.level.boss().unwrap().arena;
             let c = arena.center_px();
             put(&mut run, 0, c);
-            put(&mut run, 1, corners(arena)[0]);
+            let corner = corners(arena)[0];
+            put(&mut run, 1, corner);
             run.step();
             let b = run.monsters.iter().find(|m| m.is_boss).expect("the boss exists");
             assert!(b.pos.dist(c) >= b.radius + PLAYER_RADIUS, "{boss:?}: off the hero");
             assert_eq!(run.players[0].pos(), c, "the hero was not pushed");
+            assert_eq!(run.players[1].pos(), corner, "the other hero was not pushed");
             for m in &run.monsters {
                 assert!(run.players.iter().all(|p| m.pos.dist(p.pos()) >= m.radius + PLAYER_RADIUS), "{boss:?}: no figure on a hero");
             }
@@ -412,7 +415,8 @@ mod tests {
             if spots.is_empty() {
                 spots.push(arena.center_px());
             }
-            // The real start, a hero on each spot (the rest in corners).
+            // The real start, a hero on each spot (the rest in corners); a party is at most 4 (`MAX_PLAYERS`),
+            // so only 4 of the lich's 6 ring spots can hold a hero.
             let mut run = bare(&CLASSES, boss);
             let mut at: Vec<Vec2> = spots.iter().copied().take(4).collect();
             at.extend(c.iter().copied().take(4 - at.len()));
@@ -440,11 +444,14 @@ mod tests {
         let from = corners(arena)[0];
         put(&mut run, 0, from);
         let aim = from.angle_to(arena.center_px());
+        let mut fired = false;
         for i in 0..60u16 {
             let seq = run.players[0].ack + 1;
             run.players[0].inputs.push_back(InputMsg { seq, aim: aim as f32, aim_dist: 200.0, primary: Some(i + 1), ..Default::default() });
             run.step();
+            fired |= !run.projectiles.is_empty();
         }
+        assert!(fired, "an arrow was shot");
         assert!(!run.events.iter().any(|(e, _)| matches!(e, Ev::Dmg { .. })), "nothing was hit");
         assert!(!run.level.boss().unwrap().started);
         assert!(!run.monsters.iter().any(|m| m.is_boss));

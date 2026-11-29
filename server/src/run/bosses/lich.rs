@@ -262,6 +262,7 @@ pub(crate) mod tests {
     #[test]
     fn lich_spawns_with_at_least_five_disciples_and_is_immune_until_they_die() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         assert!(living_disciples(&run) >= 5);
         let bi = boss_idx(&run).unwrap();
         let hp = run.monsters[bi].hp;
@@ -278,11 +279,11 @@ pub(crate) mod tests {
     #[test]
     fn the_lich_no_longer_heals_from_disciples() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         assert!(living_disciples(&run) >= 5);
         let bi = boss_idx(&run).unwrap();
         let hurt = run.monsters[bi].hp - 200.0;
         run.monsters[bi].hp = hurt;
-        run.level.boss_mut().unwrap().started = true;
         for _ in 0..120 {
             run.step();
         }
@@ -293,6 +294,7 @@ pub(crate) mod tests {
     /// A lich with its heroes (of `classes`) placed at `offs` from it, awake and facing right.
     pub(crate) fn lich_with_classes(classes: &[ClassId], offs: &[Vec2]) -> (Run, usize) {
         let mut run = test_run(classes, BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
         run.monsters[bi].dormant = false;
         run.monsters[bi].aim = 0.0;

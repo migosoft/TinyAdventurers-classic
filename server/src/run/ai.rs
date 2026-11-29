@@ -839,6 +839,7 @@ pub(crate) mod tests {
     #[test]
     fn an_airborne_monster_crosses_a_chasm_and_stops_at_a_wall() {
         let mut run = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut run);
         run.objects.clear();
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         let (tx, ty) = Map::tile_of(run.level.boss().unwrap().arena.center_px());
@@ -875,6 +876,7 @@ pub(crate) mod tests {
         for seed in 0..24u64 {
             for boss in [BossId::FireDemon, BossId::Dragon] {
                 let mut run = test_run_seed(&[ClassId::Paladin], boss, seed);
+                crate::run::levels::boss::start(&mut run);
                 let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
                 let r = run.level.boss().unwrap().arena;
                 let home = r.center_px();

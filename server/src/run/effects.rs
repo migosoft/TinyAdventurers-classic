@@ -927,6 +927,7 @@ mod tests {
         assert!(!run.has_effect(c, EffectKind::Invisible));
         // A hit the shielded boss absorbs.
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         run.monsters[bi].effects.add(EffectKind::Invisible, 30.0);
         assert!(!run.hurt_monster(bi, Damage::physical(100.0), false, Some(0)), "the shield absorbs it");
@@ -1059,6 +1060,7 @@ mod tests {
             (BossId::FireDemon, None, Some(3.0), Some(3.0)),
         ] {
             let mut run = test_run(&[ClassId::Wizard], b);
+            crate::run::levels::boss::start(&mut run);
             let c = Creature::Monster(boss(&run));
             for (k, want) in [(EffectKind::Sleep, sleep), (EffectKind::Blind, blind), (EffectKind::Petrified, petrify)] {
                 run.apply_effect(c, k, Some(3.0));
@@ -1097,6 +1099,7 @@ mod tests {
     fn boss_charm_resistances_follow_the_table() {
         for (b, want) in [(BossId::Lich, None), (BossId::Dragon, Some(1.5)), (BossId::FireDemon, Some(1.5))] {
             let mut run = test_run(&[ClassId::Wizard], b);
+            crate::run::levels::boss::start(&mut run);
             run.apply_effect(Creature::Monster(boss(&run)), EffectKind::Charmed, Some(3.0));
             let got = run.monsters[boss(&run)].effects.list().iter().find(|a| a.kind == EffectKind::Charmed).map(|a| a.left);
             assert_eq!(got, want, "{b:?}");
@@ -1739,6 +1742,7 @@ mod tests {
     #[test]
     fn dragon_haste_is_halved() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         let c = Creature::Monster(boss(&run));
         assert!(run.apply(c, Apply { power: Some(0), magical: true, ..Apply::plain(EffectKind::Accelerated, None) }));
         assert_eq!(left_of(&run, c, EffectKind::Accelerated), Some(crate::defs::effects::def(EffectKind::Accelerated).duration * 0.5));
@@ -1747,6 +1751,7 @@ mod tests {
     #[test]
     fn buffs_are_never_shortened() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss(&run);
         assert_eq!(run.monsters[bi].attrs.get(crate::defs::attributes::Attr::Wil), 18);
         assert!(run.apply(Creature::Monster(bi), Apply { power: Some(0), magical: true, ..Apply::plain(EffectKind::Accelerated, None) }));
@@ -1758,6 +1763,7 @@ mod tests {
         use crate::defs::damage::kind_split;
         use crate::defs::kinds::EntityKind;
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss(&run);
         assert!(!run.hurt_monster(bi, Damage::new(10.0, kind_split(EntityKind::Fireball)), false, Some(0)), "disciples alive: refused");
         assert!(!run.has_effect(Creature::Monster(bi), EffectKind::Burning));
@@ -2324,6 +2330,7 @@ mod tests {
         use crate::defs::enemies::EnemyType;
         use crate::sheet::{monster_numbers, WolfMods};
         let mut run = test_run(&[ClassId::ElvenRanger], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut run);
         let at = run.players[0].pos();
         for t in EnemyType::ALL {
             run.spawn_enemy(t, at, None);

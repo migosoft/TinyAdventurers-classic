@@ -1063,11 +1063,10 @@ mod tests {
     #[test]
     fn the_dragon_almost_never_dodges() {
         let mut run = test_run(&[ClassId::ElvenRanger], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         let bi = crate::run::bosses::boss_idx(&run).unwrap();
         let at = run.monsters[bi].pos;
         floor_around(&mut run, at, 14);
-        run.monsters[bi].dormant = false;
-        run.level.boss_mut().unwrap().started = true;
         run.monsters[bi].hp = 50.0; // a threat by the threat test; the reach test decides
         run.players[0].mv.x = at.x - 120.0;
         run.players[0].mv.y = at.y;

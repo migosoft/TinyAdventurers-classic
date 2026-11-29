@@ -443,7 +443,7 @@ pub fn haunt_for(boss: BossId) -> Option<EnemyType> {
     }
 }
 
-/// Demon types walk through lava unharmed (the demon boss too, see `levels::boss::spawn`).
+/// Demon types walk through lava unharmed (the demon boss too, see `levels::boss::appear`).
 pub fn is_demon(t: EnemyType) -> bool {
     matches!(t, EnemyType::Imp | EnemyType::Chort | EnemyType::Summoner | EnemyType::SummonedImp)
 }

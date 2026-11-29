@@ -543,6 +543,7 @@ fn an_immune_hit_says_so() {
 #[test]
 fn the_shielded_boss_says_so() {
     let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+    crate::run::levels::boss::start(&mut run);
     run.log.forced = true;
     let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
     let hero = run.players[0].id;

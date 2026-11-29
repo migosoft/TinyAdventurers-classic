@@ -123,6 +123,7 @@ pub(crate) mod tests {
     /// A awake boss alone on open floor facing `aim`, one Paladin `off` px from it.
     pub(crate) fn arena(boss: BossId, aim: f64, off: Vec2) -> (Run, usize) {
         let mut run = test_run(&[ClassId::Paladin], boss);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
         let at = run.monsters[bi].pos;
         run.players[0].mv.x = at.x + off.x;

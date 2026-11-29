@@ -944,7 +944,12 @@ fn the_wolf_fights_back() {
 #[test]
 fn the_wolf_never_bites_dormant_or_hiding_monsters() {
     let mut run = test_run(&[ClassId::ElvenRanger], BossId::Lich);
+    crate::run::levels::boss::start(&mut run);
     run.monsters.retain(|m| m.is_boss || m.etype == Some(EnemyType::Disciple));
+    // The started hall's lich and disciples are awake; this test needs them dormant, so make them so by hand.
+    for m in &mut run.monsters {
+        m.dormant = true;
+    }
     let id = spawn_wolf(&mut run, 0);
     lit_arena(&mut run);
     let r = run.players[0].pos();
@@ -1121,8 +1126,8 @@ fn only_heroes_wake_the_boss_open_chests_and_reveal_mimics() {
         assert!(!hall.contains(run.players[0].pos()));
     }
     let b = run.level.boss().unwrap();
-    assert!(!b.started,"the wolf does not wake the boss or seal the door");
-    assert!(run.monsters.iter().find(|m| m.is_boss).unwrap().dormant);
+    assert!(!b.started, "the wolf does not start the hall or seal the door");
+    assert!(!run.monsters.iter().any(|m| m.is_boss), "and no boss has appeared");
 
     // On a chest and beside a hiding mimic.
     let (mut run, id) = guard_run();

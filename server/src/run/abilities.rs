@@ -1843,6 +1843,7 @@ mod tests {
             assert_eq!(user_kit.get(id).unwrap().radius, radius, "{id:?}");
             for (gap, hits) in [(radius, true), (radius + 1.0, false)] {
                 let mut run = test_run(&[ClassId::Paladin], BossId::FireDemon);
+                crate::run::levels::boss::start(&mut run);
                 let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
                 run.monsters[bi].dormant = false;
                 run.monsters[bi].kit = user_kit.clone();
@@ -1940,6 +1941,7 @@ mod tests {
     #[test]
     fn a_breath_patch_belongs_to_the_side_of_the_one_who_breathed() {
         let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         run.monsters[bi].side = Side::Friendly;
         run.monsters[bi].channel = Some((AbilityId::FireBreath, 1000.0, 0.0));
@@ -1982,6 +1984,7 @@ mod tests {
         use crate::defs::attributes::push_dist;
         // The dragon's Fireball pushes with the dragon's STR (24), not the 30 a scripted boss push once had.
         let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         run.monsters.retain(|m| m.is_boss);
         run.objects.clear();
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
@@ -2072,6 +2075,7 @@ mod tests {
     #[test]
     fn a_fireball_never_pushes_a_boss_or_a_hiding_mimic() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         let at = run.players[0].pos() + Vec2::new(60.0, 0.0);
         run.monsters.retain(|m| m.is_boss);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
@@ -3523,6 +3527,7 @@ mod tests {
     #[test]
     fn a_gaze_applies_every_own_effect() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         crate::run::ai::tests::open_floor(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).expect("the lich");
         let mut gaze = run.monsters[bi].kit.get(AbilityId::StoneGaze).cloned().expect("the lich gazes");
@@ -4878,6 +4883,7 @@ mod monster_uses {
         // The Wizard's Fireball and the dragon's, the dragon given the Wizard's Attributes: the same
         // damage, push and push STR, only the projectile drawn (the look) differs.
         let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         open_floor(&mut run);
         run.monsters.retain(|m| m.is_boss);
         let at = run.players[0].pos();
@@ -5229,6 +5235,7 @@ mod hero_sides {
         for (name, attack) in attacks {
             for (side, hurt) in [(Side::Friendly, true), (Side::Hostile, false)] {
                 let mut run = test_run(&[ClassId::Paladin, ClassId::Paladin], BossId::Dragon);
+                crate::run::levels::boss::start(&mut run);
                 open_floor(&mut run);
                 run.monsters.retain(|m| m.is_boss);
                 stand(&mut run, 1, 60.0);

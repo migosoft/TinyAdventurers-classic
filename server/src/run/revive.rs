@@ -331,6 +331,7 @@ pub(crate) mod tests {
 
     fn arena(classes: &[ClassId]) -> Run {
         let mut run = test_run(classes, BossId::FireDemon);
+        crate::run::levels::boss::start(&mut run);
         run.monsters.retain(|m| m.is_boss);
         run
     }

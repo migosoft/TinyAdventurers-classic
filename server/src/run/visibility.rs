@@ -909,6 +909,7 @@ mod tests {
     #[test]
     fn drain_beams_are_sent_even_when_lich_and_disciples_are_out_of_view() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let pts = drain_points(&run);
         assert!(pts.len() >= 6, "the lich and its channelling disciples");
         assert_eq!(pts[0], run.monsters.iter().find(|m| m.is_boss).unwrap().pos, "the lich comes first");

@@ -256,6 +256,7 @@ mod tests {
     fn demon_run(boss: BossId, offs: &[Vec2], ready: &[AbilityId]) -> (Run, Demon, usize) {
         let classes = vec![ClassId::Paladin; offs.len()];
         let mut run = test_run(&classes, boss);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
         run.monsters[bi].dormant = false;
         run.monsters[bi].aim = 0.0;
@@ -580,6 +581,7 @@ mod tests {
     fn the_cleave_lights_a_barrel_in_front() {
         use crate::run::objects::{Barrel, ObjState};
         let mut run = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut run);
         run.objects.retain(|o| o.kind != EntityKind::Barrel);
         let bi = boss_idx(&run).unwrap();
         run.monsters[bi].aim = 0.0;
