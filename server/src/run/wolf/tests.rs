@@ -1055,7 +1055,7 @@ fn the_wolf_reappears_beside_the_ranger_when_far_or_locked_out() {
     move_ranger(&mut run, inside);
     set_wolf_pos(&mut run, id, outside);
     crate::run::levels::boss::check_arena(&mut run);
-    assert!(run.level.boss().unwrap().door_closed);
+    assert!(run.level.boss().unwrap().started);
     for _ in 0..31 {
         run.step();
     }
@@ -1121,7 +1121,7 @@ fn only_heroes_wake_the_boss_open_chests_and_reveal_mimics() {
         assert!(!hall.contains(run.players[0].pos()));
     }
     let b = run.level.boss().unwrap();
-    assert!(!b.awake && !b.door_closed, "the wolf does not wake the boss or seal the door");
+    assert!(!b.started,"the wolf does not wake the boss or seal the door");
     assert!(run.monsters.iter().find(|m| m.is_boss).unwrap().dormant);
 
     // On a chest and beside a hiding mimic.

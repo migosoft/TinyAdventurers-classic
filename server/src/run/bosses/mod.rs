@@ -133,7 +133,7 @@ pub(crate) mod tests {
         run.monsters[bi].dormant = false;
         run.monsters[bi].aim = aim;
         run.monsters[bi].gaze = 0.0;
-        run.level.boss_mut().unwrap().awake = true;
+        run.level.boss_mut().unwrap().started = true;
         (run, bi)
     }
 

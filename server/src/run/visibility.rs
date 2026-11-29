@@ -323,7 +323,7 @@ pub fn send_snapshots(run: &mut Run) {
             }
             ev.push(e.clone());
         }
-        let drain = drain_for(&view, run.level.boss().map_or(false, |b| b.awake), &drain);
+        let drain = drain_for(&view, run.level.boss().map_or(false, |b| b.started), &drain);
 
         let muted = run.muted_list(super::effects::Creature::Player(pi));
         let me = &run.players[pi];

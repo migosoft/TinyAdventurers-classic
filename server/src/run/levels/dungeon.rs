@@ -34,8 +34,7 @@ impl DungeonLevel {
 
 impl LevelRules for DungeonLevel {
     fn populate(run: &mut Run) {
-        boss::spawn(run);
-        // The haunts after the boss, so every earlier entity keeps its id.
+        // The boss appears at the start (`boss::start`), so the haunts come first.
         let (haunts, boss, knight) = match &run.level {
             Level::Dungeon(d) => (d.haunts.clone(), d.boss.boss_id, companion::knight_spot(&run.layout, &d.rooms[d.start].rect)),
             #[cfg(test)]
@@ -48,7 +47,7 @@ impl LevelRules for DungeonLevel {
                 crate::run::facing::place(run, id);
             }
         }
-        // The knight last, so every earlier entity keeps its id: Neutral until a hero recruits it.
+        // The knight after the haunts, so every earlier entity keeps its id: Neutral until a hero recruits it.
         if let Some(pos) = knight {
             let id = run.spawn_enemy(crate::defs::enemies::EnemyType::Knight, pos, None);
             crate::run::facing::place(run, id);

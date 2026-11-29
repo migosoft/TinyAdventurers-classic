@@ -2314,7 +2314,7 @@ pub mod tests {
         let hall = run.level.boss().unwrap().arena.center_px();
         stand_at(&mut run, hall);
         let m2 = run.monster_idx(id2).unwrap();
-        assert!(run.level.boss().unwrap().awake);
+        assert!(run.level.boss().unwrap().started);
         assert!(run.monsters[m2].hiding);
     }
 
@@ -2522,7 +2522,7 @@ pub mod tests {
         let (tx, ty) = dungeon::Map::tile_of(run.monsters[bi].pos);
         run.layout.map.set(tx, ty, tile);
         run.monsters[bi].pos = dungeon::Map::center_of(tx, ty);
-        run.level.boss_mut().unwrap().awake = true;
+        run.level.boss_mut().unwrap().started = true;
         run.monsters[bi].dormant = false;
         // A hero in plain sight, where the lich would cast at once.
         let at = run.monsters[bi].pos + Vec2::new(100.0, 0.0);

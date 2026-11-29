@@ -1016,7 +1016,7 @@ mod tests {
         let bi = crate::run::bosses::boss_idx(&run).unwrap_or(bi);
         let at = run.monsters[bi].pos;
         floor_around(&mut run, at, 14);
-        run.level.boss_mut().unwrap().awake = true;
+        run.level.boss_mut().unwrap().started = true;
         run.monsters[bi].hp = hp;
         run.monsters[bi].aim = std::f64::consts::PI; // it faces the Ranger
         run.smarts.notice.value = 300.0;
@@ -1067,7 +1067,7 @@ mod tests {
         let at = run.monsters[bi].pos;
         floor_around(&mut run, at, 14);
         run.monsters[bi].dormant = false;
-        run.level.boss_mut().unwrap().awake = true;
+        run.level.boss_mut().unwrap().started = true;
         run.monsters[bi].hp = 50.0; // a threat by the threat test; the reach test decides
         run.players[0].mv.x = at.x - 120.0;
         run.players[0].mv.y = at.y;

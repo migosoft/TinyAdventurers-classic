@@ -282,7 +282,7 @@ pub(crate) mod tests {
         let bi = boss_idx(&run).unwrap();
         let hurt = run.monsters[bi].hp - 200.0;
         run.monsters[bi].hp = hurt;
-        run.level.boss_mut().unwrap().awake = true;
+        run.level.boss_mut().unwrap().started = true;
         for _ in 0..120 {
             run.step();
         }
