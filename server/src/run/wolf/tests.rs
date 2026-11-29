@@ -944,24 +944,20 @@ fn the_wolf_fights_back() {
 #[test]
 fn the_wolf_never_bites_dormant_or_hiding_monsters() {
     let mut run = test_run(&[ClassId::ElvenRanger], BossId::Lich);
-    crate::run::levels::boss::start(&mut run);
-    run.monsters.retain(|m| m.is_boss || m.etype == Some(EnemyType::Disciple));
-    // The started hall's lich and disciples are awake; this test needs them dormant, so make them so by hand.
-    for m in &mut run.monsters {
-        m.dormant = true;
-    }
+    run.monsters.clear();
     let id = spawn_wolf(&mut run, 0);
     lit_arena(&mut run);
     let r = run.players[0].pos();
-    // The dormant lich and one of its idle disciples, moved beside the ranger, and a hiding mimic.
-    let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
-    run.monsters[bi].pos = r + Vec2::new(0.0, -20.0);
-    let di = run.monsters.iter().position(|m| m.etype == Some(EnemyType::Disciple)).unwrap();
-    run.monsters[di].pos = r + Vec2::new(-20.0, 0.0);
+    // Two dormant ordinary monsters beside the ranger (the boss and its disciples no longer spawn dormant), and a hiding mimic.
+    let boss = orc_at(&mut run, r + Vec2::new(0.0, -20.0));
+    let disciple = orc_at(&mut run, r + Vec2::new(-20.0, 0.0));
+    for id in [boss, disciple] {
+        let i = run.monster_idx(id).unwrap();
+        run.monsters[i].dormant = true;
+    }
     let mimic = run.spawn_enemy(EnemyType::Mimic, r + Vec2::new(0.0, 20.0), None);
     let mi = run.monster_idx(mimic).unwrap();
     run.monsters[mi].hiding = true;
-    let (boss, disciple) = (run.monsters[bi].id, run.monsters[di].id);
     let full: Vec<f64> = [boss, disciple, mimic].iter().map(|&m| hp_of(&run, m).unwrap()).collect();
     for _ in 0..120 {
         run.step();

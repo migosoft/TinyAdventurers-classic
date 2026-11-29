@@ -205,7 +205,6 @@ mod tests {
         let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
         crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
-        run.monsters[bi].dormant = false;
         run.monsters[bi].aim = 0.0;
         let at = run.monsters[bi].pos;
         run.players[0].mv.x = at.x + 20.0;

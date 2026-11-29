@@ -131,10 +131,8 @@ pub(crate) mod tests {
         crate::run::ai::tests::open_floor(&mut run);
         run.monsters.retain(|m| m.is_boss);
         let bi = boss_idx(&run).unwrap();
-        run.monsters[bi].dormant = false;
         run.monsters[bi].aim = aim;
         run.monsters[bi].gaze = 0.0;
-        run.level.boss_mut().unwrap().started = true;
         (run, bi)
     }
 

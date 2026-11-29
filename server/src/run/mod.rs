@@ -1764,7 +1764,9 @@ pub mod tests {
     fn players_carry_their_sheet() {
         use crate::defs::companions::{wolf_attr_sources, WOLF_WEIGHT};
         use crate::sheet::{boss_stats, enemy_stats, hero_sheet};
-        let run = test_run(&[ClassId::Barbarian], BossId::Lich);
+        let mut run = test_run(&[ClassId::Barbarian], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
+        assert!(run.monsters.iter().any(|m| m.is_boss), "the boss's stat block is checked");
         let want = hero_sheet(ClassId::Barbarian, &Build::start(ClassId::Barbarian)).unwrap();
         let s = &run.players[0].sheet;
         assert_eq!(s.max_hp, want.max_hp);

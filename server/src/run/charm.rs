@@ -836,8 +836,6 @@ mod tests {
         run.players[0].debug = true;
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         run.monsters[bi].pos = run.players[0].pos() + Vec2::new(dx, 0.0);
-        run.monsters[bi].dormant = false;
-        run.level.boss_mut().unwrap().started = true;
         (run, bi)
     }
 

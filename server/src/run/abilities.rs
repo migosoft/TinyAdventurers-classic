@@ -1845,7 +1845,6 @@ mod tests {
                 let mut run = test_run(&[ClassId::Paladin], BossId::FireDemon);
                 crate::run::levels::boss::start(&mut run);
                 let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
-                run.monsters[bi].dormant = false;
                 run.monsters[bi].kit = user_kit.clone();
                 run.players[0].debug = false;
                 let (pos, r) = (run.monsters[bi].pos, run.monsters[bi].radius);
@@ -2080,7 +2079,6 @@ mod tests {
         run.monsters.retain(|m| m.is_boss);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         run.monsters[bi].pos = at;
-        run.monsters[bi].dormant = false;
         let id = run.spawn_enemy(EnemyType::Mimic, at + Vec2::new(10.0, 0.0), None);
         let mi = run.monster_idx(id).unwrap();
         // So light that only the "hiding" rule keeps it still.
