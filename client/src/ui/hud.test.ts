@@ -449,3 +449,17 @@ describe('statsText', () => {
     expect(t.slice(8, 13)).toEqual(['canvas     2560x1440', 'render     640x360 (balanced)', 'zoom       4.00', 'backend    WebGPU', 'ping       20 ms']);
   });
 });
+
+describe('fallen banner (#221)', () => {
+  it('is hidden again when the hero is alive again', () => {
+    document.body.innerHTML = '';
+    const hud = new Hud(document.body, () => {}, () => {});
+    const info = { you: 1, players: [{ ent: 1, name: 'Ann', revives: false }] } as unknown as Parameters<Hud['snapshot']>[1];
+    const snap = (alive: boolean) => ({ me: { hp: alive ? 5 : 0, max_hp: 10, alive, effects: [], paused_items: [], paused_nodes: [], spectating: null }, ents: [], boss: null }) as unknown as Parameters<Hud['snapshot']>[0];
+    const banner = document.querySelector<HTMLElement>('.banner')!;
+    hud.snapshot(snap(false), info);
+    expect(banner.classList.contains('hidden')).toBe(false);
+    hud.snapshot(snap(true), info);
+    expect(banner.classList.contains('hidden')).toBe(true);
+  });
+});

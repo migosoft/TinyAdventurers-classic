@@ -363,7 +363,7 @@ export class Predictor {
     }
     if (start) this.ritual = { slot: start.slot, left: start.windup, seq: this.seq };
     // Like the server: cooldowns tick, then the abilities of this input start theirs.
-    this.cd1 = used[0] ??Math.max(this.cd1 - CONST.DT * this.cdRate, 0);
+    this.cd1 = used[0] ?? Math.max(this.cd1 - CONST.DT * this.cdRate, 0);
     this.cd2 = used[1] ?? Math.max(this.cd2 - CONST.DT * this.cdRate, 0);
     // Falling or drowning: the server ignores moves and attacks from now on.
     // Pushed: it ignores them until the slide ends.

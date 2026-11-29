@@ -9,7 +9,7 @@ import { ART, followClamp, freeClamp, keysToWorld, type Cam } from './camera';
 import { RunMouse } from './input';
 import { aimGround, toCanvas } from './screen';
 import { WindowClock, type FallenView } from '../game/revive';
-import { cylinderOf,fallenCylinderOf, pickCylinder, type PickCyl } from './pick';
+import { cylinderOf, fallenCylinderOf, pickCylinder, type PickCyl } from './pick';
 import type { Overlay3d } from './overlay';
 import type { EntState } from '../game/world';
 import { Floats, layoutBars, layoutCones, layoutDebugPaths, layoutFallen, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
@@ -424,7 +424,7 @@ export class RunView3d implements RunView {
     this.lastCanvas = c.canvasEl;
     this.lastEnts = f.ents;
     this.lastSize = c.canvas;
-    // The revivable fallen (#221): their time ticked down, the one under a reviver's pointer lit. Read from the last frame's camera.
+    // The revivable fallen (#221): their time ticked down, the one under a reviver's pointer lit. The camera is this frame's; the figure anchors and the canvas rect are the last frame's.
     this.fallenClock.view(f.ents.values(), f.now, f.reviveSide === undefined ? null : this.pickedCyl(f.reviveSide)?.id ?? null, this.fallen);
     f.fallen = this.fallen;
     // One layout read per frame, whatever the number of pointer reads; a resize shows in the next frame's rect.

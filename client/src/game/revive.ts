@@ -1,9 +1,13 @@
 // Revive (#221), client side: what the wire's `extra` of a fallen creature says, who is under the aim, who may be revived.
-import { ANIM, FLAG } from '../generated/defs';
+import { ANIM, CONST, FLAG } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { RunStartInfo } from '../generated/RunStartInfo';
 import { hitRadius } from '../sim/hitbox';
+import { isPlayerKind } from './anim/defs';
 import type { EntState } from './world';
+
+/** The hit circle of a body for the revive pick: a monster's exported one, a hero's (no HITBOX row) like the server's `hit_radius(PLAYER_RADIUS)`. */
+export const bodyHitRadius = (kind: number): number | null => hitRadius(kind) ?? (isPlayerKind(kind) ? Math.max(CONST.PLAYER_RADIUS, CONST.SHOT_MIN_RADIUS) : null);
 
 /** Mirror of the server's `REVIVE_PICK_SLACK` (the pointer may miss the body's hit circle by this much). */
 export const REVIVE_PICK_SLACK = 4;
@@ -21,7 +25,7 @@ export function reviveTarget(ents: Iterable<EntState>, x: number, y: number, sid
   let best: EntState | null = null;
   let bestD = Infinity;
   for (const e of ents) {
-    const r = hitRadius(e.kind);
+    const r = bodyHitRadius(e.kind);
     if (r === null || e.side !== side || !isRevivable(e)) continue;
     const d = Math.hypot(e.x - x, e.y - y);
     if (d <= r + REVIVE_PICK_SLACK && d < bestD) { best = e; bestD = d; }
@@ -76,7 +80,7 @@ export class WindowClock {
       let s = this.seen.get(e.id);
       if (!s || s.extra !== e.extra) this.seen.set(e.id, (s = { extra: e.extra, at: nowS }));
       const gone = (nowS - s.at) * 1000;
-      const ms = windowMs(e.extra) - gone;
+      const ms = windowMs(e.extra) - (ritualMs(e.extra) > 0 ? 0 : gone); // the server freezes the window while a ritual runs
       if (ms > 0) out.set(e.id, { ms, ritual: Math.max(0, ritualMs(e.extra) - gone), lit: e.id === lit });
     }
     for (const id of this.seen.keys()) if (!live.has(id)) this.seen.delete(id);

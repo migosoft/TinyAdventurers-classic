@@ -82,4 +82,8 @@ describe('fallenCylinderOf (#221)', () => {
     expect(fallenCylinderOf({ ...body, extra: 0 }, here, SIDE.Friendly)).toBeNull();
     expect(fallenCylinderOf({ ...body, side: SIDE.Hostile }, here, SIDE.Friendly)).toBeNull();
   });
+  it('gives a fallen hero the player radius and the figure\'s drawn height', () => {
+    const c = fallenCylinderOf({ ...body, kind: KIND.Paladin }, { ...here, height: 22 }, SIDE.Friendly);
+    expect(c).toMatchObject({ r: Math.max(CONST.PLAYER_RADIUS, CONST.SHOT_MIN_RADIUS), h: 22 });
+  });
 });

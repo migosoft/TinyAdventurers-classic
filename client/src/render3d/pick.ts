@@ -1,7 +1,7 @@
 // The mouse pick of the 3D view: which hostile creature's hit cylinder (the one shots use, #323) lies under the pointer. Pure; the caller supplies the cylinders.
 import { CONST, FLAG, HITBOX, KIND } from '../generated/defs';
 import { shotPassesThrough } from '../game/shotTargets';
-import { isRevivable } from '../game/revive';
+import { bodyHitRadius, isRevivable } from '../game/revive';
 import { hitRadius } from '../sim/hitbox';
 import { project, type Cam } from './camera';
 import type { RenderPlan } from './quality';
@@ -23,10 +23,11 @@ export function cylinderOf(e: { id: number; kind: number; side: number; flags: n
 }
 
 /** A revivable fallen creature of `side` (the ritual's target): the same cylinder, for a body lying down. */
-export function fallenCylinderOf(e: { id: number; kind: number; side: number; flags: number; extra: number }, a: { x: number; z: number; y: number; alpha: number }, side: number): PickCyl | null {
-  const r = hitRadius(e.kind);
+export function fallenCylinderOf(e: { id: number; kind: number; side: number; flags: number; extra: number }, a: { x: number; z: number; y: number; alpha: number; height?: number }, side: number): PickCyl | null {
+  const r = bodyHitRadius(e.kind);
   if (r === null || a.alpha <= 0 || e.side !== side || !isRevivable(e)) return null;
-  return { id: e.id, x: a.x, z: a.z, y: a.y, r, h: HITBOX[e.kind].h };
+  // A hero has no HITBOX row: its drawn height (the figure's anchor) stands in.
+  return { id: e.id, x: a.x, z: a.z, y: a.y, r, h: HITBOX[e.kind]?.h ?? a.height ?? 0 };
 }
 
 /** The cylinder under canvas point (px, py); of several, the nearest the camera. Figures are stretched by 1/cos(pitch), so the test is on the canvas: `e` is the half-height of the foot and top ellipses. */

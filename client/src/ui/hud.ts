@@ -393,7 +393,7 @@ export class Hud {
       if (ritual > 0) line = `${ritualCaster(info, s.ents, info.you) ?? 'A Paladin'} is reviving you: ${secondsLeft(ritual)} s`;
       else if (own && canBeRevived(info, s.ents, info.you)) line = `A Paladin can revive you: ${secondsLeft(windowMs(own[9]))} s`;
       this.banner.replaceChildren(dead, ...(line ? [el('br'), line] : []));
-    }
+    } else this.banner.classList.add('hidden');
   }
 
   /** Own effect icons and paused-source chips; the DOM is rebuilt only when the markup would change. */

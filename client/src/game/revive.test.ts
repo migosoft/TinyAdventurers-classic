@@ -19,6 +19,9 @@ describe('reviveTarget', () => {
     const ents = [body(1, 0, 0, { flags: 0 }), body(2, 0, 0, { side: SIDE.Hostile }), body(3, 0, 0, { extra: 0 }), body(4, 100, 0)];
     expect(reviveTarget(ents, 0, 0, SIDE.Friendly, 64, from)).toBe('none');
   });
+  it('finds a fallen hero (heroes have no HITBOX row; the server uses the player radius)', () => {
+    expect(reviveTarget([body(1, 24, 0, { kind: KIND.Paladin })], 24, 0, SIDE.Friendly, 64, from)).toEqual({ ent: expect.objectContaining({ id: 1 }) });
+  });
   it("is 'far' when the picked body is beyond the caster's reach", () => {
     expect(reviveTarget([body(1, 100, 0)], 100, 0, SIDE.Friendly, 64, from)).toBe('far');
   });
@@ -60,9 +63,11 @@ describe('the fallen on view (WindowClock, fallenLabel)', () => {
     clock.view([e], nowS, null, out);
     expect(out.get(1)).toEqual({ ms: 30000, ritual: 4000, lit: false });
     clock.view([e], nowS + 1.5, null, out);
-    expect(out.get(1)).toEqual({ ms: 28500, ritual: 2500, lit: false });
+    expect(out.get(1)).toEqual({ ms: 30000, ritual: 2500, lit: false }); // the server freezes the window during a ritual
     clock.view([{ ...e, extra: 28400 }], nowS + 1.6, 1, out);
     expect(out.get(1)).toEqual({ ms: 28400, ritual: 0, lit: true });
+    clock.view([{ ...e, extra: 28400 }], nowS + 2.6, 1, out);
+    expect(out.get(1)).toEqual({ ms: 27400, ritual: 0, lit: true });
   });
   it('drops living bodies, closed windows and ones that ran out by the clock', () => {
     const clock = new WindowClock();
