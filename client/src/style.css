@@ -806,6 +806,82 @@ kbd {
   align-items: flex-end;
   gap: 20px;
 }
+.talk-box {
+  position: absolute;
+  bottom: 84px; /* the .bottom row (54px slots, 14px up) plus 16px */
+  left: 50%;
+  transform: translateX(-50%);
+  width: 560px;
+  padding: 12px 16px 14px;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 9px;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: default;
+  font-family: var(--font-text);
+}
+.talk-box[hidden] {
+  display: none;
+}
+.talk-name {
+  font-family: var(--font-head);
+  color: var(--gold);
+  font-size: 18px;
+}
+.talk-line {
+  margin: 6px 0;
+  line-height: 1.4;
+}
+.talk-count,
+.talk-hint,
+.talk-watching {
+  font-size: 12px;
+  opacity: 0.7;
+}
+.talk-box kbd {
+  margin-right: 6px;
+}
+.talk-marks {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: auto;
+}
+.talk-pressed {
+  display: flex;
+  min-height: 10px;
+  margin-top: 4px;
+}
+.talk-marks .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent, #888);
+}
+.talk-answer {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-top: 4px;
+  text-align: left;
+}
+.talk-answer.chosen {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.talk-tie {
+  margin-top: 6px;
+  color: var(--gold);
+  font-size: 13px;
+}
+.talk-time {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 0;
+  background: var(--gold);
+}
 .hp-bar {
   position: relative;
   width: 200px;

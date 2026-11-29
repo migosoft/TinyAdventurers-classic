@@ -18,6 +18,8 @@ import { SettingsView, type Choice, type Toggle } from './settings';
 import { DEBUG_PATHS } from '../game/debugPaths';
 import { canBeRevived, ritualCaster, ritualMs, secondsLeft, windowMs } from '../game/revive';
 import { CharmView, charmLeft } from './charmView';
+import { TalkBox } from './talkBox';
+import type { ClientMsg } from '../generated/ClientMsg';
 
 export interface FrameStats {
   fps: number;
@@ -187,6 +189,9 @@ export class Hud {
   /** The ability id in each slot, so a running cooldown survives a HeroChanged that did not change it. */
   private slotIds: (string | null)[] = [null, null];
   private debugT = 0;
+  /** Where the talk box's messages go; the run session sets it (the HUD has no connection of its own). */
+  send: (m: ClientMsg) => void = () => {};
+  readonly talk = new TalkBox((m) => this.send(m));
   menuOpen = false;
   private toggles: Toggle[] = [];
   private choices: Choice[] = [];
@@ -226,7 +231,7 @@ export class Hud {
     this.menu.append(resume, settings, leave);
     this.buildView();
     this.charm = new CharmView(this.root);
-    this.root.append(this.party, this.boss, this.msgs, this.banner, bottom, this.debug, this.debugBadge, this.menu, this.end);
+    this.root.append(this.party, this.boss, this.msgs, this.banner, this.talk.el, bottom,this.debug, this.debugBadge, this.menu, this.end);
     this.helpEl = el('div', 'help', helpHtml());
     this.root.append(this.helpEl);
     host.append(this.root);
@@ -295,6 +300,8 @@ export class Hud {
     });
     this.party.innerHTML = '';
     this.rows.clear();
+    this.talk.show(null);
+    this.talk.setParty(info.you, new Map(info.players.map((p) => [p.ent, p.class.toLowerCase()])));
     for (const p of info.players) {
       const row = el('div', `member c-${p.class.toLowerCase()}`);
       row.dataset.ent = String(p.ent);
@@ -327,6 +334,7 @@ export class Hud {
 
   hide(): void {
     this.root.classList.add('hidden');
+    this.talk.show(null);
   }
 
   snapshot(s: Snapshot, info: RunStartInfo): void {
