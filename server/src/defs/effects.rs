@@ -188,6 +188,7 @@ const PETRIFIED_MODS: &[StatMod] = &[
     m(Resist(Heat), Add, 0.5),
     m(Resist(Magical), Add, 0.5),
     m(Resist(Poison), Add, 0.5),
+    m(Resist(Holy), Add, 0.5),
     m(KnockTaken, Mul, 0.4),
 ];
 /// The effects hostile sources apply magically today (the lich's spells); Fear is saved with
@@ -409,6 +410,7 @@ mod tests {
         assert!((resolve_stat(1.0, Stat::KnockTaken, &[EffectKind::Petrified]) - 0.4).abs() < 1e-12);
         assert!((resolve_stat(0.1, Stat::Resist(Physical), &[EffectKind::Petrified]) - 0.85).abs() < 1e-12);
         assert!((resolve_stat(0.0, Stat::Resist(Heat), &[EffectKind::Petrified]) - 0.5).abs() < 1e-12);
+        assert!((resolve_stat(0.0, Stat::Resist(Holy), &[EffectKind::Petrified]) - 0.5).abs() < 1e-12);
     }
 
     #[test]
