@@ -101,6 +101,8 @@ pub struct Player {
     /// Set while an unpaused Charmed effect with a source is on the hero (run/charm.rs): who charmed it and the
     /// small AI that drives it meanwhile (run/hero_brain.rs).
     pub charm: Option<HeroCharm>,
+    /// Run time of the fall when it left a revivable body (run/revive.rs), else `None`.
+    pub fell_at: Option<f64>,
 }
 
 /// A charmed hero: the server drives it, whatever the player sends. `side` is also in `Player::side`.
@@ -461,6 +463,8 @@ pub struct Monster {
     pub wild: Option<Wild>,
     /// Set while a Charmed effect is on it, or paused on it (run/charm.rs).
     pub charm: Option<super::charm::Charm>,
+    /// Run time of the fall when it left a revivable body (run/revive.rs), else `None`.
+    pub fell_at: Option<f64>,
 }
 
 impl Monster {

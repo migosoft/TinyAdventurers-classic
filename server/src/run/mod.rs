@@ -25,6 +25,7 @@ pub mod minions;
 pub mod modules;
 pub mod objects;
 pub mod perception;
+pub mod revive;
 pub mod rules_log;
 pub mod targets;
 pub mod visibility;
@@ -154,6 +155,8 @@ pub struct Run {
     pub level: Level,
     pub players: Vec<Player>,
     pub monsters: Vec<Monster>,
+    /// Fallen monsters that left a body (run/revive.rs); only those on the Friendly side matter to a caster.
+    pub bodies: Vec<Monster>,
     pub projectiles: Vec<Projectile>,
     pub hazards: Vec<Hazard>,
     pub objects: Vec<objects::WorldObject>,
@@ -210,6 +213,7 @@ impl Run {
             projectiles: Vec::new(),
             hazards: Vec::new(),
             objects: Vec::new(),
+            bodies: Vec::new(),
             lights: light::Lights::new(w, h),
             events: Vec::new(),
             on_hero: Vec::new(),
@@ -286,6 +290,7 @@ impl Run {
                 slam: None,
                 history: VecDeque::with_capacity(HISTORY_LEN),
                 charm: None,
+                fell_at: None,
                 sheet,
             });
             // An item's light goes with its wearer (light ids are separate from entity ids).
@@ -405,6 +410,7 @@ impl Run {
             grudge: Default::default(),
             wild: d.wild.map(targets::Wild::new),
             charm: None,
+            fell_at: None,
         });
         rules_log::spawned(self, id, d.kind);
         id
@@ -490,6 +496,7 @@ impl Run {
                 if let Some(pi) = self.players.iter().position(|p| p.conn == conn) {
                     let p = &mut self.players[pi];
                     p.tx = None;
+                    p.fell_at = None;
                     if p.alive {
                         p.alive = false;
                         p.left = true;
@@ -642,7 +649,9 @@ impl Run {
             m.cds.tick(m.effects.cooldown_dt(DT));
             keystones::cool(m, DT);
         }
-        self.monsters.retain(|m| m.alive);
+        let (live, dead): (Vec<Monster>, Vec<Monster>) = std::mem::take(&mut self.monsters).into_iter().partition(|m| m.alive);
+        self.monsters = live;
+        self.bodies.extend(dead.into_iter().filter(|m| m.fell_at.is_some()));
         let done: Vec<(u32, u32, bool)> = self.projectiles.iter().filter(|p| p.dead).filter_map(|p| p.aimed.map(|a| (p.owner, a, p.struck))).collect();
         for (owner, aimed, struck) in done {
             aim::shot_done(self, owner, aimed, struck);
@@ -652,6 +661,7 @@ impl Run {
         self.objects.retain(|o| !o.gone);
         self.sweep_lights();
 
+        revive::sweep(self);
         Level::post_tick(self);
         self.check_end();
     }
@@ -901,6 +911,7 @@ impl Run {
             self.players[pi].kills += 1;
         }
         self.kill_monster_by(mi, by_hero.is_some());
+        self.monsters[mi].fell_at = None; // a fall or a drowning leaves no body
     }
 
     /// The ground under a hero's centre: a chasm takes them, deep water drowns them when their breath (CON,
@@ -1162,6 +1173,7 @@ impl Run {
             let p = &mut self.players[pi];
             p.hp = 0.0;
             p.alive = false;
+            p.fell_at = Some(self.time);
             p.mv = MoveState::at(p.mv.x, p.mv.y);
             let (id, kind, name) = (p.id, p.kind() as u8, p.name.clone());
             self.event(Ev::Died { id, x: pos.x as f32, y: pos.y as f32, kind }, None);
@@ -1490,6 +1502,10 @@ impl Run {
         // A charmed monster dies as the enemy it is, not as a fallen companion.
         charm::revert(self, mi);
         let m = &mut self.monsters[mi];
+        // Bosses end their level; minions die with, and are raised by, their master.
+        if !m.is_boss && m.owner.is_none() {
+            m.fell_at = Some(self.time);
+        }
         if m.companion.as_ref().is_some_and(|c| c.summoned && self.players.iter().any(|p| p.wolf == Some(m.id))) {
             wolf::wolf_died(self, mi);
             return;

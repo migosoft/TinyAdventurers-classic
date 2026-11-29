@@ -85,6 +85,7 @@ pub fn spawn_wolf(run: &mut Run, pi: usize) -> u32 {
         grudge: Default::default(),
         wild: None,
         charm: None,
+        fell_at: None,
         companion: Some(Companion {
             escort: &WOLF_ESCORT,
             leader: owner,

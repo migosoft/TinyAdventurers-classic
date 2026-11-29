@@ -302,6 +302,9 @@ pub const COAT_SHARE: f64 = 0.3;
 pub const COAT_POISON_SECS: f64 = 3.0;
 /// How long (s) Smite's holy flash lasts.
 pub const SMITE_FLASH: f64 = 0.3;
+/// Revive: how long (s) after the fall a body can be revived, and the share of max HP it comes back with (balancing).
+pub const REVIVE_WINDOW: f64 = 45.0;
+pub const REVIVE_HP_SHARE: f64 = 0.3;
 /// Ground Slam: the wind-up (s) before it lands, and the push (px) it gives at least.
 pub const SLAM_WINDUP: f64 = 0.5;
 pub const SLAM_PUSH: f64 = 24.0;

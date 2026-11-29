@@ -108,6 +108,7 @@ pub fn spawn(run: &mut Run) {
         grudge: Default::default(),
         wild: None,
         charm: None,
+        fell_at: None,
     });
     crate::run::rules_log::spawned(run, id, d.kind);
     enc_mut(run).boss_ent = id;
