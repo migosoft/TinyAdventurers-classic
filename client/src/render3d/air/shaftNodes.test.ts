@@ -4,6 +4,7 @@ import { DataTexture, DepthTexture, FloatType, GLSLNodeBuilder, Matrix4, RGBAFor
 import { makeLighting } from '../lightNodes';
 import { makeSight } from '../sightNodes';
 import { fragment, type Builder } from '../shaderCode.testutil';
+import { IN_AIR } from './air.testutil';
 import { makeShaftPass } from './shaftNodes';
 import { SHAFT_GAIN, SHAFT_STEPS } from './shafts';
 
@@ -23,6 +24,12 @@ describe('the shaft pass', () => {
       expect(names).toContain('ss');
       expect(names.indexOf('sm')).toBeLessThan(names.indexOf('ss'));
       expect(code).toContain(String(SHAFT_STEPS));
+      p.dispose();
+    });
+
+    it(`${B.name}: a march sample inside a wall cell takes no light (no shaft over a lowered stub, #453)`, () => {
+      const p = pass();
+      expect(fragment(B, p.march)).toMatch(IN_AIR);
       p.dispose();
     });
 

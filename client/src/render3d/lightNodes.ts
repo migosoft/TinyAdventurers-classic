@@ -1,6 +1,6 @@
 // The light of the 3D view in TSL: point lights with a grid-walk wall shadow (port of the demo's lightAt / wallVis).
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, NoColorSpace, RGBAFormat, Vector2, Vector3, Vector4, type Texture } from 'three/webgpu';
-import { Break, Fn, If, Loop, abs, clamp, exp, float, floor, int, ivec2, length, max, min, mix, normalize, pow, select, smoothstep, texture, textureLoad, uniform, dot, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, Fn, If, Loop, abs, clamp, exp, float, floor, int, ivec2, length, max, min, mix, normalize, pow, select, smoothstep, step, texture, textureLoad, uniform, dot, vec2, vec3, vec4 } from 'three/tsl';
 import { sharedArray } from './sharedArray';
 import { DV_DARK, EDGE } from '../game/light';
 import { AMBIENT, DV_EYE, DV_FADE, DV_MARGIN, LIGHT_CAP, packLights, type Light } from './light';
@@ -71,6 +71,9 @@ export interface Lighting {
   shoulder(col: N): N;
   /** ivec2 cell -> wall height in tiles, clamped to the map. */
   cellH(cell: N): N;
+  /** 1 where the world point P is open air, 0 inside a wall cell (below its full height). The height cutaway (#347) lowers walls in
+   *  the picture only, so the air above a stub is still inside the wall: the haze and the light shafts take no light there (#453). */
+  inAir(P: N): N;
   setLights(lights: Light[]): void;
   /** The figures that cast shadows, in slot order (the first `CASTER_CAP` are used); `yaw` is the camera's, which turns the cards' right axis. */
   setCasters(casters: readonly ShadowCaster[], yaw?: number): void;
@@ -407,6 +410,7 @@ export function makeLighting(heightTex: DataTexture, map: { w: number; h: number
     finish,
     shoulder,
     cellH,
+    inAir: (P: N): N => step(cellH(ivec2(int(floor(P.x)), int(floor(P.z)))), P.y),
     lavaTexture: lavaTex,
     setLava(data, version = 0) {
       if (data === lavaSrc && version === lavaVer) return;

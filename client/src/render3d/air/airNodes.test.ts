@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BufferAttribute, BufferGeometry, DataTexture, GLSLNodeBuilder, Texture, WGSLNodeBuilder } from 'three/webgpu';
 import { makeLighting } from '../lightNodes';
+import { IN_AIR } from './air.testutil';
 import { viewTowardUniform } from '../materials';
 import { makeSight } from '../sightNodes';
 import { fragment, vertex, type Builder } from '../shaderCode.testutil';
@@ -55,6 +56,12 @@ describe('airMaterials', () => {
         const since = code.slice(Math.max(code.lastIndexOf('void main'), code.lastIndexOf('fn main')), at);
         expect((since.match(/\{/g) ?? []).length - 1, name).toBe((since.match(/\}/g) ?? []).length);
       }
+    });
+
+    it(`${B.name}: the haze is gone inside a wall cell (no haze over a lowered stub, #453)`, () => {
+      const code = fragment(B, build(false).haze, { geometry: geometry(HAZE_ATTRS) });
+      // inAir: step(the cell's wall height, the point's height)
+      expect(code).toMatch(IN_AIR);
     });
 
     it(`${B.name}: the speck shader subtracts the ambient uniform`, () => {
