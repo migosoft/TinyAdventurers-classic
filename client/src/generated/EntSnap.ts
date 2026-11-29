@@ -5,6 +5,7 @@
  * `[id, kind, x, y, hp(0-255), anim, aim, anim_ms, flags, extra, effects, side, hurt_dir, head, drown]`.
  * `drown`: the drowning stage, `wire::drown_byte` (0 = not drowning).
  * `extra` for projectiles is `(owner_id << 16) | shot_id`.
+ * `extra` of a living companion is its leader's id; of a `DEAD` one, the packed revive value below.
  * `extra` of a `DEAD` creature is `window_ms | (ritual_ms << 16)`: the low 16 bits the ms left of its revive window
  * (at most 45000; 0 = not revivable), the high 16 the ms left of a hero's ritual over it (0 = none; the window waits meanwhile).
  * `effects`: bitmask of `EffectKind` ids (creatures only).
