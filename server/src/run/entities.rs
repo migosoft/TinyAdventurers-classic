@@ -96,7 +96,7 @@ pub struct Player {
     /// Ground Slam: seconds until it lands; lost when the hero dies, sinks or is pushed.
     pub slam: Option<f64>,
     /// A cast winding up (Revive): the ability, the seconds left and the id of the target locked at the press;
-    /// lost when the hero dies, sinks, is pushed or held (`abilities::tick_cast`).
+    /// counted down per input (`count_cast`), lost when the hero dies, sinks, is pushed or held (`abilities::tick_cast`).
     pub cast: Option<(AbilityId, f64, u32)>,
     /// Where the hero stood on each of the last `HISTORY_LEN` ticks, for lag compensation: a hit on a hero
     /// of another side is rewound like a hit on a monster.

@@ -342,7 +342,7 @@ export class Predictor {
       if (this.pending.length > 240) this.pending.shift();
       return this.seq;
     }
-    // The ritual, as the server's `apply_input` and `tick_cast`: a move or a second press breaks it (half the cooldown), at its time it lands (the full one).
+    // The ritual, as the server's `apply_input` and `count_cast`: a move or a second press breaks it (half the cooldown), at its time it lands (the full one).
     const r = this.ritual;
     const start = this.ritualStart;
     const pressed = this.ritualPress;

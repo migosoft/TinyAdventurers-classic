@@ -394,7 +394,7 @@ fn use_ability(run: &mut Run, c: Creature, a: &ResolvedAbility, shot: u16) -> An
         Creature::Player(_) => None,
     };
     if announced != Some(a.id) {
-        // A hero's Revive winds up in the use itself (`tick_cast`); a monster's wind-up is the AI's, announced already.
+        // A hero's Revive winds up in the use itself (`count_cast`, per input); a monster's wind-up is the AI's, announced already.
         let windup = if matches!(c, Creature::Player(_)) && ab::def(a.id).shape == Shape::FallenAlly { a.windup } else { 0.0 };
         announce_cast(run, c, a.id, windup, aim_of(run, c));
     }
@@ -420,7 +420,7 @@ fn aim_point_of(run: &Run, c: Creature) -> Vec2 {
 }
 
 /// Revive: the fallen ally under the aim point comes back (a monster's at once, its wind-up was the AI's). A hero
-/// locks it now and `tick_cast` brings it back when the wind-up ends. The refusals (`try_use`, `monster_use`) came first.
+/// locks it now and `count_cast` brings it back when the wind-up ends. The refusals (`try_use`, `monster_use`) came first.
 fn use_fallen_ally(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim {
     debug_assert!(ab::def(a.id).shape == Shape::FallenAlly);
     if let Ok(who) = super::revive::target(run, c, aim_point_of(run, c), a.radius) {
