@@ -5,7 +5,7 @@ import { CONST, LIGHT, LIGHT_KIND, TILE_ID } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { MovingLight } from '../generated/MovingLight';
 import type { LightField } from '../game/light';
-import { cloudAt, lookFor, sunLook, type SunLook } from '../game/sunmath';
+import { HEIGHT_RANGE, cloudAt, lookFor, sunLook, type SunLook } from '../game/sunmath';
 import type { EntState } from '../game/world';
 import type { TileMap } from '../sim/map';
 import { groundAt, type Cam } from './camera';
@@ -179,10 +179,20 @@ export function lightView(fp: Footprint, cam: Cam, top: number): Footprint {
   return raised(fp, cam, top);
 }
 
-/** The tallest wall in the ground the screen can show (the footprint raised by the map's tallest wall, then the cells it covers; at least the ordinary 2 tiles): one value per frame for `lightView` and the cracks. */
+/**
+ * How far a crack's sun ray drifts sideways per tile it climbs: the game's slant over the lowest sun height, plus `CRACK_Z_TILT`'s 0.2 (#454).
+ * shortcut: a dev page's own slant or height sliders can drift further; widen this if a shadow pops in there.
+ */
+const SUN_DRIFT = Math.abs(sunLook.slant) / HEIGHT_RANGE[0] + 0.2;
+
+/**
+ * The tallest wall in the ground the screen can show or whose shadow can fall on it: the footprint raised by the map's tallest wall,
+ * widened on every side by the sun march's drift up to that wall (#454), then the cells it covers; at least the ordinary 2 tiles.
+ * One value per frame for `lightView`, the cracks and the sun march's top.
+ */
 export function viewTop(map: TileMap, fp: Footprint, cam: Cam): number {
-  const r = raised(fp, cam, maxHeight(map));
-  return Math.max(CONST.WALL_TOP / 16, topIn(map, Math.floor(r.x0), Math.floor(r.z0), Math.ceil(r.x1), Math.ceil(r.z1)));
+  const top = maxHeight(map), r = raised(fp, cam, top), pad = top * SUN_DRIFT;
+  return Math.max(CONST.WALL_TOP / 16, topIn(map, Math.floor(r.x0 - pad), Math.floor(r.z0 - pad), Math.ceil(r.x1 + pad), Math.ceil(r.z1 + pad)));
 }
 
 /** The lights that reach the footprint (reach = radius + `LIGHT_MARGIN`), most important first, at most `cap`; `inView` counts all that reach. */
