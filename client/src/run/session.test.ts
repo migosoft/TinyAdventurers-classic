@@ -664,4 +664,11 @@ describe('the Revivification Ritual held on the button (#221)', () => {
     expect(session['pred'].ritual).toBeNull();
     expect(inputs(net).filter((i) => i.secondary !== null)).toHaveLength(2);
   });
+
+  it('the predicted ritual gives the frame its length at the press', () => {
+    const { session } = setup({ secondary: true });
+    steps(session, 2);
+    const v = session['view'] as unknown as { frames: { ownChannel?: { len: number; start: number } | null }[] };
+    expect(v.frames.at(-1)!.ownChannel).toMatchObject({ len: 5 });
+  });
 });

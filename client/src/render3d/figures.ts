@@ -322,6 +322,7 @@ export class Figures3d {
   private readonly descents = new Descents<FallParts>();
   /** The announced length (s) of each caster's timed cast (`Ev::Cast`), for its Channel pose. */
   private readonly castLen = new Map<number, CastNote>();
+  private ownChanStart = -1;
   /** The motion of every figure and barrel drawn, and the pieces a falling one was drawn from last frame (by id). */
   private readonly motions = new Map<number, Motion>();
   private readonly parts = new Map<number, FallParts>();
@@ -362,7 +363,8 @@ export class Figures3d {
       if (this.coins.length > COIN_CAP) this.coins.splice(0, this.coins.length - COIN_CAP);
       return false;
     }
-    if (ev.t === 'Cast') { if (ev.windup_ms > 0) this.castLen.set(ev.id, { len: ev.windup_ms / 1000, at: this.now ?? 0 }); else this.castLen.delete(ev.id); }
+    // The own hero's predicted ritual keeps its earlier local note: the server's Cast arrives one round trip later and must not restart the phase.
+    if (ev.t === 'Cast' && !this.castLen.get(ev.id)?.local) { if (ev.windup_ms > 0) this.castLen.set(ev.id, { len: ev.windup_ms / 1000, at: this.now ?? 0 }); else this.castLen.delete(ev.id); }
     if (ev.t === 'Died') this.castLen.delete(ev.id);
     const lost = this.states.event(ev, this.now);
     // A debug climb-out: the figure is back on safe ground, its fall (and a faller that outlived it) ends.
@@ -399,6 +401,10 @@ export class Figures3d {
 
   frame(f: RunFrame, cam: Cam, look: FigureLook = DEFAULT_LOOK): FigureOut {
     this.now = f.now;
+    if (f.ownChannel && f.ownChannel.start !== this.ownChanStart) {
+      this.ownChanStart = f.ownChannel.start;
+      this.castLen.set(f.you, { len: f.ownChannel.len, at: f.ownChannel.start, local: true });
+    }
     this.interpDelay = f.interpDelay ?? 0;
     this.cam = cam;
     this.cp = Math.cos(cam.pitch);

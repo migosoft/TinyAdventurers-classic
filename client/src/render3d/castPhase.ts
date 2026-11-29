@@ -16,7 +16,7 @@ export function castPhase(t: number, len: number): CastPhase {
 }
 
 /** A cast announced at clock `at`: its length `len` (s). Figures draw from the interpolation, so a Channel already running when the cast arrived is another one. */
-export type CastNote = { len: number; at: number };
+export type CastNote = { len: number; at: number; local?: boolean };
 
 /** The announced length for a Channel `animT` seconds old at clock `now`, or undefined when that Channel began before the cast arrived. */
 export function castLenFor(n: CastNote | undefined, animT: number, now: number | null): number | undefined {

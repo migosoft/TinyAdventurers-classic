@@ -337,6 +337,16 @@ describe('Figures3d', () => {
     expect(out.ghosts.look[4]).toBeCloseTo(0.5, 6);
   });
 
+  it("keeps the own hero's predicted ritual length when its own Cast arrives later (#221)", () => {
+    const fg = make();
+    fg.frame(frame([], { now: 10, ownChannel: { len: 5, start: 9.9 } }), cam());
+    expect(fg['castLen'].get(1)).toEqual({ len: 5, at: 9.9, local: true });
+    fg.event({ t: 'Cast', id: 1, x: 0, y: 0, look: 0, windup_ms: 5000, primary: false, aim: 0 });
+    expect(fg['castLen'].get(1)).toEqual({ len: 5, at: 9.9, local: true });
+    fg.event({ t: 'Cast', id: 2, x: 0, y: 0, look: 0, windup_ms: 500, primary: false, aim: 0 });
+    expect(fg['castLen'].get(2)).toMatchObject({ len: 0.5 });
+  });
+
   it('marks a dashing figure', () => {
     const dash = make().frame(frame([ent(10, KIND.Knight, { anim: ANIM.Dash })]), cam());
     expect(dash.figs[0].dashing).toBe(true);

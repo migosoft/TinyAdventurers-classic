@@ -121,6 +121,7 @@ export class RunSession {
   private heldSecondary = false;
   /** The latest predicted magical use, for the 3D runes (drawing only). */
   private ownCast: OwnCast | null = null;
+  private ownChannel: { len: number; start: number } | null = null;
   /** The own hero's last action animation (the frame's `own`). */
   private localAnim: { anim: number; start: number; arc?: number } = { anim: ANIM.Idle as number, start: 0 };
   /** The own hero as drawn this frame, rebuilt each frame (`ownHero`). */
@@ -290,6 +291,7 @@ export class RunSession {
           hiddenShots,
           useHint,
           ownCast: this.ownCast,
+          ownChannel: this.ownChannel,
           dark: this.interp.drawnDark,
           debug: this.debug,
           cones: this.cones,
@@ -531,6 +533,7 @@ export class RunSession {
           return null;
         }
         this.localAnim = { anim: ANIM.Channel, start: now };
+        this.ownChannel = { len: a.windup, start: now };
         return this.pred.pressRitual(slot, a.windup);
       }
       case 'Ring':

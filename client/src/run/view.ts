@@ -88,6 +88,8 @@ export interface RunFrame {
   useHint: UseHint | null;
   /** The own hero's latest predicted magical use (null before the first); a new `seq` is a new cast. */
   ownCast: OwnCast | null;
+  /** The own hero's predicted ritual Channel (its length in s and the clock it began), so the pose has its length before the server's `Ev::Cast`. */
+  ownChannel?: { len: number; start: number } | null;
   /**
    * The ids marked as in the dark (`Snapshot.dark`) by the snapshot `ents` are drawn from: sent, but nothing is
    * drawn over them. The set belongs to that snapshot and is valid only during `frame()`: copy it to keep it.
