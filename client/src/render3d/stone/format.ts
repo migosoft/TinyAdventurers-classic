@@ -2,13 +2,7 @@
 
 /** A page of a sheet is one chunk: PAGE by PAGE px (16 tiles of 32 px). */
 export const PAGE = 512;
-/** A wall face's slot in a wall page is one tile wide (`FACE_W` px) and `faceH(map)` px tall: 32 px per tile of the tallest wall, so stones keep their size. */
 export const FACE_W = 32;
-
-/** The height of a wall face's slot in px: 2 px per sixteenth of the map's tallest wall (at least 2, so a wall-less map still has a valid slot). */
-export function faceH(map: { readonly maxTop: number }): number {
-  return Math.max(1, map.maxTop) * 2;
-}
 
 /** A slot's z coordinate in the mesh is `layer + h / SLOT_H_SCALE` (`slotZ`): the shader rounds the layer, so `h / SLOT_H_SCALE` must stay below 0.5 (h at most 510). */
 export const SLOT_H_SCALE = 1024;

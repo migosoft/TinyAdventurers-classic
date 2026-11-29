@@ -9,11 +9,11 @@ import type { TileMap } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
 import { heightAt, maxHeight } from '../heights';
 import { coursesOf, LEVEL_STEP, floorBlockAt, slabOf, wallBlockAt, type Block } from './blocks';
-import { FACE_W, faceH } from './format';
+import { FACE_W } from './format';
 import { CHUNK, KIND, SIDE_STEP } from './grid';
 import { STONE_PX, rockWall, type StoneField } from './field';
 import { onPiece, piecesOf, type Marks } from './place';
-import type { Face, SheetPlan } from './plan';
+import { columnPx, type Face, type SheetPlan } from './plan';
 
 export type Vec3 = [number, number, number];
 /** A vertex: position, the three sheet coordinates, and the offset to where light and sight are read. */
@@ -334,7 +334,7 @@ export function faceOf(c: Laid, x: number, z: number, s: number): FaceShape | nu
   if (h > 0 && hn < h) {
     const face: Face = { x, z, side: s as 0 | 1 | 2 | 3 }, U0 = (s < 2 ? x : z) * STONE_PX, V0 = (maxHeight(c.map) - h) * STONE_PX, V1 = (maxHeight(c.map) - hn) * STONE_PX;
     fs = { face, h, hn, rock: rockWall(c.f, c.map, x, z), surfs: [] };
-    const cs = coursesOf(faceH(c.map));
+    const cs = coursesOf(columnPx(c.map, face));
     courses: for (let k = 0; !fs.rock && k + 1 < cs.length; k++) {
       if (cs[k + 1] <= V0 || cs[k] >= V1) continue;
       for (let u = U0; u < U0 + STONE_PX;) {

@@ -188,19 +188,48 @@ describe('walls of any height (#450)', () => {
   });
 
   it('wall block ids stay unique when tall', () => {
-    const t = new Uint8Array(16).fill(TILE_ID.Wall), tall = new TileMap(4, 4, t, new Uint8Array(16).fill(255));
+    const t = new Uint8Array(1024 * 1024).fill(TILE_ID.Wall), tall = new TileMap(1024, 1024, t, new Uint8Array(1024 * 1024).fill(255)); // the planes' cells must lie in the map: a face's column height is read there
     const f = stoneField(tall, null, 7), cs = coursesOf(510), ids = new Set<number>();
     for (const [c, pu] of [[0, 32760], [0, 32000], [7, 32760], [8, 32760], [cs.length - 2, 32760], [cs.length - 2, 32000], [cs.length - 2, 100], [cs.length - 3, 32760]]) {
       for (const plane of [{ x: 1023, z: 0, side: 3 as const }, { x: 0, z: 1023, side: 0 as const }, { x: 0, z: 0, side: 1 as const }]) {
         const b = wallBlockAt(f, tall, plane, pu, cs[c] + 1)!;
         expect(b, `${c},${pu}`).not.toBeNull();
         expect(b.id).toBeGreaterThanOrEqual(2 ** 29);
-        expect(b.id).toBeLessThan(2 ** 30);
+        expect(Number.isSafeInteger(b.id)).toBe(true);
         expect(ids.has(b.id), `${c},${pu},${plane.side}`).toBe(false);
         ids.add(b.id);
         const nb = wallBlockAt(f, tall, plane, b.u1, cs[c] + 1)!;
         expect(nb.id).not.toBe(b.id);
       }
     }
+  });
+});
+
+describe('blocks of two heights in one plane (#454)', () => {
+  // (5, 5) is 3 tiles, (6, 5) is 12: their south faces lie in one plane
+  const t = new Uint8Array(W * H).fill(TILE_ID.Floor), tops = new Uint8Array(W * H);
+  t[5 * W + 5] = t[5 * W + 6] = TILE_ID.Wall; tops[5 * W + 5] = 48; tops[5 * W + 6] = 192;
+  const mixed = new TileMap(W, H, t, tops), f = stoneField(mixed, null, 7);
+  const short: Face = { x: 5, z: 5, side: 0 }, tall: Face = { x: 6, z: 5, side: 0 }, pu = 6 * STONE_PX + 10, pv = 90;
+  const alone = (face: Face): Block => { const b = wallBlockAt(f, mixed, face, pu, pv)!; return { ...b }; };
+
+  it('follow each column\'s courses, whichever is asked first', () => {
+    const s = alone(short), l = alone(tall);
+    expect(s.v1).toBe(coursesOf(96)[coursesOf(96).findIndex((v) => v > pv)]);
+    expect(l.v1).toBe(coursesOf(384)[coursesOf(384).findIndex((v) => v > pv)]);
+    expect(s.v1).not.toBe(l.v1);
+    expect(s.id).not.toBe(l.id);
+    expect(wallBlockAt(f, mixed, tall, pu, pv)).toEqual(l);
+    expect(wallBlockAt(f, mixed, short, pu, pv)).toEqual(s);
+    expect(wallBlockAt(f, mixed, short, pu, pv)).toEqual(s);
+    expect(wallBlockAt(f, mixed, tall, pu, pv)).toEqual(l);
+  });
+
+  it('keep the ids of a 2-tile wall', () => {
+    const two = new Uint8Array(W * H); two[5 * W + 6] = 32;
+    const m2 = new TileMap(W, H, t, two), f2 = stoneField(m2, null, 7), flat = new TileMap(W, H, t, new Uint8Array(W * H).fill(32));
+    const a = wallBlockAt(f2, m2, tall, pu, 30)!, b = wallBlockAt(stoneField(flat, null, 7), flat, tall, pu, 30)!;
+    expect(a).toEqual(b);
+    expect(a.id).toBeLessThan(2 ** 30);
   });
 });

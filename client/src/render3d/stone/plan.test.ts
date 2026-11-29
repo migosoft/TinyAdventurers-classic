@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TILE_ID } from '../../generated/defs';
 import { TileMap, wallTopsOf } from '../../sim/map';
 import { MAP_ROWS, parseMap } from '../demoMap';
-import { FACE_W, PAGE, SLOT_BIAS, faceH } from './format';
+import { FACE_W, PAGE, SLOT_BIAS } from './format';
 import { CHUNK, chunkGrid } from './grid';
 import { columnPx, faceRows, facesKey, layoutMoved, planKeys, planSheets, samePlan, slotsPerPage, slotZ } from './plan';
 
@@ -17,7 +17,7 @@ const combAt = (h: number): TileMap => {
 describe('slots by wall height (#450)', () => {
   it('slots fit the face height', () => {
     for (const h of [2, 3, 4, 5]) {
-      const map = combAt(h), plan = planSheets(map), FACE_H = faceH(map);
+      const map = combAt(h), plan = planSheets(map), FACE_H = h * 32;
       const seen = new Set<string>();
       for (const f of plan.facesOf(0, 0)) {
         const s = plan.slotOf(f);
@@ -36,7 +36,7 @@ describe('slots by wall height (#450)', () => {
 
   it('the shader\'s slot lookup finds the planned slot', () => {
     for (const h of [3, 5]) {
-      const map = combAt(h), plan = planSheets(map), H = faceH(map);
+      const map = combAt(h), plan = planSheets(map), H = h * 32;
       for (const f of plan.facesOf(0, 0)) {
         const s = plan.slotOf(f);
         for (const [du, dv] of [[0, 0], [FACE_W - 0.5, H - 0.5], [16, H / 2]]) {

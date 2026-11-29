@@ -5,9 +5,8 @@ import type { TileMap } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
 import { heightAt } from '../heights';
 import { hash, rockAmount, STONE_PX, type StoneField } from './field';
-import { faceH } from './format';
 import type { FloorPiece, Grate, Marks } from './place';
-import type { Face } from './plan';
+import { columnPx, type Face } from './plan';
 
 export interface Block {
   /** Stable for a seed; floor slabs, wall blocks and piece stones never share one. */
@@ -298,9 +297,11 @@ const jointStands = (seed: number, row: number, k: number): boolean => (k + Math
  * `pv` is px down from the wall's top.
  */
 export function wallBlockAt(f: StoneField, map: TileMap, face: Face, pu: number, pv: number): Block | null {
-  const across = face.side < 2, plane = face.side * 1024 + (across ? face.z : face.x);
-  if (lastPlane === plane && holds(lastWall, f, map, pu, pv)) return lastWall.rock ? null : lastWall.b;
-  const courses = coursesOf(faceH(map));
+  const across = face.side < 2, plane = face.side * 1024 + (across ? face.z : face.x), col = columnPx(map, face);
+  // walls of two heights share a plane, so the column's height is part of the memo key and of the id (not for the ordinary 64 px: those ids stay)
+  const key = plane + col * 8192;
+  if (lastPlane === key && holds(lastWall, f, map, pu, pv)) return lastWall.rock ? null : lastWall.b;
+  const courses = coursesOf(col);
   let course = 0;
   while (course < courses.length - 2 && pv >= courses[course + 1]) course++;
   // the first 8 courses keep the ids of a 2-tile wall; the rows of the lower ones start above them (`row` also seeds the joints, and its parity staggers the courses)
@@ -316,8 +317,9 @@ export function wallBlockAt(f: StoneField, map: TileMap, face: Face, pu: number,
   // the block's centre on the ground: on the edge of the face's cell that the side looks out of
   const along = (u0 + u1) / 2 / STONE_PX, off = face.side === 0 || face.side === 2 ? 1 : 0;
   // ids: courses 0..7 at WALL_ID + row * 4096 (below 2 ** 27 of it); lower courses above that, 4096 planes * 2304 joints each, 40 courses
-  const id = WALL_ID + (course < 8 ? row * 4096 : 2 ** 27 + ((course - 8) * 4096 + plane) * 2304) + k + 8;
+  // (a column of another height adds `col` times 2 ** 32 + 0x9e3779b1: the hash keeps the low 32 bits, so the low part keeps its blocks apart there too)
+  const id = WALL_ID + (course < 8 ? row * 4096 : 2 ** 27 + ((course - 8) * 4096 + plane) * 2304) + k + 8 + (col === 64 ? 0 : col * (2 ** 32 + 0x9e3779b1));
   lastWall = block(f, map, null, id, u0, courses[course], u1, courses[course + 1], across ? along : face.x + off, across ? face.z + off : along, frieze);
-  lastPlane = plane;
+  lastPlane = key;
   return lastWall.rock ? null : lastWall.b;
 }

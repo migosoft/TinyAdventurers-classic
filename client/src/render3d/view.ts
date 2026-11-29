@@ -88,7 +88,6 @@ import { FLAME_ORDER, FLAME_REACH, flameMaterial, holderMaterial } from './torch
 import { BRIDGE_ATTRS, bridgesOf } from './bridge/bridge';
 import { bridgeCasterMaterial, bridgeMaterial } from './bridge/bridgeNodes';
 import { makeSheets, type Sheets } from './stone/sheets';
-import { faceH } from './stone/format';
 import type { StoneJobResult } from './stone/stoneJob';
 import { stoneField } from './stone/field';
 import { GRATE_DEPTH } from './stone/laidMesh';
@@ -438,7 +437,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const sight = makeSight();
   // The ground cover (#330): a 1x1 stand-in with the layer off until `setCover` uploads the image.
   const cover = makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat, UnsignedByteType));
-  const wm = worldMaterial(lighting, groundStart, mask.texture, sight, cover, sheets, faceH(map)); // temporary: the shader still takes one slot height (faceHeight) until it reads `slotZ` (#454 task 4)
+  const wm = worldMaterial(lighting, groundStart, mask.texture, sight, cover, sheets, Math.max(1, map.maxTop) * 2); // temporary: the shader still takes one slot height (faceHeight) until it reads `slotZ` (#454 task 4)
   const material = wm.material;
   const dm = dipMaterial(lighting, groundStart, sight, cover, sheets);
   // The water (#345). The field: the bed's height, the water's outline mask and the current (#360), half floats, filtered linearly (the
