@@ -292,6 +292,7 @@ export class RunSession {
           useHint,
           ownCast: this.ownCast,
           ownChannel: this.ownChannel,
+          reviveSide: this.isAlive && this.runInfo.abilities.some((a) => ABILITIES[a.id].shape === 'FallenAlly') ? this.ents.get(this.runInfo.you)?.side ?? SIDE.Friendly : undefined,
           dark: this.interp.drawnDark,
           debug: this.debug,
           cones: this.cones,

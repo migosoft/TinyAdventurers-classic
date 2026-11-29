@@ -210,6 +210,17 @@ describe('figurePose', () => {
     expect(pose(KNIGHT, { flags: FLAG.DEAD }).visible).toBe(false);
   });
 
+  it('a revivable fallen (#221) is drawn dimmed, faded by its alpha, undimmed when picked', () => {
+    const lying = (fallen: { alpha: number; lit: boolean }) => pose(KNIGHT, { flags: FLAG.DEAD, fallen });
+    const dim = lying({ alpha: 0.4, lit: false });
+    expect(dim.visible).toBe(true);
+    expect(dim.tint).toEqual({ mode: 'mul', rgb: 0x707070 });
+    expect(dim.alpha).toBeCloseTo(0.4, 5);
+    const lit = lying({ alpha: 1, lit: true });
+    expect(lit.tint).toEqual({ mode: 'none' });
+    expect(lit.alpha).toBe(1);
+  });
+
   it('dash afterimage every 0.03 s', () => {
     const m = newPoseMemory();
     const seen = [0, 1, 2].map(() => pose(KNIGHT, { anim: ANIM.Dash }, 0.02, m).afterimage);

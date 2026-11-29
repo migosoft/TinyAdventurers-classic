@@ -10,7 +10,7 @@ import type { DebugDraw, PictureEv } from '../run/view';
 import { DEBUG_PATHS } from '../game/debugPaths';
 import { renderPlan } from './quality';
 import { toCanvas } from './screen';
-import { Floats, floatSpot, layoutBars, layoutCones, layoutDebugPaths, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
+import { Floats, floatSpot, layoutBars, layoutCones, layoutDebugPaths, layoutFallen, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
 
 const ZOOM = 3;
 const TILE = 16;
@@ -569,5 +569,29 @@ describe('layoutDebugPaths (#362)', () => {
     expect(l[0].closed).toBe(true);
     expect(l[0].pts).toHaveLength(24);
     expect(l[1].alpha).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe('layoutFallen (#221)', () => {
+  const lay = (i: LayoutIn): OverlayItem[] => {
+    const out: OverlayItem[] = [];
+    layoutFallen(i, out);
+    return out;
+  };
+  const dead = ent(2, KIND.Paladin, { side: SIDE.Friendly, flags: FLAG.DEAD, hp: 0, extra: 32000 });
+  const fallen = new Map([[2, { ms: 32000, ritual: 0, lit: false }]]);
+  it('names a fallen hero in grey with the seconds, above the body, in the dark too', () => {
+    const t = only(lay(input([dead], [[2, anchor()]], { heroNames: new Map([[2, 'Bea']]), fallen, dark: new Set([2]) })), 'text');
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({ text: 'Bea 32 s', color: '#9a9a9a', stroke: '#000000' });
+    expect(t[0].y).toBe(Math.round(at(5, 5).py - 23 * ZOOM));
+  });
+  it('names a fallen companion by its figure label and turns white when picked', () => {
+    const c = ent(3, KIND.Knight, { side: SIDE.Friendly, flags: FLAG.DEAD, extra: 5000 });
+    const t = only(lay(input([c], [[3, anchor()]], { fallen: new Map([[3, { ms: 5000, ritual: 2000, lit: true }]]) })), 'text');
+    expect(t[0]).toMatchObject({ text: 'Knight being revived 2 s', color: '#ffffff' });
+  });
+  it('draws nothing for an entity that is not in the fallen map', () => {
+    expect(lay(input([dead], [[2, anchor()]], { heroNames: new Map([[2, 'Bea']]) }))).toEqual([]);
   });
 });

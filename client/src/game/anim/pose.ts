@@ -46,6 +46,19 @@ export interface ViewState {
   fall?: number;
   /** Sinking in deep water, 0..1: the figure goes down below the surface. */
   drown?: number;
+  /** A revivable fallen body (#221): drawn instead of hidden, dimmed unless `lit` (under a Paladin's pointer), at `alpha` (the last second's fade). */
+  fallen?: { alpha: number; lit: boolean };
+}
+
+/** The multiplier colour of a dimmed fallen body. */
+const FALLEN_DIM = 0x707070;
+
+/** A tint with the fallen body's dimming on it (a fill, the hurt flash, stays). */
+function dimmed(t: Tint): Tint {
+  if (t.mode === 'fill') return t;
+  if (t.mode === 'none') return { mode: 'mul', rgb: FALLEN_DIM };
+  const ch = (s: number) => Math.round((((t.rgb >> s) & 255) * ((FALLEN_DIM >> s) & 255)) / 255);
+  return { mode: 'mul', rgb: (ch(16) << 16) | (ch(8) << 8) | ch(0) };
 }
 
 export interface PoseInput extends ViewState {
@@ -192,7 +205,7 @@ export function figurePose(d: FigureDef, s: PoseInput, dt: number, m: PoseMemory
   m.speed = m.speed * 0.8 + (dt > 0 ? moved / dt : 0) * 0.2;
   m.lastX = s.x;
   m.lastY = s.y;
-  if ((s.flags & FLAG.DEAD) !== 0) return hidden(d, m);
+  if ((s.flags & FLAG.DEAD) !== 0 && !s.fallen) return hidden(d, m);
 
   const fxBits = s.effects ?? 0;
   const asleep = has(fxBits, EFFECT.Sleep);
@@ -364,6 +377,8 @@ export function figurePose(d: FigureDef, s: PoseInput, dt: number, m: PoseMemory
   // Drowned past 0.4 the weapon is hidden (a fresh pose still counts, as its sparks fire as before).
   if (drown >= 0.4) weapon = null;
 
+  const dim = !!s.fallen && !s.fallen.lit;
+  const fa = s.fallen?.alpha ?? 1;
   return {
     visible: true,
     frame,
@@ -376,13 +391,13 @@ export function figurePose(d: FigureDef, s: PoseInput, dt: number, m: PoseMemory
     sink,
     drop: Math.round(fall * 6),
     lie,
-    tint,
-    tintUnhurt,
-    weaponTint,
+    tint: dim ? dimmed(tint) : tint,
+    tintUnhurt: dim ? dimmed(tintUnhurt) : tintUnhurt,
+    weaponTint: dim ? (weaponTint === null ? FALLEN_DIM : weaponTint) : weaponTint,
     grey: stone,
     silhouette,
-    alpha: rootAlpha * figureAlpha,
-    rootAlpha,
+    alpha: rootAlpha * fa * figureAlpha,
+    rootAlpha: rootAlpha * fa,
     figureAlpha,
     shadow: { visible: sink === 0 && fall === 0, sx: shadowSx, sy: shadowSy },
     weapon,

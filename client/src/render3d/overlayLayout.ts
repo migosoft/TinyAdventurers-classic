@@ -3,7 +3,8 @@
 // anchor (render3d/figures.ts) projected to the canvas, offset upward by its art-px amount times `zoom`.
 import { EFFECT, FLAG } from '../generated/defs';
 import { isPlayerKind } from '../game/anim/defs';
-import { barOf } from '../game/barName';
+import { barName, barOf } from '../game/barName';
+import { fallenLabel, type FallenView } from '../game/revive';
 import { BODY_RISE, floatOf, onOwnHero } from '../game/damage';
 import type { DebugDraw, PictureEv } from '../run/view';
 import { DEBUG_PATHS } from '../game/debugPaths';
@@ -72,6 +73,8 @@ export interface LayoutIn {
   /** The debug paths, notice circles and dodge lines (`RunFrame.debug`, #362) and the frame's clock (the dodge lines fade). */
   debug?: DebugDraw;
   now?: number;
+  /** The revivable fallen and what to show of them (`RunFrame.fallen`). */
+  fallen?: ReadonlyMap<number, FallenView>;
 }
 
 /** Points on a cone's arc (the whole cone is the centre plus these; a full circle has no centre). */
@@ -173,6 +176,20 @@ export function layoutHeroTags(i: LayoutIn, out: OverlayItem[]): void {
       out.push({ t: 'icon', x: Math.round(f.px + (right + n * (ICON_SIZE + ICON_STEP)) * i.label), y: midY, id });
       n++;
     }
+  }
+}
+
+/** The names over the revivable fallen (#221): grey (white under the pointer) with the seconds left, no bar; in the dark too (only the name, not the figure). */
+export function layoutFallen(i: LayoutIn, out: OverlayItem[]): void {
+  if (!i.fallen) return;
+  for (const [id, v] of i.fallen) {
+    const e = i.ents.get(id);
+    const a = i.anchors.get(id);
+    const name = e && (i.heroNames.get(id) ?? barName(e, i.heroNames));
+    if (!e || !a || !name || a.descending) continue;
+    const f = foot(i, a.x, a.z, a.y);
+    const l = fallenLabel(name, v);
+    out.push({ t: 'text', x: f.px, y: Math.round(f.py - a.tag * i.zoom), text: l.text, kind: 'tag', color: l.color, stroke: '#000000', alpha: 1, scale: 1, align: 'center', base: 'bottom' });
   }
 }
 

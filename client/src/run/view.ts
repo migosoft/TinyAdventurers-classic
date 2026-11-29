@@ -5,6 +5,7 @@ import type { RunStartInfo } from '../generated/RunStartInfo';
 import type { Snapshot } from '../generated/Snapshot';
 import type { LightField } from '../game/light';
 import type { UseHint } from '../game/useHint';
+import type { FallenView } from '../game/revive';
 import type { RendererStats } from '../ui/hud';
 import type { EntState } from '../game/world';
 import type { TileMap } from '../sim/map';
@@ -90,6 +91,10 @@ export interface RunFrame {
   ownCast: OwnCast | null;
   /** The own hero's predicted ritual Channel (its length in s and the clock it began), so the pose has its length before the server's `Ev::Cast`. */
   ownChannel?: { len: number; start: number } | null;
+  /** Set when the own hero has an ability that targets a fallen ally (the Paladin's ritual): the side whose bodies it may revive, so the body under the pointer is highlighted. */
+  reviveSide?: number;
+  /** The revivable fallen of this frame (id to what the view shows of them), filled by the 3D view before it draws; empty on dev pages. */
+  fallen?: ReadonlyMap<number, FallenView>;
   /**
    * The ids marked as in the dark (`Snapshot.dark`) by the snapshot `ents` are drawn from: sent, but nothing is
    * drawn over them. The set belongs to that snapshot and is valid only during `frame()`: copy it to keep it.

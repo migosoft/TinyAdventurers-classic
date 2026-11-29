@@ -14,6 +14,7 @@ import { FIGURES, heroWeapons, isHazardKind, isWindup, isPlayerKind, isProjectil
 import { MELEE_T, figurePose, newPoseMemory, type FrameBounds, type Pose, type PoseMemory, type Tint, type ViewState } from '../game/anim/pose';
 import { FigureStates } from '../game/anim/figureState';
 import type { EntState } from '../game/world';
+import { fallenAlpha } from '../game/revive';
 import type { TileMap } from '../sim/map';
 import type { WorldTextKind } from '../game/worldText';
 import type { PictureEv, RunFrame, RunViewInit, ShotView } from '../run/view';
@@ -735,6 +736,9 @@ export class Figures3d {
     const st = this.states.stateOf(e, f, f.now);
     // The 3D view stands the figure on the bed and lets it fall by itself: the pose gets no sink, fall or drown (#324).
     const s: ViewState = { ...st.s, sink: 0, fall: 0, drown: 0 };
+    // A revivable fallen body lies in its idle pose, dimmed (#221); it fades over the window's last second.
+    const fv = f.fallen?.get(e.id);
+    if (fv) Object.assign(s, { anim: ANIM.Idle, animT: 0, effects: 0, fallen: { alpha: fallenAlpha(fv.ms), lit: fv.lit } });
     const flags = st.s.flags ?? 0;
     const dashing = st.predicted ? f.own.dashing : e.anim === ANIM.Dash;
     const skims = skimsTerrain(flags, dashing) || (flags & FLAG.AIRBORNE) !== 0;

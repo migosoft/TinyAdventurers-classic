@@ -55,3 +55,39 @@ export function ritualCaster(info: RunStartInfo, ents: readonly EntSnap[], you: 
   }
   return best;
 }
+
+/** What the view shows of one revivable body this frame: the window and ritual ms left (ticked down since the snapshot), and whether the pointer is on it. */
+export interface FallenView { ms: number; ritual: number; lit: boolean }
+
+/** The body fades out over the window's last second. */
+export const fallenAlpha = (ms: number): number => Math.min(1, Math.max(0, ms / 1000));
+
+/** Ticks the snapshot's ms down between snapshots: each body's `extra` is stamped when it changes (a new snapshot) and the time since is taken off. */
+export class WindowClock {
+  private readonly seen = new Map<number, { extra: number; at: number }>();
+
+  /** Fills `out` with the revivable bodies of `ents` that still have time left; `lit`: the id under the pointer. */
+  view(ents: Iterable<EntState>, nowS: number, lit: number | null, out: Map<number, FallenView>): void {
+    out.clear();
+    const live = new Set<number>();
+    for (const e of ents) {
+      if (!isRevivable(e)) continue;
+      live.add(e.id);
+      let s = this.seen.get(e.id);
+      if (!s || s.extra !== e.extra) this.seen.set(e.id, (s = { extra: e.extra, at: nowS }));
+      const gone = (nowS - s.at) * 1000;
+      const ms = windowMs(e.extra) - gone;
+      if (ms > 0) out.set(e.id, { ms, ritual: Math.max(0, ritualMs(e.extra) - gone), lit: e.id === lit });
+    }
+    for (const id of this.seen.keys()) if (!live.has(id)) this.seen.delete(id);
+  }
+}
+
+export const FALLEN_NAME = '#9a9a9a';
+export const FALLEN_NAME_LIT = '#ffffff';
+
+/** The name over a fallen body: "Mira 32 s", or "Mira being revived 4 s" while a ritual runs; grey, white under the pointer. */
+export function fallenLabel(name: string, v: FallenView): { text: string; color: string } {
+  const text = v.ritual > 0 ? `${name} being revived ${secondsLeft(v.ritual)} s` : `${name} ${secondsLeft(v.ms)} s`;
+  return { text, color: v.lit ? FALLEN_NAME_LIT : FALLEN_NAME };
+}

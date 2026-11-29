@@ -106,6 +106,18 @@ describe('Figures3d', () => {
     }
   });
 
+  it('draws a revivable fallen (#221) as its idle figure, dimmed, and none with a closed window; it opens no wall', () => {
+    const fg = make();
+    const dead = ent(10, KIND.Knight, { flags: FLAG.DEAD, side: SIDE.Friendly, extra: 20000 });
+    const out = fg.frame(frame([dead], { fallen: new Map([[10, { ms: 20000, ritual: 0, lit: false }]]) }), cam());
+    expect(fg.count).toBe(1);
+    expect(total(out)).toBeGreaterThan(0);
+    expect(out.openers).toEqual([]);
+    expect(out.cards.n + out.ghosts.n).toBeGreaterThan(0);
+    const closed = make().frame(frame([{ ...dead, extra: 0 }]), cam());
+    expect(total(closed)).toBe(0);
+  });
+
   it('draws nothing for a dead figure, and one skull on the floor after it died, none when it was lost', () => {
     const fg = make();
     const dead = ent(10, KIND.Knight, { flags: FLAG.DEAD });

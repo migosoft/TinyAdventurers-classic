@@ -8,10 +8,11 @@ import { NO_STATS, type PictureEv, type RunFrame, type RunView, type RunViewInit
 import { ART, followClamp, freeClamp, keysToWorld, type Cam } from './camera';
 import { RunMouse } from './input';
 import { aimGround, toCanvas } from './screen';
-import { cylinderOf, fallenCylinderOf, pickCylinder, type PickCyl } from './pick';
+import { WindowClock, type FallenView } from '../game/revive';
+import { cylinderOf,fallenCylinderOf, pickCylinder, type PickCyl } from './pick';
 import type { Overlay3d } from './overlay';
 import type { EntState } from '../game/world';
-import { Floats, layoutBars, layoutCones, layoutDebugPaths, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
+import { Floats, layoutBars, layoutCones, layoutDebugPaths, layoutFallen, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
 import { emptyGlows, emptyQuads, emptyShadows, fillGlows, fillQuads, fillShadows, type Dynamic } from './cards';
 import { View as SightView } from '../sim/view';
 import { Figures3d, type FigureOut, type Opener } from './figures';
@@ -187,6 +188,8 @@ export class RunView3d implements RunView {
   private sunPx = 0;
 
   private readonly heroNames = new Map<number, string>();
+  private readonly fallenClock = new WindowClock();
+  private readonly fallen = new Map<number, FallenView>();
   private readonly floats = new Floats();
   private readonly marks = new Marks();
 
@@ -421,6 +424,9 @@ export class RunView3d implements RunView {
     this.lastCanvas = c.canvasEl;
     this.lastEnts = f.ents;
     this.lastSize = c.canvas;
+    // The revivable fallen (#221): their time ticked down, the one under a reviver's pointer lit. Read from the last frame's camera.
+    this.fallenClock.view(f.ents.values(), f.now, f.reviveSide === undefined ? null : this.pickedCyl(f.reviveSide)?.id ?? null, this.fallen);
+    f.fallen = this.fallen;
     // One layout read per frame, whatever the number of pointer reads; a resize shows in the next frame's rect.
     this.lastRect = c.canvasEl.getBoundingClientRect();
     // The drawn aim uses this frame's camera: whatever pointerWorld reads must be stored above this line.
@@ -635,12 +641,13 @@ export class RunView3d implements RunView {
     const i: LayoutIn = {
       ents: f.ents, you: f.you, anchors: this.figures.anchors, heroNames: this.heroNames, useHint: f.useHint, dark: this.hidden, zoom: c.zoom, label: c.labelZoom,
       at: (x, z, y) => toCanvas(cam, c.plan, c.zoom, x, y, z), measure: (t, k) => o.measure(t, k),
-      cones: f.cones, showCones: f.showCones, debug: f.debug, now: f.now,
+      cones: f.cones, showCones: f.showCones, debug: f.debug, now: f.now, fallen: f.fallen,
     };
     layoutCones(i, items); // first: under the bars and names
     layoutDebugPaths(i, items);
     layoutBars(i, items);
     layoutHeroTags(i, items);
+    layoutFallen(i, items);
     if (this.tagOf) layoutTags(i, this.tagOf, items);
     layoutUseHint(i, items);
     this.marks.layout(i.at, c.zoom, c.labelZoom, items);
@@ -721,6 +728,12 @@ export class RunView3d implements RunView {
   }
 
   pointerPick(fallenOfSide?: number): { x: number; y: number; r: number } | null {
+    const hit = this.pickedCyl(fallenOfSide);
+    return hit && { x: hit.x * TILE, y: hit.z * TILE, r: hit.r };
+  }
+
+  /** The cylinder under the pointer: a creature a shot can hit, or (with `fallenOfSide`) a revivable body of that side. */
+  private pickedCyl(fallenOfSide?: number): PickCyl | null {
     const { lastCam: cam, lastPlan: plan, lastCanvas: canvas, mouse } = this;
     if (!cam || !plan || !canvas || !mouse) return null;
     const p = mouse.at(canvas, this.lastSize.w, this.lastSize.h, this.lastRect ?? undefined);
@@ -731,8 +744,7 @@ export class RunView3d implements RunView {
       const c = a && (fallenOfSide === undefined ? cylinderOf(e, a) : fallenCylinderOf(e, a, fallenOfSide));
       if (c) cyls.push(c);
     }
-    const hit = pickCylinder(cam, plan, this.lastZoom, p.px, p.py, cyls);
-    return hit && { x: hit.x * TILE, y: hit.z * TILE, r: hit.r };
+    return pickCylinder(cam, plan, this.lastZoom, p.px, p.py, cyls);
   }
 
   pointerWorld(ground = false): { x: number; y: number } | null {

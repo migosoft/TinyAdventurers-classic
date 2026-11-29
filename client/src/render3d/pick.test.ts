@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONST, FLAG, KIND, SIDE } from '../generated/defs';
 import { type Cam } from './camera';
-import { cylinderOf, pickCylinder, pickable, type PickCyl } from './pick';
+import { cylinderOf, fallenCylinderOf, pickCylinder, pickable, type PickCyl } from './pick';
 import { renderPlan } from './quality';
 import { toCanvas } from './screen';
 
@@ -71,5 +71,15 @@ describe('cylinderOf', () => {
   it('a hostile goblin archer is a 6 x 10 cylinder; airborne adds the lift', () => {
     expect(cylinderOf({ id: 7, ...goblin }, { x: 3, z: 4, y: 0.5, alpha: 1 })).toEqual({ id: 7, x: 3, z: 4, y: 0.5, r: 6, h: 10 });
     expect(cylinderOf({ id: 7, ...goblin, flags: FLAG.AIRBORNE }, here)?.h).toBe(10 + CONST.DRAGON_LIFT);
+  });
+});
+
+describe('fallenCylinderOf (#221)', () => {
+  const body = { id: 1, kind: KIND.Knight, side: SIDE.Friendly, flags: FLAG.DEAD, extra: 20000 };
+  it('picks a revivable body of the side and ignores a living one, a closed window and the other side', () => {
+    expect(fallenCylinderOf(body, here, SIDE.Friendly)).not.toBeNull();
+    expect(fallenCylinderOf({ ...body, flags: 0 }, here, SIDE.Friendly)).toBeNull();
+    expect(fallenCylinderOf({ ...body, extra: 0 }, here, SIDE.Friendly)).toBeNull();
+    expect(fallenCylinderOf({ ...body, side: SIDE.Hostile }, here, SIDE.Friendly)).toBeNull();
   });
 });

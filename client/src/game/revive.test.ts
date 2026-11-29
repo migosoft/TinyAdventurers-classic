@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ANIM, FLAG, KIND, SIDE } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { RunStartInfo } from '../generated/RunStartInfo';
-import { canBeRevived, reviveTarget, ritualCaster, ritualMs, secondsLeft, windowMs } from './revive';
+import { canBeRevived, fallenAlpha, fallenLabel, reviveTarget, ritualCaster, ritualMs, secondsLeft, WindowClock, windowMs, type FallenView } from './revive';
 import type { EntState } from './world';
 
 const body = (id: number, x: number, y: number, over: Partial<EntState> = {}): EntState =>
@@ -48,5 +48,39 @@ describe('canBeRevived and ritualCaster', () => {
   it('names the hero in the channel pose', () => {
     expect(ritualCaster(info, [ent(1, FLAG.DEAD, 5000), ent(2, 0, 0, ANIM.Channel)], 1)).toBe('Bo');
     expect(ritualCaster(info, [ent(1, FLAG.DEAD, 5000), ent(2, 0)], 1)).toBeNull();
+  });
+});
+
+describe('the fallen on view (WindowClock, fallenLabel)', () => {
+  const nowS = 10;
+  it('ticks the window down between snapshots and starts over at a new one', () => {
+    const clock = new WindowClock();
+    const out = new Map<number, FallenView>();
+    const e = body(1, 0, 0, { extra: 30000 | (4000 << 16) });
+    clock.view([e], nowS, null, out);
+    expect(out.get(1)).toEqual({ ms: 30000, ritual: 4000, lit: false });
+    clock.view([e], nowS + 1.5, null, out);
+    expect(out.get(1)).toEqual({ ms: 28500, ritual: 2500, lit: false });
+    clock.view([{ ...e, extra: 28400 }], nowS + 1.6, 1, out);
+    expect(out.get(1)).toEqual({ ms: 28400, ritual: 0, lit: true });
+  });
+  it('drops living bodies, closed windows and ones that ran out by the clock', () => {
+    const clock = new WindowClock();
+    const out = new Map<number, FallenView>();
+    const ents = [body(1, 0, 0, { flags: 0 }), body(2, 0, 0, { extra: 0 }), body(3, 0, 0, { extra: 500 })];
+    clock.view(ents, nowS, null, out);
+    expect([...out.keys()]).toEqual([3]);
+    clock.view(ents, nowS + 0.6, null, out);
+    expect(out.size).toBe(0);
+  });
+  it('fades over the last second', () => {
+    expect(fallenAlpha(2500)).toBe(1);
+    expect(fallenAlpha(250)).toBe(0.25);
+    expect(fallenAlpha(-5)).toBe(0);
+  });
+  it('words the label: grey with the seconds, "being revived" under a ritual, white when picked', () => {
+    expect(fallenLabel('Mira', { ms: 31200, ritual: 0, lit: false })).toEqual({ text: 'Mira 32 s', color: '#9a9a9a' });
+    expect(fallenLabel('Mira', { ms: 31200, ritual: 3100, lit: false })).toEqual({ text: 'Mira being revived 4 s', color: '#9a9a9a' });
+    expect(fallenLabel('Mira', { ms: 31200, ritual: 0, lit: true }).color).toBe('#ffffff');
   });
 });
