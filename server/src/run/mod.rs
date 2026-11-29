@@ -1940,7 +1940,8 @@ pub mod tests {
         // 2026-11-28, rand 0.10 (#445): `random_range` and `random_bool` map random numbers differently than `gen_range` and `gen_bool` did, so every seeded dungeon differs. The game's rules are unchanged. Re-recorded once, on purpose (the same applies to the three pinned fights, the dragon's flight and the boss simulations below).
         // 2026-11-28, wider shallows (#448): water pools have two rings of shallows and grow to 11x9, and the ogre stands on floor, so seed 4 (a water dungeon) differs, old 8850039180668434083, new 1948873238254605753. Re-recorded again, on purpose:
         // 2026-11-28, deep cores (#448): a tile is deep where everything within two tiles is pool (before, the whole 5x5 square: almost no pool had deep water), so seed 4 differs again, 1948873238254605753 to 12159987013742696874.
-        assert_eq!(got, vec![1626974968600457370, 431884176882792831, 14881518213423562139, 5132788902567350832, 12159987013742696874, 12454501438265963300]);
+        // 2026-11-29, the party starts the hall (#162): the boss and its servants no longer exist at setup; they appear when the whole party is inside. So every seed's hash loses the boss row (and the lich's disciples) and the ids of everything set up after the boss shift (haunts' Ghosts, the cove's animals, the knight). Proof: `canon` (map tiles, monsters sorted without ids, objects sorted, players, the next rng value) of main without the boss and its extras equals the branch's for seeds 0 to 5: the same layouts, the same monsters at the same places, no random draw moved (neither `spawn` nor `spawn_extras` draws). Re-recorded once, on purpose.
+        assert_eq!(got, vec![16954927260381560292, 1310420375886123252, 563890134217681535, 6981892559778894321, 15704108829357378013, 5962887048007203069]);
         assert_ne!(got[0], got[1]);
         // 2026-10-21, plan 3a: checked again, unchanged.
         // 2026-11-01, the Ghost (#169): seeds 1 and 2 (lich dungeons) changed, the others did not; the lich's
@@ -1974,11 +1975,13 @@ pub mod tests {
                 fingerprint(&run)
             })
             .collect();
+        // 2026-11-29, the party starts the hall (#162): same as in `level_setup_is_unchanged`.
         // Same re-recording as `level_setup_is_unchanged` (crystals, #380).
         // 2026-11-23, torch caves (#391): in rock a region is a crystal cave or a torch cave, and unlit rock torches stay; the cove's animal spots keep clear of every torch, so the wild animals in the hash stand elsewhere (seeds 0, 3 and 5, the demon's and dragon's dungeons). Proved before re-recording: with ROCK_TORCH_SHARE 0 and unlit rock torches dropped, the old values come back. Re-recorded once, on purpose.
         // 2026-11-27, the coin for fire or ice (#442): same as in `level_setup_is_unchanged`.
         // 2026-11-28, wider shallows and deep cores (#448): same as in `level_setup_is_unchanged`.
-        assert_eq!(got, vec![1626974968600457370, 431884176882792831, 14881518213423562139, 5132788902567350832, 12159987013742696874, 12454501438265963300]);
+        // 2026-11-29, the party starts the hall (#162): same as in `level_setup_is_unchanged`.
+        assert_eq!(got, vec![16954927260381560292, 1310420375886123252, 563890134217681535, 6981892559778894321, 15704108829357378013, 5962887048007203069]);
     }
 
     // Unchanged after pushes by weight and durations by save (2026-10-19); the
@@ -2029,7 +2032,8 @@ pub mod tests {
         // 2026-11-27, the ice kit (#442): the ice demon has its own cold abilities, claws, scimitar and script roles, so only its (fourth) value differs. Re-recorded once, on purpose.
         // 2026-11-28, wider shallows (#448): the lich's (second) and dragon's (third) dungeons are water dungeons whose pools changed (old 9158270328425899040, 10680021631323931416). Re-recorded once, on purpose.
         // 2026-11-28, deep cores (#448): the pools now keep a deep core; the lich's (second) and dragon's (third) values moved again (2516629471373438529 to 16255856733048739777, 16950142130191230015 to 12978903233366606015). Re-recorded once, on purpose.
-        assert_eq!(got, vec![11198503665655787399, 16255856733048739777, 12978903233366606015, 5325127860554647765]);
+        // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and every entity id shifts. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 300 steps for the fire demon (first), the dragon (third) and the ice demon (fourth): only ids and the boss's place in `run.monsters` changed. The lich's (second) differs for one reason: at its start one disciple moves 8 px from (1040, 2032) to (1048, 2024), onto free ground (its ring spot straddled the wall column x = 64, a blocking tile under its box, and `appear` moves every servant to the nearest free spot), and the fight follows from there. Re-recorded once, on purpose.
+        assert_eq!(got, vec![16266686038393862372, 7693247694990785212, 9994089297518625044, 13486962179039153422]);
     }
 
     #[test]
@@ -2056,7 +2060,8 @@ pub mod tests {
         // 2026-11-27, the ice kit (#442): only the ice demon's (fourth) value differs (its own abilities, weapons and script roles); the same re-recording as in the test without the log.
         // 2026-11-28, wider shallows (#448): the lich's (second) and dragon's (third) dungeons are water dungeons whose pools changed (old 9158270328425899040, 10680021631323931416). Re-recorded once, on purpose.
         // 2026-11-28, deep cores (#448): the pools now keep a deep core; the lich's (second) and dragon's (third) values moved again (2516629471373438529 to 16255856733048739777, 16950142130191230015 to 12978903233366606015). Re-recorded once, on purpose.
-        assert_eq!(got, vec![11198503665655787399, 16255856733048739777, 12978903233366606015, 5325127860554647765]);
+        // 2026-11-29, the party starts the hall (#162): same re-recording as in the test without the log.
+        assert_eq!(got, vec![16266686038393862372, 7693247694990785212, 9994089297518625044, 13486962179039153422]);
     }
 
     /// The dragon's behaviour over a whole flight (#379): with today's timings the first flight starts at 10 s
@@ -2101,7 +2106,8 @@ pub mod tests {
         // 2026-11-24, facing vision (#341): the dragon sees in a cone, turns its head and body at limited speeds and gates its attacks by facing, so the flight's hash differs. The flight itself still happens (the asserts above). Re-recorded once, on purpose.
         // 2026-11-28, wider shallows (#448): the dragon's dungeon has bigger pools; the flight is unchanged (the asserts above). Old 8766253933822080779. Re-recorded once, on purpose.
         // 2026-11-28, deep cores (#448): the pools keep a deep core; the flight is unchanged. 2061272295453902320 to 8668000233150697117. Re-recorded once, on purpose.
-        assert_eq!(got, [8668000233150697117, 8668000233150697117]); // log off, log on: the same value
+        // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and the entity ids shift. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 1100 steps, so only ids and the boss's later spawn (and its place in `run.monsters`) changed. The flight is unchanged (the asserts above). Re-recorded once, on purpose.
+        assert_eq!(got, [17407654229986555964, 17407654229986555964]); // log off, log on: the same value
     }
 
     /// A short fight over `run.step()`: hero 0 aims east, holding its primary if `fire`, at enemies
@@ -2165,7 +2171,8 @@ pub mod tests {
         // 2026-11-23, torch caves (#391): `fight` runs in a demon dungeon, partly rock; the cove's animals in the hash stand elsewhere, the fights themselves are unchanged (the asserts above). Proved before re-recording: with ROCK_TORCH_SHARE 0 and unlit rock torches dropped, the old values come back. Re-recorded once, on purpose.
         // 2026-11-24, facing vision (#341): values unchanged. `fight` now turns its enemies to face the hero (they would otherwise face east, away from it and unable to see it); with that the fights play out as before.
         // 2026-11-27, one hit cylinder per creature (#323): the ranger's fight (the first value) differs, the goblin archers' hit radius being 6 (was 4) so all three fall; the wizard's and the paladin's are unchanged. Re-recorded once, on purpose.
-        assert_eq!(got, [12285919538130761357, 1566324317470547322, 12004481073230177345]);
+        // 2026-11-29, the party starts the hall (#162): the boss and its servants no longer exist at setup (`fight` keeps no boss now: `retain(|m| m.is_boss)` leaves nothing), so the hash loses the dormant demon's row and the ids of everything set up after the boss shift. The outcomes (the asserts above) hold. Proof: the setup without the boss rows is equal for seeds 0 to 5 (same layouts, monsters, objects and rng state). Re-recorded once, on purpose.
+        assert_eq!(got, [2557593321344493515, 11721522012645557496, 10994744409953950639]);
     }
 
     #[test]
@@ -2178,7 +2185,8 @@ pub mod tests {
         // Same re-recording as in the test without the log (crystals, #380).
         // 2026-11-23, torch caves (#391): `fight` runs in a demon dungeon, partly rock; the cove's animals in the hash stand elsewhere, the fights themselves are unchanged (the asserts above). Proved before re-recording: with ROCK_TORCH_SHARE 0 and unlit rock torches dropped, the old values come back. Re-recorded once, on purpose.
         // 2026-11-27, one hit cylinder per creature (#323): the ranger's fight (the first value) differs, the goblin archers' hit radius being 6 (was 4) so all three fall; the wizard's and the paladin's are unchanged. Re-recorded once, on purpose.
-        assert_eq!(got, [12285919538130761357, 1566324317470547322, 12004481073230177345]);
+        // 2026-11-29, the party starts the hall (#162): same re-recording as in the test without the log.
+        assert_eq!(got, [2557593321344493515, 11721522012645557496, 10994744409953950639]);
     }
 
     #[test]
