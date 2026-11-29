@@ -353,6 +353,8 @@ The boss sleeps in a large hall at the far end of the dungeon. Each run has one 
 
 **Every boss hall has chasms:** one or two drop-offs along the walls and one or two pits in the floor. The entrance and the middle of the hall stay clear. The demon, the dragon and the lich can **knock you in** (see Knockback).
 
+**The boss hall is a towering hall:** its walls rise about six times as high as the rest of the dungeon's. The walls on your side are cut away like any other wall, so you can still see your party.
+
 **The demon's hall also has a pool of lava.** The demon walks through it unharmed and at full speed; you burn and slow down in it, and its claw, scimitar, swoop, tail swipe and landing slam can knock you in.
 
 ### The demon lords: Kharzul and Ysskar
