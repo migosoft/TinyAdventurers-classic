@@ -69,6 +69,7 @@ pub fn type_name(t: DamageType) -> &'static str {
         DamageType::Heat => "heat",
         DamageType::Magical => "magical",
         DamageType::Poison => "poison",
+        DamageType::Holy => "holy",
     }
 }
 

@@ -129,8 +129,8 @@ pub fn race_def(r: Race) -> RaceDef {
         Race::Ogre => RaceDef { turn: 0.6, ..plain(Resistances::NONE, 8.0, 1.0 / 3.0) },
         Race::Mimic => RaceDef { neck: 0.0, ..plain(Resistances::NONE, 8.0, 1.0 / 3.0) },
         Race::Animal => RaceDef { cone: 270.0, ..plain(Resistances::NONE, 8.0, 1.0 / 3.0) },
-        Race::Undead => RaceDef { effect_res: never_sleeps.strongest(fear(1.0)).strongest(charm(1.0)), traits: Traits { breathless: true, ..Traits::default() }, ..plain(Resistances::of(&[(Physical, 0.1), (Heat, -0.1), (Poison, 1.0)]), 8.0, 1.0) },
-        Race::Demon => RaceDef { effect_res: fear(0.5).strongest(charm(0.5)), ..plain(Resistances::of(&[(Magical, 0.2)]), 9.0, 1.0) },
+        Race::Undead => RaceDef { effect_res: never_sleeps.strongest(fear(1.0)).strongest(charm(1.0)), traits: Traits { breathless: true, ..Traits::default() }, ..plain(Resistances::of(&[(Physical, 0.1), (Heat, -0.1), (Poison, 1.0), (Holy, -0.4)]), 8.0, 1.0) },
+        Race::Demon => RaceDef { effect_res: fear(0.5).strongest(charm(0.5)), ..plain(Resistances::of(&[(Magical, 0.2), (Holy, -0.4)]), 9.0, 1.0) },
         // Sight, cone, neck 0: `profile` takes the best of the races, so the body race's wins.
         Race::Fire => RaceDef { cone: 0.0, neck: 0.0, ..plain(Resistances::of(&[(Heat, 1.0), (Cold, -0.5)]), 0.0, 0.0) },
         Race::Ice => RaceDef { cone: 0.0, neck: 0.0, ..plain(Resistances::of(&[(Cold, 1.0), (Heat, -0.5)]), 0.0, 0.0) },
@@ -142,6 +142,7 @@ pub fn race_def(r: Race) -> RaceDef {
             let res = Resistances::of(&DamageType::ALL.map(|t| (t, match t {
                 Physical | Cold | Heat | Poison => 1.0,
                 Magical => -0.1,
+                Holy => 0.0,
             })));
             RaceDef { effect_res: EffectResistances::of(&[(EffectKind::Entangled, 1.0)]), traits: Traits { phasing: true, invisibility: true, knock_immune: true, bodiless: true, breathless: false }, ..plain(res, 0.0, 0.0) }
         }
@@ -427,12 +428,24 @@ mod tests {
     }
 
     #[test]
-    fn incorporeal_resists_every_damage_type_but_magic() {
-        // When #147 adds Holy, it is 0.0 here (the user, 2026-10-31).
+    fn incorporeal_resists_every_damage_type_but_magic_and_holy() {
         let r = race_def(Race::Incorporeal).res;
         for t in super::super::damage::DamageType::ALL {
-            assert_eq!(r.get(t), if t == Magical { -0.1 } else { 1.0 }, "{t:?}");
+            let want = match t { Magical => -0.1, Holy => 0.0, _ => 1.0 };
+            assert_eq!(r.get(t), want, "{t:?}");
         }
+    }
+
+    #[test]
+    fn undead_and_demons_are_weak_to_holy() {
+        let h = |races: &[Race]| profile(races, Adjust::NONE).res.get(Holy);
+        assert_eq!(h(&[Race::Undead]), -0.4);
+        assert_eq!(h(&[Race::Demon]), -0.4);
+        assert_eq!(h(&[Race::Undead, Race::Incorporeal]), -0.4);
+        assert_eq!(h(&[Race::Human]), 0.0);
+        assert_eq!(enemies::profile(EnemyType::Ghost).res.get(Holy), -0.4);
+        assert_eq!(bosses::profile(BossId::Lich).res.get(Holy), -0.4);
+        assert_eq!(bosses::profile(BossId::IceDemon).res.get(Holy), -0.4);
     }
 
     #[test]

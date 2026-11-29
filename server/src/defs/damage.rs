@@ -17,6 +17,7 @@ super::enum_list::listed_enum! {
         Heat = 2,
         Magical = 3,
         Poison = 4,
+        Holy = 5,
     }
 }
 
@@ -28,6 +29,7 @@ impl DamageType {
             DamageType::Heat => "Heat",
             DamageType::Magical => "Magical",
             DamageType::Poison => "Poison",
+            DamageType::Holy => "Holy",
         }
     }
 }
@@ -345,7 +347,8 @@ pub fn kind_split(kind: EntityKind) -> DamageSplit {
     use DamageType::*;
     use EntityKind as K;
     match kind {
-        K::Missile | K::ShadowBolt | K::GloomBolt | K::BlindOrb | K::SleepOrb | K::CharmOrb | K::ChainSpark | K::Judgement | K::HolyGround => DamageSplit::pure(Magical),
+        K::Missile | K::ShadowBolt | K::GloomBolt | K::BlindOrb | K::SleepOrb | K::CharmOrb | K::ChainSpark => DamageSplit::pure(Magical),
+        K::Judgement | K::HolyGround => DamageSplit::pure(Holy),
         K::Fireball => DamageSplit::split(&[(Heat, 0.7), (Magical, 0.2)]),
         K::FireBolt | K::FireOrb => DamageSplit::split(&[(Heat, 0.7), (Magical, 0.3)]),
         K::FrostBolt => DamageSplit::pure(Cold),
@@ -475,6 +478,8 @@ mod tests {
         assert_eq!(kind_split(K::Bolt), DamageSplit::physical());
         assert_eq!(kind_split(K::Missile), DamageSplit::pure(Magical));
         assert_eq!(kind_split(K::GloomBolt), DamageSplit::pure(Magical));
+        assert_eq!(kind_split(K::Judgement), DamageSplit::pure(Holy));
+        assert_eq!(kind_split(K::HolyGround), DamageSplit::pure(Holy));
         assert!((kind_split(K::Fireball).share(Heat) - 0.7).abs() < 1e-12);
         assert!((kind_split(K::FireBolt).share(Magical) - 0.3).abs() < 1e-12);
         assert_eq!(kind_split(K::FirePatch), DamageSplit::pure(Heat));

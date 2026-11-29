@@ -473,7 +473,7 @@ pub fn def(id: AbilityId) -> AbilityDef {
         MagicMissile => base("Magic Missile", Primary, C::Spell, Uses::Nothing, true, Shape::Projectile, own(12.0, 0.35, 220.0, 230.0, 3.0, 0.0, Some(EntityKind::Missile), 15), &[K::Wizard]),
         Fireball => base("Fireball", Secondary, C::Spell, Uses::Nothing, true, Shape::Blast, OwnStats { push: FIREBALL_PUSH, ..own(45.0, 6.0, 260.0, 140.0, 38.0, 0.0, Some(EntityKind::Fireball), 15) }, &[K::Wizard]),
         Strike => base("Strike", Primary, C::WeaponAttack, Uses::Melee, false, Shape::Swing, NO_OWN, &[K::Paladin, K::Barbarian]),
-        HolyLight => base("Holy Light", Secondary, C::Innate, Uses::Nothing, false, Shape::SelfArea, own(35.0, 10.0, 64.0, 0.0, 64.0, 0.0, None, 14), &[K::Paladin]),
+        HolyLight => base("Holy Light", Secondary, C::Innate, Uses::Nothing, false, Shape::SelfArea, OwnStats { split: Some(DamageSplit::pure(DamageType::Holy)), ..own(35.0, 10.0, 64.0, 0.0, 64.0, 0.0, None, 14) }, &[K::Paladin]),
         Charge => AbilityDef {
             weapon_mult: WeaponMult { damage: 0.8, ..WeaponMult::ONE },
             ..base("Charge", Secondary, C::Technique, Uses::Melee, false, Shape::Dash, own(0.0, 5.0, 0.0, DASH_SPEED, 4.0, 0.18, None, 0), &[K::Barbarian])
@@ -685,6 +685,11 @@ pub fn governing(c: AbilityCategory) -> Option<(Attr, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn holy_light_is_holy() {
+        assert_eq!(def(AbilityId::HolyLight).own.split, Some(DamageSplit::pure(DamageType::Holy)));
+    }
 
     #[test]
     fn windup_anim_is_summon_for_summonings_only() {

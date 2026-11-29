@@ -3179,12 +3179,12 @@ mod tests {
         let mut run = run_with_ability(ClassId::Paladin, AbilitySlot::Primary, AbilityId::Judgement, Attributes::new(0, 0, 0, 0, 0, 6), Equipment::starter(ClassId::Paladin));
         let a = run.players[0].sheet.primary.clone();
         assert_eq!(a.id, AbilityId::Judgement);
-        assert_eq!(a.split, DamageSplit::pure(DamageType::Magical));
+        assert_eq!(a.split, DamageSplit::pure(DamageType::Holy));
         put_enemy(&mut run, 0, EnemyType::GoblinArcher, 80.0, 1000.0);
         try_use(&mut run, 0, true, 1);
         assert_eq!(run.projectiles.len(), 1);
         assert_eq!(run.projectiles[0].kind, EntityKind::Judgement);
-        assert_eq!(run.projectiles[0].damage.split, DamageSplit::pure(DamageType::Magical));
+        assert_eq!(run.projectiles[0].damage.split, DamageSplit::pure(DamageType::Holy));
         assert!(run.moving_lights().iter().any(|l| l.kind == LightKind::Holy), "a Holy light is attached");
     }
 
@@ -4005,7 +4005,7 @@ mod tests {
         let mut run = consecrate_run();
         let a = run.players[0].sheet.secondary.clone();
         assert_eq!(a.id, AbilityId::Consecrate);
-        assert_eq!(a.split, DamageSplit::pure(DamageType::Magical));
+        assert_eq!(a.split, DamageSplit::pure(DamageType::Holy));
         let g = put_enemy(&mut run, 0, EnemyType::GoblinArcher, 20.0, 1000.0);
         let doomed = put_enemy(&mut run, 0, EnemyType::GoblinArcher, 25.0, 1.0);
         let wolf = crate::run::wolf::spawn_wolf(&mut run, 0);
