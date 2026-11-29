@@ -139,7 +139,6 @@ impl BossBehaviour for Lich {
             }
             let id = run.spawn_enemy(EnemyType::Disciple, pos, Some(owner));
             let mi = run.monster_idx(id).unwrap();
-            run.monsters[mi].dormant = true;
             run.monsters[mi].anim = Anim::Channel;
         }
     }
