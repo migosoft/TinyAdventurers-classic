@@ -2,7 +2,7 @@
 import { AdditiveBlending, CustomBlending, DoubleSide, MaxEquation, MeshBasicNodeMaterial, NodeMaterial, OneFactor, Vector2, Vector3 } from 'three/webgpu';
 import type { Texture } from 'three/webgpu';
 import { attribute, clamp, mx_noise_float, dot, float, floor, fwidth, fract, int, ivec2, length, max, mix, mod, normalize, positionGeometry, positionWorld, round, screenCoordinate, screenUV, select, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { FACE_W, FLAG, PAGE, SLOPES, SLOT_BIAS } from './stone/format';
+import { FACE_W, FLAG, PAGE, SLOPES, SLOT_BIAS, SLOT_H_SCALE } from './stone/format';
 import type { Lighting } from './lightNodes';
 import type { Sight } from './sightNodes';
 import { coverTexel, kindLook, type CoverShared } from './cover/coverRead';
@@ -142,7 +142,7 @@ function sheetRead(base: N, p: N, layer: N, lo: N, hi: N, smooth: N): { rgb: N; 
  * horizontal normal; a layer of -1 has weight 0 and the rest is renormalised; where that leaves nothing (a block's skirt) every layer the
  * vertex has counts; with no layer at all the colour is `STONE`.
  */
-export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, faces: boolean, faceHeight: number): FlatTexel {
+export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, faces: boolean): FlatTexel {
   const isGround = kind.greaterThan(2.5);
   const p0 = uv();
   // Derivatives are taken here, at the top level of the fragment code and outside any branch (WGSL requires uniform control flow).
@@ -167,13 +167,14 @@ export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, 
   let stone: N, bend: N;
   if (faces) {
     const n = attribute('normal', 'vec3');
-    const slot = vec2(FACE_W, faceHeight);
-    const slotOf = (q: N): { lo: N; hi: N } => {
-      const lo = floor(q.sub(SLOT_BIAS).div(slot)).mul(slot);
+    // The slot's height is in the fraction of the layer coordinate (`slotZ`): px, even; none (-1) has none, and 2 keeps the division finite.
+    const slotOf = (a: N): { lo: N; hi: N } => {
+      const slot = vec2(FACE_W, max(round(a.z.sub(floor(a.z.add(0.5))).mul(SLOT_H_SCALE / 2)).mul(2), 2));
+      const lo = floor(a.xy.sub(SLOT_BIAS).div(slot)).mul(slot);
       return { lo, hi: lo.add(slot) };
     };
     const fa = attribute('faceA', 'vec3'), fb = attribute('faceB', 'vec3');
-    const sa = slotOf(fa.xy), sb = slotOf(fb.xy);
+    const sa = slotOf(fa), sb = slotOf(fb);
     const a = sheetRead(wallSheet, fa.xy, fa.z, sa.lo, sa.hi, smooth);
     const b = sheetRead(wallSheet, fb.xy, fb.z, sb.lo, sb.hi, smooth);
     const nx2 = n.x.mul(n.x), nz2 = n.z.mul(n.z);
@@ -236,11 +237,11 @@ export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, 
  * `smooth` (0 or 1) switches floor and ground to a sharpened linear read; it is a uniform, so flipping it recompiles nothing.
  * The vertex attribute `push` (tiles, xz) moves the point where the light and the sight mask are read.
  */
-export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex: Texture, sight: Sight, cover: CoverShared, sheets: SheetTextures, faceHeight: number): WorldMaterial {
+export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex: Texture, sight: Sight, cover: CoverShared, sheets: SheetTextures): WorldMaterial {
   const kind = attribute('kind', 'float');
   const isTop = kind.greaterThan(1.5).and(kind.lessThan(2.5));
   const isFace = kind.greaterThan(0.5).and(kind.lessThan(1.5));
-  const { texel, bend, smooth, setGround, setSheets } = flatTexel(sheets, groundStart, kind, true, faceHeight);
+  const { texel, bend, smooth, setGround, setSheets } = flatTexel(sheets, groundStart, kind, true);
 
   // The unmoved point (the vertex stage lowers the drawn one, #347): paint, light, sight and shadows read this. World chunks sit at the origin.
   const wp = varying(positionGeometry, 'worldPos');

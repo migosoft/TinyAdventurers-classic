@@ -81,7 +81,7 @@ describe('dipMaterial', () => {
     it(`${B.name}: the lighting is built once (as many loops as the world material)`, () => {
       const t = new Texture();
       const l = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture());
-      const world = worldMaterial(l, t, t, makeSight(), makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1)), sheets(), 64).material;
+      const world = worldMaterial(l, t, t, makeSight(), makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1)), sheets()).material;
       const count = (code: string): number => loops(code).length;
       expect(count(fragment(B, build().m.material, { geometry: geometry() }))).toBe(count(fragment(B, world, { geometry: geometry() })));
     });

@@ -4,7 +4,7 @@
 // Pure: no three.
 import type { TileMap } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
-import { heightAt, maxHeight } from '../heights';
+import { heightAt } from '../heights';
 import { FACE_W } from './format';
 import { KIND, SIDE_STEP, chunkBounds } from './grid';
 import { STONE_PX, type StoneField } from './field';
@@ -13,7 +13,7 @@ import { grateBars } from './ornamentMesh';
 import { rockColumn, rockFloor, rockSlope, type RockEnv } from './rockMesh';
 import { isColumn, roughCell, shapeOf, wallOf } from './shape';
 import type { Marks } from './place';
-import type { FaceSlot, SheetPlan } from './plan';
+import { slotZ, type FaceSlot, type SheetPlan } from './plan';
 
 export interface StoneArrays {
   position: Float32Array; normal: Float32Array; kind: Float32Array;
@@ -82,18 +82,17 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
   };
 
   /** A face of rock, one quad per tile of height; (ax, az) is the left edge end seen from outside. */
-  const top = maxHeight(map);
   const side = (x: number, z: number, s: number, h: number, hn: number, slot: FaceSlot): void => {
     const [dx, dz] = SIDE_STEP[s], [ax, az, bx, bz] = EDGE[s];
     for (let k = Math.floor(hn); k < h; k++) {
       const lo = Math.max(hn, k), hi = Math.min(h, k + 1);
       if (hi <= lo) continue;
-      const vt = slot.v + (top - hi) * STONE_PX, vb = slot.v + (top - lo) * STONE_PX;
+      const vt = slot.v + (h - hi) * STONE_PX, vb = slot.v + (h - lo) * STONE_PX;
       // u grows with world +x on sides 0 and 1, with +z on sides 2 and 3.
       const u = (px: number, pz: number): number => slot.u + (s < 2 ? px - x : pz - z) * FACE_W;
       const corner = (ex: number, ey: number, ez: number, v: number): Corner => {
         const pos: Vec3 = [x + ex, ey, z + ez];
-        const own: Vec3 = [u(x + ex, z + ez), v, slot.layer];
+        const own: Vec3 = [u(x + ex, z + ez), v, slotZ(slot)];
         return { p: pos, sheet: ground(pos[0], pos[2]), a: s < 2 ? own : NONE, b: s < 2 ? NONE : own };
       };
       quad([corner(ax, hi, az, vt), corner(bx, hi, bz, vt), corner(bx, lo, bz, vb), corner(ax, lo, az, vb)], [dx, 0, dz], KIND.face);
@@ -103,7 +102,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
   const foot = (x: number, z: number, s: number, hn: number, slot: FaceSlot): void => {
     const [dx, dz] = SIDE_STEP[s], [ax, az, bx, bz] = EDGE[s];
     const corner = (ex: number, y: number, ez: number): Corner => {
-      const own: Vec3 = [slot.u + (s < 2 ? ex : ez) * FACE_W, slot.v + slot.h - 0.5, slot.layer];
+      const own: Vec3 = [slot.u + (s < 2 ? ex : ez) * FACE_W, slot.v + slot.h - 0.5, slotZ(slot)];
       return { p: [x + ex, y, z + ez], sheet: NONE, a: own, b: own };
     };
     quad([corner(ax, hn, az), corner(bx, hn, bz), corner(bx, hn - FOOT, bz), corner(ax, hn - FOOT, az)], [dx, 0, dz], KIND.face);

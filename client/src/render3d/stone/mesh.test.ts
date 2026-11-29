@@ -11,7 +11,7 @@ import { CHUNK, KIND } from './grid';
 import { stoneField } from './field';
 import { buildStoneChunk, type StoneArrays } from './mesh';
 import { noMarks, placeMarks, type Marks } from './place';
-import { planSheets } from './plan';
+import { planSheets, slotZ } from './plan';
 import { floorHeight } from './shape';
 import { STONE_SEED, STONE_SPAWN, TORCH_TILES, stoneMap, zoneKinds } from './stoneMap';
 
@@ -340,7 +340,7 @@ describe('buildStoneChunk', () => {
     /** The slot of the face on `side` whose cell the vertex lies in (a vertex on a cell line may be either cell's), if `own` lies in it. */
     const slotOf = (v: V, own: number[], side: number) => (side === 2 ? [5] : side === 3 ? [1] : [Math.floor(v.p[0]), Math.floor(v.p[0]) - 1]).filter((x) => x >= 1 && x <= 5)
       .map((x) => ({ x, slot: plan.slotOf({ x, z: 1, side: side as 0 | 1 | 2 | 3 }) }))
-      .find(({ slot }) => own[2] === slot.layer && own[0] >= slot.u && own[0] <= slot.u + FACE_W && own[1] >= slot.v && own[1] <= slot.v + slot.h);
+      .find(({ slot }) => own[2] === slotZ(slot) && own[0] >= slot.u && own[0] <= slot.u + FACE_W && own[1] >= slot.v && own[1] <= slot.v + slot.h);
     let fronts = 0, skirts = 0;
     for (const v of vertices(a)) {
       if (v.kind !== KIND.face) continue;
@@ -364,6 +364,60 @@ describe('buildStoneChunk', () => {
     }
     expect(fronts).toBeGreaterThan(100);
     expect(skirts).toBeGreaterThan(50);
+  });
+
+  // ---- walls of two heights in one map (#454)
+  /** A 16 by 16 map: the wall cells `walls` ([x, z, tiles]) in open floor. */
+  const hallMap = (walls: [number, number, number][]): TileMap => {
+    const t = new Uint8Array(256).fill(TILE_ID.Floor), top = new Uint8Array(256);
+    for (const [x, z, h] of walls) { t[z * 16 + x] = TILE_ID.Wall; top[z * 16 + x] = h * 16; }
+    return new TileMap(16, 16, t, top);
+  };
+  const faceVerts = (a: StoneArrays): V[] => vertices(a).filter((v) => v.kind === KIND.face);
+  /** The shader's slot lookup (`stone/materials.ts`): the px of q inside its slot. */
+  const within = (q: number, size: number): number => q - Math.floor((q - 0.005) / size) * size;
+
+  it('a 2-tile face meshes the same in a mixed map', () => {
+    const pillars: [number, number, number][] = [[10, 10, 2], [12, 6, 2], [9, 3, 2]];
+    const mixed = hallMap([...pillars, [2, 2, 12], [3, 2, 12], [2, 3, 12], [3, 3, 12]]), flat = hallMap(pillars);
+    const near = (v: V): boolean => pillars.some(([x, z]) => v.p[0] >= x - 0.01 && v.p[0] <= x + 1.01 && v.p[2] >= z - 0.01 && v.p[2] <= z + 1.01);
+    const read = (w: number[]) => (w[2] < 0 ? null : [within(w[0], FACE_W), within(w[1], 64)]);
+    const key = (v: V): string => JSON.stringify([v.p, v.n, read(v.A), read(v.B)]);
+    const a = faceVerts(build(mixed).a).filter(near).map(key).sort(), b = faceVerts(build(flat).a).filter(near).map(key).sort();
+    expect(a.length).toBeGreaterThan(40);
+    expect(a).toEqual(b);
+    // z is the layer and the slot's 64 px in the fraction
+    for (const v of faceVerts(build(mixed).a).filter(near)) for (const w of [v.A, v.B]) if (w[2] >= 0) expect((w[2] - Math.round(w[2])) * 1024).toBeCloseTo(64, 2);
+  });
+
+  it('a stretch face maps its own rows', () => {
+    // the east face of (5, 5): 12 tiles over a 2-tile wall is 320 rows, over floor 384
+    for (const [hn, rows] of [[2, 320], [0, 384]]) {
+      const m = hallMap(hn ? [[5, 5, 12], [6, 5, hn]] : [[5, 5, 12]]), { a, plan } = build(m);
+      const slot = plan.slotOf({ x: 5, z: 5, side: 2 });
+      const vs = faceVerts(a).filter((v) => v.n[0] > 0.9 && v.sheet[2] >= 0 && v.p[0] === 6 && v.p[2] >= 5 && v.p[2] <= 6 && v.B[2] >= 0 && Math.round(v.B[2]) === slot.layer && v.B[0] >= slot.u && v.B[0] <= slot.u + FACE_W);
+      expect(vs.length).toBeGreaterThan(8);
+      expect(Math.min(...vs.map((v) => v.B[1]))).toBeCloseTo(slot.v, 4);
+      expect(Math.max(...vs.map((v) => v.B[1]))).toBeCloseTo(slot.v + rows, 4);
+      expect(Math.max(...vs.map((v) => v.p[1]))).toBeCloseTo(12, 4);
+      expect(Math.min(...vs.map((v) => v.p[1]))).toBeCloseTo(hn, 4);
+      expect(slot.h).toBe(rows);
+    }
+  });
+
+  it('a laid face ends where its plane changes height', () => {
+    // a row of three 12-tile cells (x 3..5) and three 2-tile cells (x 6..8): their south faces lie in one plane
+    const m = hallMap([3, 4, 5].map((x) => [x, 5, 12] as [number, number, number]).concat([6, 7, 8].map((x) => [x, 5, 2] as [number, number, number]))), { a, plan } = build(m);
+    const zs = (xs: number[]): number[] => xs.map((x) => slotZ(plan.slotOf({ x, z: 5, side: 0 })));
+    const tall = zs([3, 4, 5]), short = zs([6, 7, 8]);
+    let nt = 0, ns = 0;
+    for (const v of faceVerts(a)) {
+      if (v.n[2] < 0.9 || v.A[2] < 0) continue;
+      if (short.includes(v.A[2])) { ns++; expect(v.p[0], `${v.p}`).toBeGreaterThanOrEqual(6 - 1e-6); expect(v.p[1], `${v.p}`).toBeLessThanOrEqual(2 + 1e-6); }
+      if (tall.includes(v.A[2])) { nt++; expect(v.p[0], `${v.p}`).toBeLessThanOrEqual(6 + 1e-6); }
+    }
+    expect(nt).toBeGreaterThan(20);
+    expect(ns).toBeGreaterThan(20);
   });
 
   it('lays the stones of a wall\'s outer corner in the cell\'s edge, so the faces meet under the top\'s corner', () => {
