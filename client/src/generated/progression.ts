@@ -755,7 +755,7 @@ export const TREES = {
           -1
         ],
         "req": [],
-        "text": "Holy Light: heal +25 %."
+        "text": "Holy Light: heal and holy damage +25 %."
       },
       "PU3": {
         "ability": "Judgement",
@@ -789,7 +789,7 @@ export const TREES = {
         "req": [
           "CHA 17"
         ],
-        "text": "Your innate abilities deal +20 % damage to Undead and Demons; you shed light 2 tiles."
+        "text": "+20 % holy damage; you shed light 2 tiles."
       }
     },
     "start": "P0"
@@ -2313,7 +2313,7 @@ export const ABILITY_INFO = {
       "CHA 15"
     ],
     "text": "Holy ground under your feet that hurts enemies standing in it.",
-    "tint": "Magical",
+    "tint": "Holy",
     "uses": "Nothing"
   },
   "Entangle": {
@@ -2418,8 +2418,8 @@ export const ABILITY_INFO = {
   "HolyLight": {
     "category": "Innate",
     "req": [],
-    "text": "Heals you and the allies close to you.",
-    "tint": null,
+    "text": "Heals every living creature close to you, enemies too. Undead and Demons take holy damage instead.",
+    "tint": "Holy",
     "uses": "Nothing"
   },
   "Hurl": {
@@ -2437,7 +2437,7 @@ export const ABILITY_INFO = {
       "CHA 16"
     ],
     "text": "A bolt of holy light. In melee you strike with your weapon instead.",
-    "tint": "Magical",
+    "tint": "Holy",
     "uses": "Nothing"
   },
   "MagicMissile": {

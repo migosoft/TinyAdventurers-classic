@@ -1234,6 +1234,7 @@ export const EV = {
 export const DMG_TYPE = {
   "Cold": 1,
   "Heat": 2,
+  "Holy": 5,
   "Magical": 3,
   "Physical": 0,
   "Poison": 4
@@ -1646,6 +1647,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1656,6 +1658,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1666,6 +1669,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": -0.5,
       "Heat": 1.0,
+      "Holy": -0.4,
       "Magical": 0.2,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1676,6 +1680,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1686,6 +1691,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1696,6 +1702,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 1.0,
       "Heat": 1.0,
+      "Holy": -0.4,
       "Magical": -0.1,
       "Physical": 1.0,
       "Poison": 1.0
@@ -1706,6 +1713,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1716,6 +1724,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": -0.5,
       "Heat": 1.0,
+      "Holy": -0.4,
       "Magical": 0.2,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1726,6 +1735,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1736,6 +1746,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1746,6 +1757,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1756,6 +1768,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1766,6 +1779,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1776,6 +1790,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1786,6 +1801,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": -0.1,
+      "Holy": -0.4,
       "Magical": 0.0,
       "Physical": 0.1,
       "Poison": 1.0
@@ -1796,6 +1812,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 1.0,
       "Heat": 1.0,
+      "Holy": -0.4,
       "Magical": -0.1,
       "Physical": 1.0,
       "Poison": 1.0
@@ -1806,6 +1823,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": -0.1,
+      "Holy": -0.4,
       "Magical": 0.0,
       "Physical": 0.1,
       "Poison": 1.0
@@ -1816,6 +1834,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": -0.1,
+      "Holy": -0.4,
       "Magical": 0.0,
       "Physical": 0.1,
       "Poison": 1.0
@@ -1826,6 +1845,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1836,6 +1856,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
