@@ -62,6 +62,8 @@ struct Open {
     rose: [u32; 4],
     clock: u32,
     tied: bool,
+    /// The voters of the last tick: a change of the set is a change of the view.
+    voters: Vec<u32>,
 }
 
 #[derive(Default)]
@@ -90,6 +92,7 @@ pub fn read_time(line: &str) -> f64 {
 pub fn open(run: &mut Run, talk: Talk) -> TalkId {
     debug_assert!(!talk.lines.is_empty());
     debug_assert!(talk.question.as_ref().is_none_or(|q| (2..=4).contains(&q.answers.len())));
+    let now = voters(run);
     let t = &mut run.talk;
     if let Some(old) = t.open.take() {
         t.finish(old.id, Outcome::Cut);
@@ -97,7 +100,7 @@ pub fn open(run: &mut Run, talk: Talk) -> TalkId {
     t.next_id += 1;
     let id = t.next_id;
     let left = read_time(&talk.lines[0]);
-    t.open = Some(Open { id, talk, line: 0, phase: Phase::Lines, left, total: left, pressed: vec![], votes: vec![], rose: [0; 4], clock: 0, tied: false });
+    t.open = Some(Open { id, talk, line: 0, phase: Phase::Lines, left, total: left, pressed: vec![], votes: vec![], rose: [0; 4], clock: 0, tied: false, voters: now });
     t.dirty = true;
     id
 }
@@ -172,7 +175,8 @@ pub fn tick(run: &mut Run, dt: f64) {
         let (np, nv) = (o.pressed.len(), o.votes.len());
         o.pressed.retain(|p| alive.contains(p));
         o.votes.retain(|v| alive.contains(&v.0));
-        t.dirty |= np != o.pressed.len() || nv != o.votes.len();
+        t.dirty |= np != o.pressed.len() || nv != o.votes.len() || o.voters != alive;
+        o.voters.clone_from(&alive);
         o.left -= dt;
         let over = o.left <= 1e-9;
         let mut close = None;
@@ -383,6 +387,26 @@ mod tests {
     }
 
     #[test]
+    fn a_voter_change_alone_sends_the_view() {
+        let mut run = two();
+        open(&mut run, talk(true));
+        run.step();
+        let mut rx = tapped(&mut run, 0);
+        run.players[1].alive = false; // falls without pressing
+        run.step();
+        steps(&mut run, 3);
+        let mut n = 0;
+        while rx.try_recv().is_ok() {
+            n += 1;
+        }
+        assert_eq!(n, 1);
+        run.players[1].alive = true; // revived
+        run.step();
+        assert!(rx.try_recv().is_ok());
+        assert_eq!(view(&run).unwrap().voters.len(), 2);
+    }
+
+    #[test]
     fn a_clear_majority_locks_the_answer() {
         let mut run = two();
         let id = to_question(&mut run);
@@ -473,7 +497,10 @@ mod tests {
         secs(&mut run, 0.1);
         let v = view(&run).unwrap();
         assert_eq!((v.index, &v.pressed, &v.votes), (want.index, &want.pressed, &want.votes));
+        assert!(rx.try_recv().is_err(), "nothing changed, nothing sent");
         let id2 = open(&mut run, talk(true));
+        next(&mut run, 0, id); // the first box is over
+        assert!(view(&run).unwrap().pressed.is_empty());
         secs(&mut run, read_time("One.") + read_time("Two."));
         while rx.try_recv().is_ok() {}
         next(&mut run, 0, id2); // next in the question
