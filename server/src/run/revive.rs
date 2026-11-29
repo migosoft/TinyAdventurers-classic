@@ -865,5 +865,89 @@ mod tests {
         assert_eq!(run.players[1].wolf, Some(wolf));
         assert_eq!(run.players[1].cd2, 0.0, "the wait ends");
         assert_eq!(msgs(&run, "p0 revived the Dire Wolf"), 1);
+        run.step();
+        let wi = run.monster_idx(wolf).unwrap();
+        assert_eq!(run.monsters[wi].companion.as_ref().unwrap().leader, run.players[1].id);
+    }
+
+    /// The ranger (hero 1) has a wolf body at 30 px from the Paladin.
+    fn wolf_body() -> (Run, Vec2) {
+        let mut run = paladin(&[ClassId::ElvenRanger]);
+        let wolf = crate::run::wolf::spawn_wolf(&mut run, 1);
+        let wi = run.monster_idx(wolf).unwrap();
+        let at = run.players[0].pos() + Vec2::new(30.0, 0.0);
+        run.monsters[wi].pos = at;
+        run.hurt_monster(wi, Damage::physical(1e6), false, None);
+        run.step();
+        assert_eq!(run.bodies.len(), 1);
+        (run, at)
+    }
+
+    #[test]
+    fn a_wolf_is_not_revived_after_its_ranger_fell_or_summoned_again() {
+        for falls in [true, false] {
+            let (mut run, at) = wolf_body();
+            if falls {
+                fall(&mut run, 1, -200.0); // its own body lies far from the wolf's
+            } else {
+                run.players[1].cd2 = 0.0;
+                crate::run::wolf::use_ability(&mut run, 1);
+            }
+            run.step();
+            refused(&mut run, at, if falls { "its ranger fell" } else { "its ranger summoned again" });
+        }
+    }
+
+    /// A knight recruited by hero 1 (the Wizard), as `knight` does for hero 0.
+    fn knight_of_hero_1(run: &mut Run) -> usize {
+        let ki = knight(run);
+        let hero = run.players[1].id;
+        let c = run.monsters[ki].companion.as_mut().unwrap();
+        c.leader = hero;
+        c.recruiter = hero;
+        ki
+    }
+
+    /// Hero 0's whole ritual over the body at `at`.
+    fn revive_body(run: &mut Run, at: Vec2) {
+        aim_at(run, at);
+        press(run);
+        wind_up(run);
+    }
+
+    #[test]
+    fn a_revived_knight_follows_a_living_hero() {
+        let mut run = paladin(&[ClassId::Wizard]);
+        let ki = knight_of_hero_1(&mut run);
+        let (kid, wid) = (run.monsters[ki].id, run.players[1].id);
+        let at = run.players[0].pos() + Vec2::new(30.0, 0.0);
+        run.monsters[ki].pos = at;
+        run.hurt_monster(ki, Damage::physical(1e6), false, None);
+        run.hurt_player(1, Damage::physical(1e6));
+        run.step();
+        assert_eq!(run.bodies.len(), 1);
+        revive_body(&mut run, at);
+        let ki = run.monster_idx(kid).expect("the knight is back");
+        let m = &run.monsters[ki];
+        assert!(m.alive && m.side == Side::Friendly);
+        let c = m.companion.as_ref().expect("its record is kept");
+        assert_eq!(c.leader, run.players[0].id, "its recruiter lies fallen, so the Paladin leads it");
+        assert_ne!(c.leader, wid);
+        assert!(run.players[run.player_idx(c.leader).unwrap()].alive);
+    }
+
+    #[test]
+    fn a_revived_recruiter_leads_again() {
+        let mut run = paladin(&[ClassId::Wizard]);
+        let ki = knight_of_hero_1(&mut run);
+        let kid = run.monsters[ki].id;
+        let at = fall(&mut run, 1, 30.0);
+        run.step();
+        let k = run.monster_idx(kid).unwrap();
+        assert_eq!(run.monsters[k].companion.as_ref().unwrap().leader, run.players[0].id, "the Paladin took over");
+        revive_body(&mut run, at);
+        assert!(run.players[1].alive);
+        let k = run.monster_idx(kid).unwrap();
+        assert_eq!(run.monsters[k].companion.as_ref().unwrap().leader, run.players[1].id);
     }
 }

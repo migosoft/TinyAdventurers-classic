@@ -19,8 +19,8 @@ use crate::protocol::Ev;
 /// run and (for a recruited one) on `side`; else, for a recruited companion, the party leader (the host, the
 /// first player) if alive and on `side`, else the next living hero on `side` in join order. A summoned
 /// companion takes its recruiter whatever side it is on, and has no one else: `None` means it vanishes.
-/// A pure function of who is alive now and on which side. Fallen heroes never come back before #221, so a
-/// switch of leader is for good without any stored history.
+/// A pure function of who is alive now and on which side. A revived recruiter (#221) is the leader
+/// again the next step, so no history is stored.
 pub fn leader_of(run: &Run, c: &Companion, side: Side) -> Option<Creature> {
     let recruiter = run.creature_by_id(c.recruiter).filter(|&r| run.creature_alive(r));
     if c.summoned {
