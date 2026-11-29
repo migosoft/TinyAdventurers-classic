@@ -90,7 +90,7 @@ An armoured holy warrior who keeps the party alive.
 - **Left – Strike (Sword):** a swing of your sword toward the mouse pointer. It hits every enemy in reach in front of you.
 - **Right – Holy Light (10 s cooldown):** heals you and every ally close to you.
 - **More, left button:** **Judgement** (CHA 16): a bolt of holy light. **Smite** (CHA 15, needs a sword, mace or hammer): a slow, hard swing with a holy part, and a gold flash where it lands.
-- **More, right button:** **Purify** (WIL 14, 15 s): clears every bad effect from you and your friends close to you, and for 3 seconds nothing can blind, sleep or petrify them. **Consecrate** (CHA 15, 12 s): holy ground under your feet for 5 seconds that hurts the enemies standing on it.
+- **More, right button:** **Purify** (WIL 14, 15 s): clears every bad effect from you and your friends close to you, and for 3 seconds nothing can blind, sleep or petrify them. **Consecrate** (CHA 15, 12 s): holy ground under your feet for 5 seconds that hurts the enemies standing on it. **Revivification Ritual** (CHA 16, 60 s; a skill-tree node next to Purify): point at a fallen friend (a hero, the Ranger's wolf or a recruited knight) within a short distance and hold still for **5 seconds**: it comes back to life where it fell with 30 % of its health. Moving, pressing the right button again, or anything that stops you (sleep, freeze, fear and so on) breaks the ritual; being hit does not. A finished ritual costs the full cooldown, a broken one half, and nothing is spent when no one is under the pointer ("No one to revive", "Too far") or the body is lost. Only what fell at most 45 seconds ago and left a body can be revived (not after a chasm or drowning, not enemies).
 
 ### Barbarian, 140 HP
 The toughest hero.
@@ -449,7 +449,7 @@ The effects from damage types work in two tiers. A hit that is **at least half h
 
 ## Death, victory and defeat
 
-- If you fall, you are **out for this run**: there are no revives. You watch your teammates (Q / E to switch) until the run ends.
+- If you fall, you are **out** until a **Paladin** brings you back with the **Revivification Ritual**: your body lies where you fell for **45 seconds** (the fallen screen and the party list show the seconds left). Without a Paladin, or when the time is up, you are out for this run and watch your teammates (Q / E to switch) until it ends. If you fall into a chasm or drown, you leave no body and cannot be revived. You come back with 30 % of your health.
 - If the whole party falls, the run is lost.
 - **Slay the boss** to win the dungeon; in the Woodland, **reach the clearing at the road's end** instead. The end screen shows each hero's kills, damage, healing, **XP** and **coins**.
 
