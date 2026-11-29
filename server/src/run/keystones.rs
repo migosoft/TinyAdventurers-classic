@@ -3,11 +3,10 @@
 
 use super::entities::{Monster, Player};
 use super::Run;
-use crate::defs::abilities::{self as ab, AbilityCategory};
+use crate::defs::abilities as ab;
 use crate::defs::damage::{Damage, DamageType, Mult, Resistances, What};
 use crate::defs::effects::EffectKind;
 use crate::defs::loadout::MIN_COOLDOWN;
-use crate::defs::races::Race;
 use crate::defs::trees::Keystone;
 
 /// Berserker: damage, cooldown speed and (the other way) resistances change below half HP.
@@ -80,8 +79,9 @@ pub fn outgoing(run: &Run, pi: usize, mi: usize, dmg: &Damage) -> Vec<(Keystone,
     if ks.has(Keystone::DeepWinter) && (m.effects.has(EffectKind::Chilled) || m.effects.has(EffectKind::Frozen)) {
         out.push((Keystone::DeepWinter, 1.0 + 0.2 * dmg.split.share(DamageType::Cold)));
     }
-    if ks.has(Keystone::Radiant) && ability.is_some_and(|d| d.category == AbilityCategory::Innate) && m.races.iter().any(|r| matches!(r, Race::Undead | Race::Demon)) {
-        out.push((Keystone::Radiant, 1.2));
+    let holy = dmg.split.share(DamageType::Holy);
+    if ks.has(Keystone::Radiant) && holy > 0.0 {
+        out.push((Keystone::Radiant, 1.0 + 0.2 * holy));
     }
     if berserk(p) {
         out.push((Keystone::Berserker, BERSERK_DAMAGE));
@@ -227,32 +227,20 @@ mod tests {
     }
 
     #[test]
-    fn radiant_only_innate_against_undead_and_demons() {
+    fn radiant_lifts_holy_hits_by_their_share() {
         let mut run = run_of(ClassId::Paladin, &[NodeId::PU5]);
-        let skeleton = enemy(&mut run, EnemyType::SkeletonWarrior);
         let orc = enemy(&mut run, EnemyType::OrcWarrior);
-        let imp = enemy(&mut run, EnemyType::Imp);
-        let judge = |run: &mut Run, mi| hit(run, mi, DamageSplit::physical(), What::Ability(AbilityId::Judgement));
-        let first = judge(&mut run, skeleton);
-        assert!((first.amount - 12.0).abs() < 1e-9, "{}", first.amount);
-        assert!(has(&first, Keystone::Radiant, 1.2));
-        assert!((judge(&mut run, imp).amount - 12.0).abs() < 1e-9, "a demon too");
-        assert_eq!(judge(&mut run, orc).amount, 10.0, "an orc is neither");
-        let melee = hit(&mut run, skeleton, DamageSplit::physical(), What::Ability(AbilityId::Strike));
-        assert_eq!(melee.amount, 10.0, "Strike is not innate");
-    }
-
-    #[test]
-    fn radiant_counts_both_demons() {
-        for boss in [BossId::FireDemon, BossId::IceDemon] {
-            let run = run_against(ClassId::Paladin, &[NodeId::PU5], boss);
-            let bi = run.monsters.iter().position(|m| m.is_boss).expect("the Demon boss");
-            assert!(run.monsters[bi].races.contains(&Race::Demon), "{boss:?}");
-            let judge = hero_hit(&run, DamageSplit::physical(), What::Ability(AbilityId::Judgement));
-            assert!(outgoing(&run, 0, bi, &judge).contains(&(Keystone::Radiant, 1.2)), "{boss:?}");
-            let strike = hero_hit(&run, DamageSplit::physical(), What::Ability(AbilityId::Strike));
-            assert!(outgoing(&run, 0, bi, &strike).is_empty(), "Strike is not innate: {boss:?}");
-        }
+        let skeleton = enemy(&mut run, EnemyType::SkeletonWarrior);
+        let holy = hit(&mut run, orc, DamageSplit::pure(DamageType::Holy), What::Ability(AbilityId::Judgement));
+        assert!((holy.amount - 12.0).abs() < 1e-9, "{}", holy.amount);
+        assert!(has(&holy, Keystone::Radiant, 1.2));
+        let half = hit(&mut run, orc, DamageSplit::split(&[(DamageType::Holy, 0.5)]), What::Ability(AbilityId::Strike));
+        assert!((half.amount - 11.0).abs() < 1e-9, "{}", half.amount);
+        assert!(has(&half, Keystone::Radiant, 1.1));
+        let plain = hit(&mut run, orc, DamageSplit::physical(), What::Ability(AbilityId::Judgement));
+        assert_eq!(plain.amount, 10.0);
+        let undead = hit(&mut run, skeleton, DamageSplit::pure(DamageType::Holy), What::Ability(AbilityId::Judgement));
+        assert!((undead.amount - 12.0).abs() < 1e-9, "race does not matter here: {}", undead.amount);
     }
 
     #[test]

@@ -5130,6 +5130,22 @@ mod hero_sides {
     }
 
     #[test]
+    fn radiant_does_not_lift_holy_lights_heal() {
+        use crate::defs::loadout::Build;
+        use crate::defs::trees::NodeId;
+        let build = Build { nodes: vec![NodeId::PU5], extra: Attributes::new(0, 0, 0, 16, 16, 0), ..Build::start(ClassId::Paladin) };
+        let mut run = super::super::tests::test_run_with(&[(ClassId::Wizard, Build::start(ClassId::Wizard)), (ClassId::Paladin, build)], BossId::FireDemon);
+        open_floor(&mut run);
+        run.monsters.retain(|m| m.is_boss || m.owner.is_some());
+        stand(&mut run, 1, 40.0);
+        assert!(run.players[1].sheet.keystones.has(crate::defs::trees::Keystone::Radiant));
+        run.players[0].hp = run.players[0].max_hp - 100.0;
+        let (hero, a) = (run.players[0].hp, run.players[1].sheet.secondary.damage);
+        try_use(&mut run, 1, false, 1);
+        assert!((run.players[0].hp - hero - a).abs() < 1e-9, "healed {} of {a}", run.players[0].hp - hero);
+    }
+
+    #[test]
     fn holy_light_reaches_a_ghost() {
         let (mut run, mi, a) = holy_light_on(EnemyType::Ghost);
         run.monsters[mi].effects.add(EffectKind::Invisible, 30.0);
