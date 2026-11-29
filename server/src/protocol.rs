@@ -101,6 +101,10 @@ pub enum ClientMsg {
     Input(InputMsg),
     /// The client has built the level and can show it: the run waits for every client's `Loaded` (#322).
     Loaded,
+    /// A conversation box (#161): the voter is done reading box `id`'s current line.
+    TalkNext { id: u32 },
+    /// A conversation box: the voter's answer (0-based).
+    TalkVote { id: u32, answer: u8 },
     Ping { time: f64 },
     Spectate { dir: i8 },
     /// Lobby or waiting room, not while ready: buy the next point of an Attribute with XP.
@@ -405,6 +409,30 @@ pub struct SelfState {
     pub ritual: f32,
 }
 
+/// The open conversation box as every player sees it (#161). Player ids are entity ids. Never holds a correct answer.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct TalkView {
+    pub id: u32,
+    pub speaker: String,
+    /// The speaker's `EntityKind as u8`, if it has a figure.
+    pub kind: Option<u8>,
+    /// The current line; during the question and after the lock, the last one.
+    pub line: String,
+    pub index: u8,
+    pub count: u8,
+    /// Empty until the question shows.
+    pub answers: Vec<String>,
+    /// Seconds left of the current line, question or chosen pause, and its whole time.
+    pub left: f32,
+    pub total: f32,
+    pub voters: Vec<u32>,
+    pub pressed: Vec<u32>,
+    pub votes: Vec<(u32, u8)>,
+    pub tied: bool,
+    pub chosen: Option<u8>,
+}
+
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct BossBar {
@@ -538,6 +566,8 @@ pub enum ServerMsg {
     /// `boss`: the level's end boss, if it has one.
     RunEnded { victory: bool, level: LevelId, boss: Option<BossId>, time: f32, stats: Vec<PlayerStats> },
     Pong { time: f64 },
+    /// The run's conversation box changed (#161); `None`: it closed. A struct variant because the `t` tag cannot wrap a bare `Option`.
+    Talk { view: Option<TalkView> },
     /// The hero's speed or abilities changed (an Attribute effect started or ended): the numbers the client
     /// predicts with, as in `RunStartInfo`. `disabled`: the pick's requirement fails, so it does nothing; it names the Attribute requirement that fails.
     HeroChanged { speed: f64, abilities: [crate::sheet::ResolvedAbility; 2], fallback: crate::sheet::ResolvedAbility, disabled: [Option<(Attr, i32)>; 2] },
