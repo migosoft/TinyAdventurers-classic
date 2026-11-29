@@ -1,7 +1,7 @@
 // The wall cut (#347) in the world material's vertex stage; the rule is `cut.ts`. Paint, light, sight and shadows keep the unmoved point.
-import { float, floor, fract, max, min, mix, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { Fn, If, ceil, clamp, float, floor, fract, max, min, mix, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { Vector3 } from 'three/webgpu';
-import { COLUMN_EPS, CUT_DEFAULTS, FLOOR_SOFT, HIDE_MID } from './cut';
+import { COLUMN_EPS, CUT_DEFAULTS, CUT_POINTS, FLOOR_SOFT, HIDE_MID } from './cut';
 import type { SeeUniforms } from './materials';
 import type { Sight } from './sightNodes';
 
@@ -43,13 +43,20 @@ function hidesNode(q: N, cut: CutUniforms): N {
 
 /**
  * The cut of the column of cell `c` (xz, whole numbers; `cellWeight` in cut.ts): 0 unless the cell is wall, else the side of the hero's line its centre is on
- * (`d` along the see-through ray from `cut.target`, not the drawn camera) times the hide test at the ground point its top covers on screen. 5 loads, 1 mask sample.
+ * (`d` along the see-through ray from `cut.target`, not the drawn camera) times the hide test (largest over `CUT_POINTS` at most points of the strip it covers on screen; `cellWeight` in cut.ts). 5 loads and 1 mask sample per point.
  */
 export function cellWeightNode(c: N, cut: CutUniforms, see: SeeUniforms): N {
   const h: N = cut.env.cellH(c), m: N = c.add(0.5), limit = cut.floor.add(cut.stub);
-  const q = m.sub(see.ray.xz.mul(max(h.sub(cut.floor), 0).mul(cut.slope)));
+  const rise = max(h.sub(cut.floor), 0), n = clamp(ceil(rise.mul(0.5)), 1, CUT_POINTS);
+  const hid: N = Fn(() => {
+    const top = float(0).toVar('cutHid');
+    for (let i = 1; i <= CUT_POINTS; i++) {
+      If(n.greaterThanEqual(i), () => top.assign(max(top, hidesNode(m.sub(see.ray.xz.mul(rise.mul(cut.slope).mul(float(i).div(n)))), cut)))); // the points past n stay unread
+    }
+    return top;
+  })();
   const side = smoothstep(cut.line, cut.line.add(cut.ramp), m.sub(cut.target.xz).dot(see.ray.xz));
-  const hides = smoothstep(float(HIDE_MID).sub(cut.edge.mul(0.5)), float(HIDE_MID).add(cut.edge.mul(0.5)), hidesNode(q, cut));
+  const hides = smoothstep(float(HIDE_MID).sub(cut.edge.mul(0.5)), float(HIDE_MID).add(cut.edge.mul(0.5)), hid);
   return smoothstep(limit, limit.add(FLOOR_SOFT), h).mul(side).mul(hides).mul(cut.on);
 }
 

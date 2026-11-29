@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CUT_DEFAULTS, HIDE_MID, cellWeight, cutWeight, cutWeightAt, cutY, hiddenPoint, hides, torchHidden } from './cut';
+import { CUT_DEFAULTS, FLOOR_SOFT, HIDE_MID, cellWeight, cutWeight, cutWeightAt, cutY, hiddenPoint, hides, smoothstep, torchHidden } from './cut';
 
 const SLOPE = 1 / Math.tan((48.6 * Math.PI) / 180);
 const L = CUT_DEFAULTS;
@@ -154,5 +154,32 @@ describe('cut: per column', () => {
       expect(hidden(1, 2.5, 1, 0, 0)).toBe(false); // the west wall behind the hero
       expect(hidden(6, 2.5, -1, 0, 90)).toBe(false); // the east wall, the camera along z
     });
+  });
+});
+
+describe('cut: tall columns (#454)', () => {
+  it('a 12-tile block beside a corridor is cut', () => {
+    const h = (_x: number, z: number) => (z >= 5 && z <= 7 ? 0 : z >= 8 && z <= 10 ? 12 : 2);
+    expect(cellWeight(5, 8, 5.5, 6.5, 0, 0, 1, SLOPE, h, ALL_SEEN, L)).toBeGreaterThan(0.9);
+  });
+
+  it("a hall's 12-tile ring next to the hero is cut", () => {
+    const h = (x: number, z: number) => (z === 20 ? 12 : z >= 0 && z < 20 && x >= 0 && x < 20 ? 0 : 2);
+    const seen = (x: number, z: number) => (Math.hypot(x - 5.5, z - 19.5) <= 9 ? 1 : 0);
+    expect(cellWeight(5, 20, 5.5, 19.5, 0, 0, 1, SLOPE, h, seen, L)).toBeGreaterThan(0.9);
+  });
+
+  it('2-tile columns weigh as before', () => {
+    const map = mapOf(['###########', '#.....#...#', '#.........#', '#...#.....#', '#.....#...#', '###########']);
+    const seen = (x: number, z: number) => (x + z) % 3 < 2 ? 1 : 0.4;
+    const old = (cx: number, cz: number, tx: number, tz: number, rx: number, rz: number) => {
+      const h = map(cx, cz), mx = cx + 0.5, mz = cz + 0.5, limit = L.stub;
+      const q = hiddenPoint(mx, mz, h, 0, rx, rz, SLOPE);
+      return smoothstep(limit, limit + FLOOR_SOFT, h) * cutWeight((mx - tx) * rx + (mz - tz) * rz, hides(q.x, q.z, 0, L.stub, map, seen), L);
+    };
+    for (const deg of [45, 70, 90, 120]) for (const [tx, tz] of [[1.5, 1.5], [4.2, 2.7], [8.5, 3.3]]) for (let cz = 0; cz < 6; cz++) for (let cx = 0; cx < 11; cx++) {
+      const [rx, rz] = ray(deg);
+      expect(cellWeight(cx, cz, tx, tz, 0, rx, rz, SLOPE, map, seen, L)).toBe(old(cx, cz, tx, tz, rx, rz));
+    }
   });
 });

@@ -22,6 +22,8 @@ export function hiddenPoint(px: number, pz: number, y: number, floor: number, rx
   return { x: px - rx * k, z: pz - rz * k };
 }
 
+/** The most points of the strip a column hides that `cellWeight` tests (a 12-tile column: 6). */
+export const CUT_POINTS = 6;
 /** The `hides` value at the middle of the edge band: a column's centre seen edge-on covers its own wall cell (about 0), a facing wall's covers floor (about 1). */
 export const HIDE_MID = 0.5;
 /** A tile counts as floor when no higher than `floor + stub`; the threshold is this soft, so the bilinear mix stays continuous. */
@@ -58,12 +60,17 @@ export function cutY(y: number, d: number, hides: number, floor: number, look: C
 
 /**
  * The cut of one cell's column (the shader's `cellWeightNode`): 0 unless the cell is wall (higher than `floor + stub`), else the rule at the cell's
- * centre, its top (the cell's height) covering the ground point `hiddenPoint`. `t` the followed hero's ground point, `r` the unit vector toward the camera.
+ * centre, its top (the cell's height) covering the ground point `hiddenPoint`; a tall column also tests `CUT_POINTS` at most evenly spaced points of the strip it hides (one per 2 tiles of height), the largest `hides` counts. `t` the followed hero's ground point, `r` the unit vector toward the camera.
  */
 export function cellWeight(cx: number, cz: number, tx: number, tz: number, floor: number, rx: number, rz: number, slope: number, cellH: CellH, seen: Seen, look: CutLook): number {
   const h = cellH(cx, cz), mx = cx + 0.5, mz = cz + 0.5, limit = floor + look.stub;
-  const q = hiddenPoint(mx, mz, h, floor, rx, rz, slope);
-  return smoothstep(limit, limit + FLOOR_SOFT, h) * cutWeight((mx - tx) * rx + (mz - tz) * rz, hides(q.x, q.z, floor, look.stub, cellH, seen), look);
+  const n = Math.min(CUT_POINTS, Math.max(1, Math.ceil((h - floor) / 2)));
+  let hid = 0;
+  for (let i = 1; i <= n; i++) {
+    const q = hiddenPoint(mx, mz, floor + ((h - floor) * i) / n, floor, rx, rz, slope);
+    hid = Math.max(hid, hides(q.x, q.z, floor, look.stub, cellH, seen));
+  }
+  return smoothstep(limit, limit + FLOOR_SOFT, h) * cutWeight((mx - tx) * rx + (mz - tz) * rz, hid, look);
 }
 
 /** The weight at point (px, pz) (the shader's `cutWeightNode`): the largest `cellWeight` of the cells `COLUMN_EPS` around it. Its height plays no part, so a column is cut whole. */
