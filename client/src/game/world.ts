@@ -356,7 +356,7 @@ export class Predictor {
       } else {
         r.left -= CONST.DT;
         if (r.left <= 1e-9) {
-          used[r.slot] ??= this.cooldownOf(r.slot);
+          used[r.slot] ??= Math.max(this.cooldownOf(r.slot) - CONST.DT * this.cdRate, 0); // the server sets it full, then this input's tick
           this.ritual = null;
         }
       }

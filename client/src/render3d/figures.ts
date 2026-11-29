@@ -2,6 +2,7 @@
 // weapons, tints and effects, and the shots. The look of a figure is `figurePose` (game/anim/pose.ts); this file turns the pose
 // into cards in the 3D view's passes (render3d/cards.ts). The board objects (chests, barrels, mimics) and the coin
 // burst are drawn here too, from the poses in game/objectPose.ts; walls, props and hazards are not.
+import { castLenFor, type CastNote } from './castPhase';
 import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../generated/defs';
 import { ghostAlpha, ghostPhase, skimsTerrain, VANISH_SECS } from '../game/anim/entityAlpha';
 import { smooth } from './fx/shapes';
@@ -320,7 +321,7 @@ export class Figures3d {
   /** The descents (falls into a chasm, drownings) of the entities and the fallers that outlived theirs (#324). */
   private readonly descents = new Descents<FallParts>();
   /** The announced length (s) of each caster's timed cast (`Ev::Cast`), for its Channel pose. */
-  private readonly castLen = new Map<number, number>();
+  private readonly castLen = new Map<number, CastNote>();
   /** The motion of every figure and barrel drawn, and the pieces a falling one was drawn from last frame (by id). */
   private readonly motions = new Map<number, Motion>();
   private readonly parts = new Map<number, FallParts>();
@@ -361,7 +362,8 @@ export class Figures3d {
       if (this.coins.length > COIN_CAP) this.coins.splice(0, this.coins.length - COIN_CAP);
       return false;
     }
-    if (ev.t === 'Cast') { if (ev.windup_ms > 0) this.castLen.set(ev.id, ev.windup_ms / 1000); else this.castLen.delete(ev.id); }
+    if (ev.t === 'Cast') { if (ev.windup_ms > 0) this.castLen.set(ev.id, { len: ev.windup_ms / 1000, at: this.now ?? 0 }); else this.castLen.delete(ev.id); }
+    if (ev.t === 'Died') this.castLen.delete(ev.id);
     const lost = this.states.event(ev, this.now);
     // A debug climb-out: the figure is back on safe ground, its fall (and a faller that outlived it) ends.
     if (ev.t === 'Sink' && ev.how === 2) { this.descents.end(ev.id); this.parts.delete(ev.id); }
@@ -898,7 +900,7 @@ export class Figures3d {
     mem3.crest = v.crest;
     if (sp) mem3.phase = ghostPhase(e.id);
     // The announced cast's length drives a Channel's start, hold and release; it ends with the Channel.
-    if (s.anim === ANIM.Channel) mem3.castLen = this.castLen.get(e.id); else { mem3.castLen = undefined; if (mem3.chan) this.castLen.delete(e.id); }
+    if (s.anim === ANIM.Channel) mem3.castLen = castLenFor(this.castLen.get(e.id), s.animT, this.now); else { mem3.castLen = undefined; if (mem3.chan) this.castLen.delete(e.id); }
     mem3.chan = s.anim === ANIM.Channel;
     const p3 = poseFigure(m, d, s, f.dt, mem3);
 

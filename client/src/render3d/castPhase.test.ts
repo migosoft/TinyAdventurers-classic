@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { castPhase } from './castPhase';
+import { castLenFor, castPhase } from './castPhase';
 
 describe('castPhase', () => {
   it('starts, holds and releases at the boundaries', () => {
@@ -19,5 +19,22 @@ describe('castPhase', () => {
     expect(castPhase(0.01, 0.5).phase).toBe('start');
     expect(castPhase(0.49, 0.5).phase).toBe('release');
     expect(castPhase(0.5, 0.5).u).toBeCloseTo(1, 9);
+  });
+});
+
+describe('castLenFor', () => {
+  it('ignores a Channel that was running before the cast arrived (a disciple winding up a bolt)', () => {
+    expect(castLenFor({ len: 0.5, at: 10 }, 2, 10.02)).toBeUndefined();
+  });
+  it('uses the length for a Channel that began after the cast arrived', () => {
+    expect(castLenFor({ len: 5, at: 10 }, 0.3, 10.4)).toBe(5);
+    expect(castLenFor(undefined, 0.3, 10.4)).toBeUndefined();
+  });
+});
+
+describe('castPhase with no length', () => {
+  it('does not give NaN', () => {
+    expect(castPhase(0, 0).phase).toBe('release');
+    expect(Number.isNaN(castPhase(0.2, -1).u)).toBe(false);
   });
 });

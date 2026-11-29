@@ -61,7 +61,7 @@ export class RulesLog {
   }
 
   /** The tag over a creature while the log is on, else null. */
-  tagOf(e: { id: number; kind: number; extra: number; side: number }): string | null {
+  tagOf(e: { id: number; kind: number; extra: number; side: number; flags: number }): string | null {
     return this.prefs.on ? tagText(e, this.tags, this.names, this.you) : null;
   }
 

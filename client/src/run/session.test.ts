@@ -1,6 +1,7 @@
 import { decode, encode } from '@msgpack/msgpack';
 import { describe, expect, it } from 'vitest';
-import { ANIM, CONST, EFFECT, KIND, RUNE_LOOK, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, KIND, RUNE_LOOK, SIDE, TILE_ID } from '../generated/defs';
+import type { EntSnap } from '../generated/EntSnap';
 import type { ClientMsg } from '../generated/ClientMsg';
 import type { Ev } from '../generated/Ev';
 import type { RunStartInfo } from '../generated/RunStartInfo';
@@ -632,3 +633,35 @@ describe('RunSession frame', () => {
   });
 });
 
+
+describe('the Revivification Ritual held on the button (#221)', () => {
+  const body: EntSnap = [2, KIND.Knight, 40, 24, 0, 0, 0, 0, FLAG.DEAD, 30000, 0, SIDE.Friendly, 0, 128, 0];
+  function setup(held: { secondary: boolean }) {
+    const { net, session } = make({ abilities: [ability('MagicMissile'), ability('Revivification', { cooldown: 20, windup: 5, radius: 64 })] }, () => ({ ...NO_INPUT, secondary: held.secondary }));
+    session.setView(fakeView({ x: 40, y: 24 }));
+    net.emit(snap({ ents: [body] }));
+    session.frame(1);
+    return { net, session };
+  }
+  const steps = (session: RunSession, n: number) => { for (let i = 0; i < n; i++) session.frame(1000 * CONST.DT + 0.01); };
+
+  it('a held button starts the ritual once and does not break it', () => {
+    const held = { secondary: true };
+    const { net, session } = setup(held);
+    steps(session, 10);
+    expect(session['pred'].ritual).not.toBeNull();
+    expect(inputs(net).filter((i) => i.secondary !== null)).toHaveLength(1);
+  });
+
+  it('releasing and pressing again breaks it', () => {
+    const held = { secondary: true };
+    const { net, session } = setup(held);
+    steps(session, 5);
+    held.secondary = false;
+    steps(session, 2);
+    held.secondary = true;
+    steps(session, 1);
+    expect(session['pred'].ritual).toBeNull();
+    expect(inputs(net).filter((i) => i.secondary !== null)).toHaveLength(2);
+  });
+});

@@ -117,6 +117,8 @@ export class RunSession {
   private lastAim = 0;
   /** The last step's input (the own animation's "moving" and the drawn aim). */
   private lastInput: StepInput = NO_INPUT;
+  /** The secondary was down at the previous fixed step (the edge of a new press). */
+  private heldSecondary = false;
   /** The latest predicted magical use, for the 3D runes (drawing only). */
   private ownCast: OwnCast | null = null;
   /** The own hero's last action animation (the frame's `own`). */
@@ -340,7 +342,8 @@ export class RunSession {
       o.aim = this.pred.noTurn ? this.lastAim : this.aimInfo(this.lastInput.mx, this.lastInput.my).aim;
       const tLocal = now - this.localAnim.start;
       let anim = this.localAnim.anim;
-      const actionOver = anim === ANIM.Dash ? this.pred.state.dashT <= 0 : tLocal > 0.25;
+      // The ritual's channel lasts as long as the ritual runs.
+      const actionOver = anim === ANIM.Dash ? this.pred.state.dashT <= 0 : tLocal > 0.25 && !(anim === ANIM.Channel && this.pred.ritual);
       if (actionOver) anim = this.pred.speedMul > 0 && this.lastInput.held ? ANIM.Move : ANIM.Idle;
       o.anim = anim;
       o.animT = tLocal;
@@ -396,7 +399,10 @@ export class RunSession {
     const free = !charmed && !this.hud.menuOpen && mayAct(this.pred);
     // A ritual runs: a primary press is ignored by the server, so it is neither predicted nor sent.
     const wantPrimary = inp.primary && free && !this.pred.ritual;
-    const wantSecondary = inp.secondary && free;
+    // While the ritual runs only a new press counts: a held button must not break it (the server breaks on any secondary).
+    const newPress = inp.secondary && !this.heldSecondary;
+    this.heldSecondary = inp.secondary;
+    const wantSecondary = inp.secondary && free && (newPress || !this.pred.ritual);
     const act = inp.act && free;
 
     let primary: number | null = null;

@@ -26,7 +26,7 @@ describe('barOf', () => {
 });
 
 const names = new Map([[1, 'Ayla'], [2, 'Bo']]);
-const ent = (kind: number, extra = 0) => ({ kind, extra });
+const ent = (kind: number, extra = 0) => ({ kind, extra, flags: 0 });
 
 describe('barName', () => {
   it("the knight reads 'Knight', the wolf \"{leader}'s wolf\", a hero nothing", () => {
