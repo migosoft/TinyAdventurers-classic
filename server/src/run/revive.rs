@@ -46,8 +46,21 @@ pub enum Refusal {
 fn fallen(run: &Run, side: Side) -> Vec<(Fallen, Vec2, f64)> {
     let open = |at: Option<f64>| at.is_some_and(|at| left(run, at) > 0.0);
     let heroes = run.players.iter().enumerate().filter(|(_, p)| !p.alive && p.side == side && open(p.fell_at)).map(|(i, p)| (Fallen::Hero(i), p.pos(), hit_radius(PLAYER_RADIUS)));
-    let bodies = run.bodies.iter().enumerate().filter(|(_, m)| m.side == side && open(m.fell_at)).map(|(i, m)| (Fallen::Body(i), m.pos, m.hit_radius()));
+    let bodies = run.bodies.iter().enumerate().filter(|(_, m)| m.side == side && open(m.fell_at) && !orphan(run, m)).map(|(i, m)| (Fallen::Body(i), m.pos, m.hit_radius()));
     heroes.chain(bodies).collect()
+}
+
+/// A summon belongs to one living hero and stands in for their single wolf: with that hero fallen or a wolf again, its body is no use.
+fn orphan(run: &Run, b: &super::entities::Monster) -> bool {
+    b.companion.as_ref().is_some_and(|c| c.summoned && !run.players.iter().any(|p| p.id == c.recruiter && p.alive && p.wolf.is_none()))
+}
+
+/// How the messages name `who`: a hero by name, a monster as "the Knight".
+fn name_of(run: &Run, who: Fallen) -> String {
+    match who {
+        Fallen::Hero(i) => run.players[i].name.clone(),
+        Fallen::Body(i) => format!("the {}", tag(run.bodies[i].kind)),
+    }
 }
 
 /// The entity id of `who`.
@@ -83,21 +96,61 @@ pub fn nearest_body(run: &Run, user: Creature, radius: f64) -> Option<Vec2> {
     fallen(run, targets::side(run, user)).into_iter().map(|(_, pos, _)| pos).filter(|p| p.dist(me) <= radius).min_by(|a, b| a.dist(me).total_cmp(&b.dist(me)))
 }
 
-/// A hero's wind-up ends: the target locked at the press is found again by its id and brought back if it is still
-/// revivable and within reach of where the caster stands now; else nothing happens (the cooldown stays spent).
+/// The press: a hero starts the ritual over `who` (locked by id); everyone is told.
+pub fn begin(run: &mut Run, pi: usize, id: AbilityId, windup: f64, who: Fallen) {
+    run.players[pi].cast = Some((id, windup, id_of(run, who)));
+    let text = format!("{} begins the Revivification Ritual over {}", run.players[pi].name, name_of(run, who));
+    run.event(Ev::Msg { text }, None);
+}
+
+/// The hero's ability with this id, whichever slot holds it.
+fn ability_of(run: &Run, pi: usize, id: AbilityId) -> Option<crate::sheet::ResolvedAbility> {
+    let s = &run.players[pi].sheet;
+    [&s.primary, &s.secondary].into_iter().find(|a| a.id == id).cloned()
+}
+
+/// Ends the hero's ritual: it starts the cooldown at `share` of the full one and drops the channel pose.
+fn end(run: &mut Run, pi: usize, a: Option<crate::sheet::ResolvedAbility>, share: f64) {
+    let p = &mut run.players[pi];
+    if let Some(a) = a {
+        let cd = super::keystones::cooldown(p, a.cooldown) * share;
+        if crate::defs::abilities::def(a.id).slot == crate::defs::abilities::AbilitySlot::Primary {
+            p.cd1 = cd;
+        } else {
+            p.cd2 = cd;
+        }
+    }
+    if p.anim == Anim::Channel {
+        p.anim = Anim::Idle;
+        p.anim_start = run.time;
+    }
+}
+
+/// A hero's ritual ends: the target locked at the press is found again by its id and brought back if it is still
+/// revivable and within reach of where the caster stands now (the full cooldown); else nothing happens and the
+/// cooldown stays unspent.
 pub fn land(run: &mut Run, pi: usize) {
-    let Some((_, _, id)) = run.players[pi].cast.take() else { return };
+    let Some((id, _, target)) = run.players[pi].cast.take() else { return };
     let caster = Creature::Player(pi);
-    let a = &run.players[pi].sheet.secondary;
-    if a.id != AbilityId::Revive {
-        return;
-    }
-    let radius = a.radius;
-    let Some(who) = find(run, id) else { return };
+    let Some(a) = ability_of(run, pi, id) else { return };
     let side = targets::side(run, caster);
-    if fallen(run, side).iter().any(|&(f, pos, _)| f == who && pos.dist(run.creature_pos(caster)) <= radius) {
-        bring_back(run, caster, who);
+    let who = find(run, target).filter(|&who| fallen(run, side).iter().any(|&(f, pos, _)| f == who && pos.dist(run.creature_pos(caster)) <= a.radius));
+    match who {
+        Some(who) => {
+            bring_back(run, caster, who);
+            end(run, pi, Some(a), 1.0);
+        }
+        None => end(run, pi, None, 0.0),
     }
+}
+
+/// Something broke the hero's ritual (a move, a second press, being held or pushed): half the cooldown, and everyone is told.
+pub fn break_ritual(run: &mut Run, pi: usize) {
+    let Some((id, _, target)) = run.players[pi].cast.take() else { return };
+    let name = find(run, target).map_or_else(|| "the fallen".to_string(), |who| name_of(run, who));
+    let a = ability_of(run, pi, id);
+    end(run, pi, a, 0.5);
+    run.event(Ev::Msg { text: format!("The ritual over {name} was broken") }, None);
 }
 
 /// Where `at` is safe ground, else `last_safe`.
@@ -113,7 +166,7 @@ fn stand_at(run: &Run, at: Vec2, last_safe: Vec2) -> Vec2 {
 /// `caster` brings `who` back to life where it fell (on its last safe ground if that spot is not safe), with
 /// `REVIVE_HP_SHARE` of its max HP, no status effects, and the sparkles and the message for everyone.
 pub fn bring_back(run: &mut Run, caster: Creature, who: Fallen) {
-    let by = Some((run.creature_id(caster), What::Ability(AbilityId::Revive)));
+    let by = Some((run.creature_id(caster), What::Ability(AbilityId::Revivification)));
     let caster_name = match caster {
         Creature::Player(pi) => run.players[pi].name.clone(),
         Creature::Monster(mi) => format!("The {}", tag(run.monsters[mi].kind)),
@@ -136,6 +189,7 @@ pub fn bring_back(run: &mut Run, caster: Creature, who: Fallen) {
             p.inputs.clear();
             p.anim = Anim::Idle;
             p.anim_start = run.time;
+            p.history.clear();
             let name = p.name.clone();
             clear_effects(run, Creature::Player(pi));
             let max = run.players[pi].max_hp;
@@ -158,6 +212,9 @@ pub fn bring_back(run: &mut Run, caster: Creature, who: Fallen) {
             m.charm = None;
             m.water_t = 0.0;
             m.knock = Vec2::ZERO;
+            m.anim = Anim::Idle;
+            m.anim_start = run.time;
+            m.history.clear();
             // A summoned companion goes back to its recruiter, who may heal it at once (its dead-wolf wait ends).
             let ranger = m.companion.as_ref().filter(|c| c.summoned).map(|c| (c.recruiter, m.id));
             let name = format!("the {}", tag(m.kind));
@@ -195,6 +252,14 @@ fn clear_effects(run: &mut Run, c: Creature) {
 
 /// Ends the windows that ran out, and drops the body of a summoned companion whose recruiter fell or summoned anew.
 pub fn sweep(run: &mut Run) {
+    // A body under a running ritual keeps its window: its clock waits.
+    let locked: Vec<u32> = run.players.iter().filter_map(|p| p.cast.map(|(_, _, id)| id)).collect();
+    for p in run.players.iter_mut().filter(|p| locked.contains(&p.id)) {
+        p.fell_at = p.fell_at.map(|at| at + super::DT);
+    }
+    for b in run.bodies.iter_mut().filter(|b| locked.contains(&b.id)) {
+        b.fell_at = b.fell_at.map(|at| at + super::DT);
+    }
     let mut lost = Vec::new();
     for i in 0..run.players.len() {
         if run.players[i].fell_at.is_some_and(|at| left(run, at) <= 0.0) {
@@ -205,9 +270,7 @@ pub fn sweep(run: &mut Run) {
     let bodies = std::mem::take(&mut run.bodies);
     for b in bodies {
         let over = b.fell_at.is_none_or(|at| left(run, at) <= 0.0);
-        // A summon belongs to one living hero and stands in for their single wolf.
-        let orphan = b.companion.as_ref().is_some_and(|c| c.summoned && !run.players.iter().any(|p| p.id == c.recruiter && p.alive && p.wolf.is_none()));
-        if over || orphan {
+        if over || orphan(run, &b) {
             if over && b.side == Side::Friendly {
                 lost.push(format!("The {}'s body is lost", tag(b.kind)));
             }
@@ -393,8 +456,8 @@ mod tests {
 
     /// A Paladin (hero 0, CHA 16) with Revive in the secondary, on open floor, and a hero of each class in `others`.
     fn paladin(others: &[ClassId]) -> Run {
-        let loadout = Loadout { secondary: Pick { ability: AbilityId::Revive, source: Source::Own }, ..Loadout::start(ClassId::Paladin) };
-        let build = Build { own: vec![AbilityId::Revive], loadout, extra: Attributes::new(0, 0, 0, 0, 0, 2), ..Build::start(ClassId::Paladin) };
+        let loadout = Loadout { secondary: Pick { ability: AbilityId::Revivification, source: Source::Own }, ..Loadout::start(ClassId::Paladin) };
+        let build = Build { own: vec![AbilityId::Revivification], loadout, extra: Attributes::new(0, 0, 0, 0, 0, 2), ..Build::start(ClassId::Paladin) };
         let mut heroes = vec![(ClassId::Paladin, build)];
         heroes.extend(others.iter().map(|&c| (c, Build::start(c))));
         let mut run = test_run_with(&heroes, BossId::FireDemon);
@@ -424,7 +487,7 @@ mod tests {
     }
 
     fn wind_up(run: &mut Run) {
-        for _ in 0..(1.5 / DT).ceil() as usize + 2 {
+        for _ in 0..(5.0 / DT).ceil() as usize + 2 {
             run.step();
         }
     }
@@ -433,10 +496,10 @@ mod tests {
     fn revive_is_on_the_sheet_as_specified() {
         let run = paladin(&[]);
         let a = &run.players[0].sheet.secondary;
-        assert_eq!(a.id, AbilityId::Revive);
+        assert_eq!(a.id, AbilityId::Revivification);
         assert!(run.players[0].sheet.disabled[1].is_none());
         assert!((a.cooldown - 60.0 * 10.0 / 16.0).abs() < 1e-9, "60 s at CHA 10, stepped by CHA: {}", a.cooldown);
-        assert_eq!((a.windup, a.radius), (1.5, 64.0));
+        assert_eq!((a.windup, a.radius), (5.0, 64.0));
     }
 
     #[test]
@@ -450,9 +513,13 @@ mod tests {
         aim_at(&mut run, at);
         run.events.clear();
         press(&mut run);
-        assert!(run.players[0].cd2 > 0.0, "the cooldown starts at the press");
+        assert_eq!(run.players[0].cd2, 0.0, "the cooldown starts at the end of the ritual");
         assert!(run.players[0].cast.is_some() && !run.players[1].alive, "nothing before the wind-up ends");
+        assert_eq!(run.players[0].anim, Anim::Channel);
+        assert_eq!(msgs(&run, "p0 begins the Revivification Ritual over p1"), 1);
         wind_up(&mut run);
+        assert!((run.players[0].cd2 - run.players[0].sheet.secondary.cooldown).abs() < 1e-9, "a finished ritual sets the full cooldown");
+        assert_ne!(run.players[0].anim, Anim::Channel);
         let p = &run.players[1];
         assert!(p.alive && p.spectating.is_none() && p.fell_at.is_none());
         assert!((p.hp - p.max_hp * REVIVE_HP_SHARE).abs() < 1e-9, "{} of {}", p.hp, p.max_hp);
@@ -533,7 +600,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lost_target_during_the_wind_up_spends_the_cooldown() {
+    fn a_lost_target_during_the_wind_up_costs_no_cooldown() {
         let mut run = paladin(&[ClassId::Wizard]);
         let at = fall(&mut run, 1, 30.0);
         aim_at(&mut run, at);
@@ -541,7 +608,7 @@ mod tests {
         run.players[1].fell_at = None; // its time ran out, or another Paladin got there first
         wind_up(&mut run);
         assert!(!run.players[1].alive);
-        assert!(run.players[0].cd2 > 0.0 && run.players[0].cast.is_none());
+        assert!(run.players[0].cd2 == 0.0 && run.players[0].cast.is_none());
     }
 
     #[test]
@@ -569,6 +636,169 @@ mod tests {
         wind_up(&mut run);
         assert!(!run.players[1].alive);
         assert_eq!(run.players[0].cast, None);
+        assert_half(&run);
+    }
+
+    // ---- the ritual ----
+
+    /// The caster's cooldown is half of the full one (a broken ritual).
+    fn assert_half(run: &Run) {
+        let full = run.players[0].sheet.secondary.cooldown;
+        // The input that broke it still ticks the cooldown once.
+        assert!((run.players[0].cd2 - full * 0.5).abs() <= 0.1, "{} of {full}", run.players[0].cd2);
+    }
+
+    /// One tick with one input of hero 0 (its aim stays where it is).
+    fn send(run: &mut Run, mx: i8, primary: bool, secondary: bool) {
+        let p = &run.players[0];
+        let seq = p.ack + 1;
+        let msg = crate::protocol::InputMsg { seq, mx, aim: p.aim as f32, aim_dist: p.aim_dist as f32, primary: primary.then_some(9), secondary: secondary.then_some(9), ..Default::default() };
+        run.players[0].inputs.push_back(msg);
+        run.step();
+    }
+
+    /// Hero 1 lies 30 px away and hero 0 has started the ritual over it, a few ticks in.
+    fn ritual() -> (Run, Vec2) {
+        let mut run = paladin(&[ClassId::Wizard]);
+        let at = fall(&mut run, 1, 30.0);
+        aim_at(&mut run, at);
+        send(&mut run, 0, false, true);
+        assert!(run.players[0].cast.is_some(), "the ritual runs");
+        for _ in 0..5 {
+            send(&mut run, 0, false, false);
+        }
+        assert!(run.players[0].cast.is_some() && run.players[0].cd2 == 0.0);
+        (run, at)
+    }
+
+    fn broken(run: &Run) {
+        assert_eq!(run.players[0].cast, None);
+        assert!(!run.players[1].alive, "nobody was revived");
+        assert_half(run);
+        assert_eq!(msgs(run, "The ritual over p1 was broken"), 1);
+        assert_ne!(run.players[0].anim, Anim::Channel);
+    }
+
+    #[test]
+    fn a_movement_input_breaks_the_ritual() {
+        let (mut run, _) = ritual();
+        run.events.clear();
+        send(&mut run, 1, false, false);
+        broken(&run);
+        wind_up(&mut run);
+        assert!(!run.players[1].alive);
+    }
+
+    #[test]
+    fn a_second_secondary_press_breaks_the_ritual() {
+        let (mut run, _) = ritual();
+        run.events.clear();
+        send(&mut run, 0, false, true);
+        broken(&run);
+    }
+
+    #[test]
+    fn a_primary_press_is_ignored_during_the_ritual() {
+        let (mut run, _) = ritual();
+        send(&mut run, 0, true, false);
+        assert!(run.players[0].cast.is_some());
+        assert_eq!(run.players[0].cd1, 0.0, "no attack");
+    }
+
+    #[test]
+    fn sleep_breaks_the_ritual() {
+        let (mut run, _) = ritual();
+        run.events.clear();
+        assert!(run.apply_effect(Creature::Player(0), EffectKind::Sleep, Some(4.0)));
+        run.step();
+        broken(&run);
+    }
+
+    #[test]
+    fn damage_alone_does_not_break_the_ritual() {
+        let (mut run, at) = ritual();
+        run.hurt_player(0, Damage::physical(1.0));
+        run.step();
+        assert!(run.players[0].cast.is_some());
+        for _ in 0..(5.0 / DT).ceil() as usize {
+            send(&mut run, 0, false, false);
+        }
+        assert!(run.players[1].alive);
+        assert!(run.players[1].pos().dist(at) < 1e-9);
+    }
+
+    #[test]
+    fn the_bodys_clock_waits_during_the_ritual() {
+        let (mut run, _) = ritual();
+        let at = run.players[1].fell_at.unwrap();
+        let before = left(&run, at);
+        for _ in 0..(3.0 / DT).ceil() as usize {
+            send(&mut run, 0, false, false);
+        }
+        let at = run.players[1].fell_at.unwrap();
+        assert!((left(&run, at) - before).abs() < 1e-9, "{} then {}", before, left(&run, at));
+    }
+
+    #[test]
+    fn a_caster_out_of_reach_at_the_end_revives_no_one_and_pays_nothing() {
+        let (mut run, _) = ritual();
+        let far = run.players[0].pos() + Vec2::new(0.0, 200.0);
+        run.players[0].mv = MoveState::at(far.x, far.y);
+        wind_up(&mut run);
+        assert!(!run.players[1].alive);
+        assert_eq!((run.players[0].cd2, run.players[0].cast), (0.0, None));
+    }
+
+    #[test]
+    fn a_body_index_shifting_during_the_ritual_does_not_matter() {
+        let mut run = paladin(&[]);
+        let first = orc(&mut run);
+        let second = run.spawn_enemy(EnemyType::OrcWarrior, run.players[0].pos() + Vec2::new(-30.0, 0.0), None);
+        let (fid, sid) = (run.monsters[first].id, second);
+        for id in [fid, sid] {
+            run.monsters.iter_mut().find(|m| m.id == id).unwrap().side = Side::Friendly;
+        }
+        for id in [fid, sid] {
+            let mi = run.monster_idx(id).unwrap();
+            run.hurt_monster(mi, Damage::physical(1e6), false, None);
+        }
+        run.step();
+        assert_eq!(run.bodies.len(), 2);
+        let at = run.bodies.iter().find(|b| b.id == sid).unwrap().pos;
+        aim_at(&mut run, at);
+        send(&mut run, 0, false, true);
+        assert!(run.players[0].cast.is_some());
+        let first = run.bodies.iter().position(|b| b.id == fid).unwrap();
+        run.bodies.remove(first); // its window ran out: the other body's index shifts
+        wind_up(&mut run);
+        assert!(run.monster_idx(sid).is_some(), "the locked one came back");
+        assert!(run.bodies.is_empty());
+    }
+
+    #[test]
+    fn a_summoned_body_is_revivable_only_while_its_ranger_lives_with_no_wolf() {
+        let mut run = paladin(&[ClassId::ElvenRanger]);
+        let wolf = crate::run::wolf::spawn_wolf(&mut run, 1);
+        let wi = run.monster_idx(wolf).unwrap();
+        let at = run.players[0].pos() + Vec2::new(30.0, 0.0);
+        run.monsters[wi].pos = at;
+        run.hurt_monster(wi, Damage::physical(1e6), false, None);
+        run.step();
+        assert_eq!(run.bodies.len(), 1);
+        let caster = Creature::Player(0);
+        assert!(super::target(&run, caster, at, 64.0).is_ok());
+        run.hurt_player(1, Damage::physical(1e6)); // the ranger falls: no sweep yet
+        run.players[1].fell_at = None; // and its own body is gone, so only the wolf's could be picked
+        assert_eq!(super::target(&run, caster, at, 64.0), Err(Refusal::NoOne));
+    }
+
+    #[test]
+    fn a_revived_creature_starts_afresh() {
+        let (mut run, _) = ritual();
+        run.players[1].history.push_back(Vec2::ZERO);
+        bring_back(&mut run, Creature::Player(0), Fallen::Hero(1));
+        assert!(run.players[1].alive && run.players[1].history.is_empty(), "the old positions are gone");
+        assert_eq!(run.players[1].anim, Anim::Idle);
     }
 
     #[test]
@@ -577,7 +807,7 @@ mod tests {
         let caster = orc(&mut run);
         let mi = {
             let m = &mut run.monsters[caster];
-            m.kit = crate::sheet::monster_kit(&[AbilityId::Revive], &m.attrs, &[], crate::sheet::Body { radius: m.radius }, &[]);
+            m.kit = crate::sheet::monster_kit(&[AbilityId::Revivification], &m.attrs, &[], crate::sheet::Body { radius: m.radius }, &[]);
             m.dormant = true;
             caster
         };
@@ -593,16 +823,16 @@ mod tests {
         run.hurt_monster(oi, Damage::physical(1e6), false, None);
         run.step();
         assert_eq!(run.bodies.len(), 1);
-        let mi = run.monster_idx(run.monsters.iter().find(|m| m.kit.get(AbilityId::Revive).is_some()).unwrap().id).unwrap();
-        assert!(!monster_use(&mut run, mi, AbilityId::Revive, hero_body), "a fallen hero is not of its side");
-        assert!(run.monsters[mi].cds.ready(AbilityId::Revive), "a refusal costs nothing");
+        let mi = run.monster_idx(run.monsters.iter().find(|m| m.kit.get(AbilityId::Revivification).is_some()).unwrap().id).unwrap();
+        assert!(!monster_use(&mut run, mi, AbilityId::Revivification, hero_body), "a fallen hero is not of its side");
+        assert!(run.monsters[mi].cds.ready(AbilityId::Revivification), "a refusal costs nothing");
         assert!(!run.players[1].alive);
-        assert!(monster_use(&mut run, mi, AbilityId::Revive, cpos + Vec2::new(0.0, 30.0)));
+        assert!(monster_use(&mut run, mi, AbilityId::Revivification, cpos + Vec2::new(0.0, 30.0)));
         let oi = run.monster_idx(other).expect("back among the living");
         let o = &run.monsters[oi];
         assert!(o.alive && o.fell_at.is_none() && run.bodies.is_empty());
         assert!((o.hp - o.max_hp * REVIVE_HP_SHARE).abs() < 1e-9);
-        assert!(!run.monsters[mi].cds.ready(AbilityId::Revive));
+        assert!(!run.monsters[mi].cds.ready(AbilityId::Revivification));
     }
 
     #[test]

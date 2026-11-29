@@ -152,6 +152,12 @@ pub fn input(run: &mut Run, pi: usize) -> InputMsg {
         let (view_lag, rtt) = ((p.view_lag * 1000.0).round() as u16, (p.rtt * 1000.0).round() as u16);
         return InputMsg { seq: p.ack, mx, my, aim: p.aim as f32, aim_dist: p.aim_dist as f32, view_lag, rtt, ..Default::default() };
     }
+    if run.players[pi].cast.is_some() {
+        // A ritual runs: any move or press would break it, so it stands still until it ends.
+        let p = &run.players[pi];
+        let (view_lag, rtt) = ((p.view_lag * 1000.0).round() as u16, (p.rtt * 1000.0).round() as u16);
+        return InputMsg { seq: p.ack, aim: p.aim as f32, aim_dist: p.aim_dist as f32, view_lag, rtt, ..Default::default() };
+    }
     let foe = nearest_foe(run, pi);
     let goal = goal_of(run, pi, foe);
     let (mx, my) = match goal {
@@ -761,7 +767,8 @@ mod tests {
         tough(&mut run, 1);
         let orc = held_orc(&mut run, -60.0);
         charm_hero(&mut run, 0, orc, 60.0);
-        for _ in 0..300 {
+        // The ritual's cooldown starts at its end, 5 s after the press.
+        for _ in 0..450 {
             run.step();
             let cd = if primary { run.players[0].cd1 } else { run.players[0].cd2 };
             if cd > a.cooldown * 0.5 {

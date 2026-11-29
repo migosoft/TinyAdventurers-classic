@@ -736,6 +736,10 @@ impl Run {
     }
 
     fn apply_input(&mut self, pi: usize, input: InputMsg) {
+        // A ritual breaks on a move or a second press of the secondary (a primary press is ignored, below).
+        if self.players[pi].cast.is_some() && (input.mx != 0 || input.my != 0 || input.secondary.is_some()) {
+            revive::break_ritual(self, pi);
+        }
         let solids = self.solids(None);
         let map = &self.layout.map;
         let p = &mut self.players[pi];
@@ -781,7 +785,7 @@ impl Run {
         if input.act {
             objects::use_object(self, pi);
         }
-        if let Some(shot) = input.primary {
+        if let Some(shot) = input.primary.filter(|_| self.players[pi].cast.is_none()) {
             abilities::try_use(self, pi, true, shot);
         }
         if let Some(shot) = input.secondary {

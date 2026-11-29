@@ -56,7 +56,7 @@ pub fn default_look(id: AbilityId) -> Look {
         Nova => look(6, None, None),
         Haste => look(12, None, None),
         Purify => look(13, Some(LightKind::Holy), None),
-        Revive => look(9, Some(LightKind::Holy), None),
+        Revivification => look(9, Some(LightKind::Holy), None),
         Smite => look(0, Some(LightKind::Holy), None),
         MagicMissile | Fireball | Strike | Cleave | Charge | Shoot | SummonWolf | FrostShard | ChainSpark | Judgement | Hurl | Volley | Whirl | FlankingThrust | PoisonCoat | Consecrate
         | Entangle | Bite | ShadowBolt | FireBolt | Pounce | TailWhip | FireBreath | FrostBreath | Swoop | GloomBolts | BlindingCurse | SleepMist | Charm | StoneGaze | Touch | Vanish | RaiseDead | SummonImps => look(0, None, None),
@@ -71,7 +71,7 @@ fn rune(id: AbilityId) -> Option<RuneLook> {
         Fireball | FireBolt | FireBreath | RingOfFire | SummonImps => Fire,
         FrostShard | FrostNova | FrostBreath | FrostBall | RingOfFrost => Cold,
         MagicMissile | ChainSpark | Haste | SleepMist | Charm => Arcane,
-        HolyLight | Judgement | Purify | Consecrate | Revive => Holy,
+        HolyLight | Judgement | Purify | Consecrate | Revivification => Holy,
         ShadowBolt | Nova | GloomBolts | BlindingCurse | StoneGaze | Vanish | RaiseDead => Gloom,
         Entangle | SummonWolf => Nature,
         _ => return None,

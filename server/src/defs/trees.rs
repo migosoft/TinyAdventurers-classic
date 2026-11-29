@@ -190,7 +190,7 @@ pub fn def(id: NodeId) -> NodeDef {
         NodeId::PU3 => nd(NodeId::PU3, ClassId::Paladin, (0, -2), NodeKind::Unlock(AbilityId::Judgement), "Judgement", "Unlocks Judgement (primary).", 600, &[Requirement::Attr(Attr::Cha, 16)], &[NodeId::PU5]),
         NodeId::PU5 => NodeDef { magical: true, ..nd(NodeId::PU5, ClassId::Paladin, (0, -3), NodeKind::Keystone(Keystone::Radiant), "Radiant", "Your innate abilities deal +20 % damage to Undead and Demons; you shed light 2 tiles.", 1200, &[Requirement::Attr(Attr::Cha, 17)], &[]) },
         NodeId::PL1 => nd(NodeId::PL1, ClassId::Paladin, (-1, 0), NodeKind::Unlock(AbilityId::Purify), "Purify", "Unlocks Purify (secondary).", 500, &[Requirement::Attr(Attr::Wil, 14)], &[NodeId::PL3, NodeId::PL2]),
-        NodeId::PL2 => nd(NodeId::PL2, ClassId::Paladin, (-1, -1), NodeKind::Unlock(AbilityId::Revive), "Revive", "Unlocks Revive (secondary).", 700, &[Requirement::Attr(Attr::Cha, 16)], &[]),
+        NodeId::PL2 => nd(NodeId::PL2, ClassId::Paladin, (-1, -1), NodeKind::Unlock(AbilityId::Revivification), "Revivification Ritual", "Unlocks the Revivification Ritual (secondary).", 700, &[Requirement::Attr(Attr::Cha, 16)], &[]),
         NodeId::PL3 => nd(NodeId::PL3, ClassId::Paladin, (-2, 0), NodeKind::Resist(DamageType::Magical, 0.2), "Warded", "+20 % magical resistance.", 300, &[], &[NodeId::PL4]),
         NodeId::PL4 => nd(NodeId::PL4, ClassId::Paladin, (-3, 0), NodeKind::Improve(AbilityId::Purify, AbilityMod::DurationAdd(2.0)), "Lasting Ward", "Purify: ward 3 s → 5 s.", 400, &[], &[NodeId::PL5]),
         NodeId::PL5 => nd(NodeId::PL5, ClassId::Paladin, (-4, 0), NodeKind::Keystone(Keystone::Unshaken), "Unshaken", "Sleep resistance 100 %.", 1000, &[Requirement::Attr(Attr::Wil, 16)], &[]),
@@ -426,7 +426,7 @@ mod tests {
     fn revive_hangs_off_purify() {
         let n = def(NodeId::PL2);
         assert_eq!((n.class, n.pos, n.cost), (ClassId::Paladin, (-1, -1), 700));
-        assert_eq!(n.kind, NodeKind::Unlock(AbilityId::Revive));
+        assert_eq!(n.kind, NodeKind::Unlock(AbilityId::Revivification));
         assert_eq!(n.req, &[Requirement::Attr(Attr::Cha, 16)]);
         let a = Attributes::new(15, 8, 13, 10, 12, 16);
         assert!(check_buy(ClassId::Paladin, &[], NodeId::PL2, &a).is_err(), "needs Purify");

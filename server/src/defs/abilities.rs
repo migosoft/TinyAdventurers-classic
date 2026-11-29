@@ -106,7 +106,7 @@ super::enum_list::listed_enum! {
         /// The ice demon's ring of frost orbs.
         RingOfFrost = 45,
         /// The Paladin's secondary: brings a fallen ally back to life (#221).
-        Revive = 46,
+        Revivification = 46,
     }
 }
 
@@ -433,7 +433,7 @@ pub fn text(id: AbilityId) -> &'static str {
         AbilityId::SummonImps => "Summons imps that fight for the caster.",
         AbilityId::Charm => "Charms a foe: it fights for your side for a while, then turns back.",
         AbilityId::StoneGaze => "A stare that turns the target to stone, if it still sees it when the gaze lands.",
-        AbilityId::Revive => "Brings a fallen ally close to you back to life, where it fell, with part of its health.",
+        AbilityId::Revivification => "A 5 s ritual over a fallen ally close to you: it comes back to life where it fell, with part of its health.",
     }
 }
 
@@ -651,10 +651,10 @@ pub fn def(id: AbilityId) -> AbilityDef {
                 ..base(if id == RaiseDead { "Raise Dead" } else { "Summon Imps" }, Secondary, C::Spell, Uses::Nothing, false, Shape::Summon, NO_OWN, &[])
             }
         }
-        Revive => AbilityDef {
+        Revivification => AbilityDef {
             req: &[Requirement::Attr(Attr::Cha, 16)],
-            own: OwnStats { windup: 1.5, ..own(0.0, 60.0, 0.0, 0.0, 64.0, 0.0, None, 0) },
-            ..base("Revive", Secondary, C::Innate, Uses::Nothing, false, Shape::FallenAlly, NO_OWN, &[K::Paladin])
+            own: OwnStats { windup: 5.0, ..own(0.0, 60.0, 0.0, 0.0, 64.0, 0.0, None, 0) },
+            ..base("Revivification Ritual", Secondary, C::Innate, Uses::Nothing, false, Shape::FallenAlly, NO_OWN, &[K::Paladin])
         },
         SummonWolf => base("Summon Wolf", Secondary, C::Innate, Uses::Nothing, false, Shape::Summon, own(0.0, 8.0, 0.0, 0.0, 0.0, 0.0, None, 13), &[K::ElvenRanger]),
     }
@@ -716,11 +716,11 @@ mod tests {
 
     #[test]
     fn revive_matches_the_spec() {
-        let d = def(AbilityId::Revive);
+        let d = def(AbilityId::Revivification);
         assert_eq!((d.slot, d.category, d.uses, d.shape, d.ranged), (AbilitySlot::Secondary, AbilityCategory::Innate, Uses::Nothing, Shape::FallenAlly, false));
         assert_eq!(d.classes, &[ClassId::Paladin]);
         assert_eq!(d.req, &[Requirement::Attr(Attr::Cha, 16)]);
-        assert_eq!((d.own.cooldown, d.own.windup, d.own.radius), (60.0, 1.5, 64.0));
+        assert_eq!((d.own.cooldown, d.own.windup, d.own.radius), (60.0, 5.0, 64.0));
         assert!(!is_attack(&d), "reviving ends nothing");
     }
 

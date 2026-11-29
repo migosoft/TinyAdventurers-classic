@@ -280,11 +280,14 @@ pub fn try_use(run: &mut Run, pi: usize, primary: bool, shot: u16) {
     }
     let anim = use_ability(run, Creature::Player(pi), &def, shot);
     let p = &mut run.players[pi];
-    let cooldown = super::keystones::cooldown(p, cooldown);
-    if primary {
-        p.cd1 = cooldown;
-    } else {
-        p.cd2 = cooldown;
+    // A ritual that started sets its cooldown when it ends (`revive::land`, `revive::break_ritual`).
+    let cooldown = if p.cast.is_some() { 0.0 } else { super::keystones::cooldown(p, cooldown) };
+    if cooldown > 0.0 {
+        if primary {
+            p.cd1 = cooldown;
+        } else {
+            p.cd2 = cooldown;
+        }
     }
     p.anim = anim;
     p.anim_start = run.time;
@@ -419,20 +422,23 @@ fn use_fallen_ally(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) 
     debug_assert!(ab::def(a.id).shape == Shape::FallenAlly);
     if let Ok(who) = super::revive::target(run, c, aim_point_of(run, c), a.radius) {
         match c {
-            Creature::Player(pi) if a.windup > 0.0 => run.players[pi].cast = Some((a.id, a.windup, super::revive::id_of(run, who))),
+            Creature::Player(pi) if a.windup > 0.0 => {
+                super::revive::begin(run, pi, a.id, a.windup, who);
+                return Anim::Channel;
+            }
             _ => super::revive::bring_back(run, c, who),
         }
     }
     Anim::Cast
 }
 
-/// Counts down a hero's cast (Revive); it lands then. A hero who died (`step_player` clears it), sinks, is pushed,
-/// dashes, or is frozen, asleep or turned to stone loses it, as a slam is lost.
+/// Counts down a hero's ritual (Revivification); it lands then. A hero who died (`step_player` clears it) loses it;
+/// one who sinks, is pushed, dashes, or is frozen, asleep, afraid, charmed or turned to stone breaks it, as a slam is lost.
 pub fn tick_cast(run: &mut Run, pi: usize) {
     let p = &mut run.players[pi];
     let Some((id, left, who)) = p.cast else { return };
     if p.sinking.is_some() || p.mv.knocked() || p.mv.dash_t > 0.0 || p.effects.no_act() {
-        p.cast = None;
+        super::revive::break_ritual(run, pi);
         return;
     }
     let left = left - super::DT;
@@ -497,7 +503,7 @@ fn use_projectile(run: &mut Run, c: Creature, a: &ResolvedAbility, shot: u16) ->
             let look = looks::look(figure_of(run, c), a.id);
             run.event(Ev::Boom { x: pos.x as f32, y: pos.y as f32, r: RING_BURST_RADIUS as f32, k: look.boom }, Some(pos));
         }
-        AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::SummonWolf | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::Nova | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::Revive => {
+        AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::SummonWolf | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::Nova | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::Revivification => {
             unreachable!("{:?} is not a projectile", a.id)
         }
     }
@@ -514,7 +520,7 @@ fn use_blast(run: &mut Run, c: Creature, a: &ResolvedAbility, shot: u16) -> Anim
             let target = pos + dir * aim_dist.max(24.0).min(a.range);
             spawn_shot(run, c, a, kind_of(a.projectile), shot, dir, Some(target), a.radius, None);
         }
-        AbilityId::MagicMissile | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBreath | AbilityId::RingOfFrost | AbilityId::Revive => {
+        AbilityId::MagicMissile | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBreath | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a blast", a.id)
         }
     }
@@ -538,7 +544,7 @@ fn use_swing(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Ani
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps => {
             unreachable!("{:?} is not a swing", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revive => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a swing", a.id)
         }
     }
@@ -629,7 +635,7 @@ fn use_ring(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave => {
             unreachable!("{:?} is not a ring", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revive => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a ring", a.id)
         }
     }
@@ -646,7 +652,7 @@ fn use_breath(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> An
             // The first pulse comes with the first tick.
             run.monsters[mi].channel = Some((a.id, a.duration, 0.0));
         }
-        AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revive => {
+        AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a breath", a.id)
         }
     }
@@ -814,7 +820,7 @@ fn use_dash(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave => {
             unreachable!("{:?} is not a dash", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revive => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a dash", a.id)
         }
     }
@@ -905,7 +911,7 @@ fn use_self_area(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) ->
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave => {
             unreachable!("{:?} is not a self area", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revive => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a self area", a.id)
         }
     }
@@ -939,7 +945,7 @@ fn use_ground_area(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) 
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave => {
             unreachable!("{:?} is not a ground area", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revive => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a ground area", a.id)
         }
     }
@@ -960,7 +966,7 @@ fn use_buff(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave => {
             unreachable!("{:?} is not a buff", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revive => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a buff", a.id)
         }
     }
@@ -982,7 +988,7 @@ fn use_summon(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> An
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::Cleave => {
             unreachable!("{:?} is not a summon", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revive => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a summon", a.id)
         }
     }
