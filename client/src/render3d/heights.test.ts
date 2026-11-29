@@ -109,5 +109,11 @@ describe('withHall (#454)', () => {
     expect(heightAt(m, 29, 20)).toBe(2);
     expect(heightAt(m, 43, 20)).toBe(2);
     expect(heightAt(m, 36, 16)).toBe(0);
+    // distance 2 and next to floor: not filler, not ring
+    expect(heightAt(m, 29, 17)).toBe(2);
+    expect(heightAt(m, 28, 7)).toBe(2);
+    expect(heightAt(m, 52, 5)).toBe(2);
+    // distance 2 with no open cell near: filler, lifted
+    expect(heightAt(m, 44, 17)).toBe(12);
   });
 });

@@ -35,7 +35,7 @@ import { MoverTracker, collectAirMovers } from '../game/airmovers';
 import { BrushTracker } from './brush';
 import { brushFrame } from './brushRun';
 import type { AirMover, AirShot } from '../game/airTypes';
-import { CRACK_CAP, crackOf, selectCracks, type Crack } from './air/cracks';
+import { CRACK_CAP, cracksOf, selectCracks, type Crack } from './air/cracks';
 import { sunLook } from '../game/sunmath';
 import { assignSkips,footprint, lavaTexels, lightView, viewTop, movingCands, selectCasters, selectLights, staticCands, torchOf, type Carrier, type ShadowCaster } from './lights';
 import { R3D_SYSTEMS, fxLine, lightLines, skyLines, stoneLine, treeLine } from './stats';
@@ -497,6 +497,7 @@ export class RunView3d implements RunView {
     c.timer.lap('plants');
     let lights: ReturnType<typeof selectLights>['list'] = [];
     let casters: ShadowCaster[] = [];
+    const top = viewTop(this.map, fp, cam);
     let lava: Float32Array | null = null;
     let darkvision: { x: number; z: number; reach: number } | null = null;
     let cracks: Crack[] = [];
@@ -509,7 +510,7 @@ export class RunView3d implements RunView {
         ...(this.cove ? this.cove.lights(c.now) : []),
         ...this.fxPass.out.lights,
       ];
-      const sel = selectLights(cands, lightView(fp, cam, viewTop(this.map, fp, cam)), focus, c.params.lcap);
+      const sel = selectLights(cands, lightView(fp, cam, top), focus, c.params.lcap);
       lights = sel.list;
       casters = selectCasters(fo.casters, lights, c.params.ccap);
       assignSkips(lights, casters);
@@ -527,7 +528,7 @@ export class RunView3d implements RunView {
     this.seen = seenOpeners(fo.openers, this.sightFor(f), this.hidden);
     c.timer.lap('sight');
     // The dungeon's sunlight through the ceiling (#307): the Daylight lights the viewer sees now (this frame's mask), as their cracks. A woodland and the work light have none.
-    if (!work && !skyNow) cracks = selectCracks(this.field, fp, c.params.sight ? this.mask : null, CRACK_CAP, sunLook, viewTop(this.map, fp, cam)).map((l) => crackOf(l, sunLook, c.now, viewTop(this.map, fp, cam)));
+    if (!work && !skyNow) cracks = cracksOf(this.map, selectCracks(this.field, fp, c.params.sight ? this.mask : null, CRACK_CAP, sunLook, top), sunLook, c.now);
     const air = this.airFrame(f, c, fp, lights, cracks, !!skyNow);
     // The figures that walk past plants (#331): after the air, which collected the movers; `hidden` is final.
     const brush = brushFrame(this.brushTracker, f, this.airMovers, this.hidden, cam);

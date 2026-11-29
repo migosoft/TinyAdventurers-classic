@@ -19,7 +19,7 @@ import { shimmers, type R3dParams } from './params';
 import { LAVA_SEED, Lava3d, type LavaIn } from './lava/lava';
 import { rng } from './fx/rand';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient, stoneClear } from './light';
-import { CRACK_CAP, crackOf, selectCracks, type Crack } from './air/cracks';
+import { CRACK_CAP, cracksOf, selectCracks, type Crack } from './air/cracks';
 import { sunLook } from '../game/sunmath';
 import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, viewTop, movingCands, selectCasters, selectLights, staticCands } from './lights';
 import { seenOpeners } from './openers';
@@ -174,11 +174,12 @@ export function createLightsStage(assets: Assets, p: R3dParams, search: string, 
       const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
       if (game) {
         const cands = [...staticCands(field, t), ...movingCands(movingAt(t), [], () => null, t)];
-        const sel = selectLights(cands, lightView(fp, cam, viewTop(map, fp, cam)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
+        const top = viewTop(map, fp, cam);
+        const sel = selectLights(cands, lightView(fp, cam, top), viewer, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
         // Only the cracks the viewer sees (as runView3d); the mask is up to date above.
-        cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, sunLook, viewTop(map, fp, cam)).map((l) => crackOf(l, sunLook, c.now, viewTop(map, fp, cam)));
+        cracks = cracksOf(map, selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, sunLook, top), sunLook, c.now);
         if (field.version !== lavaVersion) {
           lavaVersion = field.version;
           lava = new Float32Array(map.w * map.h * 4);

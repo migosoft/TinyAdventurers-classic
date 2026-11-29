@@ -7,7 +7,7 @@ import { maxHeight } from '../heights';
 import { View } from '../../sim/view';
 import { SightMask, type SightLook } from '../sightmask';
 import { CHASM_BED } from '../dips/shape';
-import { CRACK_CAP, CRACK_Z_TILT, RAY_CAP, crackMask, crackOf, packCracks, selectCracks, type Crack } from './cracks';
+import { CRACK_CAP, CRACK_Z_TILT, RAY_CAP, crackMask, crackOf, cracksOf, packCracks, selectCracks, type Crack } from './cracks';
 
 const sun = (id: number, x = 10, y = 10, on = true): StaticLight => ({ id, kind: LIGHT_KIND.Daylight, colour: 0xffffff, x, y, on, wall: 0 });
 
@@ -211,5 +211,14 @@ describe('crackOf above tall walls', () => {
       expect(tall.ceil).toBeGreaterThanOrEqual(8);
       expect(tall.dir).toEqual(crackOf(sun(id), sunLook, 0, 2).dir);
     }
+  });
+});
+
+describe('cracksOf (#454)', () => {
+  it('a crack\'s ceiling is its own cell\'s: look.height on floor, wherever the tall hall is', () => {
+    const tiles = new Uint8Array(40 * 4).fill(TILE_ID.Floor), wt = new Uint8Array(40 * 4);
+    for (let z = 0; z < 4; z++) for (let x = 30; x < 40; x++) { tiles[z * 40 + x] = TILE_ID.Wall; wt[z * 40 + x] = 192; }
+    const map = new TileMap(40, 4, tiles, wt);
+    for (let id = 1; id < 20; id++) expect(cracksOf(map, [sun(id, 5, 2)], sunLook, 0)[0].ceil).toBe(lookFor(id, sunLook).height);
   });
 });

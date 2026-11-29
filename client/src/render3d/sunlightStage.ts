@@ -13,7 +13,7 @@ import type { EntState } from '../game/world';
 import { TILE } from '../sim/map';
 import { View as SightView } from '../sim/view';
 import { Air3d } from './air/air';
-import { CRACK_CAP, crackOf, selectCracks, type Crack } from './air/cracks';
+import { CRACK_CAP, cracksOf, selectCracks, type Crack } from './air/cracks';
 import { atlasBounds } from './atlasBounds';
 import { closeCam, freeClamp, keysToWorld } from './camera';
 import { glowsOf, quadsOf, shadowsOf, type Dynamic } from './cards';
@@ -173,9 +173,10 @@ export function createSunlightStage(assets: Assets, p: R3dParams, search: string
       let inView = 0;
       let cracks: Crack[] = [];
       if (game) {
+        const top = viewTop(map, fp, cam);
         // The cracks the viewer sees (as runView3d), and the torch and the bounce fill of each crack as lights.
-        cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, look, viewTop(map, fp, cam)).map((l) => crackOf(l, look, c.now, viewTop(map, fp, cam)));
-        const sel = selectLights(staticCands(field, c.now, look), lightView(fp, cam, viewTop(map, fp, cam)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
+        cracks = cracksOf(map, selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, look, top), look, c.now);
+        const sel = selectLights(staticCands(field, c.now, look), lightView(fp, cam, top), viewer, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
       }

@@ -5,7 +5,9 @@
 import { LIGHT_KIND } from '../../generated/defs';
 import type { LightField, StaticLight } from '../../game/light';
 import { HEIGHT_RANGE, beamShape, cloudAt, hash01, lookFor, rayGlow, rayShapes, sunLook, type SunLook } from '../../game/sunmath';
+import type { TileMap } from '../../sim/map';
 import { CHASM_BED } from '../dips/shape';
+import { heightAt } from '../heights';
 import { lightRgb } from '../lights';
 import type { Footprint } from '../lights';
 import { PITCH_MIN } from '../params';
@@ -59,7 +61,7 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** The crack of static light `l` at time `t` (s), with `base` as the sun look (slant, direction, cloud gap). `top` is the tallest wall (tiles): the ceiling stays above it, the sun's direction does not change (#450). */
+/** The crack of static light `l` at time `t` (s), with `base` as the sun look (slant, direction, cloud gap). `top` is the height (tiles) of the crack's own cell: the ceiling stays above it, the sun's direction does not change (#450). */
 export function crackOf(l: StaticLight, base: SunLook, t: number, top: number): Crack {
   const look = lookFor(l.id, base);
   const cloud = cloudAt(l.id, t, look);
@@ -89,6 +91,11 @@ export function crackOf(l: StaticLight, base: SunLook, t: number, top: number): 
     rays,
     wave: hash01(l.id, 0, 31) * 2 * Math.PI,
   };
+}
+
+/** The cracks of the selected lights, each with the height of its own cell (#454): a camera-dependent top would make the ceilings pop as the view pans. */
+export function cracksOf(map: TileMap, lights: readonly StaticLight[], base: SunLook, t: number): Crack[] {
+  return lights.map((l) => crackOf(l, base, t, heightAt(map, l.x, l.y)));
 }
 
 /**

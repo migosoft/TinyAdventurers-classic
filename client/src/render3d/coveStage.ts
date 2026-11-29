@@ -21,7 +21,7 @@ import { galleryFrame, galleryInit } from './galleryStage';
 import { MOVE_KEYS, type Stage, type StageCtx } from './host';
 import { LIGHT_CAP, dungeonAmbient, stoneClear } from './light';
 import { assignSkips, CASTER_CAP, footprint, lightView, viewTop, selectCasters, selectLights, staticCands } from './lights';
-import { CRACK_CAP, crackOf, selectCracks } from './air/cracks';
+import { CRACK_CAP, cracksOf, selectCracks } from './air/cracks';
 import { sunLook } from '../game/sunmath';
 import { MIST } from './mist';
 import { seenOpeners } from './openers';
@@ -165,12 +165,13 @@ export function createCoveStage(assets: Assets, p: R3dParams, search = ''): Stag
       c.timer.lap('plants');
 
       const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
-      const sel = selectLights([...staticCands(field, seconds), ...cove.lights(seconds)], lightView(fp, cam, viewTop(map, fp, cam)), { x: knight.x, z: knight.z }, Math.min(LIGHT_CAP, params.lcap));
+      const top = viewTop(map, fp, cam);
+      const sel = selectLights([...staticCands(field, seconds), ...cove.lights(seconds)], lightView(fp, cam, top), { x: knight.x, z: knight.z }, Math.min(LIGHT_CAP, params.lcap));
       const lights = sel.list;
       const casters = selectCasters(fo.casters, lights, Math.min(CASTER_CAP, params.ccap));
       assignSkips(lights, casters);
       // The cracks of the suns the knight sees, and the plants' shadow tiles: the feet the mask hides cast nothing, as in a run.
-      const cracks = selectCracks(field, fp, params.sight ? mask : null, CRACK_CAP, sunLook, viewTop(map, fp, cam)).map((l) => crackOf(l, sunLook, c.now, viewTop(map, fp, cam)));
+      const cracks = cracksOf(map, selectCracks(field, fp, params.sight ? mask : null, CRACK_CAP, sunLook, top), sunLook, c.now);
       const plants = cove.plants();
       const size = plantShadowOf(params);
       const plantShadows = size ? { plants, hidden: params.sight ? plants.filter((b) => hiddenAt(mask, b.x, b.z)) : [], ...size } : null;
