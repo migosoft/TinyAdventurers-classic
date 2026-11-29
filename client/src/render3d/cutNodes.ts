@@ -47,9 +47,9 @@ function hidesNode(q: N, cut: CutUniforms): N {
  */
 export function cellWeightNode(c: N, cut: CutUniforms, see: SeeUniforms): N {
   const h: N = cut.env.cellH(c), m: N = c.add(0.5), limit = cut.floor.add(cut.stub);
-  const rise = max(h.sub(cut.floor), 0), n = clamp(ceil(rise.mul(0.5)), 1, CUT_POINTS);
+  const rise = max(h.sub(cut.floor), 0), n = clamp(ceil(rise.mul(0.5).sub(1e-3)), 1, CUT_POINTS);
   const hid: N = Fn(() => {
-    const top = float(0).toVar('cutHid');
+    const top = float(0).toVar();
     for (let i = 1; i <= CUT_POINTS; i++) {
       If(n.greaterThanEqual(i), () => top.assign(max(top, hidesNode(m.sub(see.ray.xz.mul(rise.mul(cut.slope).mul(float(i).div(n)))), cut)))); // the points past n stay unread
     }

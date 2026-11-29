@@ -64,7 +64,7 @@ export function cutY(y: number, d: number, hides: number, floor: number, look: C
  */
 export function cellWeight(cx: number, cz: number, tx: number, tz: number, floor: number, rx: number, rz: number, slope: number, cellH: CellH, seen: Seen, look: CutLook): number {
   const h = cellH(cx, cz), mx = cx + 0.5, mz = cz + 0.5, limit = floor + look.stub;
-  const n = Math.min(CUT_POINTS, Math.max(1, Math.ceil((h - floor) / 2)));
+  const n = Math.min(CUT_POINTS, Math.max(1, Math.ceil((h - floor) / 2 - 1e-3)));
   let hid = 0;
   for (let i = 1; i <= n; i++) {
     const q = hiddenPoint(mx, mz, floor + ((h - floor) * i) / n, floor, rx, rz, slope);

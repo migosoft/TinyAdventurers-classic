@@ -30,6 +30,7 @@ import {
   WebGPURenderer,
   DepthTexture,
 } from 'three/webgpu';
+import { CONST } from '../generated/defs';
 import type { StoneField } from './stone/field';
 import { sharpCopyNode } from './sharpCopy';
 import { snapGround, viewRay, type Cam } from './camera';
@@ -180,6 +181,8 @@ export interface FrameInput {
   cover?: CoverFrame;
   /** The cracks of the Daylight lights near the view (#307; `selectCracks` + `crackOf`); absent = none. */
   cracks?: readonly Crack[];
+  /** The tallest wall in view in tiles (`viewTop`): the height the sun march (the cracks' shadows) walks up to; absent: the map's tallest wall. */
+  top?: number;
   /**
    * The cove's plant shadows (#333); absent or null: no pass, no cost. `plants`: the bounds of the plants that can cast (tiles); `hidden`: the feet of
    * the unseen ones (they cast nothing; at most `HIDDEN_CAP`); `tile`: a tile's side in px; `cap`: the most tiles drawn. `lights` and `cracks` above are
@@ -425,7 +428,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const groundStart = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat, UnsignedByteType);
   pixelTexture(groundStart);
   const aw = assets.image.naturalWidth, ah = assets.image.naturalHeight;
-  // The sun march's `top` stays the map's tallest wall: only the woodland has a sun (`sun: world.painted`) and it has no hall (#454).
+  // The sun march's top starts at the map's tallest wall; every frame sets it to the tallest wall in view (`FrameInput.top`), as the light range's.
   const lighting = makeLighting(heights, { w: map.w, h: map.h, top: maxHeight(map) }, atlas, { sun: world.painted, plants: !!world.cove });
   // The see-through mask: a quarter of the scene's size, half floats (red: opening strength, green: depth, alpha: coverage), linear so the
   // discs' soft edges stay soft; resized in place (`setSize` keeps the texture object the wall shader holds).
@@ -682,15 +685,15 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   };
   const boxesOfWater = (): GroundBox[] => (waterBoxes ??= boxesOf(waterChunks));
   const boxesOfLava = (): GroundBox[] => (lavaBoxes ??= boxesOf(lavaChunks));
-  // The ceiling only the mirror pass draws (#345): one quad per chunk at its tallest wall (none where it has none), facing down. A painted map has none: its water (#360) mirrors the sky where the mirror pass drew nothing.
+  // The ceiling only the mirror pass draws (#345): one quad per chunk at its tallest wall (at least the ordinary 2 tiles, so a chunk of open water has one), facing down. A painted map has none: its water (#360) mirrors the sky where the mirror pass drew nothing.
   const ceilingMat = world.painted || maxHeight(map) === 0 ? null : ceilingMaterial(lighting, sight);
   let ceiling: Mesh | null = null;
   if (ceilingMat) {
     const g = new BufferGeometry(), quads: number[] = [];
     for (let cz = 0; cz < nz; cz++) {
       for (let cx = 0; cx < nx; cx++) {
-        const x0 = cx * CHUNK, z0 = cz * CHUNK, x1 = Math.min(map.w, x0 + CHUNK), z1 = Math.min(map.h, z0 + CHUNK), top = topIn(map, x0, z0, x1, z1);
-        if (top > 0) quads.push(x0, top, z0, x1, top, z0, x1, top, z1, x0, top, z0, x1, top, z1, x0, top, z1);
+        const x0 = cx * CHUNK, z0 = cz * CHUNK, x1 = Math.min(map.w, x0 + CHUNK), z1 = Math.min(map.h, z0 + CHUNK), top = Math.max(CONST.WALL_TOP / 16, topIn(map, x0, z0, x1, z1));
+        quads.push(x0, top, z0, x1, top, z0, x1, top, z1, x0, top, z0, x1, top, z1, x0, top, z1);
       }
     }
     g.setAttribute('position', new BufferAttribute(new Float32Array(quads), 3));
@@ -1267,6 +1270,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       if (!!f.warm !== chunksWarm) setChunksWarm(!!f.warm);
       timer?.lap('models');
       lighting.setLights(f.lights);
+      if (f.top !== undefined) lighting.setTop(f.top);
       lighting.cracks.set(f.cracks ?? []);
       lighting.setShadows(f.shadows);
       lighting.setLava(f.lava, f.lavaVersion);

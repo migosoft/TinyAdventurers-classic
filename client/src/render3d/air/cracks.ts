@@ -36,7 +36,7 @@ export interface Crack {
   /** The patch centre on the floor (the light's tile centre), tiles. */
   fx: number;
   fz: number;
-  /** The ceiling height: max(look.height (5..7), tallest wall + 1). */
+  /** The ceiling height: max(look.height (5..7), the crack's own cell height + 1). */
   ceil: number;
   /** Unit vector toward the sun: normalize(look.dir * look.slant / look.height, 1, CRACK_Z_TILT). */
   dir: [number, number, number];
@@ -137,7 +137,7 @@ export function crackMask(c: Crack, x: number, y: number, z: number): number {
  * beyond the footprint) plus a tile, so no shaft pops in at the screen edge. `base` is the page's own look (default the run's).
  */
 export function selectCracks(field: LightField, fp: Footprint, mask: SightMask | null, cap: number, base: SunLook = sunLook, top: number):StaticLight[] {
-  // the crack's ceiling is max(look.height, top + 1) (`crackOf`): the shaft and its slant reach that high
+  // the crack's ceiling is at most max(look.height, top + 1) (`crackOf`, with its own cell's height; `top` bounds it): the shaft and its slant reach that high
   const reach = Math.max(HEIGHT_RANGE[1], top + 1) / Math.tan((PITCH_MIN * Math.PI) / 180);
   const mx = (fp.x0 + fp.x1) / 2;
   const mz = (fp.z0 + fp.z1) / 2;

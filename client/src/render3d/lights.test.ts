@@ -361,4 +361,8 @@ describe('viewTop (#454)', () => {
     expect(viewTop(map, footprint(near, 8, 4), near)).toBe(2);
     expect(viewTop(map, footprint(far, 8, 4), far)).toBe(12);
   });
+  it('is at least the ordinary 2 where no wall is in view', () => {
+    const open = new TileMap(60, 10, new Uint8Array(600).fill(TILE_ID.Floor), new Uint8Array(600)), cam = { x: 30, z: 5, pitch: Math.PI / 3, yaw: 0 };
+    expect(viewTop(open, footprint(cam, 8, 4), cam)).toBe(2);
+  });
 });

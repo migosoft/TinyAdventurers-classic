@@ -1,7 +1,7 @@
 // The lighting's shader code as three generates it (GLSL for the WebGL2 fallback, WGSL for WebGPU), built without a GPU (#304).
 import { describe, expect, it } from 'vitest';
 import { DataTexture, FloatType, GLSLNodeBuilder, MeshBasicNodeMaterial, RGBAFormat, WGSLNodeBuilder } from 'three/webgpu';
-import { float, positionWorld, vec2, vec3, vec4 } from 'three/tsl';
+import { float, int, positionWorld, vec2, vec3, vec4 } from 'three/tsl';
 import { GLINT, makeLighting } from './lightNodes';
 import { fragment, type Builder } from './shaderCode.testutil';
 
@@ -13,6 +13,21 @@ function lightFragment(B: Builder, withSun = false, compare = false, plants = fa
   m.colorNode = vec4(lighting.lightAt(positionWorld, vec3(0, 1, 0), float(0.5), { self: float(0), darkOnly: float(0), ...(withSun ? { sun: { Ps: positionWorld, ndl: float(1) } } : {}) }).rgb, 1);
   return fragment(B, m, { compare });
 }
+
+describe('the sun march top', () => {
+  it('is a uniform the frame sets, not the map\'s constant (a tall hall must not lengthen every crack\'s march)', () => {
+    const tex = (): DataTexture => new DataTexture(new Float32Array(64), 4, 4, RGBAFormat, FloatType);
+    const lighting = makeLighting(tex(), { w: 4, h: 4, top: 12 }, tex(), { sun: true });
+    const m = new MeshBasicNodeMaterial();
+    m.colorNode = vec4(lighting.sunRayVis(positionWorld, vec3(0, 1, 0), float(0), int(0)), 0, 0, 1);
+    lighting.setTop(2);
+    for (const B of [GLSLNodeBuilder, WGSLNodeBuilder]) {
+      const code = fragment(B, m);
+      expect(code).toContain('sunTop');
+      expect(code).not.toContain('12.1');
+    }
+  });
+});
 
 /** Each `for` loop's index name and the names of the loops around it (by brace depth). */
 function loops(code: string): { name: string; outer: string[] }[] {
@@ -105,11 +120,10 @@ describe('the lighting shader', () => {
   }
 });
 
-describe('the sun march reaches the map\'s tallest wall (#450)', () => {
+describe('the sun march reaches the tallest wall in view (#450, #454)', () => {
   for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
-    it(`${B.name}: a map without walls builds, and the march height follows top`, () => {
-      expect(lightFragment(B, true, false, false, 0)).toMatch(/0\.1\b/);
-      expect(lightFragment(B, true, false, false, 4)).toMatch(/4\.1\b/);
+    it(`${B.name}: a map without walls builds, and the march height is the sunTop uniform (set per frame, #454)`, () => {
+      expect(lightFragment(B, true, false, false, 0)).toContain('sunTop');
     });
   }
 });

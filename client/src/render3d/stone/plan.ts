@@ -78,7 +78,7 @@ export function planSheets(map: TileMap): SheetPlan {
     const groups = new Map<number, Face[]>();
     for (const f of list) {
       const h = faceRows(map, f);
-      groups.set(h, [...(groups.get(h) ?? []), f]);
+      if (groups.has(h)) groups.get(h)!.push(f); else groups.set(h, [f]);
     }
     for (const h of [...groups.keys()].sort((a, b) => a - b)) {
       const group = groups.get(h)!, perPage = slotsPerPage(h), first = wallLayers;

@@ -65,6 +65,8 @@ export interface Lighting {
   setLava(data: Float32Array | null, version?: number): void;
   /** The followed figure's centre and reach in tiles; null: no darkvision. */
   setDarkvision(d: { x: number; z: number; reach: number } | null): void;
+  /** The height in tiles the sun march walks up to (a uniform, start: the map's `top`): the tallest wall in view, set every frame. */
+  setTop(top: number): void;
   /** mix(col, 1 - exp(-1.6 col), smoothstep(0.55, 1.1, col)) */
   shoulder(col: N): N;
   /** ivec2 cell -> wall height in tiles, clamped to the map. */
@@ -89,6 +91,7 @@ export function makeLighting(heightTex: DataTexture, map: { w: number; h: number
   const lPos = sharedArray(Array.from({ length: LIGHT_CAP }, () => new Vector4()), 'vec4');
   const lCol = sharedArray(Array.from({ length: LIGHT_CAP }, () => new Vector4()), 'vec4');
   const uShadows = uniform(1);
+  const uTop = uniform(map.top).setName('sunTop');
   const uAmbient = uniform(new Vector3(...AMBIENT)).setName('lightAmbient');
   const ambient = uAmbient;
 
@@ -209,8 +212,8 @@ export function makeLighting(heightTex: DataTexture, map: { w: number; h: number
   const sunVis = (P: N, dir: N, self: N, slot: N): N => Fn(() => {
     const v = float(1).toVar();
     const sl = int(slot).toVar(); // a variable: the slot is the caller's loop index
-    If(P.y.lessThan(map.top + 0.05), () => {
-      v.assign(wallVis(P, P.add(dir.mul(float(map.top + 0.1).sub(P.y).div(dir.y)))));
+    If(P.y.lessThan(uTop.add(0.05)), () => {
+      v.assign(wallVis(P, P.add(dir.mul(uTop.add(0.1).sub(P.y).div(dir.y)))));
     });
     If(v.greaterThan(0.5), () => {
       v.assign(cardVis(P, P.add(dir.mul(9)), self, float(-1)));
@@ -416,6 +419,9 @@ export function makeLighting(heightTex: DataTexture, map: { w: number; h: number
         out.fill(0, n);
       } else out.fill(0);
       lavaTex.needsUpdate = true;
+    },
+    setTop(top) {
+      uTop.value = top;
     },
     setDarkvision(d) {
       if (d) {

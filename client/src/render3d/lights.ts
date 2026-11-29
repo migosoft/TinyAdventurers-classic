@@ -1,7 +1,7 @@
 // The game's own lights as the 3D view's per-frame light list (#304): static lights from the session's LightField (torches at
 // their flame), moving lights from the snapshot (tied to the entity that carries them), and the choice of the most important
 // ones for the shader's slots. Pure numbers; the shader side is in lightNodes.ts.
-import { LIGHT, LIGHT_KIND, TILE_ID } from '../generated/defs';
+import { CONST, LIGHT, LIGHT_KIND, TILE_ID } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { MovingLight } from '../generated/MovingLight';
 import type { LightField } from '../game/light';
@@ -179,10 +179,10 @@ export function lightView(fp: Footprint, cam: Cam, top: number): Footprint {
   return raised(fp, cam, top);
 }
 
-/** The tallest wall in the ground the screen can show (the footprint raised by the map's tallest wall, then the cells it covers): one value per frame for `lightView` and the cracks. */
+/** The tallest wall in the ground the screen can show (the footprint raised by the map's tallest wall, then the cells it covers; at least the ordinary 2 tiles): one value per frame for `lightView` and the cracks. */
 export function viewTop(map: TileMap, fp: Footprint, cam: Cam): number {
   const r = raised(fp, cam, maxHeight(map));
-  return topIn(map, Math.floor(r.x0), Math.floor(r.z0), Math.ceil(r.x1), Math.ceil(r.z1));
+  return Math.max(CONST.WALL_TOP / 16, topIn(map, Math.floor(r.x0), Math.floor(r.z0), Math.ceil(r.x1), Math.ceil(r.z1)));
 }
 
 /** The lights that reach the footprint (reach = radius + `LIGHT_MARGIN`), most important first, at most `cap`; `inView` counts all that reach. */
