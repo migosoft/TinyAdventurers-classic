@@ -100,6 +100,20 @@ describe('rock lean', () => {
   });
 });
 
+describe('rock lean at a step between wall heights', () => {
+  // solid rock, floor along the west and north edge; the cells x 1..5 are 12 tiles tall, x 6.. are 2 tiles
+  const step = (lean: RockLean) => {
+    const t = new Uint8Array(16 * 12).fill(TILE_ID.Wall), tops = new Uint8Array(16 * 12);
+    for (let z = 0; z < 12; z++) for (let x = 0; x < 16; x++) { if (x === 0 || z === 0) t[z * 16 + x] = TILE_ID.Floor; else tops[z * 16 + x] = x <= 5 ? CONST.HALL_WALL_TOP : 32; }
+    const m = new TileMap(16, 12, t, tops);
+    return { m, f: stoneField(m, new Uint8Array(m.w * m.h).fill(ROCK), 7, lean) };
+  };
+  for (const lean of ['spread', 'foot'] as RockLean[]) it(`the tall cell never dips below the lower wall's height at their shared edge (${lean})`, () => {
+    const { m, f } = step(lean), none = noMarks();
+    for (const z of [3.2, 5.5, 8.7]) for (let x = 5; x < 7; x += 0.01) expect(stoneHeight(f, m, none, x, z), `x ${x} z ${z}`).toBeGreaterThanOrEqual(2 - 1e-9);
+  });
+});
+
 describe('floorHeight', () => {
   it('is 0 or below everywhere on open ground, of rock and of laid stone', () => {
     const { map, f, marks } = rockLevel();

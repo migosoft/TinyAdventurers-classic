@@ -7,7 +7,7 @@ import { FACE_W } from './format';
 import { KIND } from './grid';
 import { NONE, type Corner, type Out, type Vec3 } from './laidMesh';
 import { slotZ, type SheetPlan } from './plan';
-import { BASIN_GRID, COLUMN, along, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, keyOf, sideReach, wallY, type Seg, type Shape, type Wall } from './shape';
+import { BASIN_GRID, COLUMN, along, columnBase, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, keyOf, sideReach, wallY, type Seg, type Shape, type Wall } from './shape';
 
 /** What the rock is meshed with: the level's shape, the sheets' plan and the chunk's ground texel of a world point. */
 export interface RockEnv { s: Shape; plan: SheetPlan; ground(x: number, z: number): Vec3 }
@@ -137,7 +137,8 @@ export function rockColumn(e: RockEnv, w: Wall, out: Out): void {
   const cx = w.x + 0.5, cz = w.z + 0.5, N = COLUMN_SIDES, last = COLUMN.length - 1;
   const at = (k: number, i: number): Vec3 => {
     const ang = (i / N) * Math.PI * 2, r = columnRadius(e.s, w, k, ang);
-    return [cx + Math.cos(ang) * r, COLUMN[k][0] * w.h, cz + Math.sin(ang) * r];
+    const b = columnBase(w, ang);
+    return [cx + Math.cos(ang) * r, b + COLUMN[k][0] * (w.h - b), cz + Math.sin(ang) * r];
   };
   for (let i = 0; i < N; i++) {
     const mid = ((i + 0.5) / N) * Math.PI * 2, south = Math.sin(mid) >= 0, east = Math.cos(mid) >= 0;

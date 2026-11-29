@@ -117,6 +117,8 @@ export function heightIn(s: Shape, x: number, z: number): number {
 /** A wall cell: which sides (the order of `SIDE_STEP`: south, north, east, west) border a lower cell, and which corners (east: +1, south: +2) touch one only there. */
 export interface Wall {
   x: number; z: number; h: number; open: boolean[]; diag: boolean[];
+  /** The height of the lower cell beside each side and corner (0: open ground): where the rock's slope starts, so it never dives below a lower wall. */
+  base: number[]; dbase: number[];
   /** How far a slope reaches into the wall from a foot at each of the cell's nine points half a tile apart, row by row; between them evenly. */
   reach: number[];
   /** How much of the rock's lean the cell's middle has (`cornerLean`). */
@@ -136,7 +138,8 @@ export function wallOf(s: Shape, x: number, z: number): Wall | null {
       const c = [cornerLean(s, x, z), cornerLean(s, x + 1, z), cornerLean(s, x, z + 1), cornerLean(s, x + 1, z + 1)];
       const reach = Array.from({ length: 9 }, (_, i) => mix2(c[0], c[1], c[2], c[3], (i % 3) / 2, Math.floor(i / 3) / 2) * reachAt(s, x * 2 + (i % 3), z * 2 + Math.floor(i / 3)));
       // with no reach anywhere (masonry at every corner) the cell is an upright block: a level top and flat faces
-      if (open.every(Boolean) || reach.some((r) => r > 0)) w = { x, z, h, open, diag, reach, lean: (c[0] + c[1] + c[2] + c[3]) / 4 };
+      const base = SIDE_STEP.map(([dx, dz]) => heightAt(map, x + dx, z + dz)), dbase = [0, 1, 2, 3].map((i) => heightAt(map, x + (i & 1 ? 1 : -1), z + (i & 2 ? 1 : -1)));
+      if (open.every(Boolean) || reach.some((r) => r > 0)) w = { x, z, h, open, diag, base, dbase, reach, lean: (c[0] + c[1] + c[2] + c[3]) / 4 };
     }
   }
   s.walls.set(k, w);
@@ -209,11 +212,19 @@ export function wallY(s: Shape, w: Wall, p: readonly number[], c: readonly numbe
     t *= k * k * (3 - 2 * k);
   }
   const profile = FOOT_RISE * t + (1 - FOOT_RISE) * t ** STEEP;
-  if (s.f.lean === 'spread') return w.h * profile;
+  // the slope starts at the height of the lower wall beside the nearest foot (0 beside open ground)
+  let m = 1, base = 0;
+  p.forEach((q, i) => { if (q < m || (q === m && w.base[i] < base)) { m = q; base = w.base[i]; } });
+  c.forEach((q, i) => { if (q < m || (q === m && w.dbase[i] < base)) { m = q; base = w.dbase[i]; } });
+  const rise = w.h - base;
+  if (s.f.lean === 'spread') return base + rise * profile;
   // foot: today's foot in the lower 2 tiles, a steep continuous face above (equal to `spread` at 2 tiles)
   const k = Math.min(1, Math.max(0, (t - (1 - UPRIGHT)) / UPRIGHT));
-  return Math.min(w.h, 2) * profile + Math.max(0, w.h - 2) * k * k * (3 - 2 * k);
+  return base + Math.min(rise, 2) * profile + Math.max(0, rise - 2) * k * k * (3 - 2 * k);
 }
+
+/** Where a column's foot starts toward the angle `ang`: the lower wall beside that side of the cell (0 beside open ground). */
+export const columnBase = (w: Wall, ang: number): number => w.base[Math.abs(Math.cos(ang)) >= Math.abs(Math.sin(ang)) ? (Math.cos(ang) > 0 ? 2 : 3) : Math.sin(ang) > 0 ? 0 : 1];
 
 /** A column's radius at ring `k` toward the angle `ang`: the cell's square at the foot; above it round, the squarer the less rock there is. */
 export function columnRadius(s: Shape, w: Wall, k: number, ang: number): number {
@@ -225,12 +236,13 @@ export function columnRadius(s: Shape, w: Wall, k: number, ang: number): number 
 /** A column seen from above: its top, and round that its foot down to the waist's width (the waist itself lies under the top). */
 function columnY(s: Shape, w: Wall, x: number, z: number): number {
   const dx = x - w.x - 0.5, dz = z - w.z - 0.5, r = Math.hypot(dx, dz), ang = Math.atan2(dz, dx);
+  const b = columnBase(w, ang);
   if (r <= columnRadius(s, w, COLUMN.length - 1, ang)) return w.h;
   for (let k = WAIST; k > 0; k--) {
     const r0 = columnRadius(s, w, k, ang), r1 = columnRadius(s, w, k - 1, ang);
-    if (r <= r1) return w.h * (r1 > r0 ? COLUMN[k][0] + ((COLUMN[k - 1][0] - COLUMN[k][0]) * (Math.max(r, r0) - r0)) / (r1 - r0) : COLUMN[k][0]);
+    if (r <= r1) return b + (w.h - b) * (r1 > r0 ? COLUMN[k][0] + ((COLUMN[k - 1][0] - COLUMN[k][0]) * (Math.max(r, r0) - r0)) / (r1 - r0) : COLUMN[k][0]);
   }
-  return 0;
+  return b;
 }
 
 // ---- floors
