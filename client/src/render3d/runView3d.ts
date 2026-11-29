@@ -8,7 +8,7 @@ import { NO_STATS, type PictureEv, type RunFrame, type RunView, type RunViewInit
 import { ART, followClamp, freeClamp, keysToWorld, type Cam } from './camera';
 import { RunMouse } from './input';
 import { aimGround, toCanvas } from './screen';
-import { cylinderOf, pickCylinder, type PickCyl } from './pick';
+import { cylinderOf, fallenCylinderOf, pickCylinder, type PickCyl } from './pick';
 import type { Overlay3d } from './overlay';
 import type { EntState } from '../game/world';
 import { Floats, layoutBars, layoutCones, layoutDebugPaths, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
@@ -720,7 +720,7 @@ export class RunView3d implements RunView {
     this.fx.shotEnded(shot, how, this.clockNow);
   }
 
-  pointerPick(): { x: number; y: number; r: number } | null {
+  pointerPick(fallenOfSide?: number): { x: number; y: number; r: number } | null {
     const { lastCam: cam, lastPlan: plan, lastCanvas: canvas, mouse } = this;
     if (!cam || !plan || !canvas || !mouse) return null;
     const p = mouse.at(canvas, this.lastSize.w, this.lastSize.h, this.lastRect ?? undefined);
@@ -728,7 +728,7 @@ export class RunView3d implements RunView {
     const cyls: PickCyl[] = [];
     for (const e of this.lastEnts.values()) {
       const a = this.figures.anchors.get(e.id);
-      const c = a && cylinderOf(e, a);
+      const c = a && (fallenOfSide === undefined ? cylinderOf(e, a) : fallenCylinderOf(e, a, fallenOfSide));
       if (c) cyls.push(c);
     }
     const hit = pickCylinder(cam, plan, this.lastZoom, p.px, p.py, cyls);

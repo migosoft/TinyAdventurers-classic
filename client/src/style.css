@@ -1254,3 +1254,13 @@ kbd {
 .settings .check kbd {
   margin-left: auto;
 }
+
+/* A fallen hero's revive seconds (#221). */
+.member .pwait {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.member .pwait:empty {
+  display: none;
+}

@@ -8,9 +8,10 @@ export const companionNoun = (kind: number): string => (kind === KIND.DireWolf ?
  * The name over the always-visible bar of a creature that is not hostile: the wolf reads "{leader}'s wolf"
  * (its `extra` is the leader's entity id), anything else its figure's label ("Knight"). A hero has none.
  */
-export function barName(e: { kind: number; extra: number }, names: Map<number, string>): string | undefined {
+export function barName(e: { kind: number; extra: number; flags?: number }, names: Map<number, string>): string | undefined {
   if (isPlayerKind(e.kind) || isAnimalKind(e.kind)) return undefined;
-  const owner = e.kind === KIND.DireWolf ? names.get(e.extra) : undefined;
+  // A body's `extra` is its revive timer, not a leader id.
+  const owner = e.kind === KIND.DireWolf && !((e.flags ?? 0) & FLAG.DEAD) ? names.get(e.extra) : undefined;
   return owner ? `${owner}'s ${companionNoun(e.kind)}` : FIGURES[e.kind]?.label;
 }
 

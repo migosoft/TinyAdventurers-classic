@@ -2,11 +2,12 @@
 // the light field, the predictor, the interpolator, the HUD and net traffic;
 // a view (the 3D view) draws what the session hands it. The
 // session never imports a view; it asks the view two questions (pointerWorld, pointerPick).
-import { ABILITIES, ABILITY_RUNES, ANIM, CLASSES, CONST, EFFECT, FLAG, KIND, TILE_ID } from '../generated/defs';
+import { ABILITIES, ABILITY_RUNES, ANIM, CLASSES, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../generated/defs';
 import { has } from '../game/effectBits';
 import { lookOf } from '../game/looks';
 import { pickUseHint } from '../game/useHint';
 import { FIGURES } from '../game/anim/defs';
+import { reviveTarget } from '../game/revive';
 import { meleeFoe } from '../game/shotTargets';
 import type { ClassId } from '../generated/ClassId';
 import type { Ev } from '../generated/Ev';
@@ -38,6 +39,7 @@ export type HudLike = Pick<
   | 'addCoins'
   | 'needs'
   | 'tooClose'
+  | 'refuseRevive'
   | 'frame'
   | 'setAsleep'
   | 'toggleDebug'
@@ -368,7 +370,9 @@ export class RunSession {
     // Shots and blasts aim at the axis of the creature under the pointer (#323); an arcing shot lands past its far edge.
     const a = slot === null ? null : this.runInfo.abilities[slot];
     const shape = a && ABILITIES[a.id].shape;
-    const pick = shape === 'Projectile' || shape === 'Blast' ? this.view?.pointerPick() ?? null : null;
+    const fallen = shape === 'FallenAlly';
+    // The ritual aims at the axis of the fallen ally under the pointer (the server picks the body by the aim point).
+    const pick = shape === 'Projectile' || shape === 'Blast' || fallen ? this.view?.pointerPick(fallen ? (this.ents.get(this.runInfo.you)?.side ?? SIDE.Friendly) : undefined) ?? null : null;
     if (a && pick) {
       const r = aimAt(this.pred.state, pick);
       return ABILITIES[a.id].arcs ? { aim: r.aim, dist: r.dist + pick.r + a.radius } : r;
@@ -390,7 +394,8 @@ export class RunSession {
     const my = charmed ? 0 : inp.my;
     // Falling, drowning or pushed heroes cannot attack (the server ignores it).
     const free = !charmed && !this.hud.menuOpen && mayAct(this.pred);
-    const wantPrimary = inp.primary && free;
+    // A ritual runs: a primary press is ignored by the server, so it is neither predicted nor sent.
+    const wantPrimary = inp.primary && free && !this.pred.ritual;
     const wantSecondary = inp.secondary && free;
     const act = inp.act && free;
 
@@ -511,12 +516,22 @@ export class RunSession {
       case 'Dash':
         anim = ANIM.Dash;
         break;
+      case 'FallenAlly': {
+        // A press during the ritual breaks it (the server does too).
+        if (this.pred.ritual) return this.pred.pressRitual(slot, a.windup);
+        const t = reviveTarget(this.ents.values(), x + Math.cos(aim) * dist, y + Math.sin(aim) * dist, this.ents.get(this.runInfo.you)?.side ?? SIDE.Friendly, a.radius, { x, y });
+        if (typeof t === 'string') {
+          this.hud.refuseRevive(slot, t);
+          return null;
+        }
+        this.localAnim = { anim: ANIM.Channel, start: now };
+        return this.pred.pressRitual(slot, a.windup);
+      }
       case 'Ring':
       case 'SelfArea':
       case 'GroundArea':
       case 'Buff':
       case 'Summon':
-      case 'FallenAlly':
       // No hero has these shapes (the bosses' breath and gaze).
       case 'Breath':
       case 'Gaze':
@@ -588,6 +603,11 @@ export class RunSession {
     this.pred.solids = predictedSolids(s);
     // The figure is drawn from the interpolated entity while charmed; when the charm ends the prediction blends in from there.
     const drawn = this.ents.get(this.runInfo.you);
+    // Revived: the inputs sent while dead were never applied, so the predictor starts again from the server's hero.
+    if (!this.isAlive && s.me.alive) {
+      this.pred.resetTo(s.me);
+      this.hud.message('You are back.');
+    }
     if (s.me.alive) this.pred.reconcile(s, drawn ? [drawn.x, drawn.y] : undefined);
     if (this.isAlive && !s.me.alive) this.hud.message('You have fallen. Q / E to watch your party.');
     this.isAlive = s.me.alive;

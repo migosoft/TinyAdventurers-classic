@@ -1,4 +1,4 @@
-import { SIDE, TAG_NAME } from '../generated/defs';
+import { FLAG, SIDE, TAG_NAME } from '../generated/defs';
 import { isPlayerKind } from '../game/anim/defs';
 import { companionNoun } from '../game/barName';
 
@@ -8,7 +8,7 @@ import { companionNoun } from '../game/barName';
  * (its `extra` is its leader's entity id). A server tag wins over that, so a tagged knight reads "Knight 1". Teammates already show their name, so they get null.
  */
 export function tagText(
-  e: { id: number; kind: number; extra: number; side: number },
+  e: { id: number; kind: number; extra: number; side: number; flags?: number },
   tags: Map<number, [number, number]>,
   names: Map<number, string>,
   you?: number,
@@ -16,7 +16,7 @@ export function tagText(
   const t = tags.get(e.id);
   if (t) return `${TAG_NAME[t[0]] ?? '?'} ${t[1]}`;
   if (isPlayerKind(e.kind)) return e.id === you ? (names.get(e.id) ?? null) : null;
-  if (e.side === SIDE.Friendly) {
+  if (e.side === SIDE.Friendly && !((e.flags ?? 0) & FLAG.DEAD)) { // a body's `extra` is its revive timer
     const owner = names.get(e.extra);
     return owner ? `${owner}'s ${companionNoun(e.kind)}` : null;
   }

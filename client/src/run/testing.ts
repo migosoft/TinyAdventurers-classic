@@ -115,6 +115,7 @@ export function fakeHud(): HudLike & Pick<Hud, 'setToggles' | 'setChoices'> & { 
     addCoins: rec('addCoins'),
     needs: rec('needs'),
     tooClose: rec('tooClose'),
+    refuseRevive: rec('refuseRevive'),
     setTurnHelp: rec('setTurnHelp'),
     setToggles: rec('setToggles'),
     setChoices: rec('setChoices'),

@@ -481,3 +481,96 @@ describe('Interpolator clock', () => {
     expect(out.get(1)!.x - xAt(tick)).toBeLessThanOrEqual(0.1 * speed + 1e-6);
   });
 });
+
+describe('Predictor: the Revivification Ritual (#221)', () => {
+  const map = chasmMap();
+  const x0 = 3 * TILE + 8, y0 = 2 * TILE + 8;
+  const ritualPred = (windup = 5): Predictor => {
+    const p = new Predictor(map, 60, [ab('Strike', { cooldown: 0.6 }), ab('Revivification', { cooldown: 20, windup, radius: 64 })], ab('Strike'), x0, y0);
+    p.reconcile(snap(0, x0, y0));
+    return p;
+  };
+  /** Press the secondary and send that input. */
+  const press = (p: Predictor, windup = 5): number => {
+    const used = p.pressRitual(1, windup);
+    return p.step(0, 0, null, [null, used]);
+  };
+
+  it('starts with no cooldown and runs while the hero stands', () => {
+    const p = ritualPred();
+    press(p);
+    expect(p.ritual).not.toBeNull();
+    expect(p.cd2).toBe(0);
+    for (let i = 0; i < 30; i++) p.step(0, 0, null);
+    expect(p.ritual).not.toBeNull();
+  });
+
+  it('a move breaks it: half the cooldown, as on the server', () => {
+    const p = ritualPred();
+    press(p);
+    p.step(0, 0, null);
+    p.step(1, 0, null);
+    expect(p.ritual).toBeNull();
+    expect(p.cd2).toBeGreaterThan(9.8);
+    expect(p.cd2).toBeLessThanOrEqual(10);
+  });
+
+  it('a second press breaks it the same way', () => {
+    const p = ritualPred();
+    press(p);
+    p.step(0, 0, null);
+    const used = p.pressRitual(1, 5);
+    p.step(0, 0, null, [null, used]);
+    expect(p.ritual).toBeNull();
+    expect(p.cd2).toBeGreaterThan(9.8);
+    expect(p.cd2).toBeLessThanOrEqual(10);
+  });
+
+  it('a move on the pressing input does not break the ritual it starts', () => {
+    const p = ritualPred();
+    const used = p.pressRitual(1, 5);
+    p.step(1, 0, null, [null, used]);
+    expect(p.ritual).not.toBeNull();
+  });
+
+  it('ends at its time with the full cooldown', () => {
+    const p = ritualPred(0.05);
+    press(p, 0.05);
+    for (let i = 0; i < 4; i++) p.step(0, 0, null);
+    expect(p.ritual).toBeNull();
+    expect(p.cd2).toBeGreaterThan(19.8);
+  });
+
+  it('ends when the server reports it gone for an input after the press, and takes its cooldown', () => {
+    const p = ritualPred();
+    const seq = press(p);
+    p.reconcile({ ...snap(seq - 1, x0, y0), me: { ...snap(0, x0, y0).me, ritual: 0 } }); // the press not seen yet: it runs on
+    expect(p.ritual).not.toBeNull();
+    p.reconcile({ ...snap(seq, x0, y0), me: { ...snap(0, x0, y0).me, ritual: 0, cd2: 10 } });
+    expect(p.ritual).toBeNull();
+    expect(p.cd2).toBe(10);
+  });
+
+  it('replaying a broken ritual keeps its half cooldown instead of the server older zero', () => {
+    const p = ritualPred();
+    const seq = press(p);
+    p.step(1, 0, null); // breaks it, not yet acked
+    p.reconcile({ ...snap(seq, x0, y0), me: { ...snap(0, x0, y0).me, ritual: 4.9, cd2: 0 } });
+    expect(p.cd2).toBeGreaterThan(9.8);
+  });
+});
+
+describe('Predictor.resetTo', () => {
+  it('puts the state at the server hero and forgets stale inputs', () => {
+    const map = chasmMap();
+    const p = mk(map, 'Wizard', 3 * TILE + 8, 2 * TILE + 8);
+    p.reconcile(snap(0, 3 * TILE + 8, 2 * TILE + 8));
+    for (let i = 0; i < 10; i++) p.step(1, 0, null);
+    const me = { ...snap(0, 5 * TILE + 8, 2 * TILE + 8).me, cd1: 0.2, cd2: 0.3 };
+    p.resetTo(me);
+    expect([p.state.x, p.state.y]).toEqual([me.x, me.y]);
+    expect([p.cd1, p.cd2]).toEqual([0.2, 0.3]);
+    p.reconcile({ ...snap(3, me.x, me.y), me });
+    expect([p.state.x, p.state.y]).toEqual([me.x, me.y]);
+  });
+});

@@ -6,6 +6,7 @@ import type { AbilityId } from '../generated/AbilityId';
 import type { Disabled } from '../ui/hud';
 import type { ResolvedAbility } from '../generated/ResolvedAbility';
 import type { Snapshot } from '../generated/Snapshot';
+import type { SelfState } from '../generated/SelfState';
 import { falling, knocked, stepMove, type MoveState, type Solid } from '../sim/collision';
 import type { TileMap } from '../sim/map';
 import { isHazardKind, isProjectileKind } from './anim/defs';
@@ -261,6 +262,10 @@ export class Predictor {
   private charmOffY = 0;
   private pending: Pending[] = [];
   private seq = 0;
+  /** The own Revivification Ritual as predicted (#221): its slot, seconds left, and the input that pressed it. Null: none runs. */
+  ritual: { slot: 0 | 1; left: number; seq: number } | null = null;
+  private ritualStart: { slot: 0 | 1; windup: number } | null = null;
+  private ritualPress = false;
   speed: number;
   /** Seconds a dash lasts: the secondary's, when that is Charge. */
   private dashDuration: number;
@@ -306,6 +311,24 @@ export class Predictor {
     return Math.max((fallback ? this.fallback : this.abilities[slot]).cooldown * this.cdMul, CONST.MIN_COOLDOWN);
   }
 
+  /** Share of `cooldownOf(slot)` a broken ritual starts with (the server's `break_ritual`), less this input's tick. */
+  private brokenCooldown(slot: 0 | 1): number {
+    return Math.max(this.cooldownOf(slot) * 0.5 - CONST.DT * this.cdRate, 0);
+  }
+
+  /**
+   * The press of the ritual's slot: with one running it breaks it, else it starts one of `windup` s (taking effect in the
+   * next `step`). Returns the cooldown the input uses (pass it in `used`): the broken ritual's half, or 0 for a start.
+   */
+  pressRitual(slot: 0 | 1, windup: number): number {
+    if (this.ritual) {
+      this.ritualPress = true;
+      return this.brokenCooldown(slot);
+    }
+    this.ritualStart = { slot, windup };
+    return 0;
+  }
+
   /**
    * Advance one fixed step; `used` holds the cooldowns of the abilities this input
    * uses. Returns the sequence number for the input message.
@@ -319,8 +342,28 @@ export class Predictor {
       if (this.pending.length > 240) this.pending.shift();
       return this.seq;
     }
+    // The ritual, as the server's `apply_input` and `tick_cast`: a move or a second press breaks it (half the cooldown), at its time it lands (the full one).
+    const r = this.ritual;
+    const start = this.ritualStart;
+    const pressed = this.ritualPress;
+    this.ritualStart = null;
+    this.ritualPress = false;
+    if (r) {
+      used = [used[0], used[1]];
+      if (mx !== 0 || my !== 0 || pressed) {
+        used[r.slot] ??= this.brokenCooldown(r.slot);
+        this.ritual = null;
+      } else {
+        r.left -= CONST.DT;
+        if (r.left <= 1e-9) {
+          used[r.slot] ??= this.cooldownOf(r.slot);
+          this.ritual = null;
+        }
+      }
+    }
+    if (start) this.ritual = { slot: start.slot, left: start.windup, seq: this.seq };
     // Like the server: cooldowns tick, then the abilities of this input start theirs.
-    this.cd1 = used[0] ?? Math.max(this.cd1 - CONST.DT * this.cdRate, 0);
+    this.cd1 = used[0] ??Math.max(this.cd1 - CONST.DT * this.cdRate, 0);
     this.cd2 = used[1] ?? Math.max(this.cd2 - CONST.DT * this.cdRate, 0);
     // Falling or drowning: the server ignores moves and attacks from now on.
     // Pushed: it ignores them until the slide ends.
@@ -359,15 +402,12 @@ export class Predictor {
         this.charmOffY = this.state.y + this.offY - drawn[1];
       }
       // The server's state as it is: no replay, no blending, its cooldowns.
-      this.pending = [];
-      this.state = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy, waterT: me.water_t };
-      this.offX = this.offY = 0;
-      this.lastCorrection = 0;
-      this.cd1 = me.cd1;
-      this.cd2 = me.cd2;
+      this.resetTo(me);
       return;
     }
     this.pending = this.pending.filter((p) => p.seq > snap.ack);
+    // The server has seen the press and runs no ritual: it broke or its target was lost; the cooldown below comes from the server.
+    if (this.ritual && snap.ack >= this.ritual.seq && me.ritual === 0) this.ritual = null;
     let s: MoveState = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy, waterT: me.water_t };
     for (const p of this.pending) {
       if (falling(this.map, s)) break;
@@ -408,6 +448,19 @@ export class Predictor {
     const tol = CONST.COOLDOWN_LEEWAY / 2;
     if (Math.abs(s1 - this.cd1) > tol) this.cd1 = s1;
     if (Math.abs(s2 - this.cd2) > tol) this.cd2 = s2;
+  }
+
+  /** Take the server's hero as it is: no replay, no blending, its cooldowns (charmed, or just revived: the stale inputs belong to the dead). */
+  resetTo(me: SelfState): void {
+    this.pending = [];
+    this.ritual = null;
+    this.ritualStart = null;
+    this.ritualPress = false;
+    this.state = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy, waterT: me.water_t };
+    this.offX = this.offY = 0;
+    this.lastCorrection = 0;
+    this.cd1 = me.cd1;
+    this.cd2 = me.cd2;
   }
 
   /** While charmed: the interpolated server hero (`x`, `y`) plus the decaying offset of the charm's start. */

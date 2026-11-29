@@ -16,6 +16,7 @@ import { BOSS_TEXT, className, needsText } from './text';
 import { DRAIN_TEXT, effectIconSvg } from './effectIcons';
 import { SettingsView, type Choice, type Toggle } from './settings';
 import { DEBUG_PATHS } from '../game/debugPaths';
+import { canBeRevived, ritualCaster, ritualMs, secondsLeft, windowMs } from '../game/revive';
 import { CharmView, charmLeft } from './charmView';
 
 export interface FrameStats {
@@ -304,7 +305,7 @@ export class Hud {
         you.textContent = ' (you)';
         pname.append(you);
       }
-      row.append(pname, el('div', 'mini'), el('div', 'pfx'));
+      row.append(pname, el('span', 'pwait'), el('div', 'mini'), el('div', 'pfx'));
       row.querySelector('.mini')!.append(el('div', 'fill'));
       this.party.append(row);
       this.rows.set(p.ent, row);
@@ -347,6 +348,10 @@ export class Hud {
       if (!row) continue;
       const dead = (e[8] & FLAG.DEAD) !== 0;
       row.classList.toggle('dead', dead);
+      // A fallen hero's seconds (#221): the window left, or the ritual that runs over it.
+      const wait = row.querySelector<HTMLElement>('.pwait')!;
+      const text = !dead ? '' : ritualMs(e[9]) > 0 ? `being revived ${secondsLeft(ritualMs(e[9]))} s` : windowMs(e[9]) > 0 ? `${secondsLeft(windowMs(e[9]))} s` : '';
+      if (wait.textContent !== text) wait.textContent = text;
       (row.querySelector('.mini .fill') as HTMLElement).style.width = `${dead ? 0 : (e[4] / 255) * 100}%`;
       // Charmed: the name turns pink with a heart (the heart is the effect icon, as over the head and in the slots).
       const charmed = (e[10] & (1 << EFFECT.Charmed)) !== 0;
@@ -380,7 +385,14 @@ export class Hud {
     if (!s.me.alive) {
       const watched = info.players.find((p) => p.ent === s.me.spectating)?.name;
       this.banner.classList.remove('hidden');
-      this.banner.textContent = watched ? `You are dead — watching ${watched} (Q / E)` : 'You are dead';
+      const dead = watched ? `You are dead — watching ${watched} (Q / E)` : 'You are dead';
+      // The second line (#221): a ritual over the body, else the window while a hero with the ritual lives.
+      const own = s.ents.find((e) => e[0] === info.you);
+      const ritual = own ? ritualMs(own[9]) : 0;
+      let line = '';
+      if (ritual > 0) line = `${ritualCaster(info, s.ents, info.you) ?? 'A Paladin'} is reviving you: ${secondsLeft(ritual)} s`;
+      else if (own && canBeRevived(info, s.ents, info.you)) line = `A Paladin can revive you: ${secondsLeft(windowMs(own[9]))} s`;
+      this.banner.replaceChildren(dead, ...(line ? [el('br'), line] : []));
     }
   }
 
@@ -411,6 +423,11 @@ export class Hud {
       if (need) this.slots[i].title = needsText(need);
       else this.slots[i].removeAttribute('title');
     });
+  }
+
+  /** A press of the ritual that starts nothing: no fallen ally under the pointer, or one out of reach. */
+  refuseRevive(slot: 0 | 1, why: 'none' | 'far'): void {
+    this.showHint(slot, why === 'none' ? 'No one to revive' : 'Too far');
   }
 
   /** A ranged ability used in melee: the slot reads "Too close" for 0.8 s. */
