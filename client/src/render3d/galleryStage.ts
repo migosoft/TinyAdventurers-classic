@@ -2,7 +2,7 @@
 // objects and shots, and a corridor behind a full-height wall where things walk for the see-through check. It runs on the real
 // path of a run: a synthetic `RunFrame` goes through `Figures3d`, its openers through `seenOpeners` (all visible here), and the
 // result into `FrameInput.see`. No server, no login.
-import { maxHeight, wallhParam, withHeight } from './heights';
+import { wallhParam, withHeight } from './heights';
 import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND, LIGHT_KIND, SIDE } from '../generated/defs';
 import { LightField } from '../game/light';
 import type { PictureEv } from '../run/view';
@@ -23,7 +23,7 @@ import type { DrawnFig } from './fx/types';
 import { CROWD_MAX, EFFECT_GROUPS, LINEUP_MAX, OBJECT_PLACES, SPECTRE_PLACES, VARIETY_COLS, GROUP_CELLS, MODEL_EFFECT_STRIDE, OBJECT_Z, SHOT_Z, TORCH_Z, layoutOf } from './galleryMap';
 import { MOVE_KEYS, type Stage, type StageCtx } from './host';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient } from './light';
-import { assignSkips,CASTER_CAP, footprint, lightView, selectCasters, selectLights, staticCands, torchOf } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lightView, viewTop, selectCasters, selectLights, staticCands, torchOf } from './lights';
 import type { FigureKit } from './models/kit';
 import { SMOKE_TONES } from './models/tubeDesc';
 import { MODEL_OF_KIND, OBJECT_MODEL, floats, objectModelOf, type ModelKey } from './models/table';
@@ -538,7 +538,7 @@ export function createGalleryStage(assets: Assets, initial: { pitch: number; yaw
       let inView = 0;
       if (torch) {
         const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
-        const sel = selectLights([...staticCands(field, t), ...pass.out.lights], lightView(fp, cam, maxHeight(map)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap));
+        const sel = selectLights([...staticCands(field, t), ...pass.out.lights], lightView(fp, cam, viewTop(map, fp, cam)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
         casters = selectCasters(fo.casters, lights, Math.min(CASTER_CAP, c.params.ccap));

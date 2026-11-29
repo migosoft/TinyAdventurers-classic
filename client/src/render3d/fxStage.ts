@@ -3,7 +3,6 @@
 // A group of rows is shown side by side; the page runs them through `galleryFrame`, `Figures3d.frame` and the same `Effects3d.frame`
 // as a run (`FxPass`). The clock is the page's own: `&t=<s>` pins it (the same picture again), `&fx=<group>` picks the group,
 // `Slow` runs it five times slower, `Cast now` restarts every row. Each later task of #308 adds its rows to `FX_ROWS`.
-import { maxHeight } from './heights';
 import { ANIM, EFFECT, EFFECT_LOOK, FLAG, KIND, LIGHT_KIND, RUNE_LOOK, SIDE, TILE_ID } from '../generated/defs';
 import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
@@ -21,7 +20,7 @@ import { Figures3d } from './figures';
 import { galleryFrame, galleryInit } from './galleryStage';
 import { MOVE_KEYS, type Host, type Stage, type StageCtx } from './host';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient } from './light';
-import { assignSkips,CASTER_CAP, footprint, lightView, selectCasters, selectLights, staticCands, type Cand } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lightView, viewTop, selectCasters, selectLights, staticCands, type Cand } from './lights';
 import { seenOpeners } from './openers';
 import type { R3dParams } from './params';
 import { seeLook } from './seeThrough';
@@ -529,8 +528,8 @@ export function createFxStage(assets: Assets, p: R3dParams, search: string, host
       c.timer.lap('cards');
       let lights: Cand[] = [];
       if (game) {
-        const cands = [...staticCands(field, t), ...pass.out.lights];
-        lights = selectLights(cands, lightView(footprint(cam, c.plan.halfW, c.plan.halfH), cam, maxHeight(map)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap)).list as Cand[];
+        const cands = [...staticCands(field, t), ...pass.out.lights], fpv = footprint(cam, c.plan.halfW, c.plan.halfH);
+        lights = selectLights(cands, lightView(fpv, cam, viewTop(map, fpv, cam)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap)).list as Cand[];
       }
       const casters = game ? selectCasters(fo.casters, lights, Math.min(CASTER_CAP, c.params.ccap)) : [];
       assignSkips(lights, casters);

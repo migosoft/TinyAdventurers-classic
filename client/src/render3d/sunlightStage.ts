@@ -4,7 +4,6 @@
 // The page keeps its own `SunLook` (the shared `sunLook` stays the run's). Keys: 2 second crack, R reroll (new ids, so new looks),
 // V vary on/off. URL: second=1, vary=0 and, with vary=0, shape, patch, slant, from, clouds, often, height, style, rays, glow;
 // `shafts=0` turns the shafts off. WASD pans a free camera.
-import { maxHeight } from './heights';
 import { ANIM, CONST, KIND, LIGHT, LIGHT_KIND, SIDE } from '../generated/defs';
 import { LightField } from '../game/light';
 import { DEFAULT_HAZE } from '../game/sightField';
@@ -22,7 +21,7 @@ import { Figures3d } from './figures';
 import { galleryFrame, galleryInit } from './galleryStage';
 import { MOVE_KEYS, type Host, type Stage, type StageCtx } from './host';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient, stoneClear } from './light';
-import { assignSkips,CASTER_CAP, footprint, lightView, selectCasters, selectLights, staticCands, torchOf } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lightView, viewTop, selectCasters, selectLights, staticCands, torchOf } from './lights';
 import { MIST } from './mist';
 import { seenOpeners } from './openers';
 import type { R3dParams } from './params';
@@ -175,8 +174,8 @@ export function createSunlightStage(assets: Assets, p: R3dParams, search: string
       let cracks: Crack[] = [];
       if (game) {
         // The cracks the viewer sees (as runView3d), and the torch and the bounce fill of each crack as lights.
-        cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, look, maxHeight(map)).map((l) => crackOf(l, look, c.now, maxHeight(map)));
-        const sel = selectLights(staticCands(field, c.now, look), lightView(fp, cam, maxHeight(map)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
+        cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, look, viewTop(map, fp, cam)).map((l) => crackOf(l, look, c.now, viewTop(map, fp, cam)));
+        const sel = selectLights(staticCands(field, c.now, look), lightView(fp, cam, viewTop(map, fp, cam)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
       }

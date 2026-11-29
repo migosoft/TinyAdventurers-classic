@@ -38,6 +38,9 @@ export const STONE_ROWS: string[] = [
   '######################################################################',
 ];
 
+/** The laid hall's floor: rows 3 to 15, columns 30 to 50 (the `&hallh=` page lifts its walls, #454). */
+export const STONE_HALL = { x: 30, z: 3, w: 21, h: 13 } as const;
+
 /** Columns left of this are rock, the rest laid: the border falls inside the passage (x 18..29, three rows wide as the game's corridors are). */
 export const BORDER_X = 24;
 

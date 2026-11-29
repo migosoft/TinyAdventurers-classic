@@ -3,7 +3,6 @@
 // beside the lava pool on a free light, without a torch model), a lava pool, a fireball, a frost bolt and an explosion flash. The lights go through
 // the run's own light-list functions (lights.ts): the static field, the moving lights, the choice for the shader's slots, the lava
 // texels. A knight walks a loop past the pillars so its shadow can be seen. V cycles the viewer's darkvision 0 / 50 / 100 %.
-import { maxHeight } from './heights';
 import { ANIM, CONST, KIND, LIGHT, LIGHT_KIND, SIDE } from '../generated/defs';
 import { nextDarkvision } from '../game/darkvisionSteps';
 import { LightField } from '../game/light';
@@ -22,7 +21,7 @@ import { rng } from './fx/rand';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient, stoneClear } from './light';
 import { CRACK_CAP, crackOf, selectCracks, type Crack } from './air/cracks';
 import { sunLook } from '../game/sunmath';
-import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, movingCands, selectCasters, selectLights, staticCands } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, viewTop, movingCands, selectCasters, selectLights, staticCands } from './lights';
 import { seenOpeners } from './openers';
 import { seeLook } from './seeThrough';
 import { MIST } from './mist';
@@ -175,11 +174,11 @@ export function createLightsStage(assets: Assets, p: R3dParams, search: string, 
       const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
       if (game) {
         const cands = [...staticCands(field, t), ...movingCands(movingAt(t), [], () => null, t)];
-        const sel = selectLights(cands, lightView(fp, cam, maxHeight(map)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
+        const sel = selectLights(cands, lightView(fp, cam, viewTop(map, fp, cam)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
         // Only the cracks the viewer sees (as runView3d); the mask is up to date above.
-        cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, sunLook, maxHeight(map)).map((l) => crackOf(l, sunLook, c.now, maxHeight(map)));
+        cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, sunLook, viewTop(map, fp, cam)).map((l) => crackOf(l, sunLook, c.now, viewTop(map, fp, cam)));
         if (field.version !== lavaVersion) {
           lavaVersion = field.version;
           lava = new Float32Array(map.w * map.h * 4);

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CONST, TILE_ID } from '../generated/defs';
 import { TileMap, wallTopsOf } from '../sim/map';
-import { floorAt, heightAt, heightBytes, maxHeight, topIn, wallOf, wallhParam, withHeight } from './heights';
+import { floorAt, heightAt, heightBytes, maxHeight, topIn, wallOf, wallhParam, hallhParam, withHall, withHeight } from './heights';
 import { parseMap } from './demoMap';
+import { HALL_H, HALL_W, WALL, hallMap } from './lichStage';
+import { STONE_HALL, stoneMap } from './stone/stoneMap';
 
 const grid = (rows: string[], h: number) => {
   const tiles = Uint8Array.from(rows.join(''), (c) => (c === '#' ? TILE_ID.Wall : TILE_ID.Floor));
@@ -75,5 +77,37 @@ describe('heights', () => {
   it('heightBytes copies wall_top', () => {
     expect(heightBytes(parseMap(['#.']))).toEqual(new Uint8Array([CONST.WALL_TOP, 0]));
     expect(heightBytes(grid(['#.'], 3))).toEqual(new Uint8Array([48, 0]));
+  });
+});
+
+describe('withHall (#454)', () => {
+  const hall = { x: WALL, z: WALL, w: HALL_W, h: HALL_H };
+  it('hallhParam reads hallh as wallh reads wallh', () => {
+    expect(hallhParam(new URLSearchParams('hallh=12'))).toBe(12);
+    expect(hallhParam(new URLSearchParams('hallh=0'))).toBeUndefined();
+    expect(hallhParam(new URLSearchParams('wallh=12'))).toBeUndefined();
+  });
+  it('no hallh: the map itself', () => {
+    const m = hallMap([]);
+    expect(withHall(m, undefined, hall)).toBe(m);
+  });
+  it('lifts the hall\'s ring and filler and leaves the floor', () => {
+    const m = withHall(hallMap([]), 12, hall);
+    expect(m.maxTop).toBe(192);
+    expect(heightAt(m, 0, 0)).toBe(12);
+    expect(heightAt(m, 1, 10)).toBe(12);
+    expect(heightAt(m, WALL + HALL_W, 10)).toBe(12);
+    expect(heightAt(m, 10, 10)).toBe(0);
+    expect(heightAt(m, 5, 5)).toBe(0);
+  });
+  it('on the stone map the passages\' and the room below\'s walls stay 2', () => {
+    const m = withHall(stoneMap(), 12, STONE_HALL);
+    expect(heightAt(m, STONE_HALL.x, STONE_HALL.z - 1)).toBe(12);
+    expect(heightAt(m, 30, 16)).toBe(12);
+    expect(heightAt(m, 25, 7)).toBe(2);
+    expect(heightAt(m, 25, 12)).toBe(2);
+    expect(heightAt(m, 29, 20)).toBe(2);
+    expect(heightAt(m, 43, 20)).toBe(2);
+    expect(heightAt(m, 36, 16)).toBe(0);
   });
 });

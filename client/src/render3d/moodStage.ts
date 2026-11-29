@@ -5,7 +5,6 @@
 // its switches (dust, smoke, embers, haze, drips, stir, draft) and `respawn` are the params, the panel shows Stir and Draft.
 // The pool's water (#345) is the run's too (`Water3d`, ripples only: the drips that land ring it); `window.__r3d.ripples` is the live count.
 // WASD pans a free camera.
-import { maxHeight } from './heights';
 import { ANIM, CONST, KIND, LIGHT_KIND, SIDE } from '../generated/defs';
 import type { MovingLight } from '../generated/MovingLight';
 import { LightField } from '../game/light';
@@ -27,7 +26,7 @@ import { galleryFrame, galleryInit } from './galleryStage';
 import { MOVE_KEYS, type Host, type Stage, type StageCtx } from './host';
 import { parseLights } from './lightsStage';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient, stoneClear } from './light';
-import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, movingCands, selectCasters, selectLights, staticCands, torchOf } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, viewTop, movingCands, selectCasters, selectLights, staticCands, torchOf } from './lights';
 import { MIST } from './mist';
 import { seenOpeners } from './openers';
 import { reflects, shimmers, type R3dParams } from './params';
@@ -196,7 +195,7 @@ export function createMoodStage(assets: Assets, p: R3dParams, search: string, ho
       let inView = 0;
       if (game) {
         const cands = [...staticCands(field, t), ...movingCands(moving, [], () => null, t)];
-        const sel = selectLights(cands, lightView(fp, cam, maxHeight(map)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
+        const sel = selectLights(cands, lightView(fp, cam, viewTop(map, fp, cam)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
       }

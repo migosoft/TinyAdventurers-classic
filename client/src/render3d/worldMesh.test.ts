@@ -90,6 +90,17 @@ function checkFaces(rows: string[]) {
   expect(faces.length).toBe(seen);
 }
 
+describe('chunk bounds (#454)', () => {
+  it('a chunk without tall cells reaches 2, the hall\'s chunk 12', () => {
+    const w = CHUNK * 2, tiles = new Uint8Array(w * CHUNK).fill(TILE_ID.Floor), wt = new Uint8Array(w * CHUNK);
+    tiles[0] = TILE_ID.Wall; wt[0] = 32;
+    tiles[CHUNK + 1] = TILE_ID.Wall; wt[CHUNK + 1] = 192;
+    const m = new TileMap(w, CHUNK, tiles, wt);
+    expect(buildChunk(m, false, 0, 0).max[1]).toBe(2);
+    expect(buildChunk(m, false, 1, 0).max[1]).toBe(12);
+  });
+});
+
 describe('buildChunk', () => {
   it('a floor cell is floor at or just below y 0, its tops facing up', () => {
     const q = tris(whole(['.']));

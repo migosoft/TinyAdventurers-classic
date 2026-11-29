@@ -1,10 +1,10 @@
-import { CONST } from '../generated/defs';
+import { CONST, TILE_ID } from '../generated/defs';
 import { TileMap, wallTopsOf } from '../sim/map';
 
 /** The height texture stores wall_top (sixteenths of a tile) in an 8-bit channel; the shader reads r * HEIGHT_SCALE. */
 export const HEIGHT_SCALE = 255 / 16;
 
-/** The tallest wall of the map in tiles; everything outside the map counts as this. */
+/** The tallest wall of the map in tiles: `raised`'s bound and the woodland's lighting top. Everything else asks `topIn` for its own part of the map (#454); outside the map a wall is the ordinary one's (`heightAt`). */
 export function maxHeight(map: TileMap): number {
   return map.maxTop / 16;
 }
@@ -41,13 +41,48 @@ export function wallOf(l: { x: number; y: number; wall: number }): { x: number; 
   return { x: l.x + 0.5, z: l.y + 0.5, nx: 0, nz: 0 };
 }
 
-/** `&wallh=<tiles>` on a dev page: a number above 0 and at most 255/16 (the byte's range), else undefined. */
-export function wallhParam(q: URLSearchParams): number | undefined {
-  const v = q.get('wallh'), n = v === null || v === '' ? NaN : Number(v);
+/** A height in tiles from the query key: a number above 0 and at most 255/16 (the byte's range), else undefined. */
+function heightParam(q: URLSearchParams, key: string): number | undefined {
+  const v = q.get(key), n = v === null || v === '' ? NaN : Number(v);
   return Math.round(n * 16) >= 1 && n <= 255 / 16 ? n : undefined;
+}
+
+/** `&wallh=<tiles>` on a dev page (every wall). */
+export function wallhParam(q: URLSearchParams): number | undefined {
+  return heightParam(q, 'wallh');
+}
+
+/** `&hallh=<tiles>` on a dev page (the boss hall's walls, #454). */
+export function hallhParam(q: URLSearchParams): number | undefined {
+  return heightParam(q, 'hallh');
 }
 
 /** The map with every wall at `wallh` tiles: a dev page calls it once its tiles are final (the returned map carries fixed bytes, so a later `set()` leaves them stale). No `wallh`: the map itself. */
 export function withHeight(map: TileMap, wallh: number | undefined): TileMap {
   return wallh === undefined ? map : new TileMap(map.w, map.h, map.tiles, wallTopsOf(map.tiles, wallh));
+}
+
+/**
+ * The map with the boss hall's walls at `hallh` tiles, the server's rule (`Map::raise_hall`): a Wall cell within Chebyshev distance 1 of the hall rect
+ * (the rect's own pillars too) and filler (a Wall with no open cell within 1 other than the hall's: the dev maps have no Void) within 4 are lifted; other walls and all floor keep their bytes.
+ * Call it after `withHeight`. No `hallh`: the map itself.
+ */
+export function withHall(map: TileMap, hallh: number | undefined, hall: { x: number; z: number; w: number; h: number }): TileMap {
+  if (hallh === undefined) return map;
+  const wt = map.wallTop.slice(), top = Math.round(hallh * 16);
+  const dist = (x: number, z: number): number => Math.max(hall.x - x, 0, x - (hall.x + hall.w - 1), hall.z - z, 0, z - (hall.z + hall.h - 1));
+  const open = (x: number, z: number): boolean => {
+    const t = map.get(x, z);
+    return t !== TILE_ID.Wall && t !== TILE_ID.Void && dist(x, z) > 0;
+  };
+  for (let z = 0; z < map.h; z++) {
+    for (let x = 0; x < map.w; x++) {
+      const t = map.get(x, z), d = dist(x, z);
+      if ((t !== TILE_ID.Wall && t !== TILE_ID.Void) || d > 4) continue;
+      let filler = true;
+      for (let k = 0; k < 9 && filler; k++) filler = !open(x + (k % 3) - 1, z + Math.floor(k / 3) - 1);
+      if (d <= 1 || filler) wt[z * map.w + x] = top;
+    }
+  }
+  return new TileMap(map.w, map.h, map.tiles, wt);
 }

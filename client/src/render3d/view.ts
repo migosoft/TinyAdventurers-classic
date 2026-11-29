@@ -33,7 +33,7 @@ import {
 import type { StoneField } from './stone/field';
 import { sharpCopyNode } from './sharpCopy';
 import { snapGround, viewRay, type Cam } from './camera';
-import { floorAt as cutFloorAt, heightBytes, maxHeight } from './heights';
+import { floorAt as cutFloorAt, heightBytes, maxHeight, topIn } from './heights';
 import type { TileMap } from '../sim/map';
 import type { Dynamic, Quads } from './cards';
 import type { SightMask } from './sightmask';
@@ -425,6 +425,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const groundStart = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat, UnsignedByteType);
   pixelTexture(groundStart);
   const aw = assets.image.naturalWidth, ah = assets.image.naturalHeight;
+  // The sun march's `top` stays the map's tallest wall: only the woodland has a sun (`sun: world.painted`) and it has no hall (#454).
   const lighting = makeLighting(heights, { w: map.w, h: map.h, top: maxHeight(map) }, atlas, { sun: world.painted, plants: !!world.cove });
   // The see-through mask: a quarter of the scene's size, half floats (red: opening strength, green: depth, alpha: coverage), linear so the
   // discs' soft edges stay soft; resized in place (`setSize` keeps the texture object the wall shader holds).
@@ -634,7 +635,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
     const i = cz * nx + cx;
     dropChunk(worldChunks, i);
     const c = buildChunk(map, world.painted, cx, cz, kit);
-    if (c.world.count > 0) worldChunks[i] = makeChunkMesh(c.world, cx, cz, maxHeight(map));
+    if (c.world.count > 0) worldChunks[i] = makeChunkMesh(c.world, cx, cz, topIn(map, cx * CHUNK, cz * CHUNK, cx * CHUNK + CHUNK, cz * CHUNK + CHUNK));
     dropChunk(dipChunks, i);
     const d = buildDipChunk(map, world.painted, cx, cz, kit.plan);
     if (d) dipChunks[i] = makeDipMesh(d);
@@ -681,12 +682,18 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   };
   const boxesOfWater = (): GroundBox[] => (waterBoxes ??= boxesOf(waterChunks));
   const boxesOfLava = (): GroundBox[] => (lavaBoxes ??= boxesOf(lavaChunks));
-  // The ceiling only the mirror pass draws (#345): one quad over the map at the walls' height, facing down. A painted map has none: its water (#360) mirrors the sky where the mirror pass drew nothing.
+  // The ceiling only the mirror pass draws (#345): one quad per chunk at its tallest wall (none where it has none), facing down. A painted map has none: its water (#360) mirrors the sky where the mirror pass drew nothing.
   const ceilingMat = world.painted || maxHeight(map) === 0 ? null : ceilingMaterial(lighting, sight);
   let ceiling: Mesh | null = null;
   if (ceilingMat) {
-    const g = new BufferGeometry(), top = maxHeight(map);
-    g.setAttribute('position', new BufferAttribute(new Float32Array([0, top, 0, map.w, top, 0, map.w, top, map.h, 0, top, 0, map.w, top, map.h, 0, top, map.h]), 3));
+    const g = new BufferGeometry(), quads: number[] = [];
+    for (let cz = 0; cz < nz; cz++) {
+      for (let cx = 0; cx < nx; cx++) {
+        const x0 = cx * CHUNK, z0 = cz * CHUNK, x1 = Math.min(map.w, x0 + CHUNK), z1 = Math.min(map.h, z0 + CHUNK), top = topIn(map, x0, z0, x1, z1);
+        if (top > 0) quads.push(x0, top, z0, x1, top, z0, x1, top, z1, x0, top, z0, x1, top, z1, x0, top, z1);
+      }
+    }
+    g.setAttribute('position', new BufferAttribute(new Float32Array(quads), 3));
     ceiling = new Mesh(g, ceilingMat);
     ceiling.frustumCulled = false;
     ceiling.layers.set(CEILING_LAYER);

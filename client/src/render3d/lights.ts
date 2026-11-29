@@ -9,7 +9,7 @@ import { cloudAt, lookFor, sunLook, type SunLook } from '../game/sunmath';
 import type { EntState } from '../game/world';
 import type { TileMap } from '../sim/map';
 import { groundAt, type Cam } from './camera';
-import { wallOf } from './heights';
+import { maxHeight, topIn, wallOf } from './heights';
 import type { Light } from './light';
 import { flameMid } from './torch/torch';
 import { CRYSTAL_RATE, CRYSTAL_STAND, CRYSTAL_Y } from './stone/crystals';
@@ -177,6 +177,12 @@ export function raised(fp: Footprint, cam: Cam, top: number): Footprint {
  */
 export function lightView(fp: Footprint, cam: Cam, top: number): Footprint {
   return raised(fp, cam, top);
+}
+
+/** The tallest wall in the ground the screen can show (the footprint raised by the map's tallest wall, then the cells it covers): one value per frame for `lightView` and the cracks. */
+export function viewTop(map: TileMap, fp: Footprint, cam: Cam): number {
+  const r = raised(fp, cam, maxHeight(map));
+  return topIn(map, Math.floor(r.x0), Math.floor(r.z0), Math.ceil(r.x1), Math.ceil(r.z1));
 }
 
 /** The lights that reach the footprint (reach = radius + `LIGHT_MARGIN`), most important first, at most `cap`; `inView` counts all that reach. */

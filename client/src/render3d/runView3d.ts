@@ -1,7 +1,6 @@
 // The 3D view of a run (#302): a `RunView` for the run session. The camera follows the own hero (or the spectated
 // teammate) or flies free, the figures and shots are cards (`Figures3d`), and the lights come from the page's parameters. The three.js
 // `View` comes and goes (a lost device), so it is attached and detached from outside.
-import { maxHeight } from './heights';
 import type { FrameBounds } from '../game/anim/pose';
 import { settleOwnAim } from '../run/aim';
 import { dir8 } from '../run/input';
@@ -38,7 +37,7 @@ import { brushFrame } from './brushRun';
 import type { AirMover, AirShot } from '../game/airTypes';
 import { CRACK_CAP, crackOf, selectCracks, type Crack } from './air/cracks';
 import { sunLook } from '../game/sunmath';
-import { assignSkips,footprint, lavaTexels, lightView, movingCands, selectCasters, selectLights, staticCands, torchOf, type Carrier, type ShadowCaster } from './lights';
+import { assignSkips,footprint, lavaTexels, lightView, viewTop, movingCands, selectCasters, selectLights, staticCands, torchOf, type Carrier, type ShadowCaster } from './lights';
 import { R3D_SYSTEMS, fxLine, lightLines, skyLines, stoneLine, treeLine } from './stats';
 import { SkyClock, hourLabel, mistInputs, ovalOf, sky, startHour, sunFrame, waterSky, type Sky } from './sun';
 import { CoverField } from './cover/coverField';
@@ -510,7 +509,7 @@ export class RunView3d implements RunView {
         ...(this.cove ? this.cove.lights(c.now) : []),
         ...this.fxPass.out.lights,
       ];
-      const sel = selectLights(cands, lightView(fp, cam, maxHeight(this.map)), focus, c.params.lcap);
+      const sel = selectLights(cands, lightView(fp, cam, viewTop(this.map, fp, cam)), focus, c.params.lcap);
       lights = sel.list;
       casters = selectCasters(fo.casters, lights, c.params.ccap);
       assignSkips(lights, casters);
@@ -528,7 +527,7 @@ export class RunView3d implements RunView {
     this.seen = seenOpeners(fo.openers, this.sightFor(f), this.hidden);
     c.timer.lap('sight');
     // The dungeon's sunlight through the ceiling (#307): the Daylight lights the viewer sees now (this frame's mask), as their cracks. A woodland and the work light have none.
-    if (!work && !skyNow) cracks = selectCracks(this.field, fp, c.params.sight ? this.mask : null, CRACK_CAP, sunLook, maxHeight(this.map)).map((l) => crackOf(l, sunLook, c.now, maxHeight(this.map)));
+    if (!work && !skyNow) cracks = selectCracks(this.field, fp, c.params.sight ? this.mask : null, CRACK_CAP, sunLook, viewTop(this.map, fp, cam)).map((l) => crackOf(l, sunLook, c.now, viewTop(this.map, fp, cam)));
     const air = this.airFrame(f, c, fp, lights, cracks, !!skyNow);
     // The figures that walk past plants (#331): after the air, which collected the movers; `hidden` is final.
     const brush = brushFrame(this.brushTracker, f, this.airMovers, this.hidden, cam);

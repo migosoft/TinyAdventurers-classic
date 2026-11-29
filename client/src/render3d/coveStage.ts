@@ -1,7 +1,6 @@
 // The stage of the ?r3d=cove page (#329): the nymph's cove in the 3D view, no server, no login. A dark stone room of the real cove's size with
 // the trunk tile at its middle, the cove's willow and bushes as grown trees with their shadows, its five suns' cracks, its tufts and ferns as bushels in the ground cover (with moss in the room), its seven pixies, two wall
 // torches and a knight to walk with WASD, with the sight on. There is no sun, but the cove's five suns show as cracks in the ceiling; the trees are lit by the torches, the pixies, the cracks and the base light, and cast real shadows.
-import { maxHeight } from './heights';
 import type { CoveInfo } from '../generated/CoveInfo';
 import { ANIM, CONST, KIND, LEAF_PALETTE, LIGHT, LIGHT_KIND, SIDE, TILE_ID } from '../generated/defs';
 import { LightField } from '../game/light';
@@ -21,7 +20,7 @@ import { Figures3d } from './figures';
 import { galleryFrame, galleryInit } from './galleryStage';
 import { MOVE_KEYS, type Stage, type StageCtx } from './host';
 import { LIGHT_CAP, dungeonAmbient, stoneClear } from './light';
-import { assignSkips, CASTER_CAP, footprint, lightView, selectCasters, selectLights, staticCands } from './lights';
+import { assignSkips, CASTER_CAP, footprint, lightView, viewTop, selectCasters, selectLights, staticCands } from './lights';
 import { CRACK_CAP, crackOf, selectCracks } from './air/cracks';
 import { sunLook } from '../game/sunmath';
 import { MIST } from './mist';
@@ -166,12 +165,12 @@ export function createCoveStage(assets: Assets, p: R3dParams, search = ''): Stag
       c.timer.lap('plants');
 
       const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
-      const sel = selectLights([...staticCands(field, seconds), ...cove.lights(seconds)], lightView(fp, cam, maxHeight(map)), { x: knight.x, z: knight.z }, Math.min(LIGHT_CAP, params.lcap));
+      const sel = selectLights([...staticCands(field, seconds), ...cove.lights(seconds)], lightView(fp, cam, viewTop(map, fp, cam)), { x: knight.x, z: knight.z }, Math.min(LIGHT_CAP, params.lcap));
       const lights = sel.list;
       const casters = selectCasters(fo.casters, lights, Math.min(CASTER_CAP, params.ccap));
       assignSkips(lights, casters);
       // The cracks of the suns the knight sees, and the plants' shadow tiles: the feet the mask hides cast nothing, as in a run.
-      const cracks = selectCracks(field, fp, params.sight ? mask : null, CRACK_CAP, sunLook, maxHeight(map)).map((l) => crackOf(l, sunLook, c.now, maxHeight(map)));
+      const cracks = selectCracks(field, fp, params.sight ? mask : null, CRACK_CAP, sunLook, viewTop(map, fp, cam)).map((l) => crackOf(l, sunLook, c.now, viewTop(map, fp, cam)));
       const plants = cove.plants();
       const size = plantShadowOf(params);
       const plantShadows = size ? { plants, hidden: params.sight ? plants.filter((b) => hiddenAt(mask, b.x, b.z)) : [], ...size } : null;

@@ -9,7 +9,7 @@
 // `Figures3d.frame` in ms: seeded with the first sample after 30 frames of warm-up, exponential afterwards). `&at=` without `&t=` pins the page at 3 s.
 //
 // The hall itself (its map, torches, knight, frame loop and pinned replay) is `createHallStage`, which the demon's page shares (#379).
-import { maxHeight, wallhParam, withHeight } from './heights';
+import { hallhParam, wallhParam, withHall, withHeight } from './heights';
 import { ANIM, EFFECT, FLAG, KIND, LIGHT_KIND, SIDE, TILE_ID } from '../generated/defs';
 import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
@@ -31,7 +31,7 @@ import { MOVE_KEYS, type Host, type Stage, type StageCtx } from './host';
 import { parseMap } from './demoMap';
 import { LAVA_SEED, Lava3d, type LavaIn } from './lava/lava';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient } from './light';
-import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, selectCasters, selectLights, staticCands, type Cand } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, viewTop, selectCasters, selectLights, staticCands, type Cand } from './lights';
 import { actPeriod, LICH_ACTS, lichAct, type LichAct } from './lichScript';
 import { seenOpeners } from './openers';
 import type { PageButton } from './panel';
@@ -237,7 +237,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
       const dynamic: Dynamic = { cards: quadsOf(fo.cards), ghosts: quadsOf(fo.ghosts), decals: quadsOf(fo.decals), shadows: shadowsOf(fo.shadows), glows: glowsOf(fo.glows) };
       c.timer.lap('cards');
       let lights: Cand[] = [];
-      if (game) lights = selectLights([...staticCands(field, clock), ...pass.out.lights], lightView(fp, cam, maxHeight(map)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap)).list as Cand[];
+      if (game) lights = selectLights([...staticCands(field, clock), ...pass.out.lights], lightView(fp, cam, viewTop(map, fp, cam)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap)).list as Cand[];
       const casters = game ? selectCasters(fo.casters, lights, Math.min(CASTER_CAP, c.params.ccap)) : [];
       assignSkips(lights, casters);
       c.timer.lap('lights');
@@ -306,7 +306,7 @@ export function createLichStage(assets: Assets, p: R3dParams, search: string, ho
   /** Seconds of the act's loop at page time `t`: `&at=` pins it to the pinned time's end (the replay passes the release), else it runs from the act's start. */
   const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
 
-  return createHallStage(assets, p, withHeight(lichMap(), wallhParam(new URLSearchParams(search))), {
+  return createHallStage(assets, p, withHall(withHeight(lichMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
     name: 'lich', picture: builtOf(KIND.Lich)!.picture, at: lich, pin,
     buttons: (now) => [
       ...LICH_ACTS.filter((a) => a !== 'glide').map((a) => ({ name: NAMES[a], pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONST, TILE_ID } from '../generated/defs';
 import { TileMap, wallTopsOf } from '../sim/map';
 
-import { FIELD_EDGE, FIELD_FILL, overLayer, type Ops, buildField, sealedCells } from './fieldMesh';
+import { FIELD_EDGE, FIELD_FILL, overLayer, type Ops, buildField, fieldTop, sealedCells } from './fieldMesh';
 
 /** The wall height every test map is built with (the server's default). */
 const WALL_H = CONST.WALL_TOP / 16;
@@ -39,6 +39,18 @@ describe('fieldMesh', () => {
     const ys = Array.from({ length: f.count }, (_, i) => f.position[i * 3 + 1]);
     expect(Math.max(...ys)).toBe(4);
     for (let i = 0; i < f.count; i++) expect(f.y01[i]).toBeCloseTo(ys[i] / 4, 6);
+  });
+  it('a sealed cell is as tall as its tallest neighbour (#454)', () => {
+    // door under a 12-tile wall, a floor to its sides; and a door between 2-tile walls
+    const t = new Uint8Array(5 * 3).fill(TILE_ID.Floor), wt = new Uint8Array(15);
+    t[1] = TILE_ID.Wall; wt[1] = 192; t[6] = TILE_ID.DoorClosed;
+    t[3] = TILE_ID.Wall; wt[3] = 32; t[13] = TILE_ID.Wall; wt[13] = 32; t[8] = TILE_ID.DoorClosed;
+    const m = new TileMap(5, 3, t, wt);
+    expect(fieldTop(m, 1, 1)).toBe(12);
+    expect(fieldTop(m, 3, 1)).toBe(2);
+    const f = buildField(m), ys = Array.from({ length: f.count }, (_, i) => f.position[i * 3 + 1]);
+    expect(Math.max(...ys)).toBe(12);
+    expect(ys.filter((y) => y === 2).length).toBeGreaterThan(0);
   });
   it('a map with no walls has no NaN in y01', () => {
     const t = new Uint8Array(4).fill(TILE_ID.DoorClosed);

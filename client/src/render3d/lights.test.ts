@@ -8,7 +8,7 @@ import { TileMap } from '../sim/map';
 import { project, type Cam } from './camera';
 import { wallOf } from './heights';
 import { flameMid } from './torch/torch';
-import { CARRY_PX, BOUNCE_GAIN, BOUNCE_Y, FLASH_Y, LIGHT_MARGIN, assignSkips, selectCasters, type ShadowCaster, footprint, lavaTexels, lightView, lightFlicker, lightRgb, movingCands, selectLights, staticCands, type Cand } from './lights';
+import { CARRY_PX, BOUNCE_GAIN, BOUNCE_Y, FLASH_Y, LIGHT_MARGIN, assignSkips, selectCasters, type ShadowCaster, footprint, lavaTexels, lightView, viewTop, lightFlicker, lightRgb, movingCands, selectLights, staticCands, type Cand } from './lights';
 
 /** The wall height every test map is built with (the server's default). */
 const WALL_H = CONST.WALL_TOP / 16;
@@ -346,5 +346,19 @@ describe('selectCasters and assignSkips', () => {
     const slots = [caster(4, 0, 0), caster(7, 0, 0), caster(9, 0, 0)];
     assignSkips(lights, slots);
     expect(lights.map((l) => l.skip)).toEqual([1, 2, -1, -1]);
+  });
+});
+
+describe('viewTop (#454)', () => {
+  // 60 x 10 floor with a 12-tile block at x 50..53
+  const tiles = new Uint8Array(600).fill(TILE_ID.Floor);
+  const wt = new Uint8Array(600);
+  for (let z = 0; z < 10; z++) for (let x = 50; x < 54; x++) { tiles[z * 60 + x] = TILE_ID.Wall; wt[z * 60 + x] = 192; }
+  tiles[5] = TILE_ID.Wall; wt[5] = 32;
+  const map = new TileMap(60, 10, tiles, wt);
+  it('is the local top: 2 far from the tall block, 12 once the raised footprint reaches it', () => {
+    const near = { x: 3, z: 5, pitch: Math.PI / 3, yaw: 0 }, far = { x: 46, z: 5, pitch: Math.PI / 3, yaw: 0 };
+    expect(viewTop(map, footprint(near, 8, 4), near)).toBe(2);
+    expect(viewTop(map, footprint(far, 8, 4), far)).toBe(12);
   });
 });
