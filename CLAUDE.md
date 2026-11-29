@@ -71,13 +71,7 @@ Lasting rules that are not one issue's business. Feature-specific decisions live
 - **Debug accounts** (2026-10-24, #151): only accounts the admin marks in `/admin` can use debug; they play only with each other; debug runs bank; unmarking wipes the account's progress. No `ALLOW_DEBUG`, no `?debug`, no URL boss preselect. Inside a debug run F9 switches only immortality.
 - **Facing is left/right only** (the pack has no up/down frames); the code keeps a `Dir` hook.
 - **Minions are never tinted:** raised skeletons and summoned imps look like the ordinary ones.
-- **Demon dungeon:** imps (ranged, claw up close) and chorts (melee, a bolt from afar) replace skeletons; summoners (red robe, summon imps) replace necromancers.
-- **Mimics hop after the players**, and their reveal animation stays.
-- **Boss halls** have chasms, and no door: a shimmering, semi-transparent blue force field appears when the party is inside.
-- **Ogre mini-boss:** one per run in every dungeon, roaming a deeper room; a wide HP bar instead of a boss bar; a blue debug path to it.
-- **Coins** are a second currency.
-- **Melee:** weapons are drawn small (0.6×); a swoosh at the real damage reach replaces the visible full swing. Melee reach is unchanged on the server.
-- **Walls** are full 3D blocks: a top, and a face of laid or natural stone on every side that borders a lower cell (`client/src/render3d/heights.ts`, `worldMesh.ts`, `stone/`).
+- **No game rules here** (the user, 2026-10-31 and 2026-11-29): mechanics, numbers, enemy rosters and level contents live in the code and its tests, documented in TECHNICAL.md and PLAYER_GUIDE.md. This file keeps only working principles like the ones above.
 - **No miniature bases** under figures; they stand on a soft ground shadow (a floor ellipse under each figure, `pushShadow` in `client/src/render3d/cards.ts`).
 
 ### Art
@@ -92,22 +86,6 @@ Lasting rules that are not one issue's business. Feature-specific decisions live
 - **Database:** PostgreSQL in its own container. Relational identity, progression as one versioned JSONB document per character: change the `Progress` struct, not the schema. No cache layer (Valkey etc.) until there are several game servers. Stored data is not critical yet (not in production use): it may be dropped instead of migrated.
 - **Licences:** OSI open-source licences for infrastructure (MongoDB's SSPL was rejected).
 - **Security:** the server is authoritative; never accept progress values from the client. Sessions are HMAC-signed cookies backed by the database.
-
-### Plan 4 rulings (approved with the plan, confirmed by the user 2026-10-22)
-1. Improvements apply to the equipped version from either source and stack with the item's mods.
-2. Unbreakable: +4 CON for every save only (not HP, speed or prices).
-3. Run-time keystones count the hero's own hits (not effect ticks, not the wolf).
-4. Pyromancer and Deep Winter scale by the damage type's share of the hit.
-5. Berserker: below 50 % HP, damage x1.25, cooldowns ÷ 1.25, every resistance −0.10 (also below 0).
-6. Deadeye: hits of abilities with `ranged: true`; Slowed, Chilled, Entangled or Sleep targets.
-7. Radiant: Innate-category abilities; Undead or Demon races; the new Radiant light.
-8. Build changes are refused during a run and while Ready.
-9. `SetLoadout` stores any pick that fits its slot; the sheet reports the rest; Ready and Start refuse it.
-10. Equip moves items between the inventory and a slot; starters are ordinary items.
-11. Respec unequips items the build can no longer wear.
-12. Unknown ids in a stored document are dropped with a warning.
-13. The debug flag stays (whole class pool, Attribute lift), on top of the real build; `DebugGrantItem`. Debug runs bank (#151).
-14. Admin statistics count tree nodes bought.
 
 ## Environment (this machine)
 
