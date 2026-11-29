@@ -130,17 +130,22 @@ fn ability_of(run: &Run, pi: usize, id: AbilityId) -> Option<crate::sheet::Resol
 /// Ends the hero's ritual: it starts the cooldown at `share` of the full one and drops the channel pose.
 fn end(run: &mut Run, pi: usize, a: Option<crate::sheet::ResolvedAbility>, share: f64) {
     let p = &mut run.players[pi];
-    if let Some(a) = a {
+    let mut started = None;
+    if let Some(a) = &a {
         let cd = super::keystones::cooldown(p, a.cooldown) * share;
         if crate::defs::abilities::def(a.id).slot == crate::defs::abilities::AbilitySlot::Primary {
             p.cd1 = cd;
         } else {
             p.cd2 = cd;
         }
+        started = Some(cd);
     }
     if p.anim == Anim::Channel {
         p.anim = Anim::Idle;
         p.anim_start = run.time;
+    }
+    if let (Some(a), Some(cd)) = (&a, started) {
+        super::rules_log::cast(run, pi, a, cd); // the press logged nothing: this is the cooldown it really set
     }
 }
 
@@ -505,8 +510,9 @@ mod tests {
     }
 
     fn wind_up(run: &mut Run) {
+        // The ritual counts inputs, so idle ones are sent.
         for _ in 0..(5.0 / DT).ceil() as usize + 2 {
-            run.step();
+            send(run, 0, false, false);
         }
     }
 
@@ -536,7 +542,8 @@ mod tests {
         assert_eq!(run.players[0].anim, Anim::Channel);
         assert_eq!(msgs(&run, "p0 begins the Revivification Ritual over p1"), 1);
         wind_up(&mut run);
-        assert!((run.players[0].cd2 - run.players[0].sheet.secondary.cooldown).abs() < 1e-9, "a finished ritual sets the full cooldown");
+        // Full, less the ticks of the inputs after the landing (`wind_up` sends two more).
+        assert!((run.players[0].cd2 - run.players[0].sheet.secondary.cooldown).abs() < 3.0 * DT + 1e-9, "a finished ritual sets the full cooldown");
         assert_ne!(run.players[0].anim, Anim::Channel);
         let p = &run.players[1];
         assert!(p.alive && p.spectating.is_none() && p.fell_at.is_none());
@@ -651,7 +658,7 @@ mod tests {
         aim_at(&mut run, at);
         press(&mut run);
         run.players[0].mv.knock_vx = 60.0;
-        wind_up(&mut run);
+        run.step(); // the push breaks it per step; no input is needed
         assert!(!run.players[1].alive);
         assert_eq!(run.players[0].cast, None);
         assert_half(&run);
@@ -754,6 +761,42 @@ mod tests {
         }
         assert!(run.players[1].alive);
         assert!(run.players[1].pos().dist(at) < 1e-9);
+    }
+
+    /// Queues `n` idle inputs of hero 0 at once and steps until the queue is empty (an input catch-up: two per step).
+    fn burst(run: &mut Run, n: usize) {
+        let (ack, aim, aim_dist) = (run.players[0].ack, run.players[0].aim as f32, run.players[0].aim_dist as f32);
+        for k in 1..=n as u32 {
+            let msg = crate::protocol::InputMsg { seq: ack + k, aim, aim_dist, ..Default::default() };
+            run.players[0].inputs.push_back(msg);
+        }
+        for _ in 0..4 * n {
+            if run.players[0].inputs.is_empty() {
+                break;
+            }
+            run.players[0].input_budget = 1000; // banked by silent ticks: the catch-up spends it
+            run.step();
+        }
+        assert!(run.players[0].inputs.is_empty());
+    }
+
+    #[test]
+    fn the_ritual_counts_inputs_not_steps() {
+        let n = (5.0 / DT).ceil() as usize;
+        let mut run = paladin(&[ClassId::Wizard]);
+        let at = fall(&mut run, 1, 30.0);
+        aim_at(&mut run, at);
+        send(&mut run, 0, false, true);
+        assert!(run.players[0].cast.is_some());
+        burst(&mut run, n - 1);
+        assert!(!run.players[1].alive && run.players[0].cast.is_some(), "one input short");
+        burst(&mut run, 1);
+        assert!(run.players[1].alive, "lands on the n-th input, however the steps fell");
+        // A move on the input right after the landing breaks nothing.
+        run.events.clear();
+        send(&mut run, 1, false, false);
+        assert_eq!(msgs(&run, "The ritual over p1 was broken"), 0);
+        assert!(run.players[1].alive);
     }
 
     #[test]

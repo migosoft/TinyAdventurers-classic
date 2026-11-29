@@ -291,7 +291,10 @@ pub fn try_use(run: &mut Run, pi: usize, primary: bool, shot: u16) {
     }
     p.anim = anim;
     p.anim_start = run.time;
-    super::rules_log::cast(run, pi, &def, cooldown);
+    // A ritual that started is logged when it ends, with the cooldown it then sets (`revive::end`).
+    if run.players[pi].cast.is_none() {
+        super::rules_log::cast(run, pi, &def, cooldown);
+    }
 }
 
 /// The cooldowns running on one monster, per ability: two monsters of one ability never share one.
@@ -432,18 +435,22 @@ fn use_fallen_ally(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) 
     Anim::Cast
 }
 
-/// Counts down a hero's ritual (Revivification); it lands then. A hero who died (`step_player` clears it) loses it;
-/// one who sinks, is pushed, dashes, or is frozen, asleep, afraid, charmed or turned to stone breaks it, as a slam is lost.
+/// Breaks a hero's ritual (Revivification) once per step: a hero who died (`step_player` clears it) loses it; one who sinks, is
+/// pushed, dashes, or is frozen, asleep, afraid, charmed or turned to stone breaks it, as a slam is lost. The countdown and the
+/// landing are per input (`Run::apply_input`), like the client's.
 pub fn tick_cast(run: &mut Run, pi: usize) {
-    let p = &mut run.players[pi];
-    let Some((id, left, who)) = p.cast else { return };
-    if p.sinking.is_some() || p.mv.knocked() || p.mv.dash_t > 0.0 || p.effects.no_act() {
+    let p = &run.players[pi];
+    if p.cast.is_some() && (p.sinking.is_some() || p.mv.knocked() || p.mv.dash_t > 0.0 || p.effects.no_act()) {
         super::revive::break_ritual(run, pi);
-        return;
     }
+}
+
+/// One input of the ritual's clock: counts it down, and lands it when it runs out (the client's order, `Predictor.step`).
+pub fn count_cast(run: &mut Run, pi: usize) {
+    let Some((id, left, who)) = run.players[pi].cast else { return };
     let left = left - super::DT;
     if left > 1e-9 {
-        p.cast = Some((id, left, who));
+        run.players[pi].cast = Some((id, left, who));
     } else {
         super::revive::land(run, pi);
     }

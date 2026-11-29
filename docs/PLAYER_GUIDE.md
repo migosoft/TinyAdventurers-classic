@@ -449,7 +449,7 @@ The effects from damage types work in two tiers. A hit that is **at least half h
 
 ## Death, victory and defeat
 
-- If you fall, you are **out** until a **Paladin** brings you back with the **Revivification Ritual**: your body lies where you fell for **45 seconds** (the fallen screen and the party list show the seconds left). Without a Paladin, or when the time is up, you are out for this run and watch your teammates (Q / E to switch) until it ends. If you fall into a chasm or drown, you leave no body and cannot be revived. You come back with 30 % of your health.
+- If you fall, you are **out** until a **Paladin** brings you back with the **Revivification Ritual**: your body lies where you fell for **45 seconds** (the party list always shows the seconds left; the fallen screen shows them only while a living party member has the ritual). Without a Paladin, or when the time is up, you are out for this run and watch your teammates (Q / E to switch) until it ends. If you fall into a chasm or drown, you leave no body and cannot be revived. You come back with 30 % of your health.
 - If the whole party falls, the run is lost.
 - **Slay the boss** to win the dungeon; in the Woodland, **reach the clearing at the road's end** instead. The end screen shows each hero's kills, damage, healing, **XP** and **coins**.
 

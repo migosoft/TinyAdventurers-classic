@@ -740,6 +740,7 @@ impl Run {
         if self.players[pi].cast.is_some() && (input.mx != 0 || input.my != 0 || input.secondary.is_some()) {
             revive::break_ritual(self, pi);
         }
+        abilities::count_cast(self, pi);
         let solids = self.solids(None);
         let map = &self.layout.map;
         let p = &mut self.players[pi];
