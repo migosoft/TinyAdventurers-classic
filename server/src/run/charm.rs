@@ -158,6 +158,7 @@ fn hero_on(run: &mut Run, pi: usize, caster: u32) {
     // A Ground Slam wound up before the charm must not land from the new side. A dash stays: it may be carrying
     // the hero over a chasm.
     p.slam = None;
+    p.cast = None;
     p.charm = Some(HeroCharm { caster, caster_name, side, brain: Brain::new() });
     rules_log::hero_charm(run, pi, true);
 }
@@ -187,6 +188,7 @@ fn hero_off(run: &mut Run, pi: usize) {
     p.charm = None;
     p.side = Side::Friendly;
     p.slam = None;
+    p.cast = None;
     p.mv.dash_t = 0.0;
     p.dash_hit.clear();
 }

@@ -239,6 +239,8 @@ pub enum EndReason {
     RevealedByEffect,
     /// Invisible: the creature started an attack or an ability.
     Attacked,
+    /// The creature was revived: every effect ends (#221).
+    Revived,
 }
 
 /// An effect application has an outcome. During a hit on the same creature its line becomes a detail of

@@ -155,7 +155,7 @@ pub struct Run {
     pub level: Level,
     pub players: Vec<Player>,
     pub monsters: Vec<Monster>,
-    /// Fallen monsters that left a body (run/revive.rs); only those on the Friendly side matter to a caster.
+    /// Fallen monsters that left a body (run/revive.rs); a caster revives the bodies of its own side, and only the Friendly ones are sent to clients.
     pub bodies: Vec<Monster>,
     pub projectiles: Vec<Projectile>,
     pub hazards: Vec<Hazard>,
@@ -288,6 +288,7 @@ impl Run {
                 effects: effects::Effects::default(),
                 wolf: None,
                 slam: None,
+                cast: None,
                 history: VecDeque::with_capacity(HISTORY_LEN),
                 charm: None,
                 fell_at: None,
@@ -671,6 +672,7 @@ impl Run {
         p.hurt_t = (p.hurt_t - DT).max(0.0);
         if !p.alive {
             p.slam = None;
+            p.cast = None;
             p.inputs.clear();
             let spec = p.spectating;
             if spec.map_or(true, |s| !self.players.iter().any(|q| q.id == s && q.alive)) {
@@ -680,6 +682,7 @@ impl Run {
             return;
         }
         abilities::tick_slam(self, pi);
+        abilities::tick_cast(self, pi);
         let p = &mut self.players[pi];
         // One input per step; catch up with two when the queue builds up, as far as the budget allows: a hitch's
         // silent ticks banked the budget its burst spends, so a flooding client never runs faster (#273).

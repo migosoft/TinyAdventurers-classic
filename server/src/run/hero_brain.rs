@@ -136,7 +136,7 @@ fn shots_of(a: &ResolvedAbility) -> u16 {
     let d = ab::def(a.id);
     match d.shape {
         Shape::Projectile => d.own.count.max(1) as u16,
-        Shape::Blast | Shape::Swing | Shape::Ring | Shape::Dash | Shape::SelfArea | Shape::GroundArea | Shape::Buff | Shape::Summon | Shape::Breath | Shape::Gaze => 1,
+        Shape::Blast | Shape::Swing | Shape::Ring | Shape::Dash | Shape::SelfArea | Shape::GroundArea | Shape::Buff | Shape::Summon | Shape::Breath | Shape::Gaze | Shape::FallenAlly => 1,
     }
 }
 
@@ -187,7 +187,17 @@ pub fn input(run: &mut Run, pi: usize) -> InputMsg {
     let turned = super::facing::turn_toward(run.players[pi].aim, aim, crate::defs::races::BODY_TURN.get(&run.players[pi].sheet.attrs) * DT);
     let faces = |a: &ResolvedAbility| super::facing::gate(a).map_or(true, |g| crate::math::angle_diff(aim, turned).abs() <= g);
     let (use_primary, use_secondary) = (use_primary && faces(&run.players[pi].sheet.primary), use_secondary && faces(&run.players[pi].sheet.secondary));
-    let aim = turned;
+    // Revive goes to the nearest fallen of its side, not the foe: it needs no facing, aims at the body, and nothing
+    // else is used in the same input.
+    let is_revive = |a: &ResolvedAbility| ab::def(a.id).shape == Shape::FallenAlly;
+    let revive_at = [(use_primary, &run.players[pi].sheet.primary), (use_secondary, &run.players[pi].sheet.secondary)]
+        .into_iter()
+        .find(|(used, a)| *used && is_revive(a))
+        .and_then(|(_, a)| super::revive::nearest_body(run, me, a.radius));
+    let (use_primary, use_secondary, aim, aim_dist) = match revive_at {
+        Some(at) => (use_primary && is_revive(&run.players[pi].sheet.primary), use_secondary && is_revive(&run.players[pi].sheet.secondary), pos.angle_to(at), pos.dist(at)),
+        None => (use_primary, use_secondary, turned, aim_dist),
+    };
     if let Some(c) = run.players[pi].charm.as_mut() {
         let b = &mut c.brain;
         if use_primary {
@@ -734,11 +744,19 @@ mod tests {
             Shape::GroundArea if a.range > 0.0 => 120.0f64.min(a.range * 0.8),
             Shape::GroundArea | Shape::Ring => a.radius * 0.5,
             Shape::Dash => 40.0,
-            Shape::SelfArea | Shape::Buff | Shape::Summon => 60.0,
+            Shape::SelfArea | Shape::Buff | Shape::Summon | Shape::FallenAlly => 60.0,
             Shape::Breath | Shape::Gaze => panic!("no hero holds {id:?}"),
         };
         let at = run.players[0].pos();
         put(&mut run, 1, at + Vec2::new(dist, 0.0));
+        if ab::def(id).shape == Shape::FallenAlly {
+            // A body of the charmed hero's future side (Hostile, the orc's): a goblin that fell 30 px from it.
+            let goblin = run.spawn_enemy(EnemyType::GoblinArcher, at + Vec2::new(0.0, 30.0), None);
+            let gi = run.monster_idx(goblin).unwrap();
+            run.hurt_monster(gi, Damage::physical(1e6), false, None);
+            run.step();
+            assert_eq!(run.bodies.len(), 1);
+        }
         tough(&mut run, 0);
         tough(&mut run, 1);
         let orc = held_orc(&mut run, -60.0);

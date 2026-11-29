@@ -277,7 +277,7 @@ fn glance_wishes(m: &mut Monster, dt: f64) -> bool {
 /// ability that needs no facing, half the arc for a wide swing, else `ATTACK_FACING`.
 pub fn gate(a: &ResolvedAbility) -> Option<f64> {
     match ab::def(a.id).shape {
-        Shape::Ring | Shape::SelfArea | Shape::Buff | Shape::Summon => None,
+        Shape::Ring | Shape::SelfArea | Shape::Buff | Shape::Summon | Shape::FallenAlly => None,
         Shape::Swing => Some(ATTACK_FACING.max(a.arc / 2.0)),
         Shape::Projectile | Shape::Blast | Shape::Dash | Shape::GroundArea | Shape::Breath | Shape::Gaze => Some(ATTACK_FACING),
     }

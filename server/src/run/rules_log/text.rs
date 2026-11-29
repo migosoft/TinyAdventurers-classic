@@ -266,6 +266,7 @@ pub(super) fn ended_head(run: &Run, target: u32, kind: EffectKind, why: EndReaso
         EndReason::RevealedByHit => " (revealed by a hit)",
         EndReason::RevealedByEffect => " (revealed by an effect)",
         EndReason::Attacked => " (it attacked)",
+        EndReason::Revived => " (revived)",
     };
     format!("{} on {} ended{tail}", effect_name(kind), tag_of(run, target))
 }

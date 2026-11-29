@@ -523,7 +523,7 @@ fn tick_monster_inner(run: &mut Run, mi: usize, dt: f64) {
                 // An ability with a module is used by the module, not by the chase.
                 let extra = match ab::def(alt_id).shape {
                     Shape::Projectile => d >= enemies::ALT_BOLT_MIN_DIST && d > range,
-                    Shape::Swing | Shape::Blast | Shape::Ring | Shape::Dash | Shape::SelfArea | Shape::GroundArea | Shape::Buff | Shape::Summon | Shape::Breath | Shape::Gaze => true,
+                    Shape::Swing | Shape::Blast | Shape::Ring | Shape::Dash | Shape::SelfArea | Shape::GroundArea | Shape::Buff | Shape::Summon | Shape::Breath | Shape::Gaze | Shape::FallenAlly => true,
                 };
                 let usable = ab::def(alt_id).module.is_none() && extra && worth_using(run, Creature::Monster(mi), &alt, foe, run.monsters[mi].ai.cd <= 0.0);
                 if usable && rest && run.monsters[mi].ai.alt_cd <= 0.0 && run.monsters[mi].cds.ready(alt_id) && super::facing::faces(run, mi, ppos, super::facing::gate(&alt)) {
@@ -709,6 +709,12 @@ pub(crate) fn perform_attack(run: &mut Run, mi: usize, foe: Creature, alt: bool,
     if ab::def(id).arcs && at.is_none() {
         let a = run.monsters[mi].kit.get(id).expect("the kit holds it").clone();
         target = super::aim::creature_aim(run, Creature::Monster(mi), foe, &a);
+    }
+    // Revive goes to the fallen of its side, not to the foe.
+    if ab::def(id).shape == Shape::FallenAlly {
+        let radius = run.monsters[mi].kit.get(id).expect("the kit holds it").radius;
+        let Some(body) = super::revive::nearest_body(run, Creature::Monster(mi), radius) else { return };
+        target = body;
     }
     // A shot at a barrel is no shot at the foe: it must not count as a miss for range finding.
     let kept = at.map(|_| std::mem::take(&mut run.monsters[mi].ai.aim.target));

@@ -105,6 +105,8 @@ super::enum_list::listed_enum! {
         FrostBall = 44,
         /// The ice demon's ring of frost orbs.
         RingOfFrost = 45,
+        /// The Paladin's secondary: brings a fallen ally back to life (#221).
+        Revive = 46,
     }
 }
 
@@ -149,6 +151,8 @@ pub enum Shape {
     Breath,
     /// An effect on the target the user has locked, if it still sees it.
     Gaze,
+    /// Brings back the fallen ally of the user's side under the aim point (`run/revive.rs`).
+    FallenAlly,
 }
 
 /// The effect an ability applies by itself (to the user, the allies around, or the enemies a
@@ -305,6 +309,8 @@ pub const SMITE_FLASH: f64 = 0.3;
 /// Revive: how long (s) after the fall a body can be revived, and the share of max HP it comes back with (balancing).
 pub const REVIVE_WINDOW: f64 = 45.0;
 pub const REVIVE_HP_SHARE: f64 = 0.3;
+/// Revive: how far (px) beyond a body's hit radius the aim point may lie and still pick it.
+pub const REVIVE_PICK_SLACK: f64 = 4.0;
 /// Ground Slam: the wind-up (s) before it lands, and the push (px) it gives at least.
 pub const SLAM_WINDUP: f64 = 0.5;
 pub const SLAM_PUSH: f64 = 24.0;
@@ -427,6 +433,7 @@ pub fn text(id: AbilityId) -> &'static str {
         AbilityId::SummonImps => "Summons imps that fight for the caster.",
         AbilityId::Charm => "Charms a foe: it fights for your side for a while, then turns back.",
         AbilityId::StoneGaze => "A stare that turns the target to stone, if it still sees it when the gaze lands.",
+        AbilityId::Revive => "Brings a fallen ally close to you back to life, where it fell, with part of its health.",
     }
 }
 
@@ -644,6 +651,11 @@ pub fn def(id: AbilityId) -> AbilityDef {
                 ..base(if id == RaiseDead { "Raise Dead" } else { "Summon Imps" }, Secondary, C::Spell, Uses::Nothing, false, Shape::Summon, NO_OWN, &[])
             }
         }
+        Revive => AbilityDef {
+            req: &[Requirement::Attr(Attr::Cha, 16)],
+            own: OwnStats { windup: 1.5, ..own(0.0, 60.0, 0.0, 0.0, 64.0, 0.0, None, 0) },
+            ..base("Revive", Secondary, C::Innate, Uses::Nothing, false, Shape::FallenAlly, NO_OWN, &[K::Paladin])
+        },
         SummonWolf => base("Summon Wolf", Secondary, C::Innate, Uses::Nothing, false, Shape::Summon, own(0.0, 8.0, 0.0, 0.0, 0.0, 0.0, None, 13), &[K::ElvenRanger]),
     }
 }
@@ -700,6 +712,16 @@ mod tests {
     fn each_category_has_a_cooldown_attribute() {
         use AbilityCategory::*;
         assert_eq!([Spell, Innate, Technique, WeaponAttack].map(cooldown_attr), [Attr::Int, Attr::Cha, Attr::Dex, Attr::Dex]);
+    }
+
+    #[test]
+    fn revive_matches_the_spec() {
+        let d = def(AbilityId::Revive);
+        assert_eq!((d.slot, d.category, d.uses, d.shape, d.ranged), (AbilitySlot::Secondary, AbilityCategory::Innate, Uses::Nothing, Shape::FallenAlly, false));
+        assert_eq!(d.classes, &[ClassId::Paladin]);
+        assert_eq!(d.req, &[Requirement::Attr(Attr::Cha, 16)]);
+        assert_eq!((d.own.cooldown, d.own.windup, d.own.radius), (60.0, 1.5, 64.0));
+        assert!(!is_attack(&d), "reviving ends nothing");
     }
 
     #[test]
