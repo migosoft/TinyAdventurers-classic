@@ -198,7 +198,8 @@ pub fn check_arena(run: &mut Run) {
 
 /// The spot nearest `at` where a figure of `radius` and `mover` fits: `at` itself, else the tile centres
 /// of `area` by distance to `at` (ties by row, then column). Clear of blocking tiles (the box of
-/// `collision::move_box`), solid objects, living heroes and living monsters.
+/// `collision::move_box`), solid objects, every hero who counts (`room::counts`: the living and the revivable
+/// bodies, which a Revive stands up on the spot) and living monsters.
 pub(crate) fn free_spot(run: &Run, at: Vec2, radius: f64, mover: Mover, area: Rect) -> Vec2 {
     let solids = run.solids(None);
     let free = |p: Vec2| {
@@ -206,7 +207,7 @@ pub(crate) fn free_spot(run: &Run, at: Vec2, radius: f64, mover: Mover, area: Re
         let (y0, y1) = (((p.y - radius) / TILE).floor() as i32, ((p.y + radius - 0.001) / TILE).floor() as i32);
         (y0..=y1).all(|y| (x0..=x1).all(|x| !run.layout.map.blocks(x, y, mover)))
             && !solids.iter().any(|s| (p.x - s.x).abs() < s.half + radius && (p.y - s.y).abs() < s.half + radius)
-            && !run.players.iter().any(|q| q.alive && q.pos().dist(p) < radius + PLAYER_RADIUS)
+            && !run.players.iter().enumerate().any(|(i, q)| super::room::counts(run, i) && q.pos().dist(p) < radius + PLAYER_RADIUS)
             && !run.monsters.iter().any(|m| m.alive && m.pos.dist(p) < radius + m.radius)
     };
     let mut tiles: Vec<Vec2> = (area.y..area.y + area.h).flat_map(|y| (area.x..area.x + area.w).map(move |x| Map::center_of(x, y))).collect();
@@ -396,6 +397,21 @@ mod tests {
                 assert!(run.players.iter().all(|p| m.pos.dist(p.pos()) >= m.radius + PLAYER_RADIUS), "{boss:?}: no figure on a hero");
             }
         }
+    }
+
+    #[test]
+    fn the_boss_appears_off_a_revivable_body() {
+        let mut run = test_run_with(&[(ClassId::Paladin, revive_build()), (ClassId::Wizard, Build::start(ClassId::Wizard))], BossId::FireDemon);
+        run.monsters.clear();
+        let arena = run.level.boss().unwrap().arena;
+        let c = arena.center_px();
+        put(&mut run, 0, corners(arena)[0]);
+        put(&mut run, 1, c);
+        run.hurt_player(1, Damage::physical(1e6));
+        assert!(super::super::room::counts(&run, 1), "the body counts");
+        start(&mut run);
+        let b = run.monsters.iter().find(|m| m.is_boss).expect("the boss exists");
+        assert!(b.pos.dist(c) >= b.radius + PLAYER_RADIUS, "off the body");
     }
 
     #[test]

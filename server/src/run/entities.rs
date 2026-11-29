@@ -424,8 +424,9 @@ pub struct Monster {
     pub owner: Option<u32>,
     pub history: VecDeque<Vec2>,
     pub is_boss: bool,
-    /// Waiting until triggered: bosses before the party enters the hall, the lich's
-    /// channelling disciples. Not an effect (no source, no timer); the Sleep effect is
+    /// Waiting until a hit wakes it (`Run::hurt_monster`): the scripted dummy, `enemy_use`
+    /// monsters and ordinary monsters set so. Never the boss or its extras (they do not exist
+    /// before the start, #162). Not an effect (no source, no timer); the Sleep effect is
     /// `effects` (run/effects.rs).
     pub dormant: bool,
     /// Concealed from the heroes (a mimic disguised as a chest); ends as the mimic's
