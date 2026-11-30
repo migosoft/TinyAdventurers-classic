@@ -288,7 +288,7 @@ Some attacks **push you away** from the attacker. Every push is a **maximum** di
 
 ## Treasure chests
 
-Some rooms have a **treasure chest** against a wall. Stand next to it and press **E** to open it: **every living hero in the party** gets 8 to 15 coins, and a small notice tells everyone who found it ("X found a chest: +N coins"). A chest may also hold an **item**: each living hero has its own chance (about one in three) to find one for its class (any item a hero of its class can own, all equally likely for now), which goes straight into its backpack ("+ Knife" shows only on that hero's screen; see the character window, I). It may be an item you cannot use yet. Walking into a chest does nothing.
+Some rooms have a **treasure chest** against a wall. Stand next to it and press **E** to open it: **every living hero in the party** gets 8 to 15 coins, and a small notice tells everyone who found it ("X found a chest: +N coins"). A chest may also hold an **item**: each living hero has its own chance (about one in three) to find one (any item a hero can own, all equally likely for now), which goes straight into its backpack ("+ Knife" shows only on that hero's screen; see the character window, I). It may be an item you cannot use yet, or one only another class can use: you keep it after the run all the same. Walking into a chest does nothing.
 
 About one chest in four is a **mimic**. A mimic stays a closed chest until someone comes within the reach of E (so it never shows an E hint) or hits it. Then it jumps open and attacks. A chest that rattles when you come near is a bad sign.
 

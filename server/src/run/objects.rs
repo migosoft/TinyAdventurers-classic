@@ -186,7 +186,7 @@ pub fn chest_items(run: &mut Run, chance: f64) {
         if !run.players[pi].alive || !run.rng.random_bool(chance) {
             continue;
         }
-        let Some(item) = loot::pick(run.players[pi].class, &mut run.rng) else { continue };
+        let item = loot::pick(&mut run.rng);
         run.give_item(pi, item);
         run.event_for(pi, Ev::Notice { text: format!("+ {}", crate::defs::items::def(item).name) });
     }
@@ -974,9 +974,7 @@ mod tests {
         chest_items(&mut run, 1.0);
         for pi in 0..3 {
             let found = run.players[pi].found.clone();
-            let classes = |&i: &crate::defs::items::ItemId| crate::defs::items::def(i).classes.contains(&run.players[pi].class);
             assert_eq!((found.len(), run.players[pi].inventory.iter().filter(|i| found.contains(i)).count()), if pi < 2 { (1, 1) } else { (0, 0) }, "hero {pi}");
-            assert!(found.iter().all(classes), "hero {pi} can wear {found:?}");
         }
         super::super::visibility::send_snapshots(&mut run);
         for pi in 0..3 {
