@@ -1,5 +1,5 @@
 import { CHASM_BED, LAVA_LEVEL, WATER_LEVEL } from './shape';
-import { CONST, TILE_ID } from '../../generated/defs';
+import { CONST, MOVE_MODE, TILE_ID, type MoveMode } from '../../generated/defs';
 import type { TileMap } from '../../sim/map';
 
 // First guesses for the user to tune; every number of the descent lives here.
@@ -126,6 +126,15 @@ export function swimDepth(t: number, bed: number, height = 1): number {
   const u = Math.min(1, Math.max(0, t / CONST.HEAD_UNDER));
   const chin = height * SWIM.chin, under = height + SWIM.margin;
   return Math.min(WATER_LEVEL - bed, chin + (under - chin) * u * u * (3 - 2 * u));
+}
+
+/**
+ * The foot's depth below the water by movement mode: Ground follows the clock (a held swimmer sinks like a non-swimmer), Swim stays at
+ * the chin however long the clock runs, Under is fully under, Float skims the surface.
+ */
+export function modeDepth(mode: MoveMode, t: number, bed: number, height: number): number {
+  if (mode === MOVE_MODE.Float) return 0;
+  return swimDepth(mode === MOVE_MODE.Swim ? 0 : mode === MOVE_MODE.Under ? CONST.HEAD_UNDER : t, bed, height);
 }
 
 /** The local drowning clock closing on the snapshot's (`target`, in 1/10 s steps): advances with `dt`, eases to the target, jumps when far off or new (`local` null). */

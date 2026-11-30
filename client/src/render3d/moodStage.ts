@@ -149,9 +149,9 @@ export function createMoodStage(assets: Assets, p: R3dParams, search: string, ho
     movers.length = 0;
     tracker.begin(dt);
     const add = (m: AirMover | null): void => { if (m) movers.push(m); };
-    add(tracker.track(1, st.walker.x, st.walker.y - KNIGHT_LIFT, KNIGHT_R, false, 0));
-    if (st.arrow) add(tracker.track(2, st.arrow.x, st.arrow.y, arrowAir.r, true, arrowAir.heat));
-    if (st.fireball) add(tracker.track(3, st.fireball.x, st.fireball.y, fireAir.r, true, fireAir.heat));
+    add(tracker.track(1, st.walker.x, st.walker.y - KNIGHT_LIFT, KNIGHT_R, false, 0, 0, MOVE_MODE.Ground));
+    if (st.arrow) add(tracker.track(2, st.arrow.x, st.arrow.y, arrowAir.r, true, arrowAir.heat, 0, MOVE_MODE.Float));
+    if (st.fireball) add(tracker.track(3, st.fireball.x, st.fireball.y, fireAir.r, true, fireAir.heat, 0, MOVE_MODE.Float));
     return movers;
   };
   world.taken = { lights: [...field.lights.values()], spawn: { x: map.w / 2, z: map.h / 2 } };

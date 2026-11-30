@@ -3,7 +3,6 @@
 import { CONST } from '../../generated/defs';
 import { WATER_LEVEL, isWater, pondFieldOf } from '../dips/shape';
 import type { TileMap } from '../../sim/map';
-import { headUnderT as headUnder } from '../../sim/water';
 import type { DrawnFig } from '../fx/types';
 import type { Footprint } from '../lights';
 import { Fish } from '../pond/fish';
@@ -27,7 +26,7 @@ export const SWIM_BUBBLES = { above: 2, under: 2, ring: 0.5, scatter: 0.12 } as 
 
 export interface WaterSpot { id: number; x: number; z: number }
 /** A creature in the drowning state (`FigureOut.swims`). */
-export interface Swimmer extends WaterSpot { t: number; breathless: boolean }
+export interface Swimmer extends WaterSpot { t: number; under: boolean; breathless: boolean }
 export interface WaterCues { enters: WaterSpot[]; plunges: WaterSpot[]; spray: WaterSpot[]; bubbles: WaterSpot[] }
 export interface WaterIn {
   dt: number;
@@ -164,7 +163,7 @@ export class Water3d {
       for (let k = 0; k < swims.length; k++) {
         const w = swims[k], s = this.states.get(w.id);
         if (!s || w.breathless || hidden.has(w.id)) continue;
-        s.bubble += (headUnder(w.t) ? SWIM_BUBBLES.under : SWIM_BUBBLES.above) * dt;
+        s.bubble += (w.under ? SWIM_BUBBLES.under : SWIM_BUBBLES.above) * dt;
         const n = Math.floor(s.bubble);
         s.bubble -= n;
         for (let c = 0; c < n; c++) {

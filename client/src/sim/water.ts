@@ -58,8 +58,3 @@ export function inUseReach(flatGap: number, dh: number): boolean {
 export function onDeepWater(map: { tileAt(x: number, y: number): number }, x: number, y: number): boolean {
   return map.tileAt(x, y) === TILE_ID.DeepWater;
 }
-
-/** Head under by a drown-byte time (the 3D view reads it on other figures; Task 3 of #466 replaces it). */
-export function headUnderT(t: number): boolean {
-  return t >= CONST.HEAD_UNDER;
-}

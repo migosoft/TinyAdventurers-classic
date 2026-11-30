@@ -18,9 +18,9 @@ import { nextDarkvision } from '../game/darkvisionSteps';
 import { LightField } from '../game/light';
 import { abilityChoice, cosmeticCount, Interpolator, mayAct, mayUse, Predictor, slotReady, slotUsable, volleyAngles, volleyShotIds, type EntState } from '../game/world';
 import { TileMap } from '../sim/map';
-import { headUnderT, onDeepWater } from '../sim/water';
+import { onDeepWater } from '../sim/water';
 import type { Net } from '../net';
-import { drownOf, hurtDirOf } from '../wire';
+import { hurtDirOf } from '../wire';
 import type { Disabled, Hud } from '../ui/hud';
 import type { TalkBox } from '../ui/talkBox';
 import { aimAt } from './aim';
@@ -496,7 +496,7 @@ export class RunSession {
     const under = CONST.UNDER_DEPTH;
     return {
       me: this.pred.under ? under : 0,
-      of: (e) => ((FIGURES[e.kind] ? headUnderT(drownOf(e.drown ?? 0)?.t ?? 0) : onDeepWater(this.map, e.x, e.y)) ? under : 0),
+      of: (e) => ((FIGURES[e.kind] ? e.mode === MOVE_MODE.Under : onDeepWater(this.map, e.x, e.y)) ? under : 0),
     };
   }
 

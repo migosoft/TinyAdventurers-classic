@@ -13,15 +13,15 @@ describe('MoverTracker', () => {
   it('first sight pushes nothing', () => {
     const t = new MoverTracker();
     t.begin(DT);
-    expect(t.track(1, 10, 10, 6, false, 0)).toBeNull();
+    expect(t.track(1, 10, 10, 6, false, 0, 0, MOVE_MODE.Ground)).toBeNull();
   });
 
   it('a walk gives its velocity', () => {
     const t = new MoverTracker();
     t.begin(DT);
-    t.track(1, 10, 10, 6, false, 0);
+    t.track(1, 10, 10, 6, false, 0, 0, MOVE_MODE.Ground);
     t.begin(DT);
-    const m = t.track(1, 11, 10, 6, false, 0);
+    const m = t.track(1, 11, 10, 6, false, 0, 0, MOVE_MODE.Ground);
     expect(m).not.toBeNull();
     expect(m!.vx).toBeCloseTo(60);
     expect(m!.vy).toBeCloseTo(0);
@@ -32,34 +32,34 @@ describe('MoverTracker', () => {
   it('a jump of 60 px pushes nothing', () => {
     const t = new MoverTracker();
     t.begin(DT);
-    t.track(1, 10, 10, 6, false, 0);
+    t.track(1, 10, 10, 6, false, 0, 0, MOVE_MODE.Ground);
     t.begin(DT);
-    expect(t.track(1, 70, 10, 6, false, 0)).toBeNull();
+    expect(t.track(1, 70, 10, 6, false, 0, 0, MOVE_MODE.Ground)).toBeNull();
   });
 
   it('standing still pushes nothing', () => {
     const t = new MoverTracker();
     t.begin(DT);
-    t.track(1, 10, 10, 6, false, 0);
+    t.track(1, 10, 10, 6, false, 0, 0, MOVE_MODE.Ground);
     t.begin(DT);
-    expect(t.track(1, 10, 10, 6, false, 0)).toBeNull();
+    expect(t.track(1, 10, 10, 6, false, 0, 0, MOVE_MODE.Ground)).toBeNull();
   });
 
   it('a forgotten id starts again', () => {
     const t = new MoverTracker();
     t.begin(DT);
-    t.track(1, 10, 10, 6, false, 0);
+    t.track(1, 10, 10, 6, false, 0, 0, MOVE_MODE.Ground);
     t.begin(DT);
     t.begin(DT);
-    expect(t.track(1, 11, 10, 6, false, 0)).toBeNull();
+    expect(t.track(1, 11, 10, 6, false, 0, 0, MOVE_MODE.Ground)).toBeNull();
   });
 
   it('clamps speed to 400 px/s and passes shot and heat on', () => {
     const t = new MoverTracker();
     t.begin(0.05);
-    t.track(-5, 0, 0, 3, true, 1);
+    t.track(-5, 0, 0, 3, true, 1, 0, MOVE_MODE.Ground);
     t.begin(0.05);
-    const m = t.track(-5, 24, 32, 3, true, 1)!; // 40 px in 0.05 s = 800 px/s
+    const m = t.track(-5, 24, 32, 3, true, 1, 0, MOVE_MODE.Ground)!; // 40 px in 0.05 s = 800 px/s
     expect(Math.hypot(m.vx, m.vy)).toBeCloseTo(400);
     expect(m.vx / m.vy).toBeCloseTo(0.75);
     expect(m.shot).toBe(true);
@@ -107,6 +107,8 @@ describe('collectAirMovers', () => {
     const tr = new MoverTracker();
     const mk = (x: number) => {
       const f = frame([ent(5, KIND.Paladin, x, FLAG.AIRBORNE)], [], true);
+      f.ents.get(5)!.mode = MOVE_MODE.Float;
+      (f.own as unknown as { mode: number }).mode = MOVE_MODE.Swim;
       (f.own as unknown as { x: number; flags: number }).x = x;
       (f.own as unknown as { flags: number }).flags = FLAG.INCORPOREAL;
       return f;
@@ -115,5 +117,7 @@ describe('collectAirMovers', () => {
     const out = run(tr, mk(11));
     expect(out.find((m) => m.id === 5)!.flags).toBe(FLAG.AIRBORNE);
     expect(out.find((m) => m.id === 1)!.flags).toBe(FLAG.INCORPOREAL);
+    expect(out.find((m) => m.id === 5)!.mode).toBe(MOVE_MODE.Float);
+    expect(out.find((m) => m.id === 1)!.mode).toBe(MOVE_MODE.Swim);
   });
 });

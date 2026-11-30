@@ -1,5 +1,5 @@
 // Brushers (#331): the walking, visible figures that make the plants they pass wiggle. Pure; `brushOffset` is the spec of the shader.
-import { FLAG } from '../generated/defs';
+import { MOVE_MODE } from '../generated/defs';
 import type { AirMover } from '../game/airTypes';
 
 /** All first guesses, tuned by eye. Lengths in tiles, times in seconds. */
@@ -22,7 +22,7 @@ export interface Brusher { x: number; z: number; reach: number; strength: number
 export function walkersOf(movers: readonly AirMover[], seen: (m: AirMover) => boolean, out: Walker[]): Walker[] {
   out.length = 0;
   for (const m of movers) {
-    if (m.shot || m.flags & (FLAG.AIRBORNE | FLAG.INCORPOREAL) || !seen(m)) continue;
+    if (m.shot || m.mode === MOVE_MODE.Float || !seen(m)) continue;
     out.push({ id: m.id, x: m.x / 16, z: m.y / 16, r: m.r / 16, vx: m.vx / 16, vz: m.vy / 16 });
   }
   return out;

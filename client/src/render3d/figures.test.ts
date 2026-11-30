@@ -1958,14 +1958,14 @@ describe('Figures3d on the bed of a dip (#324)', () => {
   });
 
   it('keeps a dashing or incorporeal figure at floor height', () => {
-    const dash = dipFigs().frame(frame([knight(1, 1, { anim: ANIM.Dash })]), cam());
-    const dashDry = dipFigs().frame(frame([knight(8, 5, { anim: ANIM.Dash })]), cam());
+    const dash = dipFigs().frame(frame([knight(1, 1, { anim: ANIM.Dash, mode: MOVE_MODE.Float })]), cam());
+    const dashDry = dipFigs().frame(frame([knight(8, 5, { anim: ANIM.Dash, mode: MOVE_MODE.Float })]), cam());
     expect(low(dash.cards)).toBeCloseTo(low(dashDry.cards), 6);
     const fg = dipFigs();
-    fg.frame(frame([knight(2, 4, { flags: FLAG.INCORPOREAL })]), cam());
+    fg.frame(frame([knight(2, 4, { flags: FLAG.INCORPOREAL, mode: MOVE_MODE.Float })]), cam());
     expect(fg.anchors.get(10)!.y).toBe(0);
     const fly = dipFigs();
-    fly.frame(frame([knight(2, 4, { flags: FLAG.AIRBORNE })]), cam());
+    fly.frame(frame([knight(2, 4, { flags: FLAG.AIRBORNE, mode: MOVE_MODE.Float })]), cam());
     expect(fly.anchors.get(10)!.y).toBe(0);
   });
 
@@ -2146,7 +2146,7 @@ describe('Figures3d on the bed of a dip (#324)', () => {
 
   describe('the drowning state (#448)', () => {
     // The server sends the byte from the first tick in the deep tile (never 0 there): `t` starts at 0.05.
-    const swimmer = (t: number): EntState => knight(3, 1, { drown: drownByte(t + 0.05) });
+    const swimmer = (t: number): EntState => knight(3, 1, { drown: drownByte(t + 0.05), mode: t + 0.05 >= CONST.HEAD_UNDER ? MOVE_MODE.Under : MOVE_MODE.Ground });
     /** Frames 1/60 s apart of a knight `t0 + i / 60` s into the water; returns the foot (card bottom, tiles) and whether the anchor is descending. */
     const series = (fg: Figures3d, from: number, n: number, ent: (t: number) => EntState, t0 = 0) => {
       const out: Array<{ y: number; descending: boolean }> = [];
@@ -2181,6 +2181,21 @@ describe('Figures3d on the bed of a dip (#324)', () => {
       expect(died(1.8)).toEqual({ lost: true, skulls: 0 });
     });
 
+    it('a surface swimmer stays at the chin however long its clock runs; a held one (Ground) sinks by the clock; diving glides', () => {
+      const at = (t: number, mode: number): EntState => knight(3, 1, { drown: drownByte(t), mode: mode as EntState['mode'] });
+      const foot = (fg: Figures3d, t: number, mode: number, i: number) => { const o = fg.frame(frame([at(t, mode)], { now: 10 + i / 60, dt: 1 / 60 }), cam()); return low(o.cards) - dryLow; };
+      const sw = dipFigs(), held = dipFigs();
+      let y0 = 0, yEnd = 0, heldEnd = 0;
+      for (let i = 0; i < 200; i++) { const t = 0.05 + i / 60 * 0.5; yEnd = foot(sw, t + 3, MOVE_MODE.Swim, i); heldEnd = foot(held, t + 3, MOVE_MODE.Ground, i); if (i === 0) y0 = yEnd; }
+      expect(Math.abs(yEnd - y0)).toBeLessThan(1e-6);   // chin, whatever the clock
+      expect(heldEnd).toBeLessThan(yEnd - 0.2);   // a non-swimmer held there is sinking
+      // Diving: Swim then Under glides at the bounded rate, no one-frame jump.
+      let prev = yEnd, step = 0;
+      for (let i = 0; i < 90; i++) { const y = foot(sw, 3, MOVE_MODE.Under, 300 + i); step = Math.max(step, Math.abs(y - prev)); prev = y; }
+      expect(step).toBeLessThan(0.04);
+      expect(prev).toBeLessThan(yEnd - 0.2);
+    });
+
     it('rises with the bed after it leaves the deep tile, never more than 0.04 tiles a frame (gently, not a pop)', () => {
       const fg = dipFigs();
       series(fg, 0, 100, swimmer);
@@ -2202,12 +2217,12 @@ describe('Figures3d on the bed of a dip (#324)', () => {
       const fg = dipFigs();
       const x = at(3), y = 1.5 * TILE;
       const mine = (waterT: number, byte: number) => {
-        const o = fg.frame(frame([ent(1, KIND.Wizard, { side: SIDE.Friendly, x, y, drown: byte })], { dt: 1 / 60, now: 10, own: own({ alive: true, x, y, waterT }) }), cam());
+        const o = fg.frame(frame([ent(1, KIND.Wizard, { side: SIDE.Friendly, x, y, drown: byte })], { dt: 1 / 60, now: 10, own: own({ alive: true, x, y, waterT, mode: MOVE_MODE.Under }) }), cam());
         return { under: fg.anchors.get(1)!.descending, swims: o.swims.map((w) => w.t) };
       };
       expect(mine(1.5, 0)).toEqual({ under: true, swims: [1.5] });
       const fg2 = dipFigs();
-      const o = fg2.frame(frame([ent(1, KIND.Wizard, { side: SIDE.Friendly, x, y, drown: drownByte(1.5) })], { dt: 1 / 60, own: own({ alive: true, x, y, waterT: 0 }) }), cam());
+      const o = fg2.frame(frame([ent(1, KIND.Wizard, { side: SIDE.Friendly, x, y, drown: drownByte(1.5) })], { dt: 1 / 60, own: own({ alive: true, x, y, waterT: 0, mode: MOVE_MODE.Ground }) }), cam());
       expect([fg2.anchors.get(1)!.descending, o.swims]).toEqual([false, []]);
     });
   });

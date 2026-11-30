@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CONST, TILE_ID } from '../../generated/defs';
+import { CONST, MOVE_MODE, TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
 import { bedAt, LAVA_LEVEL, WATER_LEVEL } from './shape';
 import {
-  followT, stepSwimY, swimDepth, SWIM,
+  followT, modeDepth, stepSwimY, swimDepth, SWIM,
   DROWN_SINK, FALL_G, FALL_RADIUS, FALL_GONE, FALL_MAX_AGE, LAVA_SINK, type Faller, SLIDE_MAX, drownY, sinkCell, standY, startFall, stepFall, stepLavaSink,
 } from './descent';
 
@@ -293,5 +293,35 @@ describe('swimming (#448)', () => {
       y = n;
     }
     expect(y).toBe(0);
+  });
+});
+
+describe('modeDepth (#466)', () => {
+  const HU = CONST.HEAD_UNDER, DEEP = -2.3, H = 1.2;
+  it('Ground follows the clock like a non-swimmer', () => {
+    for (const t of [0, 0.6 * HU, HU, 9]) expect(modeDepth(MOVE_MODE.Ground, t, DEEP, H)).toBe(swimDepth(t, DEEP, H));
+  });
+  it('a surface swimmer stays at the chin however long the clock runs', () => {
+    for (const t of [0, HU, 9, 12.6]) expect(modeDepth(MOVE_MODE.Swim, t, DEEP, H)).toBeCloseTo(H * SWIM.chin, 9);
+  });
+  it('Under is fully under at once, and the bed holds it', () => {
+    expect(modeDepth(MOVE_MODE.Under, 0, DEEP, H)).toBeCloseTo(H + SWIM.margin, 9);
+    expect(modeDepth(MOVE_MODE.Under, 0, -0.4, H)).toBeCloseTo(WATER_LEVEL + 0.4, 9);
+  });
+  it('Float is at the surface', () => {
+    expect(modeDepth(MOVE_MODE.Float, 9, DEEP, H)).toBe(0);
+  });
+  it('diving and surfacing glide by at most SWIM.rise per second', () => {
+    const dt = 1 / 60;
+    let y = WATER_LEVEL - modeDepth(MOVE_MODE.Swim, 0, DEEP, H);
+    const down = WATER_LEVEL - modeDepth(MOVE_MODE.Under, 0, DEEP, H);
+    for (const goal of [down, WATER_LEVEL - modeDepth(MOVE_MODE.Swim, 0, DEEP, H)]) {
+      for (let f = 0; f < 120; f++) {
+        const n = stepSwimY(y, goal, DEEP, dt);
+        expect(Math.abs(n - y)).toBeLessThanOrEqual(SWIM.rise * dt + 1e-9);
+        y = n;
+      }
+      expect(y).toBeCloseTo(goal, 6);
+    }
   });
 });

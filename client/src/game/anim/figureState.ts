@@ -1,13 +1,13 @@
 // Pure per-figure bookkeeping: which state a figure is drawn from (predicted
 // for the own hero, interpolated otherwise), the fall into a chasm or a barrel's drowning (creatures sink in the drowning state, by the drown byte), and
 // the vanish and reappear marks of Invisible. The view keeps the pictures (splashes, bubbles, ghost images).
-import { ANIM, CONST, EFFECT, SIDE } from '../../generated/defs';
+import { ANIM, CONST, EFFECT, MOVE_MODE, SIDE } from '../../generated/defs';
 import type { OwnHero, PictureEv } from '../../run/view';
 import type { TileMap } from '../../sim/map';
 import { sinkDepth } from '../terrain-layers';
 import type { EntState } from '../world';
 import { isPlayerKind } from './defs';
-import { MARK_TTL, Marks, skimsTerrain } from './entityAlpha';
+import { MARK_TTL, Marks } from './entityAlpha';
 import type { ViewState } from './pose';
 
 interface Sink {
@@ -51,8 +51,8 @@ export class FigureStates {
       Object.assign(s, { x: sk.x, y: sk.y, anim: ANIM.Idle, animT: 0, fall: k, drown: 0 });
       return { s, predicted, started };
     }
-    const dashing = skimsTerrain(e.flags, predicted ? f.own.dashing : e.anim === ANIM.Dash);
-    s.sink = dashing ? 0 : sinkDepth(tile);
+    const mode = predicted ? f.own.mode : e.mode;
+    s.sink = mode === MOVE_MODE.Float ? 0 : sinkDepth(tile);
     return { s, predicted, started };
   }
 

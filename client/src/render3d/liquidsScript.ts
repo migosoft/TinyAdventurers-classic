@@ -34,12 +34,15 @@ const WADER_ID = 105, WADER_X = 5.5, WADER_Y0 = 4.3, WADER_Y1 = 6.3, WADER_SPEED
 export const WADE_TIME = (2 * (WADER_Y1 - WADER_Y0)) / WADER_SPEED;
 const WADE_IN = (DEEP_EDGE - WADER_Y0) / WADER_SPEED;
 
+/** What the server sends for a creature `t` s in deep water: the stage byte, and the mode (a non-swimmer: Ground, sinking by the clock, then Under). */
+const drowning = (t: number): Pick<EntState, 'drown' | 'mode'> => ({ drown: drownByte(t), mode: t >= CONST.HEAD_UNDER ? MOVE_MODE.Under : MOVE_MODE.Ground });
+
 /** The wader at `s` seconds into its lane (null: at rest): its place and the seconds it has been in deep water. */
 function waderAt(s: number | null, kind: number): EntState {
   if (s === null || s < 0 || s >= WADE_TIME) return ent(WADER_ID, kind, WADER_X, WADER_Y0, SIDE.Friendly);
   const half = WADE_TIME / 2, back = s > half;
   const y = WADER_Y0 + (back ? WADE_TIME - s : s) * WADER_SPEED;
-  return ent(WADER_ID, kind, WADER_X, y, SIDE.Friendly, { anim: ANIM.Move, animMs: s * 1000, drown: drownByte(y >= DEEP_EDGE ? s - WADE_IN : 0) });
+  return ent(WADER_ID, kind, WADER_X, y, SIDE.Friendly, { anim: ANIM.Move, animMs: s * 1000, ...drowning(y >= DEEP_EDGE ? s - WADE_IN : 0) });
 }
 
 interface Pusher { push: Push; id: number; kind: number; from: [number, number]; to: [number, number]; how: number; dur: number; side: number }
@@ -122,7 +125,7 @@ export function liquidsScript(t: number, dt: number, pushes: Pushes, as?: number
       ents.push({ ...rest, x: (q.from[0] + (rx - q.from[0]) * k) * TILE, y: (q.from[1] + (ry - q.from[1]) * k) * TILE, ...(kind !== KIND.Barrel ? { anim: ANIM.Move, animMs: (t - p) * 1000 } : {}) });
     } else if (t < sink + q.dur) {
       // A drowning imp stays where it went in (its drowning state counts up from there); a barrel shows its fall anim.
-      ents.push({ ...rest, x: rx * TILE, y: ry * TILE, ...(q.kind === KIND.Barrel ? { anim: 2, animMs: (t - sink) * 1000 } : q.how === 1 ? { drown: drownByte(t - sink) } : {}) });
+      ents.push({ ...rest, x: rx * TILE, y: ry * TILE, ...(q.kind === KIND.Barrel ? { anim: 2, animMs: (t - sink) * 1000 } : q.how === 1 ? drowning(t - sink) : {}) });
     } else if (t >= sink + BACK_TIME) ents.push(rest);
     // The server sends no Sink and no Died for a barrel (objects.rs): it only shows anim 2 and is gone.
     if (q.kind !== KIND.Barrel) for (const e of eventsOf(q, kind, p)) if (e.at > t - dt + EPS && e.at <= t + EPS) events.push(e.ev);

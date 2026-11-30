@@ -97,7 +97,7 @@ describe('Water3d', () => {
   });
 
   it('a breathing creature in the drowning state sends bubbles that follow it and thicken once its head is under; a breathless one and a wader make none (#448)', () => {
-    const run = (swim: { t: number; breathless: boolean } | null, ticks = 120) => {
+    const run = (swim: { t: number; under: boolean; breathless: boolean } | null, ticks = 120) => {
       const w = new Water3d(room(), rng);
       let n = 0, last: { x: number; z: number } | null = null;
       for (let i = 0; i < ticks; i++) {
@@ -108,12 +108,12 @@ describe('Water3d', () => {
       }
       return { n, last, x: 6 + (ticks - 1) * 0.005 };
     };
-    const early = run({ t: 0.3, breathless: false });
-    const under = run({ t: CONST.HEAD_UNDER + 0.5, breathless: false });
+    const early = run({ t: 0.3, under: false, breathless: false });
+    const under = run({ t: CONST.HEAD_UNDER + 0.5, under: true, breathless: false });
     expect(early.n).toBeGreaterThan(0);
     expect(under.n).toBeGreaterThanOrEqual(early.n); // under = above = 2 a second since #448's fewer bubbles
     expect(Math.abs(under.last!.x - under.x)).toBeLessThan(0.25);   // above its head, following it
-    expect(run({ t: 2, breathless: true }).n).toBe(0);
+    expect(run({ t: 2, under: false, breathless: true }).n).toBe(0);
     expect(run(null).n).toBe(0);
   });
 
@@ -122,7 +122,7 @@ describe('Water3d', () => {
       const w = new Water3d(room(), rng);
       let bubbles = 0, l = 0;
       for (let i = 0; i < 90; i++) {
-        const r = w.step(inp(i / 60, 1 / 60, [fig(1, 6.5, 2)], { swims: [{ id: 1, x: 6.5, z: 2, t: CONST.HEAD_UNDER + 0.5, breathless }] }));
+        const r = w.step(inp(i / 60, 1 / 60, [fig(1, 6.5, 2)], { swims: [{ id: 1, x: 6.5, z: 2, t: CONST.HEAD_UNDER + 0.5, under: true, breathless }] }));
         bubbles += r.cues.bubbles.length; l = r.live;
       }
       return { bubbles, l };

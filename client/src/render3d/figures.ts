@@ -4,8 +4,8 @@
 // burst are drawn here too, from the poses in game/objectPose.ts; walls, props and hazards are not.
 import type { ItemId } from '../generated/ItemId';
 import { castLenFor, type CastNote } from './castPhase';
-import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../generated/defs';
-import { ghostAlpha, ghostPhase, skimsTerrain, VANISH_SECS } from '../game/anim/entityAlpha';
+import { ANIM, CONST, EFFECT, FLAG, KIND, MOVE_MODE, SIDE, TILE_ID, type MoveMode } from '../generated/defs';
+import { ghostAlpha, ghostPhase, VANISH_SECS } from '../game/anim/entityAlpha';
 import { smooth } from './fx/shapes';
 import type { SpectreSpec } from './models/tubeDesc';
 import { has } from '../game/effectBits';
@@ -24,9 +24,8 @@ import { casterOf, newCardBuf, newGlowBuf, newShadowBuf, pushCard, pushFlat, pus
 import { AMBIENT, darkAlpha } from './light';
 import type { ShadowCaster } from './lights';
 import { Descents, type Descent } from './dips/descents';
-import { drownY, followT, LAVA_SINK, sinkCell, standY, stepLavaSink, stepSwimY, swimDepth } from './dips/descent';
+import { drownY, followT, LAVA_SINK, sinkCell, standY, stepLavaSink, stepSwimY, modeDepth } from './dips/descent';
 import { bedAt, depthFade, hidingHeightAt, isLava, LAVA_LEVEL, pondFieldOf, surfaceAt, walkBedAt, WATER_LEVEL } from './dips/shape';
-import { headUnderT as headUnder } from '../sim/water';
 import { drownOf } from '../wire';
 import { opensWalls } from './openers';
 import type { DrawnFig, MimicCue, StuckShot } from './fx/types';
@@ -157,14 +156,14 @@ export interface FigureOut {
   /** The drownings that began this frame (a figure, or a barrel's anim 3) the hero can see, where it went under, in tiles. Ids in `dark` are left out, as in `falls`. */
   sinks: Array<{ id: number; x: number; z: number }>;
   /** The creatures in the drowning state (#448) the hero can see, where they are (tiles), the snapshot's seconds in the water, and whether they are breathless (no bubbles). Ids in `dark` are left out. */
-  swims: Array<{ id: number; x: number; z: number; t: number; breathless: boolean }>;
+  swims: Array<{ id: number; x: number; z: number; t: number; under: boolean; breathless: boolean }>;
   /** The shots stuck where they landed (#321), for the effects (`fx/frameShots.ts` draws them). The objects live as long as the shot is stuck. */
   stuck: StuckShot[];
 }
 
 /** A thing's drawn motion: where it was drawn last frame, its eased speed (tiles/s), its foot's last height and its lava sink. */
-/** `sw`: the local drowning clock (s; null: not drowning); `swum`: the foot was a swimmer's last frame, so it eases to the bed on leaving (#448). */
-interface Motion { px: number; pz: number; vx: number; vz: number; y: number; lava: number; sw: number | null; swum: boolean }
+/** `sw`: the local drowning clock (s; null: not drowning); `under`: last frame's head was under (the died-drowned check reads it); `swum`: the foot was a swimmer's last frame, so it eases to the bed on leaving (#448). */
+interface Motion { px: number; pz: number; vx: number; vz: number; y: number; lava: number; sw: number | null; swum: boolean; under: boolean }
 
 /** One card of a faller, as it was drawn: the card before the dark of the depth, and its offsets from the faller's spot. */
 interface FallCard { base: Card; ox: number; oz: number; dl: number }
@@ -376,8 +375,7 @@ export class Figures3d {
     if (ev.t !== 'Died') return false;
     if (lost === 'lost') return true;
     // A creature that drowned (#448) has been sinking out of sight: no skull, no body. One killed with its head still above water dies the ordinary way.
-    const sw = this.motions.get(ev.id)?.sw;
-    if (sw != null && headUnder(sw)) return true;
+    if (this.motions.get(ev.id)?.under) return true;
     if (ev.kind === KIND.Shade) {
       // The Shade's body fades out over 0.3 s as its veil (the effects') drifts apart.
       const fig = this.figs.get(ev.id);
@@ -601,7 +599,7 @@ export class Figures3d {
     const p = barrelPose(e.anim === 2 || e.anim === 3 ? 0 : e.anim, e.animMs);
     const ex = e.x / TILE;
     const ez = e.y / TILE;
-    const foot = this.foot(e.id, ex, ez, f.dt, f.now, { skims: false, start: e.anim === 2 ? 'fall' : e.anim === 3 ? 'drown' : null, height: CHEST_HEIGHT / TILE });
+    const foot = this.foot(e.id, ex, ez, f.dt, f.now, { mode: MOVE_MODE.Ground, start: e.anim === 2 ? 'fall' : e.anim === 3 ? 'drown' : null, height: CHEST_HEIGHT / TILE });
     this.reportDescent(e.id, foot);
     const falling = foot.d?.kind === 'fall';
     // The fuse's shake moves the body along screen right.
@@ -742,16 +740,16 @@ export class Figures3d {
   }
 
   /** The figure's state and its memory (made on the first frame), with the reappear rule: the lookup both ways of drawing share. */
-  private figOf(e: EntState, f: RunFrame, base: FigureDef): { s: ViewState; fig: Fig; dashing: boolean; skims: boolean; start: 'fall' | 'drown' | null } {
+  private figOf(e: EntState, f: RunFrame, base: FigureDef): { s: ViewState; fig: Fig; dashing: boolean; mode: MoveMode; start: 'fall' | 'drown' | null } {
     const st = this.states.stateOf(e, f, f.now);
     // The 3D view stands the figure on the bed and lets it fall by itself: the pose gets no sink, fall or drown (#324).
     const s: ViewState = { ...st.s, sink: 0, fall: 0, drown: 0 };
     // A revivable fallen body lies in its idle pose, dimmed (#221); it fades over the window's last second.
     const fv = f.fallen?.get(e.id);
     if (fv) Object.assign(s, { anim: ANIM.Idle, animT: 0, effects: 0, fallen: { alpha: fallenAlpha(fv.ms), lit: fv.lit } });
-    const flags = st.s.flags ?? 0;
     const dashing = st.predicted ? f.own.dashing : e.anim === ANIM.Dash;
-    const skims = skimsTerrain(flags, dashing) || (flags & FLAG.AIRBORNE) !== 0;
+    // The own hero's mode is the prediction's, never its snapshot byte.
+    const mode = st.predicted ? f.own.mode : e.mode;
     const start = this.states.sinking(e.id) ? 'fall' : null;   // a creature's drowning is the drown byte (#448); only a barrel's anim 3 starts 'drown'
     let fig = this.figs.get(e.id);
     if (!fig) {
@@ -765,17 +763,17 @@ export class Figures3d {
     }
     // Reappearing in the ambush wind-up: the flicker is the entrance, the default fade-in would blur it.
     if (this.states.takeReappear(e.id, f.now) && !isPlayerKind(e.kind) && e.anim !== ANIM.Ambush) fig.mem.appearLeft = VANISH_SECS;
-    return { s, fig, dashing, skims, start };
+    return { s, fig, dashing, mode, start };
   }
 
   /** Where a figure's foot is this frame, once its pose (and so its height in tiles, the lava sink's share) is known; reports a descent it begins. */
-  private figFoot(e: EntState, s: ViewState, f: RunFrame, o: { skims: boolean; start: 'fall' | 'drown' | null }, height: number): Foot {
+  private figFoot(e: EntState, s: ViewState, f: RunFrame, o: { mode: MoveMode; start: 'fall' | 'drown' | null }, height: number): Foot {
     // The drowning stage: the own hero's from the prediction (never its own snapshot byte), the rest's from theirs.
     const own = e.id === f.you && f.own.alive && !f.own.charmed;
     const swim = own ? ((f.own.waterT ?? 0) > 0 ? f.own.waterT! : null) : drownOf(e.drown ?? 0)?.t ?? null;
-    const foot = this.foot(e.id, s.x / TILE, s.y / TILE, f.dt, f.now, { skims: o.skims, start: o.start, height, swim });
+    const foot = this.foot(e.id, s.x / TILE, s.y / TILE, f.dt, f.now, { mode: o.mode, start: o.start, height, swim });
     this.reportDescent(e.id, foot);
-    if (swim !== null && !o.skims && !foot.d && !this.dark.has(e.id)) this.swims.push({ id: e.id, x: foot.x, z: foot.z, t: swim, breathless: drownOf(e.drown ?? 0)?.breathless ?? false });
+    if (swim !== null && o.mode !== MOVE_MODE.Float && !foot.d && !this.dark.has(e.id)) this.swims.push({ id: e.id, x: foot.x, z: foot.z, t: swim, under: foot.under === true, breathless: drownOf(e.drown ?? 0)?.breathless ?? false });
     // The followed hero's foot is snapped relative to the snapped camera, so it does not wobble by an art px while the camera eases (#349).
     const cam = this.cam;
     if (cam && e.id === f.you && !foot.d) { const g = snapFollowed(cam.pitch, cam.yaw, cam.x, cam.z, foot.x, foot.z); foot.x = g.x; foot.z = g.z; }
@@ -817,9 +815,9 @@ export class Figures3d {
    * is at 0 when it skims the terrain or flies. `o.start` begins a descent on the first frame it is asked for, from the foot's last
    * height and its drawn speed (which are not updated once it is in one). A fall is not stepped on its first frame.
    */
-  private foot(id: number, x: number, z: number, dt: number, now: number, o: { skims: boolean; start: 'fall' | 'drown' | null; height: number; swim?: number | null }): Foot {
+  private foot(id: number, x: number, z: number, dt: number, now: number, o: { mode: MoveMode; start: 'fall' | 'drown' | null; height: number; swim?: number | null }): Foot {
     let mo = this.motions.get(id);
-    if (!mo) this.motions.set(id, (mo = { px: x, pz: z, vx: 0, vz: 0, y: 0, lava: 0, sw: null, swum: false }));
+    if (!mo) this.motions.set(id, (mo = { px: x, pz: z, vx: 0, vz: 0, y: 0, lava: 0, sw: null, swum: false, under: false }));
     let d = this.descents.get(id);
     let started = false;
     if (!d && o.start) {
@@ -838,23 +836,26 @@ export class Figures3d {
     }
     mo.px = x;
     mo.pz = z;
-    const inLava = !o.skims && this.map.get(Math.floor(x), Math.floor(z)) === TILE_ID.Lava;
+    const skims = o.mode === MOVE_MODE.Float;
+    const inLava = !skims && this.map.get(Math.floor(x), Math.floor(z)) === TILE_ID.Lava;
     mo.lava = stepLavaSink(mo.lava, inLava ? LAVA_SINK : 0, dt);
     const bed = this.bedAt(x, z);
     let under = false;
-    if (o.swim != null && !o.skims) {
+    if (!skims && (o.swim != null || o.mode === MOVE_MODE.Swim || o.mode === MOVE_MODE.Under)) {
       // Drowning state (#448): wading on the bed, then chin-deep, then sinking smoothly until the head is under; the clock is local and eased to the snapshot's.
-      mo.sw = followT(mo.sw, o.swim, dt);
-      const depthY = WATER_LEVEL - swimDepth(mo.sw, bed, o.height);
+      mo.sw = followT(mo.sw, o.swim ?? 0, dt);
+      const depthY = WATER_LEVEL - modeDepth(o.mode, mo.sw, bed, o.height);
       // Already swimming (or still easing out after a one-frame flicker of the state): approach at the bounded speed, never a jump.
       mo.y = mo.swum ? stepSwimY(mo.y, depthY, bed, dt) : depthY;
       mo.swum = true;
-      under = headUnder(mo.sw);
+      under = o.mode === MOVE_MODE.Under;
+      mo.under = under;
     } else {
       mo.sw = null;
-      const goal = o.skims ? (pondFieldOf(this.map)?.deckAt(x, z) ?? 0) : standY(bed, inLava || mo.lava > 0.001 ? mo.lava : null);
+      mo.under = false;
+      const goal = skims ? (pondFieldOf(this.map)?.deckAt(x, z) ?? 0) : standY(bed, inLava || mo.lava > 0.001 ? mo.lava : null);
       // Out of the water: no jump to the ground, the foot goes there at a bounded speed (rising back along the bed).
-      mo.y = mo.swum && !o.skims ? stepSwimY(mo.y, goal, bed, dt) : goal;
+      mo.y = mo.swum && !skims ? stepSwimY(mo.y, goal, bed, dt) : goal;
       mo.swum = mo.swum && mo.y !== goal;
     }
     return { x, z, y: mo.y, d: undefined, started, gone: false, under };
@@ -899,7 +900,7 @@ export class Figures3d {
    * False when it is not drawn (dead).
    */
   private drawModel(e: EntState, f: RunFrame, cam: Cam, out: FigureOut, key: string, m: FigureModel, kit: FigureKit): boolean {
-    const { s, fig, dashing, skims, start } = this.figOf(e, f, FIGURES[e.kind]);
+    const { s, fig, dashing, mode, start } = this.figOf(e, f, FIGURES[e.kind]);
     const d = fig.def;
     const sp = m.spectre ?? null;
     const pose = figurePose(sp ? spectral(d) : untinted(d), { ...s, screenAim: screenAim(cam.yaw, s.aim) }, f.dt, fig.mem, this.bounds);
@@ -911,7 +912,7 @@ export class Figures3d {
     const ms = m.scale * v.size;   // the drawn model's scale: every derived size follows the variation
     const h = m.stands !== undefined ? m.stands * ms * (d.scale ?? 1) : 0;
     const sa = m.stands !== undefined ? { height: h, tag: h + 3, head: h } : standingAnchor(ib, footY, (d.scale ?? 1) * m.size);   // the smaller model's: the bar sits just above it
-    const foot = this.figFoot(e, s, f, { skims, start }, (pose.lie ? 3 : sa.height) / TILE);
+    const foot = this.figFoot(e, s, f, { mode, start }, (pose.lie ? 3 : sa.height) / TILE);
     fig.body = null;
     fig.last = null;
     fig.model = true;
@@ -1044,11 +1045,11 @@ export class Figures3d {
    * lying pose or fall parts. False when it is not drawn (dead).
    */
   private drawBuilt(e: EntState, f: RunFrame, cam: Cam, out: FigureOut, b: BuiltFigure): boolean {
-    const { s, fig, dashing, skims, start } = this.figOf(e, f, FIGURES[e.kind]);
+    const { s, fig, dashing, mode, start } = this.figOf(e, f, FIGURES[e.kind]);
     const d = fig.def;
     const pose = figurePose(untinted(d), { ...s, screenAim: screenAim(cam.yaw, s.aim) }, f.dt, fig.mem, this.bounds);
     const top = b.top;
-    const foot = this.figFoot(e, s, f, { skims, start }, top / TILE);
+    const foot = this.figFoot(e, s, f, { mode, start }, top / TILE);
     fig.body = null;
     fig.last = null;
     // `fig.model` is true as for a model figure: a lich that dies after being drawn built leaves the 3D skull model, as every model figure does.
@@ -1181,11 +1182,11 @@ export class Figures3d {
   private drawFigure(e: EntState, f: RunFrame, cam: Cam, out: FigureOut): boolean {
     const base = FIGURES[e.kind];
     if (!base) return false;
-    const { s, fig, dashing, skims, start } = this.figOf(e, f, base);
+    const { s, fig, dashing, mode: moveMode, start } = this.figOf(e, f, base);
     const d = fig.def;
     const pose = figurePose(d, { ...s, screenAim: screenAim(cam.yaw, s.aim) }, f.dt, fig.mem, this.bounds);
     const fb = this.bounds(pose.frame);
-    const foot = this.figFoot(e, s, f, { skims, start }, (pose.lie ? 3 : standingAnchor(fb, pose.footY, d.scale ?? 1).height) / TILE);
+    const foot = this.figFoot(e, s, f, { mode: moveMode, start }, (pose.lie ? 3 : standingAnchor(fb, pose.footY, d.scale ?? 1).height) / TILE);
     fig.body = null;
     if (!pose.visible || foot.gone) return false;
 

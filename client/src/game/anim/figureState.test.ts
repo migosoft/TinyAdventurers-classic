@@ -49,13 +49,13 @@ describe('FigureStates.stateOf', () => {
     expect(r.predicted).toBe(false);
     expect(r.s.party).toBe(false);
   });
-  it('sinks a figure standing on water, but not a dashing or incorporeal one', () => {
+  it('sinks a figure standing on water, but not a Float one (a dash, a ghost)', () => {
     const fs = new FigureStates(map());
     const wade = fs.stateOf(ent({ id: 7, x: at(3) }), frame(), 0);
     expect(wade.s.sink).toBeGreaterThan(0);
-    expect(fs.stateOf(ent({ id: 7, x: at(3), anim: ANIM.Dash }), frame(), 0).s.sink).toBe(0);
-    expect(fs.stateOf(ent({ id: 7, x: at(3), flags: FLAG.INCORPOREAL }), frame(), 0).s.sink).toBe(0);
-    expect(fs.stateOf(ent(), frame({ x: at(3), dashing: true }), 0).s.sink).toBe(0);
+    expect(fs.stateOf(ent({ id: 7, x: at(3), mode: MOVE_MODE.Float }), frame(), 0).s.sink).toBe(0);
+    expect(fs.stateOf(ent({ id: 7, x: at(3), flags: FLAG.INCORPOREAL, mode: MOVE_MODE.Float }), frame(), 0).s.sink).toBe(0);
+    expect(fs.stateOf(ent(), frame({ x: at(3), dashing: true, mode: MOVE_MODE.Float }), 0).s.sink).toBe(0);
     expect(fs.stateOf(ent(), frame({ x: at(3) }), 0).s.sink).toBeGreaterThan(0);
   });
   it('ignores a Sink how 1: a drowning is the snapshot byte (#448), not an event', () => {
