@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { TILE_ID } from '../../generated/defs';
 import { TILE, TileMap } from '../../sim/map';
-import { BASE, PATCH } from '../covemath';
+import { BASE, flowerField, PATCH } from '../covemath';
 import type { RoadEdge } from './road';
 import { BANK, flowerSpots, GRASS, GROUND_TILES, GroundPainter, groundKindAt, groundOf, kindRows, paintGround, ROAD, THICKET, type Shore } from './ground';
 
@@ -185,8 +185,8 @@ describe('the drawn road (#430)', () => {
 describe('the bank (#360)', () => {
   it('a woodland without a shore paints as before, water tiles or not', () => {
     const m = mapOf();
-    expect(createHash('sha256').update(paintGround(m, 7).data).digest('hex')).toBe('73d1ac2ed0a1f7c579181de831c54156977e4dfcfb7d94be7cf840d853aecb14');
-    expect(flowerSpots(m, 7).length).toBe(265);
+    expect(createHash('sha256').update(paintGround(m, 7).data).digest('hex')).toBe('575e2419814ef5dd6c3aba145acb8a0c6d604ab3dc1c8c64f862f5b7312b83ab');
+    expect(flowerSpots(m, 7).length).toBe(64);
     // a water tile without a shore is grass, as it was before ponds; the painted ground still covers it
     const wet = mapOf();
     wet.set(1, 3, TILE_ID.ShallowWater);
@@ -298,5 +298,34 @@ describe('a road deck over a brook (#360)', () => {
     const out = new Uint8Array(w * TILE);
     kindRows(m, 4, wood)(5, out);
     expect(out[2 * w + 18 * TILE + 8]).toBe(GRASS);
+  });
+});
+
+describe('flowers in drifts (#473)', () => {
+  it('the flower field fades smoothly and has both bare grass and dense drifts', () => {
+    const f = flowerField(7);
+    let steep = 0, bare = 0, full = 0, sum = 0, n = 0;
+    for (let y = 0; y < 800; y += 2) for (let x = 0; x < 800; x += 2) {
+      const v = f(x, y);
+      steep = Math.max(steep, Math.abs(f(x + 1, y) - v), Math.abs(f(x, y + 1) - v));
+      if (v === 0) bare++;
+      if (v > 0.9) full++;
+      sum += v; n++;
+    }
+    expect(steep).toBeLessThan(0.12); // no edge where flowers start suddenly: a full fade takes at least half a tile, mostly far more
+    expect(bare / n).toBeGreaterThan(0.15);
+    expect(full / n).toBeGreaterThan(0.05);
+    expect(sum / n).toBeGreaterThan(0.2);
+    expect(sum / n).toBeLessThan(0.5);
+  });
+
+  it('flowerSpots grows in clusters: some 3 x 3 tile blocks are bare, others dense', () => {
+    const w = 60, h = 60, m = new TileMap(w, h, new Uint8Array(w * h).fill(TILE_ID.Floor));
+    const counts = new Map<number, number>();
+    for (const s of flowerSpots(m, 3)) { const b = Math.floor(s.x / 48) * 100 + Math.floor(s.y / 48); counts.set(b, (counts.get(b) ?? 0) + 1); }
+    const all = [...Array(20 * 20).keys()].map((i) => counts.get(Math.floor(i / 20) * 100 + (i % 20)) ?? 0);
+    const mean = all.reduce((a, b) => a + b, 0) / all.length;
+    expect(all.filter((c) => c <= mean * 0.1).length).toBeGreaterThan(20);
+    expect(all.filter((c) => c >= mean * 2).length).toBeGreaterThan(20);
   });
 });
