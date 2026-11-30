@@ -27,7 +27,8 @@ Gather a party of up to four heroes and crawl through a dungeon full of goblins,
 | **1 to 4** | While a conversation box is open: vote for that answer |
 | **Q** (while alive) | Elven Ranger only: dive under the water, or come back up (see Water, lava and chasms) |
 | **Q / E** | After you die, switch which teammate you watch |
-| **Esc** | Menu: resume, Settings (including the picture Quality) or leave the dungeon |
+| **I** | Open or close the inventory and character window over the run (see The inventory window); the bag button beside the ability slots does the same |
+| **Esc** | Closes the inventory window if it is open, otherwise the menu: resume, Settings (including the picture Quality) or leave the dungeon |
 | **L** | Turn the rules log on or off (see The rules log) |
 | **Shift+L** | Show or hide the calculation lines of the rules log |
 | **F3** | Show frame rate, frame times (whole frame, rendering, and the game's own parts), ping and network stats |
@@ -471,6 +472,14 @@ The effects from damage types work in two tiers. A hit that is **at least half h
 - If the whole party falls, the run is lost.
 - **Slay the boss** to win the dungeon; in the Woodland, **reach the clearing at the road's end** instead. The end screen shows each hero's kills, damage, healing, **XP** and **coins**.
 
+## The inventory window
+
+Press **I** (or click the bag button beside the ability slots) to open the character window during a run. It has five tabs: **Sheet**, **Skill tree**, **Equipment**, **Loadout** and **Effects**. Esc or I closes it. While it is open the mouse belongs to the window: your hero does not attack and keeps its aim. The game goes on, so open it in a quiet moment.
+
+- **Equipping in a run.** On the Equipment tab you can put on and take off items from your backpack as in the character screen (click or drag). It is refused while you are dead and while you cannot act (asleep, frozen, turned to stone, charmed or sinking). The weapons your hero holds change at once, for everyone to see. The other tabs only show your hero; buying and respeccing stay for the character screen between runs.
+- **What is kept.** What you wear and carry when the run ends stays that way for good, also when your hero dies or leaves early. Items found in the run are added to the backpack.
+- **Effects tab.** Lists the effects on your hero with their seconds left and what they do, and the items and tree nodes an effect has switched off for now.
+
 ## XP, coins and the character
 
 - Every kill gives **XP to every living member of the party**: 2 for a raised skeleton or summoned imp, 5 for a goblin, 8 for a skeleton, imp or chort, 12 for an orc, 20 for a disciple, 25 for a necromancer or summoner and **300 for the boss**. Once you have fallen, you stop earning.
@@ -490,7 +499,7 @@ Red means a choice does not work yet. The reason is in its tooltip or under it, 
   - Elven Ranger: **Pack Hunter** (enemies your wolf bit in the last 2 seconds take 20 % more from you), **Deadeye** (shots from a ranged ability do double damage to slowed, chilled, rooted or sleeping enemies), **Venomancer** (poisoned enemies take 15 % more from you).
   - A keystone's damage bonus counts only your own hits, not your wolf's bites or burning and poison ticks.
 - **Respec** (Sheet tab). Gives back all the XP you spent on Attributes and the tree, for coins: 20 coins plus 1 for every 50 XP spent. It also resets your chosen abilities. Items you can no longer wear go back to your inventory; nothing is lost.
-- **Equipment tab, items.** Click an item in the inventory to put it into its slot (a ring goes to the first free ring slot). You can also drag it onto a slot. Click a worn item, or drag it back to the inventory, to take it off. A red item has a reason in its tooltip. The class starters are ordinary items. You can wear an item only if your class is proficient with it and you meet its requirement. Your other worn items count: a ring with +1 INT can lift you to the INT a staff needs. An item's own bonus never counts for itself, and the item you replace does not count either. If you take off the ring, the staff stays on but is greyed out and gives nothing until you meet its requirement again. In a debug game the screen can also add any item to your inventory.
+- **Equipment tab, items.** Click an item in the inventory to put it into its slot (a ring goes to the first free ring slot). You can also drag it onto a slot. Click a worn item, or drag it back to the inventory, to take it off. A red item has a reason in its tooltip. The class starters are ordinary items. You can wear an item only if your class is proficient with it and you meet its requirement. Your other worn items count: a ring with +1 INT can lift you to the INT a staff needs. An item's own bonus never counts for itself, and the item you replace does not count either. If you take off the ring, the staff stays on but is greyed out and gives nothing until you meet its requirement again. In a debug game the screen can also add any item to your inventory. During a run, **I** opens the same tabs (see The inventory window).
 - **Loadout tab, abilities.** Click a card to pick the left button (LMB) and the right button (RMB) ability from those you have unlocked, or that a worn item gives you. Abilities you have not unlocked yet are shown dim, with the numbers they would have. If a pick cannot be played (a missing weapon, a requirement not met) the card is red and says why and **Ready** and **Enter the dungeon** are refused until you fix it. In the **waiting room** you can change both picks again in your own row, with two lists, until you click Ready (the host: until the run starts). A pick that does not work reads, for example, "Frost Nova (needs INT 17.)". In the run, every hero holds its melee weapon, and a Ranger also its ranged one.
 - Your characters are stored on the server, so you can log in from any browser or device. If you log in somewhere else, the game in the first window closes.
 - **Deleting a character or your account is final.** Deleting the account removes all of its characters. The delete controls are on the roster.
