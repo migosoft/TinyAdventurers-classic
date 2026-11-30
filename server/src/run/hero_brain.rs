@@ -83,9 +83,9 @@ fn quantize_path(d: Vec2) -> (i8, i8) {
 
 /// The step toward `goal`: the monsters' pathfinding (`ai::plan_step`, for an enemy mover, an 8-direction
 /// walker) says where to go next, and this turns it into one of 8 directions. No way: stand still.
-fn steer(run: &mut Run, pi: usize, goal: Vec2) -> (i8, i8) {
+fn steer(run: &mut Run, pi: usize, goal: Vec2, mover: Mover) -> (i8, i8) {
     let pos = run.players[pi].pos();
-    let walker = Walker { pos, mover: Mover::Enemy, radius: PLAYER_RADIUS, boss: false, eight: true };
+    let walker = Walker { pos, mover, radius: PLAYER_RADIUS, boss: false, eight: true };
     let Some(c) = run.players[pi].charm.as_mut() else { return (0, 0) };
     let (mut path, mut repath_t) = (std::mem::take(&mut c.brain.path), c.brain.repath_t);
     let step = plan_step(run, &walker, &mut path, &mut repath_t, goal, DT);
@@ -146,9 +146,14 @@ pub fn input(run: &mut Run, pi: usize) -> InputMsg {
     let me = Creature::Player(pi);
     let pos = run.players[pi].pos();
     if run.players[pi].water_total() > 0.0 {
-        // In deep water: swim straight back to the last safe ground, nothing else.
+        // In deep water: swim back to the last safe ground, nothing else. A walker that may cross deep water but not
+        // chasm or lava finds the way round a wall; a path kept for another goal is dropped first.
+        let goal = run.players[pi].last_safe;
+        if let Some(c) = run.players[pi].charm.as_mut().filter(|c| c.brain.path.last() != Some(&goal)) {
+            c.brain.path.clear();
+        }
+        let (mx, my) = steer(run, pi, goal, Mover::Breathless);
         let p = &run.players[pi];
-        let (mx, my) = quantize(p.last_safe - pos);
         let (view_lag, rtt) = ((p.view_lag * 1000.0).round() as u16, (p.rtt * 1000.0).round() as u16);
         return InputMsg { seq: p.ack, mx, my, aim: p.aim as f32, aim_dist: p.aim_dist as f32, view_lag, rtt, ..Default::default() };
     }
@@ -161,7 +166,7 @@ pub fn input(run: &mut Run, pi: usize) -> InputMsg {
     let foe = nearest_foe(run, pi);
     let goal = goal_of(run, pi, foe);
     let (mx, my) = match goal {
-        Some((at, stop)) if pos.dist(at) > stop => steer(run, pi, at),
+        Some((at, stop)) if pos.dist(at) > stop => steer(run, pi, at, Mover::Enemy),
         _ => (0, 0),
     };
     let p = &run.players[pi];
@@ -325,6 +330,29 @@ mod tests {
         assert!(p.alive, "swam out in time");
         assert_eq!(p.mv.water_t, 0.0);
         assert_ne!(Map::tile_of(p.pos()), (tx + 1, ty), "out of the water");
+    }
+
+    #[test]
+    fn a_bot_hero_swims_round_a_wall_between_it_and_safe_ground() {
+        let mut run = arena(&[ClassId::Paladin]);
+        let orc = held_orc(&mut run, -80.0);
+        let (tx, ty) = Map::tile_of(run.players[0].pos());
+        // A pool east of the last safe tile, a wall three tiles tall in the straight line out.
+        for dy in -2..=2 {
+            for dx in 0..=3 {
+                run.layout.map.set(tx + dx, ty + dy, Tile::DeepWater);
+            }
+        }
+        for dy in -1..=1 {
+            run.layout.map.set(tx, ty + dy, Tile::Wall);
+        }
+        run.players[0].last_safe = Map::center_of(tx - 1, ty);
+        charm_hero(&mut run, 0, orc, 30.0);
+        put(&mut run, 0, Map::center_of(tx + 2, ty));
+        steps(&mut run, 600);
+        let p = &run.players[0];
+        assert!(p.alive, "swam round the wall in time");
+        assert_eq!(p.water_total(), 0.0, "out of the deep water");
     }
 
     #[test]
