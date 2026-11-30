@@ -1014,9 +1014,11 @@ pub fn run_summary(class: ClassId, b: &Build, effects: Attributes, muted: &[Last
     let sheet = run_sheet(class, b, effects, muted);
     let mut pool = pool_cards(class, b);
     for (i, pick) in [b.loadout.primary, b.loadout.secondary].into_iter().enumerate() {
-        if let Some(card) = pool.iter_mut().find(|c| c.pick == pick) {
-            card.ability = Some(if i == 0 { sheet.primary.clone() } else { sheet.secondary.clone() });
-            card.error = sheet.disabled[i].clone();
+        let live = Some(if i == 0 { sheet.primary.clone() } else { sheet.secondary.clone() });
+        match pool.iter_mut().find(|c| c.pick == pick) {
+            Some(card) => (card.ability, card.error) = (live, sheet.disabled[i].clone()),
+            // Its item was taken off: the pool no longer lists the pick, but the slot still shows it, disabled.
+            None => pool.push(PoolCard { pick, ability: live, error: sheet.disabled[i].clone(), locked: false }),
         }
     }
     let unusable = usable_items_muted(class, b, effects, muted).1;
@@ -2301,6 +2303,20 @@ mod tests {
         let card = |pick| live.pool.iter().find(|x| x.pick == pick).unwrap();
         assert_eq!(card(b.loadout.primary).ability.as_ref(), Some(&hs.primary));
         assert_eq!(card(b.loadout.secondary).ability.as_ref(), Some(&hs.secondary));
+    }
+
+    #[test]
+    fn run_summary_keeps_a_card_for_a_pick_whose_item_is_off() {
+        let c = ClassId::Paladin;
+        let mut b = Build::start(c);
+        b.equipment = Equipment::starter(c).with(EquipSlot::Ring1, ItemId::RingOfTheMagus);
+        let pick = Pick { ability: AbilityId::MagicMissile, source: Source::Item(EquipSlot::Ring1) };
+        b.loadout.primary = pick;
+        b.equipment.set(EquipSlot::Ring1, None);
+        let live = run_summary(c, &b, Attributes::default(), &[]);
+        let card = live.pool.iter().find(|x| x.pick == pick).expect("a card for the picked ability");
+        assert_eq!(card.error.as_deref(), Some("Needs its item"));
+        assert!(card.ability.is_some() && !card.locked);
     }
 
     #[test]
