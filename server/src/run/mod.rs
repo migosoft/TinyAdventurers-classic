@@ -73,11 +73,13 @@ pub(crate) const END_DELAY: f64 = 3.0;
 pub(crate) const INPUT_BACKLOG_MAX: usize = 120;
 
 /// What one character banks at the end of a run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Award {
     pub character: i32,
     pub xp: u32,
     pub coins: u32,
+    /// The run's items; `None` when the hero's items did not change.
+    pub items: Option<crate::progress::RunItems>,
 }
 
 pub struct Member {
@@ -1668,7 +1670,7 @@ impl Run {
     pub fn awards(&self) -> Vec<Award> {
         self.players
             .iter()
-            .filter_map(|p| Some(Award { character: p.character?, xp: p.xp, coins: p.coins }))
+            .filter_map(|p| Some(Award { character: p.character?, xp: p.xp, coins: p.coins, items: None }))
             .filter(|a| a.xp > 0 || a.coins > 0)
             .collect()
     }
@@ -2252,7 +2254,7 @@ pub mod tests {
             run.players[0].xp = 40;
             run.players[0].coins = 12;
             run.players[1].xp = 10; // no character
-            assert_eq!(run.awards(), vec![Award { character: 5, xp: 40, coins: 12 }]);
+            assert_eq!(run.awards(), vec![Award { character: 5, xp: 40, coins: 12, items: None }]);
             assert_eq!(run.record(Some(true)).debug, debug);
         }
     }

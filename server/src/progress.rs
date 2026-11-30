@@ -76,6 +76,34 @@ impl Change {
     }
 }
 
+/// Moves an item from `inventory` into `slot` of `build` (the slot's old item goes back), or, with
+/// `None`, the slot's item into `inventory`. Shared by the sheet (`Progress::equip`) and a run's backpack.
+pub fn move_item(class: ClassId, build: &mut Build, inventory: &mut Vec<ItemId>, slot: EquipSlot, item: Option<ItemId>) -> Result<(), &'static str> {
+    if let Some(item) = item {
+        let Some(at) = inventory.iter().position(|&i| i == item) else {
+            return Err("That item is not in your inventory.");
+        };
+        // The requirement counts the other usable items, not the one this replaces (#196).
+        let mut others = build.clone();
+        others.equipment.set(slot, None);
+        check_equip(class, &profs(class, &build.nodes), slot, item, &sources_with_items(class, &others).total()).map_err(equip_message)?;
+        inventory.remove(at);
+    }
+    if let Some(old) = build.equipment.get(slot) {
+        inventory.push(old);
+    }
+    build.equipment.set(slot, item);
+    Ok(())
+}
+
+/// A hero's items at the end of a run: what is worn, the backpack, and what the run found.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RunItems {
+    pub equipment: Equipment,
+    pub inventory: Vec<ItemId>,
+    pub found: Vec<ItemId>,
+}
+
 pub fn equip_message(e: EquipError) -> &'static str {
     match e {
         EquipError::WrongSlot => "That item does not fit that slot.",
@@ -309,21 +337,32 @@ impl Progress {
     /// Moves an item from the inventory into `slot` (the slot's old item goes back), or,
     /// with `None`, the slot's item into the inventory.
     pub fn equip(&mut self, class: ClassId, slot: EquipSlot, item: Option<ItemId>) -> Result<(), &'static str> {
-        if let Some(item) = item {
-            let Some(at) = self.inventory.iter().position(|&i| i == item) else {
-                return Err("That item is not in your inventory.");
-            };
-            // The requirement counts the other usable items, not the one this replaces (#196).
-            let mut others = self.build(class);
-            others.equipment.set(slot, None);
-            check_equip(class, &profs(class, &self.nodes), slot, item, &sources_with_items(class, &others).total()).map_err(equip_message)?;
-            self.inventory.remove(at);
-        }
-        if let Some(old) = self.equipment.get(slot) {
-            self.inventory.push(old);
-        }
-        self.equipment.set(slot, item);
+        let mut build = self.build(class);
+        move_item(class, &mut build, &mut self.inventory, slot, item)?;
+        self.equipment = build.equipment;
         Ok(())
+    }
+
+    /// Banks a run's items: the run's equipment and backpack replace the saved ones when they hold
+    /// exactly what was saved plus what the run found; otherwise (the saved items changed meanwhile,
+    /// or a debug override) only the finds are appended. Returns whether it replaced.
+    pub fn bank_items(&mut self, items: &RunItems) -> bool {
+        let multiset = |eq: &Equipment, inv: &[ItemId]| {
+            let mut v: Vec<ItemId> = EquipSlot::ALL.iter().filter_map(|&s| eq.get(s)).chain(inv.iter().copied()).collect();
+            v.sort();
+            v
+        };
+        let mut expected = multiset(&self.equipment, &self.inventory);
+        expected.extend(&items.found);
+        expected.sort();
+        let ok = expected == multiset(&items.equipment, &items.inventory);
+        if ok {
+            self.equipment = items.equipment;
+            self.inventory = items.inventory.clone();
+        } else {
+            self.inventory.extend(&items.found);
+        }
+        ok
     }
 
     /// Stores any pick whose ability fits its slot; the rest is checked by the sheet.
@@ -622,6 +661,48 @@ mod tests {
         assert_eq!((p.equipment.get(EquipSlot::Armor), p.inventory.clone()), (None, vec![ItemId::PlateArmor]));
         assert_eq!(p.equipment.get(EquipSlot::Melee), Some(ItemId::GreatAxe), "the proper weapon stays");
         assert!(hero_sheet(c, &p.build(c)).is_ok());
+    }
+
+    #[test]
+    fn equip_takes_one_of_two_copies() {
+        let mut p = Progress::new(W);
+        p.grant_item(W, ItemId::Knife).unwrap();
+        p.grant_item(W, ItemId::Knife).unwrap();
+        p.equip(W, EquipSlot::Melee, Some(ItemId::Knife)).unwrap();
+        let mut inv = p.inventory.clone();
+        inv.sort();
+        let mut want = vec![ItemId::Knife, ItemId::RedStaff];
+        want.sort();
+        assert_eq!(inv, want);
+        assert_eq!(p.equipment.get(EquipSlot::Melee), Some(ItemId::Knife));
+    }
+
+    /// A run's final state: Knife worn, the starter staff and a find in the backpack.
+    fn run_items(p: &Progress) -> (Progress, RunItems) {
+        let mut saved = p.clone();
+        saved.grant_item(W, ItemId::Knife).unwrap();
+        let mut equipment = saved.equipment;
+        equipment.set(EquipSlot::Melee, Some(ItemId::Knife));
+        let items = RunItems { equipment, inventory: vec![ItemId::RedStaff, ItemId::BandOfVigor], found: vec![ItemId::BandOfVigor] };
+        (saved, items)
+    }
+
+    #[test]
+    fn bank_items_replaces_when_the_counts_add_up() {
+        let (mut saved, items) = run_items(&Progress::new(W));
+        assert!(saved.bank_items(&items));
+        assert_eq!((saved.equipment, saved.inventory.clone()), (items.equipment, items.inventory.clone()));
+    }
+
+    #[test]
+    fn bank_items_appends_finds_on_a_mismatch() {
+        let (mut saved, mut items) = run_items(&Progress::new(W));
+        items.inventory.push(ItemId::PlateArmor);
+        let before = saved.clone();
+        assert!(!saved.bank_items(&items));
+        let mut want = before.inventory.clone();
+        want.push(ItemId::BandOfVigor);
+        assert_eq!((saved.equipment, saved.inventory), (before.equipment, want));
     }
 
     #[test]

@@ -934,7 +934,7 @@ mod tests {
             l.handle(id, ClientMsg::CreateRun { name: "r".into() });
             (l.conns[&id].room.unwrap(), id)
         };
-        finish_run(&shared, rid, vec![Award { character: played.id, xp: 120, coins: 7 }], test_record(a, played.id)).await;
+        finish_run(&shared, rid, vec![Award { character: played.id, xp: 120, coins: 7, items: None }], test_record(a, played.id)).await;
         {
             let l = shared.lock().unwrap();
             assert!(l.conns[&id].room.is_none(), "back in the lobby");

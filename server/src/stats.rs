@@ -540,7 +540,7 @@ mod tests {
         db::record_run(&db, &record(a, c.id, Outcome::Victory, true)).await.unwrap();
         db::record_run(&db, &record(a, c.id, Outcome::Abandoned, false)).await.unwrap();
         sqlx::query("UPDATE runs SET started_at = now() - interval '5 days' WHERE outcome = 'defeat'").execute(&db).await.unwrap();
-        db::bank_awards(&db, &[Award { character: c.id, xp: 70, coins: 9 }], false).await.unwrap();
+        db::bank_awards(&db, &[Award { character: c.id, xp: 70, coins: 9, items: None }], false).await.unwrap();
 
         let s = overview(&db, Live::default()).await.unwrap();
         let (d1, d7, d30) = (win(&s, 1), win(&s, 7), win(&s, 30));
@@ -671,8 +671,8 @@ mod tests {
         db::set_account_debug(&db, d, true).await.unwrap();
         let cn = db::create_character(&db, n, "Plain", ClassId::Wizard).await.unwrap();
         let cd = db::create_character(&db, d, "Dbg", ClassId::Paladin).await.unwrap();
-        db::bank_awards(&db, &[Award { character: cn.id, xp: 100, coins: 0 }], false).await.unwrap();
-        db::bank_awards(&db, &[Award { character: cd.id, xp: 900, coins: 0 }], true).await.unwrap();
+        db::bank_awards(&db, &[Award { character: cn.id, xp: 100, coins: 0, items: None }], false).await.unwrap();
+        db::bank_awards(&db, &[Award { character: cd.id, xp: 900, coins: 0, items: None }], true).await.unwrap();
         db::record_run(&db, &record(d, cd.id, Outcome::Victory, true)).await.unwrap();
         db::record_run(&db, &record(n, cn.id, Outcome::Victory, false)).await.unwrap();
 
