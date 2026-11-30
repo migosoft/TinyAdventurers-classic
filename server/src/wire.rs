@@ -202,14 +202,14 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
         tick: 1234,
         ack: 567,
         ents: vec![
-            EntSnap(1, 0, 123.47, 456.03, 200, 2, -1.2, 350, 0, 0, 0, 2, 0, 128, 0, 0),
+            EntSnap(1, 0, 123.47, 456.03, 200, 2, -1.2, 350, 0, 0, 0, 2, 0, 128, 0, MoveMode::Ground as u8),
             EntSnap(2, 1, 130.0, 460.5, 255, 0, 3.1, 0, 0, 0, 0b101, 2, 77, 200, drown_byte(0.5, false), MoveMode::Swim as u8),
             EntSnap(3, 1, 141.5, 470.25, 255, 0, 0.5, 0, 0, 0, (1 << 11) | (1 << 18), 2, 0, 128, drown_byte(1.4, true), MoveMode::Under as u8),
-            EntSnap(300, 5, 2000.5, 1800.27, 128, 1, -3.1406, 1200, 8, 1, 0, 1, 255, 1, 0, 0),
-            EntSnap(301, 26, 2010.5, 1810.27, 255, 0, 0.0, 0, 0, 0, 0, 0, 0, 128, 0, 0),
-            EntSnap(302, 5, 2020.5, 1820.27, 0, 3, 0.0, 800, 32, 31500 | (2500 << 16), 0, 2, 0, 128, 0, 0),
-            EntSnap(70000, 12, 50.1, 60.9, 255, 0, 0.7854, 0, 0, (1 << 16) | 42, 0, 0, 0, 128, 0, 0),
-            EntSnap(70001, 12, 5000.25, 4100.0, 255, 0, 3.1416, 0, 0, 0, 0, 0, 0, 128, 0, 0),
+            EntSnap(300, 5, 2000.5, 1800.27, 128, 1, -3.1406, 1200, 8, 1, 0, 1, 255, 1, 0, MoveMode::Ground as u8),
+            EntSnap(301, 26, 2010.5, 1810.27, 255, 0, 0.0, 0, 0, 0, 0, 0, 0, 128, 0, MoveMode::Ground as u8),
+            EntSnap(302, 5, 2020.5, 1820.27, 0, 3, 0.0, 800, 32, 31500 | (2500 << 16), 0, 2, 0, 128, 0, MoveMode::Ground as u8),
+            EntSnap(70000, 12, 50.1, 60.9, 255, 0, 0.7854, 0, 0, (1 << 16) | 42, 0, 0, 0, 128, 0, MoveMode::Ground as u8),
+            EntSnap(70001, 12, 5000.25, 4100.0, 255, 0, 3.1416, 0, 0, 0, 0, 0, 0, 128, 0, MoveMode::Ground as u8),
         ],
         me: SelfState {
             alive: true,
@@ -276,7 +276,7 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
         tick: 99,
         ack: 0,
         // Two hazards: element 6 is the radius in px, not an angle (40 and 48 would wrap as angles).
-        ents: vec![EntSnap(500, 71, 160.0, 320.0, 255, 0, 40.0, 0, 0, 4000, 0, 0, 0, 128, 0, 0), EntSnap(501, 70, 176.0, 336.0, 255, 0, 48.0, 0, 0, 2500, 0, 0, 0, 128, 0, 0)],
+        ents: vec![EntSnap(500, 71, 160.0, 320.0, 255, 0, 40.0, 0, 0, 4000, 0, 0, 0, 128, 0, MoveMode::Ground as u8), EntSnap(501, 70, 176.0, 336.0, 255, 0, 48.0, 0, 0, 2500, 0, 0, 0, 128, 0, MoveMode::Ground as u8)],
         me: SelfState {
             alive: false,
             hp: 0.0,

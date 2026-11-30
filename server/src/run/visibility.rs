@@ -818,16 +818,16 @@ mod tests {
         let (tx, ty) = dark_view(&mut run, 1.0);
         let hero = run.players[0].id;
         let gob = run.spawn_enemy(EnemyType::GoblinArcher, Map::center_of(tx + 3, ty), None);
-        let bat = run.spawn_enemy(EnemyType::GoblinArcher, Map::center_of(tx + 3, ty + 1), None);
+        let airborne = run.spawn_enemy(EnemyType::GoblinArcher, Map::center_of(tx + 3, ty + 1), None);
         let ghost = run.spawn_enemy(EnemyType::Ghost, Map::center_of(tx + 3, ty + 2), None);
-        let (gi, bi) = (run.monster_idx(gob).unwrap(), run.monster_idx(bat).unwrap());
+        let (gi, bi) = (run.monster_idx(gob).unwrap(), run.monster_idx(airborne).unwrap());
         run.monsters[bi].airborne = true;
         let mode_of = |run: &mut Run, id: u32| {
             run.lights.refresh(&run.layout.map);
             let dark = dark_of(run);
             snapshot_ents(run, &run.players[0].view, &dark).ents.into_iter().find(|e| e.0 == id).unwrap().15
         };
-        let all = |run: &mut Run| [hero, gob, bat, ghost].map(|id| mode_of(run, id));
+        let all = |run: &mut Run| [hero, gob, airborne, ghost].map(|id| mode_of(run, id));
         let (g, s, u, f) = (MoveMode::Ground as u8, MoveMode::Swim as u8, MoveMode::Under as u8, MoveMode::Float as u8);
         assert_eq!(all(&mut run), [g, g, f, f], "dry floor: only the airborne and the phasing float");
         for dx in 0..=3 {
@@ -842,6 +842,12 @@ mod tests {
         run.players[0].mv.diving = true;
         run.monsters[gi].water_t = 1.5;
         assert_eq!(all(&mut run), [u, u, f, f], "a diver and a sinking non-swimmer have their heads under");
+        run.players[0].mv.diving = false;
+        run.players[0].effects.add(crate::defs::effects::EffectKind::Frozen, 5.0);
+        run.players[0].mv.water_t = 0.5;
+        assert_eq!(mode_of(&mut run, hero), g, "a held swimmer cannot swim: it sinks like a non-swimmer");
+        run.players[0].mv.water_t = 1.5;
+        assert_eq!(mode_of(&mut run, hero), u, "and its head goes under in time");
     }
 
     #[test]
