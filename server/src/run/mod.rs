@@ -2018,7 +2018,8 @@ pub mod tests {
         // 2026-11-28, wider shallows (#448): water pools have two rings of shallows and grow to 11x9, and the ogre stands on floor, so seed 4 (a water dungeon) differs, old 8850039180668434083, new 1948873238254605753. Re-recorded again, on purpose:
         // 2026-11-28, deep cores (#448): a tile is deep where everything within two tiles is pool (before, the whole 5x5 square: almost no pool had deep water), so seed 4 differs again, 1948873238254605753 to 12159987013742696874.
         // 2026-11-29, the party starts the hall (#162): the boss and its servants no longer exist at setup; they appear when the whole party is inside. So every seed's hash loses the boss row (and the lich's disciples) and the ids of everything set up after the boss shift (haunts' Ghosts, the cove's animals, the knight). Proof: `canon` (map tiles, monsters sorted without ids, objects sorted, players, the next rng value) of main without the boss and its extras equals the branch's for seeds 0 to 5: the same layouts, the same monsters at the same places, no random draw moved (neither `spawn` nor `spawn_extras` draws). Re-recorded once, on purpose.
-        assert_eq!(got, vec![16954927260381560292, 1310420375886123252, 563890134217681535, 6981892559778894321, 15704108829357378013, 5962887048007203069]);
+        // 2026-11-30, no animals in the cove (#471): every dungeon loses its 15 wild animals (spawned last, after the knight). Proof: main's fingerprint with the wild monsters left out of the hash and of `next_id` gives exactly the new values. Re-recorded once, on purpose.
+        assert_eq!(got, vec![5182400877524254442, 11711576181257511735, 2035973190178890477, 15534340971555733635, 15828312091625905317, 15598502870103204796]);
         assert_ne!(got[0], got[1]);
         // 2026-10-21, plan 3a: checked again, unchanged.
         // 2026-11-01, the Ghost (#169): seeds 1 and 2 (lich dungeons) changed, the others did not; the lich's
@@ -2031,15 +2032,11 @@ pub mod tests {
     }
 
     #[test]
-    fn the_cove_spawns_its_animals_after_the_knight() {
-        use EntityKind as E;
+    fn the_cove_holds_no_animals() {
+        // #471: the cove is no home to wildlife (the woodland keeps its animals).
         for seed in 0..6 {
             let run = random_boss_run(seed);
-            let kinds: Vec<EntityKind> = run.monsters.iter().filter(|m| m.wild.is_some()).map(|m| m.kind).collect();
-            let want: Vec<EntityKind> = [E::Boar, E::Stag, E::Deer, E::Deer, E::Deer].into_iter().chain([E::Bunny; 10]).collect();
-            assert_eq!(kinds, want, "seed {seed}");
-            let knight = run.monsters.iter().find(|m| m.kind == E::Knight).expect("a knight");
-            assert!(run.monsters.iter().filter(|m| m.wild.is_some()).all(|m| m.id > knight.id && m.side == Side::Neutral), "seed {seed}");
+            assert!(run.monsters.iter().all(|m| m.wild.is_none()), "seed {seed}");
         }
     }
 
@@ -2058,7 +2055,8 @@ pub mod tests {
         // 2026-11-27, the coin for fire or ice (#442): same as in `level_setup_is_unchanged`.
         // 2026-11-28, wider shallows and deep cores (#448): same as in `level_setup_is_unchanged`.
         // 2026-11-29, the party starts the hall (#162): same as in `level_setup_is_unchanged`.
-        assert_eq!(got, vec![16954927260381560292, 1310420375886123252, 563890134217681535, 6981892559778894321, 15704108829357378013, 5962887048007203069]);
+        // 2026-11-30, no animals in the cove (#471): every dungeon loses its 15 wild animals (spawned last, after the knight). Proof: main's fingerprint with the wild monsters left out of the hash and of `next_id` gives exactly the new values. Re-recorded once, on purpose.
+        assert_eq!(got, vec![5182400877524254442, 11711576181257511735, 2035973190178890477, 15534340971555733635, 15828312091625905317, 15598502870103204796]);
     }
 
     // Unchanged after pushes by weight and durations by save (2026-10-19); the
@@ -2111,7 +2109,8 @@ pub mod tests {
         // 2026-11-28, deep cores (#448): the pools now keep a deep core; the lich's (second) and dragon's (third) values moved again (2516629471373438529 to 16255856733048739777, 16950142130191230015 to 12978903233366606015). Re-recorded once, on purpose.
         // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and every entity id shifts. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 300 steps for the fire demon (first), the dragon (third) and the ice demon (fourth): only ids and the boss's place in `run.monsters` changed. The lich's (second) differs for one reason: at its start one disciple moves 8 px from (1040, 2032) to (1048, 2024), onto free ground (its ring spot straddled the wall column x = 64, a blocking tile under its box, and `appear` moves every servant to the nearest free spot), and the fight follows from there. Re-recorded once, on purpose.
         // 2026-11-30, sunken chests (#459): the lich's (second) and dragon's (third) water dungeons now hold chests under water (old 7693247694990785212, 9994089297518625044). Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old values come back. Re-recorded once, on purpose.
-        assert_eq!(got, vec![16266686038393862372, 16836306766060227821, 18368204220063915694, 13486962179039153422]);
+        // 2026-11-30, no animals in the cove (#471): the 15 wild animals no longer exist, so they leave the hash and no longer act (or draw from the run's rng) during the 300 steps. The setup without them is unchanged (proof in `level_setup_is_unchanged`). Re-recorded once, on purpose.
+        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 10532322631182469412, 3737999164574305236]);
     }
 
     #[test]
@@ -2140,7 +2139,8 @@ pub mod tests {
         // 2026-11-28, deep cores (#448): the pools now keep a deep core; the lich's (second) and dragon's (third) values moved again (2516629471373438529 to 16255856733048739777, 16950142130191230015 to 12978903233366606015). Re-recorded once, on purpose.
         // 2026-11-29, the party starts the hall (#162): same re-recording as in the test without the log.
         // 2026-11-30, sunken chests (#459): same re-recording as in the test without the log.
-        assert_eq!(got, vec![16266686038393862372, 16836306766060227821, 18368204220063915694, 13486962179039153422]);
+        // 2026-11-30, no animals in the cove (#471): the 15 wild animals no longer exist, so they leave the hash and no longer act (or draw from the run's rng) during the 300 steps. The setup without them is unchanged (proof in `level_setup_is_unchanged`). Re-recorded once, on purpose.
+        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 10532322631182469412, 3737999164574305236]);
     }
 
     /// The dragon's behaviour over a whole flight (#379): with today's timings the first flight starts at 10 s
@@ -2187,7 +2187,8 @@ pub mod tests {
         // 2026-11-28, deep cores (#448): the pools keep a deep core; the flight is unchanged. 2061272295453902320 to 8668000233150697117. Re-recorded once, on purpose.
         // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and the entity ids shift. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 1100 steps, so only ids and the boss's later spawn (and its place in `run.monsters`) changed. The flight is unchanged (the asserts above). Re-recorded once, on purpose.
         // 2026-11-30, sunken chests (#459): the dragon's water dungeon holds a chest under water; the flight is unchanged. Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old value comes back (old 17407654229986555964). Re-recorded once, on purpose.
-        assert_eq!(got, [1028813274094790993, 1028813274094790993]); // log off, log on: the same value
+        // 2026-11-30, no animals in the cove (#471): the cove's 15 animals (in the fingerprint, acting during the flight) are gone; the flight is unchanged (the asserts above). Re-recorded once, on purpose.
+        assert_eq!(got, [9850339629638733737, 9850339629638733737]); // log off, log on: the same value
     }
 
     /// A short fight over `run.step()`: hero 0 aims east, holding its primary if `fire`, at enemies
