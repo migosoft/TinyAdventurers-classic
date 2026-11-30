@@ -281,11 +281,18 @@ pub(crate) fn snapshot_ents(run: &Run, view:&View, dark: &Dark) -> Sent {
     Sent { ents, dark: marked }
 }
 
-/// The non-default effect looks of the creatures among `ents` (a creature's id is its entity id).
-fn looks_of(run: &Run, ents: &[EntSnap]) -> Vec<(u32, u8, u8)> {
-    let sent = |id: u32| ents.iter().any(|e| e.0 == id);
+/// The non-default effect looks of every creature (a creature's id is its entity id), built once per
+/// snapshot round: they are the same for every hero (#85).
+fn all_looks(run: &Run) -> Vec<(u32, u8, u8)> {
     let fx = run.players.iter().map(|p| (p.id, &p.effects)).chain(run.monsters.iter().filter(|m| m.alive).map(|m| (m.id, &m.effects)));
-    fx.filter(|&(id, _)| sent(id)).flat_map(|(id, e)| e.looks().into_iter().map(move |(k, l)| (id, k as u8, l as u8))).collect()
+    fx.flat_map(|(id, e)| e.looks().into_iter().map(move |(k, l)| (id, k as u8, l as u8))).collect()
+}
+
+/// The looks of `all_looks` whose creature is among `ents`.
+fn looks_of(all: &[(u32, u8, u8)], ents: &[EntSnap]) -> Vec<(u32, u8, u8)> {
+    // A set, not a scan of `ents` per creature: that was a third of the snapshot time in a crowd (#85).
+    let sent: std::collections::HashSet<u32> = ents.iter().map(|e| e.0).collect();
+    all.iter().filter(|l| sent.contains(&l.0)).copied().collect()
 }
 
 pub fn send_snapshots(run: &mut Run) {
@@ -298,6 +305,7 @@ pub fn send_snapshots(run: &mut Run) {
     let boss_bar = Level::boss_bar(run);
 
     let drain = drain_points(run);
+    let all_looks = all_looks(run);
 
     for pi in 0..run.players.len() {
         if run.players[pi].tx.is_none() {
@@ -315,7 +323,7 @@ pub fn send_snapshots(run: &mut Run) {
         let dark = Dark { tile: (tx, ty), range: dark_range(&sight) };
 
         let sent = snapshot_ents(run, &view, &dark);
-        let looks = looks_of(run, &sent.ents);
+        let looks = looks_of(&all_looks, &sent.ents);
         let solids = near_solids(run, view_pos, &sent.ents);
         let lights = &run.lights;
         let mut ev: Vec<Ev> = Vec::new();
@@ -892,9 +900,11 @@ mod tests {
         run.monsters[mi].effects.add_with(EffectKind::Entangled, 5.0, EffectLook::Vines, None, 0, false);
         let sent = ents(&mut run);
         assert!(sent.iter().all(|e| e.0 != id), "an invisible monster is not sent");
-        assert!(looks_of(&run, &sent).iter().all(|l| l.0 != id), "nor its looks");
+        assert!(looks_of(&all_looks(&run), &sent).iter().all(|l| l.0 != id), "nor its looks");
         run.hurt_monster(mi, crate::defs::damage::Damage::physical(1.0), false, Some(0));
-        assert!(ents(&mut run).iter().any(|e| e.0 == id), "a hit brings it back");
+        let back = ents(&mut run);
+        assert!(back.iter().any(|e| e.0 == id), "a hit brings it back");
+        assert_eq!(looks_of(&all_looks(&run), &back).iter().filter(|l| l.0 == id).count(), 1, "with its vines look");
     }
 
     #[test]
