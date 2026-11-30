@@ -1140,7 +1140,7 @@ mod tests {
 
     fn walk(run: &mut crate::run::Run, mx: i8) {
         let seq = run.players[0].ack + 1;
-        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx, my: 0, aim: 1.0, aim_dist: 30.0, primary: None, secondary: None, view_lag: 0, rtt: 0, act: false });
+        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx, my: 0, aim: 1.0, aim_dist: 30.0, primary: None, secondary: None, view_lag: 0, rtt: 0, act: false, dive: false });
         run.step();
     }
 
@@ -1184,7 +1184,7 @@ mod tests {
         }
         let aim = run.players[0].aim;
         let seq = run.players[0].ack + 1;
-        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx: 1, my: 0, aim: aim as f32 + 1.0, aim_dist: 30.0, primary: Some(1), secondary: Some(2), view_lag: 0, rtt: 0, act: true });
+        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx: 1, my: 0, aim: aim as f32 + 1.0, aim_dist: 30.0, primary: Some(1), secondary: Some(2), view_lag: 0, rtt: 0, act: true, dive: false });
         run.step();
         let p = &run.players[0];
         assert_eq!((p.cd1, p.cd2, p.mv.dash_t), (0.0, 0.0, 0.0), "no abilities");
@@ -1459,7 +1459,7 @@ mod tests {
         let mut run = pair(4.0);
         run.apply_effect(Creature::Player(0), EffectKind::Sleep, None);
         let seq = run.players[0].ack + 1;
-        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx: 0, my: 0, aim: 0.0, aim_dist: 0.0, primary: None, secondary: None, view_lag: 0, rtt: 0, act: true });
+        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx: 0, my: 0, aim: 0.0, aim_dist: 0.0, primary: None, secondary: None, view_lag: 0, rtt: 0, act: true, dive: false });
         run.step();
         assert!(run.has_effect(Creature::Player(1), EffectKind::Sleep));
     }

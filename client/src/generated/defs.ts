@@ -193,7 +193,6 @@ export const CONST = {
   "OGRE_SLAM_WINDUP": 1.0,
   "PLAYER_RADIUS": 5.0,
   "POS_SCALE": 16.0,
-  "SHALLOW_SPEED": 0.7,
   "SHOT_HEIGHT": 8.0,
   "SHOT_MIN_RADIUS": 6.0,
   "SNAPSHOT_HZ": 30.0,
@@ -208,6 +207,7 @@ export const CONST = {
   "USE_REACH": 6.0,
   "VOLLEY_ARROWS": 3,
   "VOLLEY_SPREAD": 0.5235987755982988,
+  "WADE_SPEED": 0.7,
   "WALL_TOP": 32
 } as const;
 

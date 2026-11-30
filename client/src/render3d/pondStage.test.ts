@@ -110,7 +110,7 @@ describe('the ?r3d=pond stage (#360)', () => {
     expect(stage.knight.z).not.toBeCloseTo(z0, 1);
   });
 
-  it('a step in shallow water is SHALLOW_SPEED times a step on dry ground', () => {
+  it('a step in shallow water is WADE_SPEED times a step on dry ground', () => {
     const rules = rulesOf(1);
     let shallow: string | null = null, dry: string | null = null;
     for (let z = 0; z < rules.h && !(shallow && dry); z++) for (let x = 0; x < rules.w - 1; x++) {
@@ -126,6 +126,6 @@ describe('the ?r3d=pond stage (#360)', () => {
     };
     expect(shallow && dry).toBeTruthy();
     expect(step(dry!)).toBeGreaterThan(0);
-    expect(step(shallow!) / step(dry!)).toBeCloseTo(CONST.SHALLOW_SPEED, 5);
+    expect(step(shallow!) / step(dry!)).toBeCloseTo(CONST.WADE_SPEED, 5);
   });
 });

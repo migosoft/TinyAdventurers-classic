@@ -727,6 +727,7 @@ mod under_tests {
         }
         run.monsters[oi].water_t = orc_t;
         run.players[0].mv.water_t = hero_t;
+        run.players[0].mv.diving = hero_t >= crate::dungeon::HEAD_UNDER; // a Ranger's head goes under only by diving
         (run, oi)
     }
 

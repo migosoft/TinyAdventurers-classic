@@ -118,7 +118,7 @@ export class TileMap {
   speedFactor(px: number, py: number, mover: Mover): number {
     const t = this.tileAt(px, py);
     if (mover === 'dash') return 1;
-    if (t === TILE_ID.ShallowWater) return CONST.SHALLOW_SPEED;
+    if (t === TILE_ID.ShallowWater) return CONST.WADE_SPEED;
     if (t === TILE_ID.DeepWater) return CONST.SWIM_SPEED;
     if (t === TILE_ID.Lava && mover !== 'demon') return CONST.LAVA_SPEED;
     return 1;

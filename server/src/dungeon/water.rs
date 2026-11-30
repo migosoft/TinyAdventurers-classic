@@ -101,6 +101,8 @@ mod tests {
             assert_eq!(water_speed(s, un), 1.0, "{s:?}");
         }
         assert_eq!(water_speed(Dry, NONE), 1.0);
+        assert_eq!(water_speed(Dry, SWIMMER), 1.0);
+        assert_eq!(water_speed(Dry, un), 1.0);
     }
 
     #[test]

@@ -4,6 +4,7 @@ import type { LevelId } from "./LevelId";
 import type { LightInfo } from "./LightInfo";
 import type { PlayerInfo } from "./PlayerInfo";
 import type { ResolvedAbility } from "./ResolvedAbility";
+import type { Traits } from "./Traits";
 import type { WoodlandInfo } from "./WoodlandInfo";
 
 export type RunStartInfo = { 
@@ -40,6 +41,10 @@ abilities: [ResolvedAbility, ResolvedAbility],
  * Strike with the melee weapon: what a ranged primary does in melee.
  */
 fallback: ResolvedAbility, 
+/**
+ * The receiving hero's traits (race, class, later gear): prediction needs the water ones.
+ */
+traits: Traits, 
 /**
  * Every static light (torches, lava) and its state.
  */

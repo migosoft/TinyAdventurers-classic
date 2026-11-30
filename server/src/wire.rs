@@ -66,11 +66,11 @@ pub const DROWN_BREATHLESS: u8 = 128;
 #[ts(export)]
 pub struct EntW(pub u32, pub u8, pub u32, pub u32, pub u8, pub u8, pub u16, pub u16, pub u8, pub u32, pub u32, pub u8, pub u8, pub u8, pub u8);
 
-/// `[alive, hp, max_hp, x, y, dash_t, dash_dx, dash_dy, cd1, cd2, spectating, knock, darkvision, vision, effects, speed_mul, no_act, cd_mul, cd_rate, paused_items, paused_nodes, charmed_by, water_t, breath, ritual]`, exact values;
+/// `[alive, hp, max_hp, x, y, dash_t, dash_dx, dash_dy, cd1, cd2, spectating, knock, darkvision, vision, effects, speed_mul, no_act, cd_mul, cd_rate, paused_items, paused_nodes, charmed_by, water_t, breath, ritual, breath_t, diving]`, exact values;
 /// `knock` is `[vx, vy]` while pushed, nil otherwise (one byte); `darkvision` is the viewed hero's percentage, 0-100.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
-pub struct SelfW(pub bool, pub f32, pub f32, pub f64, pub f64, pub f64, pub f64, pub f64, pub f32, pub f32, pub Option<u32>, pub Option<(f64, f64)>, pub u8, pub f32, pub Vec<(u8, f32, i16, bool)>, pub f32, pub bool, pub f32, pub f32, pub Vec<ItemId>, pub Vec<NodeId>, pub Option<String>, pub f64, pub f64, pub f32);
+pub struct SelfW(pub bool, pub f32, pub f32, pub f64, pub f64, pub f64, pub f64, pub f64, pub f32, pub f32, pub Option<u32>, pub Option<(f64, f64)>, pub u8, pub f32, pub Vec<(u8, f32, i16, bool)>, pub f32, pub bool, pub f32, pub f32, pub Vec<ItemId>, pub Vec<NodeId>, pub Option<String>, pub f64, pub f64, pub f32, pub f64, pub bool);
 
 /// `[kind, hp, max_hp, immune]`
 #[derive(Debug, Clone, Serialize, TS)]
@@ -142,15 +142,15 @@ impl Serialize for SnapW {
     }
 }
 
-/// `[seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act]`, see `InputMsg`.
+/// `[seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act, dive]`, see `InputMsg`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct InputW(pub u32, pub i8, pub i8, pub f32, pub f32, pub Option<u16>, pub Option<u16>, pub u16, pub u16, #[serde(default)] pub bool);
+pub struct InputW(pub u32, pub i8, pub i8, pub f32, pub f32, pub Option<u16>, pub Option<u16>, pub u16, pub u16, #[serde(default)] pub bool, #[serde(default)] pub bool);
 
 impl From<InputW> for InputMsg {
     fn from(w: InputW) -> Self {
-        let InputW(seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act) = w;
-        InputMsg { seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act }
+        let InputW(seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act, dive) = w;
+        InputMsg { seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act, dive }
     }
 }
 
@@ -181,7 +181,7 @@ fn ev_w(e: &Ev) -> EvW {
 pub fn encode_snap(s: &Snapshot) -> Vec<u8> {
     let ents = s.ents.iter().map(|e| EntW(e.0, e.1, q_pos(e.2 as f64), q_pos(e.3 as f64), e.4, e.5, q_aim_or_radius(e.1, e.6 as f64), e.7, e.8, e.9, e.10, e.11, e.12, e.13, e.14)).collect();
     let m = &s.me;
-    let me = SelfW(m.alive, m.hp, m.max_hp, m.x, m.y, m.dash_t, m.dash_dx, m.dash_dy, m.cd1, m.cd2, m.spectating, (m.knock_vx != 0.0 || m.knock_vy != 0.0).then_some((m.knock_vx, m.knock_vy)), m.darkvision, m.vision, m.effects.clone(), m.speed_mul, m.no_act, m.cd_mul, m.cd_rate, m.paused_items.clone(), m.paused_nodes.clone(), m.charmed_by.clone(), m.water_t, m.breath, m.ritual);
+    let me = SelfW(m.alive, m.hp, m.max_hp, m.x, m.y, m.dash_t, m.dash_dx, m.dash_dy, m.cd1, m.cd2, m.spectating, (m.knock_vx != 0.0 || m.knock_vy != 0.0).then_some((m.knock_vx, m.knock_vy)), m.darkvision, m.vision, m.effects.clone(), m.speed_mul, m.no_act, m.cd_mul, m.cd_rate, m.paused_items.clone(), m.paused_nodes.clone(), m.charmed_by.clone(), m.water_t, m.breath, m.ritual, m.breath_t, m.diving);
     let boss = s.boss.as_ref().map(|b| BossW(b.kind, b.hp, b.max_hp, b.immune));
     let drain = s.drain.as_ref().map(|d| d.iter().flat_map(|&(x, y)| [q_pos(x as f64), q_pos(y as f64)]).collect());
     let solids = s.solids.iter().flat_map(|&(x, y, half)| [q_pos(x as f64), q_pos(y as f64), q_pos(half as f64)]).collect();
@@ -221,6 +221,8 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             knock_vy: 31.0625,
             water_t: 1.35,
             breath: 2.2,
+            breath_t: 1.0625,
+            diving: true,
             cd1: 0.25,
             cd2: 1.5,
             spectating: None,
@@ -284,6 +286,8 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             knock_vy: 0.0,
             water_t: 0.0,
             breath: 2.75,
+            breath_t: 0.0,
+            diving: false,
             cd1: 0.0,
             cd2: 0.0,
             spectating: Some(2),
@@ -415,12 +419,12 @@ mod tests {
 
     #[test]
     fn input_array_decodes_to_input_msg() {
-        let bytes = rmp_serde::to_vec(&InputW(7, 1, -1, 0.5, 30.0, Some(3), None, 80, 40, true)).unwrap();
+        let bytes = rmp_serde::to_vec(&InputW(7, 1, -1, 0.5, 30.0, Some(3), None, 80, 40, true, true)).unwrap();
         match decode(&bytes) {
             Some(ClientMsg::Input(i)) => {
                 assert_eq!((i.seq, i.mx, i.my, i.aim, i.aim_dist), (7, 1, -1, 0.5, 30.0));
                 assert_eq!((i.primary, i.secondary, i.view_lag, i.rtt), (Some(3), None, 80, 40));
-                assert!(i.act);
+                assert!(i.act && i.dive);
             }
             other => panic!("unexpected {other:?}"),
         }
