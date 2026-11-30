@@ -283,6 +283,8 @@ fn clear_effects(run: &mut Run, c: Creature) {
     for k in held {
         run.remove_effect_why(c, k, EndReason::Revived);
     }
+    // Effects that ended while it lay dead left its numbers as they were (`refresh_attrs` skips the dead).
+    run.refresh_attrs(c);
 }
 
 /// Ends the windows that ran out, and drops the body of a summoned companion whose recruiter fell or summoned anew.
@@ -888,6 +890,21 @@ pub(crate) mod tests {
         bring_back(&mut run, Creature::Player(0), Fallen::Hero(1));
         assert!(run.players[1].alive && run.players[1].history.is_empty(), "the old positions are gone");
         assert_eq!(run.players[1].anim, Anim::Idle);
+    }
+
+    #[test]
+    fn a_hero_revived_after_a_drain_plays_with_its_fresh_sheet() {
+        let mut run = paladin(&[ClassId::Wizard]);
+        let fresh = (run.players[1].sheet.attrs, run.players[1].max_hp, run.players[1].sheet.speed);
+        for k in [EffectKind::Weakened, EffectKind::Clumsy, EffectKind::Frail] {
+            assert!(run.apply(Creature::Player(1), Apply { power: None, ..Apply::plain(k, Some(30.0)) }));
+        }
+        assert_ne!(run.players[1].sheet.attrs, fresh.0, "the drain shows in the sheet");
+        run.hurt_player(1, Damage::physical(1e6));
+        run.step();
+        bring_back(&mut run, Creature::Player(0), Fallen::Hero(1));
+        let p = &run.players[1];
+        assert_eq!((p.sheet.attrs, p.max_hp, p.sheet.speed), fresh);
     }
 
     #[test]
