@@ -1044,4 +1044,145 @@ mod tests {
         let outside = charmed_with_a_hero_at(half + 0.1, 60.0);
         assert_eq!(nearest_foe(&outside, 0), None);
     }
+
+    fn msgs(run: &Run) -> Vec<String> {
+        run.events.iter().filter_map(|(e, _)| if let Ev::Msg { text } = e { Some(text.clone()) } else { None }).collect()
+    }
+
+    fn log_heads(run: &mut Run) -> Vec<String> {
+        crate::run::rules_log::take(run).into_iter().map(|r| r.head).collect()
+    }
+
+    fn blow(by: u32) -> Damage {
+        Damage { why: Why { by: Some(by), what: What::Unknown, ..Why::NONE }, ..Damage::physical(1e9) }
+    }
+
+    #[test]
+    fn the_wolf_of_a_charmed_ranger_kills_for_the_caster() {
+        let mut run = arena(&[ClassId::ElvenRanger, ClassId::Paladin]);
+        run.log.forced = true;
+        let wolf = crate::run::wolf::spawn_wolf(&mut run, 0);
+        let orc = held_orc(&mut run, -40.0);
+        charm_hero(&mut run, 0, orc, 30.0);
+        run.step();
+        let wi = run.monster_idx(wolf).unwrap();
+        assert_eq!(run.monsters[wi].side, Side::Hostile, "the wolf follows its ranger");
+        let _ = log_heads(&mut run);
+        crate::run::abilities::hurt(&mut run, Creature::Player(1), blow(wolf), false, Creature::Monster(wi));
+        assert!(!run.players[1].alive);
+        assert!(said(&run, "p1 has fallen to the Orc Warrior's charm"), "{:?}", msgs(&run));
+        let heads = log_heads(&mut run);
+        assert!(heads.iter().any(|h| h.starts_with("p1 fell (killed by Orc Warrior ")), "{heads:?}");
+    }
+
+    #[test]
+    fn a_charmed_hero_who_falls_or_drowns_is_the_casters_kill() {
+        for tile in [Tile::Chasm, Tile::DeepWater] {
+            let mut run = arena(&[ClassId::Paladin, ClassId::Paladin]);
+            run.log.forced = true;
+            let at = run.players[0].pos();
+            put(&mut run, 1, at + Vec2::new(160.0, 0.0));
+            let orc = held_orc(&mut run, -40.0);
+            charm_hero(&mut run, 1, orc, 120.0);
+            run.step();
+            let (tx, ty) = Map::tile_of(run.players[1].pos());
+            for dx in -4..=4 {
+                for dy in -4..=4 {
+                    run.layout.map.set(tx + dx, ty + dy, tile);
+                }
+            }
+            let mut heads = Vec::new();
+            for _ in 0..6000 {
+                run.step();
+                heads.extend(log_heads(&mut run));
+                if !run.players[1].alive {
+                    break;
+                }
+            }
+            assert!(!run.players[1].alive, "{tile:?}: the charmed hero is lost");
+            assert!(said(&run, "p1 has fallen to the Orc Warrior's charm"), "{tile:?}: {:?}", msgs(&run));
+            assert!(heads.iter().any(|h| h.starts_with("p1 fell (killed by Orc Warrior ")), "{tile:?}: {heads:?}");
+        }
+    }
+
+    /// Hero 1 (a Wizard) charmed by an orc charms another orc, which turns against the party; `free`: hero 1
+    /// comes back to their senses before that orc strikes. Returns the run and the turned orc's id.
+    fn turned_by_a_teammate(free: bool) -> (Run, u32) {
+        let mut run = arena(&[ClassId::Paladin, ClassId::Wizard]);
+        run.log.forced = true;
+        tough(&mut run, 0);
+        let orc = held_orc(&mut run, -40.0);
+        charm_hero(&mut run, 1, orc, if free { 0.3 } else { 30.0 });
+        run.step();
+        let hero1 = run.players[1].id;
+        let other = held_orc(&mut run, 60.0);
+        let oi = run.monster_idx(other).unwrap();
+        let src = Some((hero1, run.players[1].pos()));
+        assert!(run.apply(Creature::Monster(oi), Apply { power: None, magical: true, source: src, ..Apply::plain(EffectKind::Charmed, Some(60.0)) }));
+        run.step();
+        assert_eq!(run.monsters[oi].side, Side::Hostile);
+        if free {
+            steps(&mut run, 60);
+            assert!(!is_hero_charmed(&run.players[1]));
+        }
+        run.players[0].hp = 1.0;
+        let _ = log_heads(&mut run);
+        (run, other)
+    }
+
+    #[test]
+    fn a_charm_cast_by_a_charmed_teammate_names_the_enemy_behind_it() {
+        let (mut run, other) = turned_by_a_teammate(false);
+        run.hurt_player(0, blow(other));
+        assert!(said(&run, "p0 has fallen to the Orc Warrior's charm"), "{:?}", msgs(&run));
+        let heads = log_heads(&mut run);
+        assert!(heads.iter().any(|h| h.starts_with("p0 fell (killed by Orc Warrior ")), "{heads:?}");
+        // The teammate is themselves again: the line does not make them the killer.
+        let (mut run, other) = turned_by_a_teammate(true);
+        run.hurt_player(0, blow(other));
+        assert!(said(&run, "p0 has fallen to a charm p1 cast"), "{:?}", msgs(&run));
+    }
+
+    #[test]
+    fn a_companion_an_enemy_turned_earns_its_hero_no_kill() {
+        // The wolf of a charmed ranger, and a wolf an orc charmed.
+        for charm_the_wolf in [false, true] {
+            let mut run = arena(&[ClassId::ElvenRanger]);
+            let wolf = crate::run::wolf::spawn_wolf(&mut run, 0);
+            let wi = run.monster_idx(wolf).unwrap();
+            let orc = held_orc(&mut run, -40.0);
+            if charm_the_wolf {
+                let at = run.monsters[run.monster_idx(orc).unwrap()].pos;
+                assert!(run.apply(Creature::Monster(wi), Apply { power: None, magical: true, source: Some((orc, at)), ..Apply::plain(EffectKind::Charmed, Some(30.0)) }));
+            } else {
+                charm_hero(&mut run, 0, orc, 30.0);
+            }
+            run.step();
+            assert_eq!(run.monsters[wi].side, Side::Hostile);
+            let prey = held_orc(&mut run, 80.0);
+            let vi = run.monster_idx(prey).unwrap();
+            let kills = run.players[0].kills;
+            crate::run::abilities::hurt(&mut run, Creature::Monster(vi), blow(wolf), false, Creature::Monster(wi));
+            assert!(!run.monsters[vi].alive);
+            assert_eq!(run.players[0].kills, kills, "charm_the_wolf {charm_the_wolf}: no kill for the ranger");
+        }
+    }
+
+    #[test]
+    fn a_hero_turned_after_a_hit_gets_no_kill_for_a_fall() {
+        let mut run = arena(&[ClassId::Paladin]);
+        let orc = held_orc(&mut run, -40.0);
+        let prey = held_orc(&mut run, 80.0);
+        let vi = run.monster_idx(prey).unwrap();
+        run.hurt_monster(vi, Damage::physical(1.0), false, Some(0));
+        assert_eq!(run.monsters[vi].last_hit_by, Some(0));
+        charm_hero(&mut run, 0, orc, 60.0);
+        run.step();
+        assert_eq!(run.players[0].side, Side::Hostile);
+        let (tx, ty) = Map::tile_of(run.monsters[vi].pos);
+        run.layout.map.set(tx, ty, Tile::Chasm);
+        steps(&mut run, 200);
+        assert!(run.monster_idx(prey).map_or(true, |i| !run.monsters[i].alive), "it fell");
+        assert_eq!(run.players[0].kills, 0, "a hero an enemy turned earns nothing from the fall");
+    }
 }

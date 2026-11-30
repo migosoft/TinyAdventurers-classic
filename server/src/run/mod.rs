@@ -961,7 +961,8 @@ impl Run {
         charm::revert(self, mi);
         let m = &mut self.monsters[mi];
         // The unrecruited knight and a calm wild animal are no kill; a boar with a grudge against the heroes is.
-        let by_hero = m.last_hit_by;
+        // A hero an enemy's Charm turned earns nothing (as in `hurt_monster`).
+        let by_hero = m.last_hit_by.filter(|&pi| self.players.get(pi).is_some_and(|p| p.side == Side::Friendly));
         let counts = targets::kill_counts(m);
         if let Some(pi) = by_hero.filter(|_| counts) {
             self.players[pi].kills += 1;
@@ -981,8 +982,9 @@ impl Run {
             if t > 0.0 {
                 p.sinking = Some((t, how));
             } else {
-                p.sinking = None;
+                // Still sinking while it dies: a charm it fell under names the caster (`charm::blame`).
                 self.kill_player(pi, how);
+                self.players[pi].sinking = None;
             }
             return;
         }
