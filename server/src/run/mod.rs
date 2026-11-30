@@ -893,6 +893,7 @@ impl Run {
                 m.slam = None;
             }
             m.water_t += DT;
+            // Not dashing: a dashing or airborne monster returned above, so this tile is walked on.
             let state = dungeon::water::water_state(tile, false, m.water_t, false, m.traits);
             m.breath_t = dungeon::water::breath_step(m.breath_t, state, m.traits, DT);
             if m.breath_t >= dungeon::breath(m.attrs.get(crate::defs::attributes::Attr::Con), m.traits) {
@@ -2647,11 +2648,34 @@ pub mod tests {
 
     /// How far one `move_toward` step takes the creature (a clear way east).
     fn step_len(run: &mut Run, mi: usize) -> f64 {
-        let from = run.monsters[mi].pos;
+        let (from, aim) = (run.monsters[mi].pos, run.monsters[mi].aim);
         ai::move_toward(run, mi, from + Vec2::new(500.0, 0.0), 100.0, DT);
         let d = run.monsters[mi].pos.dist(from);
         run.monsters[mi].pos = from;
+        run.monsters[mi].aim = aim;
         d
+    }
+
+    #[test]
+    fn a_phantom_and_a_flier_ignore_the_water_under_them() {
+        for flier in [false, true] {
+            let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
+            let mi = run.monster_idx(id).unwrap();
+            let (tx, ty) = dungeon::Map::tile_of(run.monsters[mi].pos);
+            if flier {
+                run.monsters[mi].airborne = true;
+            } else {
+                run.monsters[mi].traits.phasing = true;
+                run.monsters[mi].mover = Mover::Incorporeal;
+            }
+            run.layout.map.set(tx, ty, Tile::Floor);
+            let floor = step_len(&mut run, mi);
+            for tile in [Tile::ShallowWater, Tile::DeepWater] {
+                run.layout.map.set(tx, ty, tile);
+                run.monsters[mi].water_t = DT;
+                assert!((step_len(&mut run, mi) - floor).abs() < 1e-9, "flier {flier} on {tile:?}");
+            }
+        }
     }
 
     #[test]

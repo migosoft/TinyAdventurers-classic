@@ -506,6 +506,10 @@ impl Monster {
     /// The factor on its walking speed from the water under it (1 on dry ground): `water_speed` by its traits (a monster never dives).
     pub fn water_mul(&self, map: &crate::dungeon::Map) -> f64 {
         use crate::dungeon::water::{water_speed, water_state};
+        // A phantom and a flier ignore the terrain (as `Map::speed_factor` does).
+        if matches!(self.mover_now(), Mover::Incorporeal | Mover::Dash) {
+            return 1.0;
+        }
         water_speed(water_state(map.tile_at(self.pos), self.airborne, self.water_t, false, self.traits), self.traits)
     }
 
