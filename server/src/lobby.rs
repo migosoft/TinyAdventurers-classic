@@ -122,12 +122,12 @@ pub async fn finish_run(lobby: &SharedLobby, rid: u32, awards: Vec<Award>, recor
     };
     let Some(db) = db else { return };
     if !awards.is_empty() {
-        // A database restart or pool timeout may pass in a few seconds. One transaction, so a retry is safe, except after
-        // a commit that landed but whose reply was lost: then the run banks twice.
-        // shortcut: no run key makes banking idempotent; add one before stored progress matters.
+        // A database restart or pool timeout may pass in a few seconds. One transaction and a run key, so a retry is
+        // safe even after a commit that landed but whose reply was lost.
+        let run_key = rand::random::<u64>().max(1);
         let mut tries = 0;
         let banked = loop {
-            match db::bank_awards(&db, &awards, record.debug).await {
+            match db::bank_awards(&db, run_key, &awards, record.debug).await {
                 Err(e) if tries < 3 => {
                     tries += 1;
                     tracing::warn!("run {rid}: banking failed (try {tries}): {e}");

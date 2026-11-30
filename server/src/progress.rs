@@ -52,6 +52,8 @@ pub struct Progress {
     pub equipment: Equipment,
     pub inventory: Vec<ItemId>,
     pub loadout: Loadout,
+    /// The key of the last run banked on this character (0: none): a retried bank of the same run is a no-op (#464).
+    pub last_run: u64,
 }
 
 /// One change to a character, as the server applies it.
@@ -195,6 +197,7 @@ impl Progress {
             equipment: Equipment::starter(class),
             inventory: Vec::new(),
             loadout: Loadout::start(class),
+            last_run: 0,
         }
     }
 
@@ -213,7 +216,8 @@ impl Progress {
             tracing::error!("unreadable progress document: a number field is not a number");
             return Progress::new(class);
         };
-        let mut p = Progress { rev, xp, total_xp, coins, ..Progress::new(class) };
+        let last_run = uint::<u64>(obj, "last_run").unwrap_or(0);
+        let mut p = Progress { rev, xp, total_xp, coins, last_run, ..Progress::new(class) };
         if version < 2 {
             p.xp = p.xp.saturating_add(v1_refund(&value));
             return p;
