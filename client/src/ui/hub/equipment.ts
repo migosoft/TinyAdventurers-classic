@@ -3,7 +3,7 @@ import { ATTRS, ITEMS } from '../../generated/progression';
 import type { EquipSlot } from '../../generated/EquipSlot';
 import type { ItemId } from '../../generated/ItemId';
 import { classFigure, figureWeapon } from '../classes';
-import { esc } from '../hud';
+import { esc } from '../text';
 import { itemIcon } from '../icons';
 import { EQUIP_SLOTS, itemProblem, itemRequirements, slotForItem, unusableNeeds } from './model';
 import { clearTips, showTip } from './tip';

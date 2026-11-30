@@ -11,7 +11,8 @@ import type { ItemId } from '../generated/ItemId';
 import type { NodeId } from '../generated/NodeId';
 import { CooldownTracker } from './cooldown';
 import { endText } from './endText';
-import { BOSS_TEXT, className } from './text';
+import { BOSS_TEXT, className, effectRows, esc, type EffectRow } from './text';
+export { effectRows, esc };
 import { DRAIN_TEXT, effectIconSvg } from './effectIcons';
 import { SettingsView, type Choice, type Toggle } from './settings';
 import { DEBUG_PATHS } from '../game/debugPaths';
@@ -571,10 +572,6 @@ export class Hud {
   }
 }
 
-export function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-}
-
 /** Effect names by kind, from the generated enum ("AntiMagic" → "Anti Magic"). */
 const EFFECT_NAME: Record<number, string> = Object.fromEntries(Object.entries(EFFECT).map(([n, k]) => [k, n.replace(/([a-z])([A-Z])/g, '$1 $2')]));
 
@@ -593,27 +590,6 @@ export function effectChipHtml(k: number, left: number, amount: number, paused =
 
 const NODE_NAMES: Record<string, string> = {};
 for (const tree of Object.values(TREES)) for (const [id, n] of Object.entries(tree.nodes)) NODE_NAMES[id] = n.name;
-
-type EffectRow = readonly [kind: number, left: number, amount: number, paused: boolean];
-
-/** One row per kind: timer from the unpaused entry with the longest time left; the amount sums the unpaused entries (all, if every entry is paused). */
-export function effectRows(list: Snapshot['me']['effects']): EffectRow[] {
-  const best = new Map<number, { left: number; paused: boolean; unpaused: number; all: number }>();
-  for (const [k, left, amount, paused] of list) {
-    const cur = best.get(k);
-    if (!cur) {
-      best.set(k, { left, paused, unpaused: paused ? 0 : amount, all: amount });
-      continue;
-    }
-    cur.all += amount;
-    if (!paused) cur.unpaused += amount;
-    if ((cur.paused && !paused) || (cur.paused === paused && left > cur.left)) {
-      cur.left = left;
-      cur.paused = paused;
-    }
-  }
-  return [...best].map(([k, c]) => [k, Math.ceil(c.left), c.paused ? c.all : c.unpaused, c.paused] as const);
-}
 
 /** The own effect row: one icon per kind, then a small grey chip with the name of each paused item and node. */
 export function effectsRowHtml(rows: readonly EffectRow[], items: readonly ItemId[], nodes: readonly NodeId[]): string {

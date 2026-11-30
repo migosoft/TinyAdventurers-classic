@@ -1,7 +1,7 @@
 // The Sheet tab: the Attribute shop, the derived numbers, resistances, proficiencies, keystones and respec.
 import { ATTRS, RESPEC } from '../../generated/progression';
 import type { Attr } from '../../generated/Attr';
-import { esc } from '../hud';
+import { esc } from '../text';
 import { attrEffect, spaced } from './model';
 import { showTip, clearTips } from './tip';
 import type { TabCtx } from './hub';

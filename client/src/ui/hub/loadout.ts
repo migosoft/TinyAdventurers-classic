@@ -3,7 +3,7 @@ import { ABILITY_INFO } from '../../generated/progression';
 import type { CharacterInfo } from '../../generated/CharacterInfo';
 import type { Pick } from '../../generated/Pick';
 import type { PoolCard } from '../../generated/PoolCard';
-import { esc } from '../hud';
+import { esc } from '../text';
 import { abilityIcon } from '../icons';
 import type { TabCtx } from './hub';
 import { abilityNumbers, cooldownSteps, pickLabel, poolFor, samePick, spaced } from './model';

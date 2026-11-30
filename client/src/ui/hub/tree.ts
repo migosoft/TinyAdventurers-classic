@@ -3,7 +3,7 @@ import { ABILITIES } from '../../generated/defs';
 import { ABILITY_INFO, ATTRS } from '../../generated/progression';
 import type { NodeId } from '../../generated/NodeId';
 import { classFigure, figureWeapon } from '../classes';
-import { esc } from '../hud';
+import { esc } from '../text';
 import { abilityIcon } from '../icons';
 import { abilityNumbers, ATTR_ORDER, cooldownSteps, monogram, nodeState, nodesOf, requirementStatus, spaced, unmetRequirements, type NodeState, type TreeKind, type TreeNode } from './model';
 import { clearTips, showTip } from './tip';

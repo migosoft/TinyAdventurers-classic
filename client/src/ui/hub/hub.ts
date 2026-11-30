@@ -3,7 +3,7 @@ import type { CharacterInfo } from '../../generated/CharacterInfo';
 import type { ClientMsg } from '../../generated/ClientMsg';
 import { classFigure, figureWeapon } from '../classes';
 import type { Atlas } from '../atlas';
-import { esc } from '../hud';
+import { esc } from '../text';
 import { className } from '../text';
 import { renderEquipment } from './equipment';
 import { renderLoadout } from './loadout';

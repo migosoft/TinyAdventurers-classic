@@ -4,7 +4,7 @@ import type { Snapshot } from '../generated/Snapshot';
 import { EFFECTS } from '../generated/defs';
 import { ITEMS } from '../generated/progression';
 import { DRAIN_TEXT, effectIconSvg } from './effectIcons';
-import { effectRows } from './hud';
+import { effectRows } from './text';
 import { nodesOf } from './hub/model';
 
 type Me = Pick<Snapshot['me'], 'effects' | 'paused_items' | 'paused_nodes'>;

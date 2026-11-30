@@ -54,12 +54,12 @@ export class RunWindow {
   setInfo(info: CharacterInfo): void {
     this.info = info;
     this.errorLine.textContent = '';
-    this.render();
+    if (this.open) this.render();
   }
   setAlive(alive: boolean): void {
     if (alive === this.alive) return;
     this.alive = alive;
-    this.render();
+    if (this.open) this.render();
   }
   /** Called with every snapshot: the Effects tab re-renders only when its text would change. */
   effects(me: Snapshot['me']): void {
@@ -75,7 +75,7 @@ export class RunWindow {
     this.close();
     this.tab = 'equipment';
     this.errorLine.textContent = '';
-    this.render();
+    if (this.open) this.render();
   }
 
   private render(): void {

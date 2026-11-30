@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { expect, test } from 'vitest';
-import { EFFECT } from './../generated/defs';
+import { EFFECT, EFFECTS } from './../generated/defs';
 import { fixtureInfo } from './hub/fixture';
+import { nodesOf } from './hub/model';
 import { effectsKey, renderEffects } from './runEffects';
 
 const me = (effects: [number, number, number, boolean][], paused_items: string[] = [], paused_nodes: string[] = []) =>
@@ -12,6 +13,7 @@ test('an Attribute drain row reads name, amount, seconds and text', () => {
   expect(t).toContain('Weakened');
   expect(t).toContain('STR −2');
   expect(t).toContain('5 s');
+  expect(t).toContain(EFFECTS[EFFECT.Weakened].text);
 });
 
 test('a paused row says paused', () => {
@@ -34,4 +36,10 @@ test('the key follows kinds, whole seconds, amounts and paused', () => {
   expect(effectsKey(me([[EFFECT.Burning, 3.9, 0, false]]))).toBe(a);
   expect(effectsKey(me([[EFFECT.Burning, 2.5, 0, false]]))).not.toBe(a);
   expect(effectsKey(me([[EFFECT.Burning, 3.2, 0, true]]))).not.toBe(a);
+});
+
+test('a paused node is listed by its name', () => {
+  const info = fixtureInfo('Wizard');
+  const [id, node] = Object.entries(nodesOf(info).nodes)[0];
+  expect(renderEffects(me([], [], [id]), info).textContent).toContain(node.name);
 });
