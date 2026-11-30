@@ -87,7 +87,7 @@ export class FigureStates {
 
   /** The own figure when it is missing from `ents` but alive (a fallback entity). */
   ownEntity(f: { you: number; own: OwnHero }, myKind: number): EntState {
-    return { id: f.you, kind: myKind, x: f.own.x, y: f.own.y, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: f.own.effects, side: SIDE.Friendly, entangled: f.own.entangled };
+    return { id: f.you, kind: myKind, x: f.own.x, y: f.own.y, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: f.own.effects, side: SIDE.Friendly, entangled: f.own.entangled, mode: f.own.mode };
   }
 
   takeReappear(id: number, nowS: number): boolean {

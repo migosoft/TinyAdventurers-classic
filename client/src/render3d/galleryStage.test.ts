@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { newSmokeBuf } from './fx/smoke';
 import { describe, expect, it, vi } from 'vitest';
-import { ANIM, CONST, EFFECT, FLAG, KIND, LIGHT_KIND, SIDE, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, KIND, LIGHT_KIND, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import { FIGURES, PROJECTILES } from '../game/anim/defs';
 import type { FrameBounds } from '../game/anim/pose';
 import { isR3dDemo, r3dPage } from '../r3dFlag';
@@ -617,7 +617,7 @@ describe('the gallery stage', () => {
       yaw: 0, swingY: 0.6, arc: 0, bite: -1, spectre, form: 1, rig: spectre?.smoke ? { pose: restPose(shadeModel, 0), scale: shadeModel.scale, lift: 0 } : null,
     });
     const shadeModel = buildTubeFigure('shade', shade);
-    const entOf = (id: number, kind: number): EntState => ({ id, kind, x: 80, y: 80, hp: 1, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 1, entangled: 0 });
+    const entOf = (id: number, kind: number): EntState => ({ id, kind, x: 80, y: 80, hp: 1, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 1, entangled: 0, mode: MOVE_MODE.Ground });
     const triangles = (figs: DrawnFig[], ents: EntState[]): number => {
       clearFxRegistry(); registerFigureFx(); registerStatus(); clearVeils();
       const fx = new Effects3d(new TileMap(4, 4, new Uint8Array(16)));

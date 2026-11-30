@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONST, LIGHT, LIGHT_KIND, TILE_ID } from '../generated/defs';
+import { CONST, LIGHT, LIGHT_KIND, TILE_ID, MOVE_MODE } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { MovingLight } from '../generated/MovingLight';
 import { LightField } from '../game/light';
@@ -146,7 +146,7 @@ describe('staticCands: the Daylight bounce fill', () => {
 });
 
 describe('movingCands', () => {
-  const ent = (id: number, px: number, py: number): EntSnap => [id, 2, px, py, 255, 0, 0, 0, 0, 0, 0, 0, 0, 128, 0];
+  const ent = (id: number, px: number, py: number): EntSnap => [id, 2, px, py, 255, 0, 0, 0, 0, 0, 0, 0, 0, 128, 0, MOVE_MODE.Ground];
   it('moves a carried light with its entity', () => {
     const snap: MovingLight[] = [[100 + 1, 100, LIGHT_KIND.Magic, null]];
     const ents = [ent(9, 100, 100)];

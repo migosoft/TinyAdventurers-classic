@@ -7,7 +7,7 @@
 // imp's drowning, their droplets through the effects); a pinned page steps it in its replay loop too, so the rings, splashes and bubbles of the last seconds show.
 // `&models=stag|deer|boar|bunny|wolf` (#357) lets that kind play all four roles, drawn as its 3D model (the stage makes a kit and ends it).
 // The run's own light list (torches, lava), the sight off, the game light; WASD pans a free camera.
-import { KIND, LIGHT_KIND } from '../generated/defs';
+import { KIND, LIGHT_KIND, MOVE_MODE } from '../generated/defs';
 import type { PictureEv } from '../run/view';
 import { LightField } from '../game/light';
 import { TERRAIN } from '../game/terrain-layers';
@@ -125,7 +125,7 @@ export function createLiquidsStage(assets: Assets, p: R3dParams, search: string,
   lavaTexels(field, map, lava);
   const torchEnts: EntState[] = LIQUIDS_TORCHES.map((tc, i) => ({
     id: 1 + i, kind: KIND.Torch, x: tc.side === 0 ? (tc.tx + 0.5) * TILE : tc.side === 1 ? tc.tx * TILE + 0.5 : (tc.tx + 1) * TILE - 0.5,
-    y: tc.side === 0 ? tc.ty * TILE + 0.5 : (tc.ty + 0.5) * TILE, hp: 10, anim: 1, aim: 0, animMs: 0, flags: 0, extra: tc.side, effects: 0, side: 0, entangled: 0,
+    y: tc.side === 0 ? tc.ty * TILE + 0.5 : (tc.ty + 0.5) * TILE, hp: 10, anim: 1, aim: 0, animMs: 0, flags: 0, extra: tc.side, effects: 0, side: 0, entangled: 0, mode: MOVE_MODE.Ground,
   }));
 
   const label = document.createElement('div');

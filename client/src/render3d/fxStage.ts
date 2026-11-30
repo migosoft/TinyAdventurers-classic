@@ -3,7 +3,7 @@
 // A group of rows is shown side by side; the page runs them through `galleryFrame`, `Figures3d.frame` and the same `Effects3d.frame`
 // as a run (`FxPass`). The clock is the page's own: `&t=<s>` pins it (the same picture again), `&fx=<group>` picks the group,
 // `Slow` runs it five times slower, `Cast now` restarts every row. Each later task of #308 adds its rows to `FX_ROWS`.
-import { ANIM, EFFECT, EFFECT_LOOK, FLAG, KIND, LIGHT_KIND, RUNE_LOOK, SIDE, TILE_ID } from '../generated/defs';
+import { ANIM, EFFECT, EFFECT_LOOK, FLAG, KIND, LIGHT_KIND, RUNE_LOOK, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
 import type { EntState } from '../game/world';
@@ -81,7 +81,7 @@ export interface FxRow {
 /** An entity at local tile (x, z). */
 export const fxEnt = (id: number, kind: number, x: number, z: number, o: Partial<EntState> = {}): EntState => ({
   id, kind, x: x * TILE, y: z * TILE, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0,
-  side: kind === KIND.Wizard ? SIDE.Friendly : kind === KIND.Torch ? SIDE.Neutral : SIDE.Hostile, entangled: 0, ...o,
+  side: kind === KIND.Wizard ? SIDE.Friendly : kind === KIND.Torch ? SIDE.Neutral : SIDE.Hostile, entangled: 0, mode: MOVE_MODE.Ground, ...o,
 });
 
 const px = (tiles: number): number => tiles * TILE;

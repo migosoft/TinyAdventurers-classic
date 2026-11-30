@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID, MOVE_MODE } from '../../generated/defs';
 import { TILE, TileMap } from '../../sim/map';
 import type { OwnHero } from '../../run/view';
 import type { EntState } from '../world';
@@ -11,8 +11,8 @@ function map(): TileMap {
 }
 const at = (tx: number) => tx * TILE + TILE / 2;
 
-const ent = (o: Partial<EntState> = {}): EntState => ({ id: 1, kind: KIND.Paladin, x: at(1), y: 8, hp: 10, anim: ANIM.Move, aim: 0.5, animMs: 300, flags: 0, extra: 0, effects: 0, side: SIDE.Friendly, entangled: 0, ...o });
-const own = (o: Partial<OwnHero> = {}): OwnHero => ({ x: at(0), y: 8, alive: true, charmed: false, anim: ANIM.Idle, animT: 0.25, aim: 1.5, flags: 2, effects: 4, entangled: 0, dashing: false, sinking: false, arc: 1.1, aimsAtPointer: true, aimFromX: at(0), aimFromY: 8, ...o });
+const ent = (o: Partial<EntState> = {}): EntState => ({ id: 1, kind: KIND.Paladin, x: at(1), y: 8, hp: 10, anim: ANIM.Move, aim: 0.5, animMs: 300, flags: 0, extra: 0, effects: 0, side: SIDE.Friendly, entangled: 0, mode: MOVE_MODE.Ground, ...o });
+const own = (o: Partial<OwnHero> = {}): OwnHero => ({ x: at(0), y: 8, alive: true, charmed: false, anim: ANIM.Idle, animT: 0.25, aim: 1.5, flags: 2, effects: 4, entangled: 0, dashing: false, sinking: false, arc: 1.1, aimsAtPointer: true, aimFromX: at(0), aimFromY: 8, mode: MOVE_MODE.Ground, ...o });
 const frame = (o: Partial<OwnHero> = {}) => ({ you: 1, own: own(o) });
 
 describe('FigureStates.stateOf', () => {
@@ -157,6 +157,6 @@ describe('FigureStates.event', () => {
 describe('FigureStates.ownEntity', () => {
   it('makes the own entity from the own hero', () => {
     const fs = new FigureStates(map());
-    expect(fs.ownEntity(frame({ entangled: 2 }), KIND.Paladin)).toEqual({ id: 1, kind: KIND.Paladin, x: at(0), y: 8, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 4, side: SIDE.Friendly, entangled: 2 });
+    expect(fs.ownEntity(frame({ entangled: 2 }), KIND.Paladin)).toEqual({ id: 1, kind: KIND.Paladin, x: at(0), y: 8, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 4, side: SIDE.Friendly, entangled: 2, mode: MOVE_MODE.Ground });
   });
 });

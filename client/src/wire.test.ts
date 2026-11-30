@@ -3,7 +3,7 @@
 // the wire by design; everything else must match.
 import { decode } from '@msgpack/msgpack';
 import { describe, expect, it } from 'vitest';
-import { CONST, EFFECT, EFFECT_LOOK, KIND } from './generated/defs';
+import { CONST, EFFECT, EFFECT_LOOK, KIND, MOVE_MODE } from './generated/defs';
 import type { Ev } from './generated/Ev';
 import type { SelfW } from './generated/SelfW';
 import type { SnapW } from './generated/SnapW';
@@ -45,6 +45,12 @@ describe('wire', () => {
     }
   });
 
+  it('carries the movement mode of each entity (element 15)', () => {
+    const ents = unpackSnap(decode(Uint8Array.from(fixtures.cases[0].bytes)) as SnapW).ents;
+    expect(ents[1][15]).toBe(MOVE_MODE.Swim);
+    expect(ents[2][15]).toBe(MOVE_MODE.Under);
+  });
+
   // Case 0 holds all sample entities, including aims near both sides of ±π.
   it('returns aims in (-pi, pi] like atan2 on the server', () => {
     const snap = unpackSnap(decode(Uint8Array.from(fixtures.cases[0].bytes)) as SnapW);
@@ -56,7 +62,7 @@ describe('wire', () => {
 
   it('reads a hazard\'s element 6 as a radius in px, not an angle', () => {
     const me: SelfW = [true, 1, 1, 0, 0, 0, 0, 0, 0, 0, null, null, 0, 9, [], 1, false, 1, 1, [], [], null, 0, 2.2, 0, 0, false];
-    const hazards: SnapW[2] = [[5, KIND.HolyGround, 16, 16, 255, 0, 40, 0, 0, 0, 0, 0, 0, 128, 0], [6, KIND.FirePatch, 16, 16, 255, 0, 48, 0, 0, 0, 0, 0, 0, 128, 0], [7, KIND.Roots, 16, 16, 255, 0, 64, 0, 0, 0, 0, 0, 0, 128, 0]];
+    const hazards: SnapW[2] = [[5, KIND.HolyGround, 16, 16, 255, 0, 40, 0, 0, 0, 0, 0, 0, 128, 0, MOVE_MODE.Ground], [6, KIND.FirePatch, 16, 16, 255, 0, 48, 0, 0, 0, 0, 0, 0, 128, 0, MOVE_MODE.Ground], [7, KIND.Roots, 16, 16, 255, 0, 64, 0, 0, 0, 0, 0, 0, 128, 0, MOVE_MODE.Ground]];
     const snap = unpackSnap([1, 0, hazards, me, null, [], 0, null, [], [], [], [], [], null]);
     expect(snap.ents.map((e) => e[6])).toEqual([40, 48, 64]);
     // The wire fixture's hazards (case 1) agree.
@@ -66,7 +72,7 @@ describe('wire', () => {
 
   it('keeps an exactly-left aim at +pi (the staff swing uses the raw angle)', () => {
     const me: SelfW = [true, 1, 1, 0, 0, 0, 0, 0, 0, 0, null, null, 0, 9, [], 1, false, 1, 1, [], [], null, 0, 2.2, 0, 0, false];
-    const snap = unpackSnap([1, 0, [[5, 1, 16, 16, 255, 0, 128, 0, 0, 0, 0, 1, 0, 128, 0]], me, null, [], 0, null, [], [], [], [], [], null]);
+    const snap = unpackSnap([1, 0, [[5, 1, 16, 16, 255, 0, 128, 0, 0, 0, 0, 1, 0, 128, 0, MOVE_MODE.Ground]], me, null, [], 0, null, [], [], [], [], [], null]);
     expect(snap.ents[0][6]).toBe(Math.PI);
   });
 

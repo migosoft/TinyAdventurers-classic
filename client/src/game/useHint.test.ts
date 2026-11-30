@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CONST, EFFECT, FLAG, KIND, SIDE } from '../generated/defs';
+import { CONST, EFFECT, FLAG, KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import { pickUseHint } from './useHint';
 import type { EntState } from './world';
 
 const ent = (over: Partial<EntState>): EntState => ({
-  id: 1, kind: KIND.Knight, x: 0, y: 0, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, entangled: 0, side: SIDE.Neutral, ...over,
+  id: 1, kind: KIND.Knight, x: 0, y: 0, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, entangled: 0, side: SIDE.Neutral, mode: MOVE_MODE.Ground, ...over,
 });
 const sleeper = ent({ id: 2, kind: KIND.Wizard, x: 10, side: SIDE.Friendly, effects: 1 << EFFECT.Sleep });
 const knight = ent({ id: 3, x: 12 });

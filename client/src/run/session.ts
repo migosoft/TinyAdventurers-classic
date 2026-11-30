@@ -2,7 +2,7 @@
 // the light field, the predictor, the interpolator, the HUD and net traffic;
 // a view (the 3D view) draws what the session hands it. The
 // session never imports a view; it asks the view two questions (pointerWorld, pointerPick).
-import { ABILITIES, ABILITY_RUNES, ANIM, CLASSES, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../generated/defs';
+import { ABILITIES, ABILITY_RUNES, ANIM, CLASSES, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import { has } from '../game/effectBits';
 import { lookOf } from '../game/looks';
 import { pickUseHint, talkable, type UseHeights } from '../game/useHint';
@@ -18,7 +18,7 @@ import { nextDarkvision } from '../game/darkvisionSteps';
 import { LightField } from '../game/light';
 import { abilityChoice, cosmeticCount, Interpolator, mayAct, mayUse, Predictor, slotReady, slotUsable, volleyAngles, volleyShotIds, type EntState } from '../game/world';
 import { TileMap } from '../sim/map';
-import { headUnderT, onDeepWater, viewWaterT } from '../sim/water';
+import { headUnderT, onDeepWater } from '../sim/water';
 import type { Net } from '../net';
 import { drownOf, hurtDirOf } from '../wire';
 import type { Disabled, Hud } from '../ui/hud';
@@ -131,7 +131,7 @@ export class RunSession {
   /** The own hero's last action animation (the frame's `own`). */
   private localAnim: { anim: number; start: number; arc?: number } = { anim: ANIM.Idle as number, start: 0 };
   /** The own hero as drawn this frame, rebuilt each frame (`ownHero`). */
-  private readonly own: OwnHero = { x: 0, y: 0, alive: true, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, aimsAtPointer: false, aimFromX: 0, aimFromY: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false };
+  private readonly own: OwnHero = { x: 0, y: 0, alive: true, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, aimsAtPointer: false, aimFromX: 0, aimFromY: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false, mode: MOVE_MODE.Ground };
   /** `frame`'s own duration, ms, averaged; the HUD shows it. */
   private frameMs = 0;
 
@@ -372,7 +372,8 @@ export class RunSession {
     o.entangled = lookOf(this.lastSnap?.looks ?? [], this.runInfo.you, EFFECT.Entangled);
     o.dashing = this.pred.state.dashT > 0;
     o.sinking = this.pred.falling;
-    o.waterT = viewWaterT(this.pred.state.waterT, this.pred.state.diving, this.pred.waterTraits);
+    o.waterT = this.pred.state.waterT;
+    o.mode = this.pred.mode;
     const still = this.pred.noTurn || this.hud.windowOpen;
     o.aimsAtPointer = this.isAlive && !this.pred.charmed && !still;
     o.aimFromX = this.pred.state.x;

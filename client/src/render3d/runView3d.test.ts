@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
-import { ANIM, CONST, KIND, LIGHT_KIND, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, KIND, LIGHT_KIND, TILE_ID, MOVE_MODE } from '../generated/defs';
 import { LightField } from '../game/light';
 import { TileMap } from '../sim/map';
 import { snap, startInfo } from '../run/testing';
@@ -308,7 +308,7 @@ describe('the woodland run: sky, hour, sun and plants (#306)', () => {
     const far = { woodland: true, torch: false, pond: true, ownX: 160 };
     // an enemy beside the first frog (the life is the same for the same field and seed)
     const g0 = run(far).v.pondLife!.frogs[0];
-    const enemy: EntState = { id: 7, kind: KIND.Wizard, x: (g0.hx + 1.2) * 16, y: g0.hz * 16, hp: 0.5, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0 };
+    const enemy: EntState = { id: 7, kind: KIND.Wizard, x: (g0.hx + 1.2) * 16, y: g0.hz * 16, hp: 0.5, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, mode: MOVE_MODE.Ground };
     const hidden = run({ ...far, figs: [enemy], dark: [7] });
     let f = hidden.f!;
     for (let i = 0; i < 90; i++) f = hidden.again()!;
@@ -425,7 +425,7 @@ describe('the run view feeds the sight mask (#305)', () => {
 
 describe('what the picture hides has nothing over it (#305)', () => {
   const big = ['#'.repeat(40), ...Array.from({ length: 38 }, () => `#${'.'.repeat(38)}#`), '#'.repeat(40)];
-  const mob = (id: number, tileX: number): EntState => ({ id, kind: KIND.Wizard, x: tileX * 16 + 8, y: 24, hp: 0.5, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0 });
+  const mob = (id: number, tileX: number): EntState => ({ id, kind: KIND.Wizard, x: tileX * 16 + 8, y: 24, hp: 0.5, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, mode: MOVE_MODE.Ground });
   const opener = (v: RunView3d): number[] => v.seen.map((o) => o.id);
 
   it('a monster beyond sight gets no bar and no opener; with sight off it does', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EFFECT, FLAG, KIND, SIDE } from '../generated/defs';
+import { EFFECT, FLAG, KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import type { EntState } from '../game/world';
 import type { UseHint } from '../game/useHint';
 import type { FigureAnchor } from './figures';
@@ -17,7 +17,7 @@ const TILE = 16;
 /** A fixed linear map: 100 canvas px per tile, offset (7, 11). */
 const at = (x: number, z: number) => ({ px: 7 + x * 100, py: 11 + z * 100 });
 
-const ent = (id: number, kind: number, o: Partial<EntState> = {}): EntState => ({ id, kind, x: 5 * TILE, y: 5 * TILE, hp: 0.5, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, ...o });
+const ent = (id: number, kind: number, o: Partial<EntState> = {}): EntState => ({ id, kind, x: 5 * TILE, y: 5 * TILE, hp: 0.5, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, mode: MOVE_MODE.Ground, ...o });
 const anchor = (o: Partial<FigureAnchor> = {}): FigureAnchor => ({ x: 5, z: 5, height: 20, tag: 23, head: 18, cx: 0, alpha: 1, tagShown: true, descending: false, effects: 0, y: 0, ...o });
 
 function input(ents: EntState[], anchors: [number, FigureAnchor][], o: Partial<LayoutIn> = {}): LayoutIn {

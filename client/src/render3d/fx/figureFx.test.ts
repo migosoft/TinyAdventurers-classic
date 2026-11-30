@@ -1,6 +1,6 @@
 import { newSmokeBuf } from './smoke';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ANIM, EFFECT, KIND } from '../../generated/defs';
+import { ANIM, EFFECT, KIND, MOVE_MODE } from '../../generated/defs';
 import type { Snapshot } from '../../generated/Snapshot';
 import { FIGURES } from '../../game/anim/defs';
 import type { EntState } from '../../game/world';
@@ -23,7 +23,7 @@ const fig = (id: number, kind: number, o: Partial<DrawnFig> = {}): DrawnFig => (
   yaw: 0, swingY: 0.6, arc: FIGURES[kind]?.swing?.arc ?? 0, bite: -1, spectre: null, form: 1, rig: null, ...o,
 });
 
-const ent = (id: number, kind: number, o: Partial<EntState> = {}): EntState => ({ id, kind, x: 80, y: 80, hp: 1, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 1, entangled: 0, ...o });
+const ent = (id: number, kind: number, o: Partial<EntState> = {}): EntState => ({ id, kind, x: 80, y: 80, hp: 1, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 1, entangled: 0, mode: MOVE_MODE.Ground, ...o });
 
 const frameOf = (now: number, figs: DrawnFig[], o: { ents?: EntState[]; hidden?: number[]; snap?: Partial<Snapshot>; cues?: MimicCue[]; falls?: Array<{ id: number; x: number; z: number }> } = {}): FxFrame => ({
   ctx: { cam, ax: { right: [Math.cos(cam.yaw), 0, Math.sin(cam.yaw)], up: [0, 1, 0] }, now, detail: 1, ballDetail: 2, smokeTone: null },

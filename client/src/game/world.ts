@@ -1,6 +1,6 @@
 // Client view of the world: snapshot buffer with an adaptive interpolation
 // delay for remote entities, and prediction/reconciliation for the local player.
-import { CONST, EFFECT, EFFECTS } from '../generated/defs';
+import { CONST, EFFECT, EFFECTS, type MoveMode } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { AbilityId } from '../generated/AbilityId';
 import type { Disabled } from '../ui/hud';
@@ -9,7 +9,7 @@ import type { Snapshot } from '../generated/Snapshot';
 import type { SelfState } from '../generated/SelfState';
 import type { Traits } from '../generated/Traits';
 import { falling, knocked, stepMove, type MoveState, type Solid, type WaterBody } from '../sim/collision';
-import { held, headUnder } from '../sim/water';
+import { held, headUnder, movementMode, waterState } from '../sim/water';
 import type { TileMap } from '../sim/map';
 import { isHazardKind, isProjectileKind } from './anim/defs';
 import { lookOf } from './looks';
@@ -41,6 +41,8 @@ export interface EntState {
   head?: number;
   /** The drowning stage byte of the newer snapshot (`drownOf`); absent or 0: not in the drowning state. */
   drown?: number;
+  /** The movement mode of the newer snapshot (`MOVE_MODE`): server-derived, like `drown`. */
+  mode: MoveMode;
 }
 
 interface TimedSnap {
@@ -141,7 +143,7 @@ export class Interpolator {
 function toState(e: EntSnap, x: number, y: number, aim: number, looks: Snapshot['looks'], animMs0 = e[7], f = 1, head = headOf(e[13])): EntState {
   // f > 1 extrapolates (a late snapshot); a shot's height never goes below the ground.
   const z = isProjectileKind(e[1]) ? Math.max(0, animMs0 + (e[7] - animMs0) * f) / 10 : 0;
-  return { id: e[0], kind: e[1], x, y, hp: e[4] / 255, anim: e[5], aim, animMs: e[7], z, flags: e[8], extra: e[9], effects: e[10], side: e[11], entangled: lookOf(looks, e[0], EFFECT.Entangled), hurtDir: hurtDirOf(e[12]), head, drown: e[14], faces: true };
+  return { id: e[0], kind: e[1], x, y, hp: e[4] / 255, anim: e[5], aim, animMs: e[7], z, flags: e[8], extra: e[9], effects: e[10], side: e[11], entangled: lookOf(looks, e[0], EFFECT.Entangled), hurtDir: hurtDirOf(e[12]), head, drown: e[14], mode: e[15] as MoveMode, faces: true };
 }
 
 // ------------------------------------------------------------ abilities
@@ -327,6 +329,13 @@ export class Predictor {
   /** Head under water (a diver below, or a non-swimmer past `HEAD_UNDER`): the height `UNDER_DEPTH` for the use reach (#459). */
   get under(): boolean {
     return headUnder(this.state.waterT, this.state.diving, this.waterTraits);
+  }
+
+  /** How it moves: the same float flag and water state the server derives (`dashing || phasing`, the held traits). */
+  get mode(): MoveMode {
+    const dashing = this.state.dashT > 0;
+    const s = waterState(this.map.tileAt(this.state.x, this.state.y), dashing, this.state.waterT, this.state.diving, this.waterTraits);
+    return movementMode(dashing || this.traits.phasing, s, this.waterTraits);
   }
 
   /** In deep water: no attacks (the server ignores them), walking goes on. */

@@ -2,7 +2,7 @@ import { newSmokeBuf } from './smoke';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { FIGURES } from '../../game/anim/defs';
 import type { EntState } from '../../game/world';
-import { ANIM, EFFECT, FLAG, KIND, LIGHT_KIND, RUNE_LOOK, SIDE } from '../../generated/defs';
+import { ANIM, EFFECT, FLAG, KIND, LIGHT_KIND, RUNE_LOOK, SIDE, MOVE_MODE } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
 import { newFxBuf } from '../models/fx';
 import { Effects3d, clearFxRegistry, type FxFrame } from './effects3d';
@@ -19,7 +19,7 @@ const fig = (o: Partial<DrawnFig> = {}): DrawnFig => ({
   def: FIGURES[KIND.Wizard], yaw: 0, swingY: 0.6, arc: 0, bite: -1, spectre: null, form: 1, rig: null, ...o,
 });
 const ent = (o: Partial<EntState> = {}): EntState => ({
-  id: ID, kind: KIND.Wizard, x: X * 16, y: Z * 16, hp: 10, anim: ANIM.Windup, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Friendly, entangled: 0, ...o,
+  id: ID, kind: KIND.Wizard, x: X * 16, y: Z * 16, hp: 10, anim: ANIM.Windup, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Friendly, entangled: 0, mode: MOVE_MODE.Ground, ...o,
 });
 const frame = (now: number, figs: DrawnFig[], o: Partial<FxFrame> = {}): FxFrame => ({
   ctx: { cam, ax: { right: [Math.cos(0.3), 0, Math.sin(0.3)], up: [0, 1, 0] }, now, detail: 1, ballDetail: 2, smokeTone: null },

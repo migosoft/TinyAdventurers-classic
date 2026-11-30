@@ -5,7 +5,7 @@
 // its switches (dust, smoke, embers, haze, drips, stir, draft) and `respawn` are the params, the panel shows Stir and Draft.
 // The pool's water (#345) is the run's too (`Water3d`, ripples only: the drips that land ring it); `window.__r3d.ripples` is the live count.
 // WASD pans a free camera.
-import { ANIM, CONST, KIND, LIGHT_KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, KIND, LIGHT_KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import type { MovingLight } from '../generated/MovingLight';
 import { LightField } from '../game/light';
 import { DEFAULT_HAZE } from '../game/sightField';
@@ -64,7 +64,7 @@ const STILL_KIND: Record<string, number | undefined> = {
 
 const ent = (id: number, kind: number, x: number, y: number, o: Partial<EntState> = {}): EntState => ({
   id, kind, x, y, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0,
-  side: kind === KIND.Knight || kind === KIND.ElvenRanger || kind === KIND.Wizard ? SIDE.Friendly : SIDE.Neutral, entangled: 0, ...o,
+  side: kind === KIND.Knight || kind === KIND.ElvenRanger || kind === KIND.Wizard ? SIDE.Friendly : SIDE.Neutral, entangled: 0, mode: MOVE_MODE.Ground, ...o,
 });
 
 /** True when the knight faces west: its last horizontal heading (the straights going north and south keep it). */

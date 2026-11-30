@@ -1,5 +1,5 @@
 // The script of the ?r3d=liquids page (#324), pure: the actors at time `t` and the events born in (t - dt, t]. Positions are in px (feet).
-import { ANIM, CONST, FLAG, KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, FLAG, KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import { floats } from './models/table';
 import type { EntState } from '../game/world';
 import type { PictureEv } from '../run/view';
@@ -51,7 +51,7 @@ const PUSHERS: readonly Pusher[] = [
 
 /** A kind that floats (the Ghost, the Shade) is incorporeal in a run, so on this page too. */
 const ent = (id: number, kind: number, x: number, y: number, side: number, o: Partial<EntState> = {}): EntState => ({
-  id, kind, x: x * TILE, y: y * TILE, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: floats(kind) ? FLAG.INCORPOREAL : 0, extra: 0, effects: 0, side, entangled: 0, ...o,
+  id, kind, x: x * TILE, y: y * TILE, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: floats(kind) ? FLAG.INCORPOREAL : 0, extra: 0, effects: 0, side, entangled: 0, mode: floats(kind) ? MOVE_MODE.Float : MOVE_MODE.Ground, ...o,
 });
 
 /** The elf on its U, going there and back. */

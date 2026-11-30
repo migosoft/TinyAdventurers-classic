@@ -2,7 +2,7 @@
 // the trunk tile at its middle, the cove's willow and bushes as grown trees with their shadows, its five suns' cracks, its tufts and ferns as bushels in the ground cover (with moss in the room), its seven pixies, two wall
 // torches and a knight to walk with WASD, with the sight on. There is no sun, but the cove's five suns show as cracks in the ceiling; the trees are lit by the torches, the pixies, the cracks and the base light, and cast real shadows.
 import type { CoveInfo } from '../generated/CoveInfo';
-import { ANIM, CONST, KIND, LEAF_PALETTE, LIGHT, LIGHT_KIND, SIDE, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, KIND, LEAF_PALETTE, LIGHT, LIGHT_KIND, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import { LightField } from '../game/light';
 import { DEFAULT_HAZE } from '../game/sightField';
 import type { EntState } from '../game/world';
@@ -63,7 +63,7 @@ export function coveStageMap(): TileMap {
 
 const ent = (id: number, kind: number, x: number, y: number, o: Partial<EntState> = {}): EntState => ({
   id, kind, x, y, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0,
-  side: kind === KIND.Knight ? SIDE.Friendly : SIDE.Neutral, entangled: 0, ...o,
+  side: kind === KIND.Knight ? SIDE.Friendly : SIDE.Neutral, entangled: 0, mode: MOVE_MODE.Ground, ...o,
 });
 
 export function createCoveStage(assets: Assets, p: R3dParams, search = ''): Stage {

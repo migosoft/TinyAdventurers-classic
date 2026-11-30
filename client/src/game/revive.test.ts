@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { ANIM, FLAG, KIND, SIDE } from '../generated/defs';
+import { ANIM, FLAG, KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { RunStartInfo } from '../generated/RunStartInfo';
 import { canBeRevived, fallenAlpha, fallenLabel, reviveTarget, ritualCaster, ritualMs, secondsLeft, WindowClock, windowMs, type FallenView } from './revive';
 import type { EntState } from './world';
 
 const body = (id: number, x: number, y: number, over: Partial<EntState> = {}): EntState =>
-  ({ id, kind: KIND.Knight, x, y, hp: 0, anim: 0, aim: 0, animMs: 0, flags: FLAG.DEAD, extra: 30000, effects: 0, side: SIDE.Friendly, entangled: 0, ...over });
+  ({ id, kind: KIND.Knight, x, y, hp: 0, anim: 0, aim: 0, animMs: 0, flags: FLAG.DEAD, extra: 30000, effects: 0, side: SIDE.Friendly, entangled: 0, mode: MOVE_MODE.Ground, ...over });
 const from = { x: 0, y: 0 };
 
 describe('reviveTarget', () => {
@@ -38,7 +38,7 @@ describe('extra', () => {
   });
 });
 
-const ent = (id: number, flags: number, extra = 0, anim = 0, x = 0): EntSnap => [id, KIND.Knight, x, 0, 255, anim, 0, 0, flags, extra, 0, SIDE.Friendly, 0, 128, 0];
+const ent = (id: number, flags: number, extra = 0, anim = 0, x = 0): EntSnap => [id, KIND.Knight, x, 0, 255, anim, 0, 0, flags, extra, 0, SIDE.Friendly, 0, 128, 0, MOVE_MODE.Ground];
 const info = { players: [{ ent: 1, name: 'Ann', revives: false }, { ent: 2, name: 'Bo', revives: true }] } as unknown as RunStartInfo;
 
 describe('canBeRevived and ritualCaster', () => {

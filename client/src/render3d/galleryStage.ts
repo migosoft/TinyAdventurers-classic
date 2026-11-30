@@ -3,7 +3,7 @@
 // path of a run: a synthetic `RunFrame` goes through `Figures3d`, its openers through `seenOpeners` (all visible here), and the
 // result into `FrameInput.see`. No server, no login.
 import { wallhParam, withHeight } from './heights';
-import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND, LIGHT_KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND, LIGHT_KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import { LightField } from '../game/light';
 import type { PictureEv } from '../run/view';
 import type { RunStartInfo } from '../generated/RunStartInfo';
@@ -178,7 +178,7 @@ export function modelsOf(o: GalleryOpts): (e: EntState) => boolean {
 const ent = (id: number, kind: number, x: number, z: number, o: Partial<EntState> = {}): EntState => {
   const e: EntState = {
     id, kind, x: x * TILE, y: z * TILE, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0,
-    side: isPlayerKind(kind) ? SIDE.Friendly : SIDE.Hostile, entangled: 0, ...o,
+    side: isPlayerKind(kind) ? SIDE.Friendly : SIDE.Hostile, entangled: 0, mode: floats(kind) ? MOVE_MODE.Float : MOVE_MODE.Ground, ...o,
   };
   if (id >= ID.model && floats(kind)) e.flags |= FLAG.INCORPOREAL;
   return e;
@@ -436,7 +436,7 @@ export function galleryEnts(t: number, state: string | null, crowd = 0, aimPin: 
 export function galleryFrame(ents: readonly EntState[], now: number, dt: number): RunFrame {
   return {
     dt, now, ents: new Map(ents.map((e) => [e.id, e])), you: -1,
-    own: { x: 0, y: 0, alive: false, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, aimsAtPointer: false, aimFromX: 0, aimFromY: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false },
+    own: { x: 0, y: 0, alive: false, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, aimsAtPointer: false, aimFromX: 0, aimFromY: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false, mode: MOVE_MODE.Ground },
     watching: null, camera: { x: 0, y: 0 }, snap: undefined, shots: [], hiddenShots: new Set(), useHint: null, ownCast: null, dark: new Set(),
     debug: { on: false, path: [], ogre: [], cove: [], notice: [], dodges: [] }, cones: [], showCones: false,
   };

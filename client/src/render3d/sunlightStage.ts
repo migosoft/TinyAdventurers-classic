@@ -4,7 +4,7 @@
 // The page keeps its own `SunLook` (the shared `sunLook` stays the run's). Keys: 2 second crack, R reroll (new ids, so new looks),
 // V vary on/off. URL: second=1, vary=0 and, with vary=0, shape, patch, slant, from, clouds, often, height, style, rays, glow;
 // `shafts=0` turns the shafts off. WASD pans a free camera.
-import { ANIM, CONST, KIND, LIGHT, LIGHT_KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, KIND, LIGHT, LIGHT_KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import { LightField } from '../game/light';
 import { DEFAULT_HAZE } from '../game/sightField';
 import { sunLook, type SunLook } from '../game/sunmath';
@@ -44,7 +44,7 @@ const PROP_KIND: Record<string, number | undefined> = { crate: KIND.Barrel };
 
 const ent = (id: number, kind: number, x: number, y: number, o: Partial<EntState> = {}): EntState => ({
   id, kind, x, y, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0,
-  side: kind === KIND.Knight ? SIDE.Friendly : SIDE.Neutral, entangled: 0, ...o,
+  side: kind === KIND.Knight ? SIDE.Friendly : SIDE.Neutral, entangled: 0, mode: MOVE_MODE.Ground, ...o,
 });
 
 /** The entities of the page: the two torches (ids 1, 2; the sunlit room's is out), the two knights and the props. */

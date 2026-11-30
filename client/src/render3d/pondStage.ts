@@ -5,7 +5,7 @@
 // `&t=<s>` pins every clock, `&zoom=`, `&dry=1` leaves the water's surface out (the bed for look work). The stage owns one `PondScene` (the pond's field and its life: lily pads, reeds, frogs, dragonflies).
 // For looking at the life: `&at=frog:<i>` starts the knight on the land beside frog i, `&see=frog:<i>|pad:<i>|reed:<i>|fly:<i>` holds the camera on that thing,
 // `&scare=<from>,<to>` lets the knight count for the frogs only between these seconds (default always), so a pinned `t` shows a frog sitting, leaping, under, peeking and back.
-import { ANIM, CONST, KIND, LEAF_PALETTE, SIDE, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, KIND, LEAF_PALETTE, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import type { PondInfo } from '../generated/PondInfo';
 import type { WoodlandInfo } from '../generated/WoodlandInfo';
 import demo from '../generated/pond-demo.json';
@@ -239,7 +239,7 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
       const rings = scene.step(dt, scaring(seconds) ? [{ x: knight.x, z: knight.z }] : []);
       const ents: EntState[] = [{
         id: KNIGHT_ID, kind: KIND.Knight, x: knight.x * TILE, y: knight.z * TILE, hp: 10, anim: knight.moving ? ANIM.Move : ANIM.Idle, aim: knight.aim,
-        animMs: now * 1000, flags: 0, extra: 0, effects: 0, side: SIDE.Friendly, entangled: 0,
+        animMs: now * 1000, flags: 0, extra: 0, effects: 0, side: SIDE.Friendly, entangled: 0, mode: MOVE_MODE.Ground,
       }];
       c.timer.lap('sim');
       if (!c.view) return 0;

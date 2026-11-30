@@ -1,8 +1,9 @@
+import { MOVE_MODE } from '../generated/defs';
 import { describe, expect, it } from 'vitest';
 import { aimAt, settleOwnAim, SHOT_LIFT_PX } from './aim';
 import type { OwnHero } from './view';
 
-const hero = (over: Partial<OwnHero> = {}): OwnHero => ({ x: 0, y: 0, alive: true, charmed: false, anim: 0, animT: 0, aim: 1.25, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false, aimsAtPointer: true, aimFromX: 10, aimFromY: 20, ...over });
+const hero = (over: Partial<OwnHero> = {}): OwnHero => ({ x: 0, y: 0, alive: true, charmed: false, anim: 0, animT: 0, aim: 1.25, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false, aimsAtPointer: true, aimFromX: 10, aimFromY: 20, mode: MOVE_MODE.Ground, ...over });
 
 describe('aim', () => {
   it('the shot lift is 8 art px', () => expect(SHOT_LIFT_PX).toBe(8));

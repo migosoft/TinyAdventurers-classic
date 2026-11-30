@@ -15,7 +15,7 @@ import { LIE_SINK, sideReach } from './models/pose3d';
 import { variationOf } from './models/variation';
 import { DESCS, FIT_KIND, modelKeyOf, outlineFrame, TUBE_DESCS, type DescKey } from './models/table';
 import type { SpritePixels } from './models/weapons';
-import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import { FIGURES, PROJECTILES } from '../game/anim/defs';
 import { ghostPhase, ghostPulse, INCORPOREAL_ALPHA, VANISH_SECS } from '../game/anim/entityAlpha';
 import { MELEE_T, type FrameBounds } from '../game/anim/pose';
@@ -63,8 +63,8 @@ const cam = (yaw = 0): Cam => ({ x: 5, z: 5, pitch: Math.PI / 4, yaw });
 const map = (): TileMap => new TileMap(4, 1, new Uint8Array(4).fill(TILE_ID.Floor));
 const init = (): RunViewInit => ({ info: startInfo(['....']), map: map(), light: {} as RunViewInit['light'], myKind: KIND.Wizard });
 
-const own = (o: Partial<OwnHero> = {}): OwnHero => ({ x: at(0), y: 8, alive: false, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false, aimsAtPointer: false, aimFromX: at(0), aimFromY: 8, ...o });
-const ent = (id: number, kind: number, o: Partial<EntState> = {}): EntState => ({ id, kind, x: at(0), y: 8, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, ...o });
+const own = (o: Partial<OwnHero> = {}): OwnHero => ({ x: at(0), y: 8, alive: false, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false, aimsAtPointer: false, aimFromX: at(0), aimFromY: 8, mode: MOVE_MODE.Ground, ...o });
+const ent = (id: number, kind: number, o: Partial<EntState> = {}): EntState => ({ id, kind, x: at(0), y: 8, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, mode: MOVE_MODE.Ground, ...o });
 const frame = (ents: EntState[], o: Partial<RunFrame> = {}): RunFrame => ({
   dt: 0.016, now: 10, ents: new Map(ents.map((e) => [e.id, e])), you: 1, own: own(), watching: null, camera: { x: 0, y: 0 }, snap: undefined, shots: [], hiddenShots: new Set(),
   useHint: null, ownCast: null, dark: new Set(), debug: { on: false, path: [], ogre: [], cove: [], notice: [], dodges: [] }, cones: [], showCones: false, ...o,

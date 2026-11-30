@@ -140,7 +140,7 @@ export function unpackSnap(w: SnapW): Snapshot {
     tick,
     ack,
     // Element 6 is the aim in 1/256 turns, but a hazard's radius in whole px (no angle to wrap).
-    ents: ents.map((e): EntSnap => [e[0], e[1], pos(e[2]), pos(e[3]), e[4], e[5], isHazardKind(e[1]) ? e[6] : angle(e[6]), e[7], e[8], e[9], e[10], e[11], e[12], e[13], e[14]]),
+    ents: ents.map((e): EntSnap => [e[0], e[1], pos(e[2]), pos(e[3]), e[4], e[5], isHazardKind(e[1]) ? e[6] : angle(e[6]), e[7], e[8], e[9], e[10], e[11], e[12], e[13], e[14], e[15]]),
     me: {
       alive: me[0],
       hp: me[1],

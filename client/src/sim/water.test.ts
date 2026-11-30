@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CONST, TILE_ID } from '../generated/defs';
+import { CONST, MOVE_MODE, TILE_ID } from '../generated/defs';
 import type { Traits } from '../generated/Traits';
-import { breathStep, canDive, drains, headUnder, held, headUnderT, viewWaterT, waterSpeed, waterState } from './water';
+import { breathStep, canDive, drains, held, headUnderT, movementMode, waterSpeed, waterState, type WaterState } from './water';
 
 const NONE: Traits = { phasing: false, invisibility: false, knock_immune: false, bodiless: false, breathless: false, swim: false, dive: false, water_breathing: false, unhindered: false };
 const SWIMMER: Traits = { ...NONE, swim: true };
@@ -55,12 +55,13 @@ describe('water rules (mirror of dungeon/water.rs)', () => {
     expect(canDive(DEEP, false, { ...NONE, dive: true })).toBe(false);
   });
 
-  it('view_water_t reads the state', () => {
-    for (const tr of [NONE, SWIMMER]) {
-      for (const diving of [false, true]) {
-        for (const t of [0, 0.5, 1.3, 4]) expect(headUnderT(viewWaterT(t, diving, tr))).toBe(headUnder(t, diving, tr));
-      }
-    }
+  it('movement mode table (mirrors movement_mode_table)', () => {
+    const rows: [boolean, WaterState, Traits, number][] = [
+      [true, 'under', SWIMMER, MOVE_MODE.Float], [true, 'dry', NONE, MOVE_MODE.Float], [false, 'dry', SWIMMER, MOVE_MODE.Ground],
+      [false, 'wading', SWIMMER, MOVE_MODE.Ground], [false, 'swimming', SWIMMER, MOVE_MODE.Swim], [false, 'swimming', NONE, MOVE_MODE.Ground],
+      [false, 'under', SWIMMER, MOVE_MODE.Under], [false, 'under', NONE, MOVE_MODE.Under],
+    ];
+    for (const [float, s, tr, want] of rows) expect(movementMode(float, s, tr)).toBe(want);
     expect(headUnderT(CONST.HEAD_UNDER)).toBe(true);
   });
   it('held still, no swimming', () => {

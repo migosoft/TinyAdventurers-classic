@@ -3,7 +3,7 @@ import { MoverTracker, collectAirMovers } from './airmovers';
 import type { AirMover } from './airTypes';
 import { FIGURES } from './anim/defs';
 import { projectileAir } from './airshots';
-import { FLAG, KIND } from '../generated/defs';
+import { FLAG, KIND, MOVE_MODE } from '../generated/defs';
 import type { EntState } from './world';
 import type { RunFrame } from '../run/view';
 
@@ -69,7 +69,7 @@ describe('MoverTracker', () => {
 
 describe('collectAirMovers', () => {
   const ent = (id: number, kind: number, x: number, flags = 0, extra = 0): EntState =>
-    ({ id, kind, x, y: 50, hp: 1, anim: 0, aim: 0, animMs: 0, flags, extra, effects: 0, side: 0, entangled: 0 });
+    ({ id, kind, x, y: 50, hp: 1, anim: 0, aim: 0, animMs: 0, flags, extra, effects: 0, side: 0, entangled: 0, mode: MOVE_MODE.Ground });
   const frame = (ents: EntState[], shots: RunFrame['shots'] = [], alive = false): RunFrame =>
     ({ dt: DT, now: 0, ents: new Map(ents.map((e) => [e.id, e])), you: 1, own: { x: 0, y: 0, alive }, shots }) as unknown as RunFrame;
   const run = (tr: MoverTracker, f: RunFrame): AirMover[] => collectAirMovers(f, tr, KIND.Paladin, []);

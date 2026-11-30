@@ -1,5 +1,5 @@
 // Port of server/src/dungeon/water.rs: the water rules every creature shares (#346). Keep it operation-for-operation identical.
-import { CONST, TILE_ID } from '../generated/defs';
+import { CONST, MOVE_MODE, TILE_ID, type MoveMode } from '../generated/defs';
 import type { Traits } from '../generated/Traits';
 
 export type WaterState = 'dry' | 'wading' | 'swimming' | 'under';
@@ -42,10 +42,11 @@ export function headUnder(waterT: number, diving: boolean, tr: Traits): boolean 
   return waterT > 0 && (tr.swim ? diving : waterT >= CONST.HEAD_UNDER);
 }
 
-/** The time the drown byte sends: a swimmer's is `HEAD_UNDER` or more while diving, else below it, so `headUnderT` reads the right state. */
-export function viewWaterT(waterT: number, diving: boolean, tr: Traits): number {
-  if (!tr.swim || waterT <= 0) return waterT;
-  return diving ? Math.max(waterT, CONST.HEAD_UNDER) : Math.min(waterT, CONST.HEAD_UNDER - 0.1);
+/** How a figure moves, from the water state: the float flag (dash or phasing) wins, then under, then swimming with `swim`. Port of `movement_mode`. */
+export function movementMode(float: boolean, s: WaterState, tr: Traits): MoveMode {
+  if (float) return MOVE_MODE.Float;
+  if (s === 'under') return MOVE_MODE.Under;
+  return s === 'swimming' && tr.swim ? MOVE_MODE.Swim : MOVE_MODE.Ground;
 }
 
 /** Can the hero use a thing `flatGap` away (edge to edge) and `dh` higher? Same formula as the server's `in_use_reach`. */
@@ -58,7 +59,7 @@ export function onDeepWater(map: { tileAt(x: number, y: number): number }, x: nu
   return map.tileAt(x, y) === TILE_ID.DeepWater;
 }
 
-/** Head under by a drown-byte time (what `viewWaterT` produces and the 3D view reads on other figures). */
+/** Head under by a drown-byte time (the 3D view reads it on other figures; Task 3 of #466 replaces it). */
 export function headUnderT(t: number): boolean {
   return t >= CONST.HEAD_UNDER;
 }

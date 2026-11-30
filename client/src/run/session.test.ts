@@ -1,6 +1,6 @@
 import { decode, encode } from '@msgpack/msgpack';
 import { describe, expect, it } from 'vitest';
-import { ANIM, CONST, EFFECT, FLAG, KIND, RUNE_LOOK, SIDE, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, KIND, RUNE_LOOK, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { ClientMsg } from '../generated/ClientMsg';
 import type { Ev } from '../generated/Ev';
@@ -193,7 +193,7 @@ describe('RunSession messages', () => {
     const { net, session } = make();
     // The session's entity map is filled by the frame; put the drawn own figure there as that step will.
     const ents = session['ents'];
-    ents.set(1, { id: 1, kind: 0, x: 100, y: 90, hp: 10, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 2, entangled: 0 });
+    ents.set(1, { id: 1, kind: 0, x: 100, y: 90, hp: 10, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 2, entangled: 0, mode: MOVE_MODE.Ground });
     const charmed = snap();
     charmed.me.charmed_by = 'Lich';
     net.emit(charmed);
@@ -387,7 +387,7 @@ describe('RunSession fixed step', () => {
 });
 
 describe('RunSession frame', () => {
-  const entity = (id: number, x: number, y: number): [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number] => [id, KIND.Wizard, x, y, 255, 0, 0, 0, 0, 0, 0, 1, 0, 128, 0];
+  const entity = (id: number, x: number, y: number): [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number] => [id, KIND.Wizard, x, y, 255, 0, 0, 0, 0, 0, 0, 1, 0, 128, 0, MOVE_MODE.Ground];
 
   /** A session on a fake clock, with a view; `at(s)` moves the clock. */
   function running(input: () => StepInput = () => NO_INPUT, over: Partial<RunStartInfo> = {}) {
@@ -582,7 +582,7 @@ describe('RunSession frame', () => {
     session.frame(STEP_MS);
     fire = false;
     const sent = net.sent.find((m) => m.t === 'Input' && m.primary !== null) as Extract<ClientMsg, { t: 'Input' }>;
-    const arrow = (extra: number) => [99, KIND.Arrow, 40, 24, 255, 0, 0, 0, 0, extra, 0, 2, 0, 128, 0] as ReturnType<typeof entity>;
+    const arrow = (extra: number) => [99, KIND.Arrow, 40, 24, 255, 0, 0, 0, 0, extra, 0, 2, 0, 128, 0, MOVE_MODE.Ground] as ReturnType<typeof entity>;
     at(10.1);
     net.emit(snap({ tick: 1, ents: [arrow((1 << 16) | sent.primary!)] }));
     at(10.15);
@@ -666,7 +666,7 @@ describe('RunSession frame', () => {
 
 
 describe('the Revivification Ritual held on the button (#221)', () => {
-  const body: EntSnap = [2, KIND.Knight, 40, 24, 0, 0, 0, 0, FLAG.DEAD, 30000, 0, SIDE.Friendly, 0, 128, 0];
+  const body: EntSnap = [2, KIND.Knight, 40, 24, 0, 0, 0, 0, FLAG.DEAD, 30000, 0, SIDE.Friendly, 0, 128, 0, MOVE_MODE.Ground];
   function setup(held: { secondary: boolean }) {
     const { net, session } = make({ abilities: [ability('MagicMissile'), ability('Revivification', { cooldown: 20, windup: 5, radius: 64 })] }, () => ({ ...NO_INPUT, secondary: held.secondary }));
     session.setView(fakeView({ x: 40, y: 24 }));
@@ -706,7 +706,7 @@ describe('the Revivification Ritual held on the button (#221)', () => {
 
 describe('the talk box in the run (#161)', () => {
   const tv = { id: 5, speaker: 'Knight', kind: null, line: 'Hi', index: 0, count: 1, answers: [], left: 5, total: 5, voters: [1], pressed: [], votes: [], tied: false, chosen: null };
-  const knight: Snapshot['ents'] = [[9, KIND.Knight, 30, 24, 255, 0, 0, 0, 0, 0, 0, SIDE.Neutral, 0, 128, 0]];
+  const knight: Snapshot['ents'] = [[9, KIND.Knight, 30, 24, 255, 0, 0, 0, 0, 0, 0, SIDE.Neutral, 0, 128, 0, MOVE_MODE.Ground]];
 
   function running() {
     let t = 10;

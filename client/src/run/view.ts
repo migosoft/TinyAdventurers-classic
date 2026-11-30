@@ -1,5 +1,6 @@
 // The boundary between the run session and the view (the 3D view). Types only, except NO_STATS.
 // The session never imports the view; it asks the view two questions (pointerWorld, pointerPick), everything else flows to it.
+import type { MoveMode } from '../generated/defs';
 import type { ItemId } from '../generated/ItemId';
 import type { Ev } from '../generated/Ev';
 import type { RunStartInfo } from '../generated/RunStartInfo';
@@ -60,6 +61,8 @@ export interface OwnHero {
   sinking: boolean;
   /** Seconds the predicted hero has been in deep water (the drowning state when > 0); absent: 0. Never read from the own snapshot byte (#448). */
   waterT?: number;
+  /** How the predicted hero moves (`World.mode`): what the drawing keys on instead of the water time. */
+  mode: MoveMode;
 }
 
 export interface DebugDraw {
