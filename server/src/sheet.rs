@@ -109,6 +109,8 @@ pub struct Sheet {
     pub sources: AttrSources,
     pub max_hp: f64,
     pub speed: f64,
+    /// Water and other always-on qualities: race, class (later gear and nodes) merged.
+    pub traits: crate::defs::races::Traits,
     pub weight: f64,
     pub res: Resistances,
     pub effect_res: EffectResistances,
@@ -802,6 +804,7 @@ fn sheet_core(class: ClassId, b: &Build, effects: Attributes, muted: &[Lasting])
         light,
         keystones: ks,
         sight: prof.sight,
+        traits: prof.traits.merge(def.traits),
         primary: strike.clone(),
         secondary: strike.clone(),
         fallback: strike,
@@ -1342,6 +1345,14 @@ mod tests {
     fn sheet_of(class: ClassId, extra: Attributes, equip: &Equipment) -> Sheet {
         let b = Build { extra, equipment: *equip, ..Build::start(class) };
         hero_sheet(class, &b).unwrap()
+    }
+
+    #[test]
+    fn elven_ranger_sheet_swims_and_dives() {
+        let t = hero_sheet(ClassId::ElvenRanger, &Build::start(ClassId::ElvenRanger)).unwrap().traits;
+        assert!(t.swim && t.dive && !t.water_breathing && !t.unhindered);
+        let k = hero_sheet(ClassId::Paladin, &Build::start(ClassId::Paladin)).unwrap().traits;
+        assert!(!k.swim && !k.dive && !k.water_breathing && !k.unhindered);
     }
 
     /// Today's numbers of an ability at the class start: id, cooldown, damage, range, arc, speed, radius, duration.

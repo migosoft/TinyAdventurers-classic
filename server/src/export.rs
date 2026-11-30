@@ -113,7 +113,7 @@ fn export_defs() {
         "LICH_NOVA_WINDUP": lich_ability(AbilityId::Nova).windup,
         "LICH_NOVA_KNOCK": lich_ability(AbilityId::Nova).push,
         "LICH_NOVA_STR": lich_ability(AbilityId::Nova).push_str,
-        "SHALLOW_SPEED": crate::dungeon::SHALLOW_SPEED,
+        "WADE_SPEED": crate::dungeon::WADE_SPEED,
         "LAVA_SPEED": crate::dungeon::LAVA_SPEED,
         "FALL_TIME": crate::dungeon::FALL_TIME,
         "DROWN_TIME": crate::dungeon::DROWN_TIME,
@@ -703,7 +703,7 @@ fn export_fixtures() {
     }
     // Every tile's rules, so a new or changed tile fails the client's port: sight, light, walking and speed per mover.
     use crate::dungeon::Mover;
-    let movers = [("hero", Mover::Hero), ("enemy", Mover::Enemy), ("demon", Mover::Demon), ("dash", Mover::Dash), ("breathless", Mover::Breathless)];
+    let movers = [("hero", Mover::Hero), ("enemy", Mover::Enemy), ("demon", Mover::Demon), ("dash", Mover::Dash), ("breathless", Mover::Breathless), ("swimmer", Mover::Swimmer)];
     let tile_rules: Vec<serde_json::Value> = Tile::ALL
         .iter()
         .map(|&t| {

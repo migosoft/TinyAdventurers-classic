@@ -1,6 +1,7 @@
 pub mod cove;
 pub mod generate;
 pub mod stone;
+pub mod water;
 pub mod water_shapes;
 pub mod woodland;
 
@@ -9,7 +10,7 @@ use crate::math::Vec2;
 
 pub const TILE: f64 = 16.0;
 /// Speed multipliers on terrain (tuned in the balancing pass).
-pub const SHALLOW_SPEED: f64 = 0.7;
+pub const WADE_SPEED: f64 = 0.7;
 pub const LAVA_SPEED: f64 = 0.4;
 /// Lava burns heroes for this much every `LAVA_TICK` seconds (20/s).
 pub const LAVA_DAMAGE: f64 = 10.0;
@@ -29,9 +30,9 @@ pub const BREATH: f64 = 2.2;
 /// Change of that breath per CON point, through `factor` (balancing pass).
 pub const BREATH_PCT: f64 = 0.10;
 /// Swimming speed with the head above water (balancing pass).
-pub const SWIM_SPEED: f64 = SHALLOW_SPEED;
+pub const SWIM_SPEED: f64 = WADE_SPEED;
 /// Speed with the head under water (balancing pass).
-pub const UNDER_SPEED: f64 = SHALLOW_SPEED * 0.5;
+pub const UNDER_SPEED: f64 = WADE_SPEED * 0.5;
 
 /// Is the head under water after `t` seconds in deep water?
 pub fn head_under(t: f64) -> bool {
@@ -47,9 +48,9 @@ pub fn under_factor(t: f64) -> f64 {
     }
 }
 
-/// Seconds in deep water before a creature of this CON drowns (infinite when breathless).
-pub fn breath(con: i32, breathless: bool) -> f64 {
-    if breathless {
+/// Seconds in deep water before a creature of this CON drowns (infinite when breathless or water-breathing).
+pub fn breath(con: i32, tr: crate::defs::races::Traits) -> f64 {
+    if tr.breathless || tr.water_breathing {
         f64::INFINITY
     } else {
         BREATH * crate::defs::attributes::factor(con, BREATH_PCT)
@@ -118,6 +119,8 @@ pub enum Mover {
     /// Ghosts and shades (the phasing trait): drift through walls and solid objects and float over
     /// terrain. Only Void and the edge of the map stop them; they may not rest inside a wall (`can_stop`).
     Incorporeal,
+    /// A creature that swims (`swim` or `unhindered`): deep water is passable and a resting place; chasm and lava still block.
+    Swimmer,
 }
 
 impl Mover {
@@ -125,6 +128,8 @@ impl Mover {
     pub fn of_creature(traits: crate::defs::races::Traits, demon: bool) -> Mover {
         if traits.phasing {
             Mover::Incorporeal
+        } else if traits.swim || traits.unhindered {
+            Mover::Swimmer
         } else if traits.breathless {
             Mover::Breathless
         } else if demon {
@@ -222,7 +227,7 @@ impl Map {
         match mover {
             Mover::Dash | Mover::Incorporeal => false,
             Mover::Hero => false,
-            Mover::Breathless => t == Tile::Chasm as u8 || t == Tile::Lava as u8,
+            Mover::Breathless | Mover::Swimmer => t == Tile::Chasm as u8 || t == Tile::Lava as u8,
             Mover::Demon => t == Tile::DeepWater as u8 || t == Tile::Chasm as u8,
             Mover::Enemy => t == Tile::DeepWater as u8 || t == Tile::Chasm as u8 || t == Tile::Lava as u8,
         }
@@ -264,7 +269,7 @@ impl Map {
         if mover == Mover::Dash || mover == Mover::Incorporeal {
             1.0
         } else if t == Tile::ShallowWater as u8 {
-            SHALLOW_SPEED
+            WADE_SPEED
         } else if t == Tile::DeepWater as u8 {
             SWIM_SPEED
         } else if t == Tile::Lava as u8 && mover != Mover::Demon {
@@ -562,6 +567,20 @@ mod tests {
         assert!(!m.can_stop(1, 1, Mover::Incorporeal), "a ghost may not rest in the trunk");
         assert!(!m.safe(1, 1));
         assert!(!is_terrain(Tile::Trunk as u8));
+    }
+
+    #[test]
+    fn swimmer_may_rest_in_deep_water() {
+        let mut m = Map::new(4, 1);
+        for (x, t) in [Tile::Floor, Tile::DeepWater, Tile::Chasm, Tile::Lava].into_iter().enumerate() {
+            m.set(x as i32, 0, t);
+        }
+        assert!(!m.blocks(1, 0, Mover::Swimmer) && m.can_stop(1, 0, Mover::Swimmer));
+        assert!(m.blocks(2, 0, Mover::Swimmer) && m.blocks(3, 0, Mover::Swimmer));
+        let tr = |swim, unhindered| crate::defs::races::Traits { swim, unhindered, ..Default::default() };
+        assert_eq!(Mover::of_creature(tr(true, false), false), Mover::Swimmer);
+        assert_eq!(Mover::of_creature(tr(false, true), false), Mover::Swimmer);
+        assert_eq!(Mover::of_creature(tr(false, false), false), Mover::Enemy);
     }
 
     #[test]

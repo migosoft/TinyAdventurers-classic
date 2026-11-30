@@ -344,7 +344,7 @@ pub fn send_snapshots(run: &mut Run) {
                 knock_vx: me.mv.knock_vx,
                 knock_vy: me.mv.knock_vy,
                 water_t: me.mv.water_t,
-                breath: crate::dungeon::breath(me.sheet.attrs.get(crate::defs::attributes::Attr::Con), false),
+                breath: crate::dungeon::breath(me.sheet.attrs.get(crate::defs::attributes::Attr::Con), me.sheet.traits),
                 cd1: me.cd1 as f32,
                 cd2: me.cd2 as f32,
                 spectating: if me.alive { None } else { me.spectating },
@@ -705,7 +705,7 @@ mod tests {
             snap[3][23].as_f64().unwrap()
         };
         let full = breath_sent(&mut run);
-        assert_eq!(full, crate::dungeon::breath(run.players[0].sheet.attrs.get(Attr::Con), false));
+        assert_eq!(full, crate::dungeon::breath(run.players[0].sheet.attrs.get(Attr::Con), run.players[0].sheet.traits));
         run.players[0].sheet.attrs.add(Attr::Con, -6);
         assert!(breath_sent(&mut run) < full, "a drained CON shortens it");
     }

@@ -78,7 +78,8 @@ impl Sight {
 }
 
 /// Yes/no traits a race gives (not abilities: in this game an ability is only a mouse-button attack).
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Serialize, ts_rs::TS)]
+#[ts(export)]
 pub struct Traits {
     /// Passes through walls and solids.
     pub phasing: bool,
@@ -90,12 +91,20 @@ pub struct Traits {
     pub bodiless: bool,
     /// Does not breathe: never drowns; any later suffocation (gas, smoke, no air) reads this too.
     pub breathless: bool,
+    /// Stays at the surface in deep water.
+    pub swim: bool,
+    /// May go under on purpose (needs `swim`).
+    pub dive: bool,
+    /// Breathes under water: no breath loss (breathless counts too).
+    pub water_breathing: bool,
+    /// No water slowdown at all.
+    pub unhindered: bool,
 }
 
 impl Traits {
     /// Field-wise OR: a trait of any race is the entity's.
     pub fn merge(self, o: Traits) -> Traits {
-        Traits { phasing: self.phasing || o.phasing, invisibility: self.invisibility || o.invisibility, knock_immune: self.knock_immune || o.knock_immune, bodiless: self.bodiless || o.bodiless, breathless: self.breathless || o.breathless }
+        Traits { phasing: self.phasing || o.phasing, invisibility: self.invisibility || o.invisibility, knock_immune: self.knock_immune || o.knock_immune, bodiless: self.bodiless || o.bodiless, breathless: self.breathless || o.breathless, swim: self.swim || o.swim, dive: self.dive || o.dive, water_breathing: self.water_breathing || o.water_breathing, unhindered: self.unhindered || o.unhindered }
     }
 }
 
@@ -144,7 +153,7 @@ pub fn race_def(r: Race) -> RaceDef {
                 Magical => -0.1,
                 Holy => 0.0,
             })));
-            RaceDef { effect_res: EffectResistances::of(&[(EffectKind::Entangled, 1.0)]), traits: Traits { phasing: true, invisibility: true, knock_immune: true, bodiless: true, breathless: false }, ..plain(res, 0.0, 0.0) }
+            RaceDef { effect_res: EffectResistances::of(&[(EffectKind::Entangled, 1.0)]), traits: Traits { phasing: true, invisibility: true, knock_immune: true, bodiless: true, ..Traits::default() }, ..plain(res, 0.0, 0.0) }
         }
         Race::MagicalBeast => RaceDef { attrs: Attributes::new(0, 0, 0, 3, 0, 0), effect_res: never_sleeps, ..plain(Resistances::of(&[(Poison, 0.1), (Magical, 0.1)]), 18.0, 1.0) },
     }
@@ -408,8 +417,11 @@ mod tests {
         assert_eq!(p.effect_res.get(EffectKind::Entangled), 1.0);
         assert_eq!(p.effect_res.get(EffectKind::Fear), 1.0, "from Undead");
         assert_eq!(p.sight, Sight { vision: 8.0, darkvision: 1.0, cone: 150.0, neck: 80.0 }, "Undead's sight");
-        assert_eq!(p.traits, Traits { phasing: true, invisibility: true, knock_immune: true, bodiless: true, breathless: true });
+        assert_eq!(p.traits, Traits { phasing: true, invisibility: true, knock_immune: true, bodiless: true, breathless: true, ..Traits::default() });
         assert_eq!(profile(&[Race::Undead], Adjust::NONE).traits, Traits { breathless: true, ..Traits::default() });
+        let a = Traits { swim: true, water_breathing: true, ..Traits::default() };
+        let b = Traits { dive: true, unhindered: true, ..Traits::default() };
+        assert_eq!(a.merge(b), Traits { swim: true, dive: true, water_breathing: true, unhindered: true, ..Traits::default() });
     }
 
     #[test]
