@@ -1108,7 +1108,6 @@ fn a_summon_beside_lava_lands_on_walkable_ground() {
 
 #[test]
 fn only_heroes_wake_the_boss_and_reveal_mimics() {
-    use crate::run::objects::ObjState;
     // The wolf alone in the boss hall, the ranger just outside the open door (near enough
     // and with a path, so the wolf does not reappear beside them).
     let (mut run, id) = ranger_with_wolf();

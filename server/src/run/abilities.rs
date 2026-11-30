@@ -1101,7 +1101,7 @@ pub fn dash_contact(run: &mut Run, c: Creature) {
         .objects
         .iter()
         .enumerate()
-        .filter(|(_, o)| !o.gone && !run.players[pi].dash_hit.contains(&o.id) && o.pos.dist(pos) < PLAYER_RADIUS + o.radius + ab.radius)
+        .filter(|&(i, o)| !o.gone && !run.object_under_water(i) && !run.players[pi].dash_hit.contains(&o.id) && o.pos.dist(pos) < PLAYER_RADIUS + o.radius + ab.radius)
         .map(|(i, o)| (i, o.id))
         .collect();
     let by = run.players[pi].id;

@@ -394,7 +394,7 @@ pub fn explode_barrel(run: &mut Run, oi: usize) {
     let barrels: Vec<usize> = (0..run.objects.len())
         .filter(|&i| {
             let q = &run.objects[i];
-            i != oi && !q.gone && q.pos.dist(pos) < r + q.radius && line_of_sight(map, pos, q.pos)
+            i != oi && !q.gone && !run.object_under_water(i) && q.pos.dist(pos) < r + q.radius && line_of_sight(map, pos, q.pos)
         })
         .collect();
     for c in foes {
@@ -1035,8 +1035,24 @@ mod tests {
         let pos = run.objects[oi].pos;
         run.events.clear();
         hurt_objects_in(&mut run, pos, 30.0, None, Damage::physical(5.0));
+        assert!(!run.objects[oi].gone && chest_booms(&run) == 0, "the blast broke it");
         use_ability(&mut run, crate::defs::abilities::AbilityId::Strike, 0.0);
-        assert!(!run.objects[oi].gone && chest_booms(&run) == 0);
+        assert!(!run.objects[oi].gone && chest_booms(&run) == 0, "the strike broke it");
+    }
+
+    #[test]
+    fn a_barrel_blast_and_a_dash_leave_a_sunken_chest_whole() {
+        let mut run = clear_run(BossId::Lich);
+        let oi = sunken_chest_at(&mut run, Vec2::new(0.0, 20.0));
+        let (_, bi) = barrel_at(&mut run, Vec2::new(0.0, 28.0));
+        run.events.clear();
+        explode_barrel(&mut run, bi);
+        assert!(!run.objects[oi].gone && chest_booms(&run) == 0, "the blast broke it");
+        let hero = run.players[0].pos();
+        run.objects[oi].pos = hero;
+        run.layout.map.set(Map::tile_of(hero).0, Map::tile_of(hero).1, Tile::DeepWater);
+        crate::run::abilities::dash_contact(&mut run, crate::run::effects::Creature::Player(0));
+        assert!(!run.objects[oi].gone && chest_booms(&run) == 0, "the dash broke it");
     }
 
     #[test]
