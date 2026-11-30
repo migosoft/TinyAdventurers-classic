@@ -582,8 +582,8 @@ pub enum ServerMsg {
     /// This creature will not talk any more (#161): the client drops its key cap.
     Unwilling { id: u32 },
     /// The hero's speed or abilities changed (an Attribute effect started or ended): the numbers the client
-    /// predicts with, as in `RunStartInfo`. `disabled`: the pick's requirement fails, so it does nothing; it names the Attribute requirement that fails.
-    HeroChanged { speed: f64, abilities: [crate::sheet::ResolvedAbility; 2], fallback: crate::sheet::ResolvedAbility, disabled: [Option<(Attr, i32)>; 2] },
+    /// predicts with, as in `RunStartInfo`. `disabled`: the pick's requirement fails, so it does nothing; it says why in words.
+    HeroChanged { speed: f64, abilities: [crate::sheet::ResolvedAbility; 2], fallback: crate::sheet::ResolvedAbility, disabled: [Option<String>; 2] },
     /// `refused`: what kind of refusal this is, when the client must react to it (never matched on `msg`).
     Error { msg: String, refused: Option<Refusal> },
     /// Debug mode: shortest walkable path from the player to the boss (pixel waypoints).
