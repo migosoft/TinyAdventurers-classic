@@ -24,7 +24,7 @@ use crate::sheet::Lasting;
 use crate::run::light::{Lights, Lit};
 use crate::run::perception::dark_reach;
 use crate::dungeon::water::view_water_t;
-use crate::wire::{drown_byte,encode_snap, head_byte, hurt_byte};
+use crate::wire::{drown_byte, encode_snap, head_byte, hurt_byte};
 
 fn visible(view: &View, p: Vec2, radius: f64) -> bool {
     let (x, y) = Map::tile_of(p);
