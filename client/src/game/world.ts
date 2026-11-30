@@ -347,6 +347,7 @@ export class Predictor {
    */
   step(mx: number, my: number, dash: [number, number] | null, used: Used = [null, null], dive = false): number {
     this.seq++;
+    dive &&= !this.noAct; // the server ignores a dive while unable to act
     if (this.charmed) {
       // The server drives the hero and ignores this input: nothing is predicted. The (empty) input is still
       // numbered and kept, so it replays as nothing if the charm has ended when the server answers.

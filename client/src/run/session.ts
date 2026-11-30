@@ -461,7 +461,7 @@ export class RunSession {
       if (used[1] === null) secondary = null;
       else if (ABILITIES[this.runInfo.abilities[1].id].shape === 'Dash') dash = [Math.cos(aim), Math.sin(aim)];
     }
-    const dive = inp.dive && !charmed;
+    const dive = inp.dive && !charmed && !this.pred.noAct;
     const seq = this.pred.step(mx, my, dash, used, dive);
     const viewLag = this.net.rtt / 2 + this.interp.delay * 1000;
     this.net.send({

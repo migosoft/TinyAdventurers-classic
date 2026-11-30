@@ -782,7 +782,7 @@ impl Run {
             &p.mv,
             if fx.0 == 0.0 { 0 } else { input.mx },
             if fx.0 == 0.0 { 0 } else { input.my },
-            input.dive,
+            input.dive && !fx.1, // no diving while unable to act (it would undo the crowd control)
             p.sheet.speed * fx.0,
             crate::defs::abilities::DASH_SPEED,
             classes::PLAYER_RADIUS,
@@ -2939,6 +2939,14 @@ pub mod tests {
         assert!(!run.under(Creature::Player(0)));
         soak(&mut run, at, dungeon::HEAD_UNDER + 0.1);
         assert!(run.under(Creature::Player(0)));
+    }
+
+    #[test]
+    fn a_stunned_ranger_cannot_dive() {
+        let (mut run, _) = ranger_in_deep_water();
+        run.players[0].effects.add(crate::defs::effects::EffectKind::Petrified, 4.0);
+        press_dive(&mut run);
+        assert!(!run.players[0].mv.diving);
     }
 
     #[test]

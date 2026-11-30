@@ -421,6 +421,13 @@ describe('Predictor diving (#346)', () => {
     expect(pred.state.diving).toBe(true);
   });
 
+  it('cannot dive while unable to act', () => {
+    const pred = mkDiver();
+    pred.reconcile({ ...inWater(0, false), me: { ...inWater(0, false).me, no_act: true } });
+    pred.step(0, 0, null, [null, null], true);
+    expect(pred.state.diving).toBe(false);
+  });
+
   it('takes diving and breath from the server once it has seen the input (a stall surfaced the diver)', () => {
     const pred = mkDiver();
     pred.reconcile(inWater(0, false));
