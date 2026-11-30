@@ -48,6 +48,9 @@ export type HudLike = Pick<
   | 'toggleMenu'
   | 'statsOn'
   | 'menuOpen'
+  | 'toggleWindow'
+  | 'windowOpen'
+  | 'window'
   | 'setTurnHelp'
   | 'send'
 > & { talk: Pick<TalkBox, 'show' | 'key'> };
@@ -206,8 +209,14 @@ export class RunSession {
     this.hud.toggleDebug();
   }
 
+  /** Esc: closes the run window when it is open, else the menu. */
   toggleMenu(): void {
-    this.hud.toggleMenu();
+    if (this.hud.windowOpen) this.hud.toggleWindow();
+    else this.hud.toggleMenu();
+  }
+
+  toggleWindow(): void {
+    this.hud.toggleWindow();
   }
 
   /** Cycles your own hero's darkvision 0 -> 50% -> 100% -> 0 (the server announces it to the party). */
@@ -426,7 +435,7 @@ export class RunSession {
     const mx = charmed ? 0 : inp.mx;
     const my = charmed ? 0 : inp.my;
     // Falling, drowning or pushed heroes cannot attack (the server ignores it).
-    const free = !charmed && !this.hud.menuOpen && mayAct(this.pred);
+    const free = !charmed && !this.hud.menuOpen && !this.hud.windowOpen && mayAct(this.pred);
     // A ritual runs: a primary press is ignored by the server, so it is neither predicted nor sent.
     const wantPrimary = inp.primary && free && !this.pred.ritual;
     // While the ritual runs only a new press counts: a held button must not break it (the server breaks on any secondary).
@@ -447,7 +456,7 @@ export class RunSession {
     const slot = fires[0] ? 0 : fires[1] ? 1 : null;
     const { aim: pointerAim, dist } = this.aimInfo(mx, my, slot !== null && ABILITIES[this.runInfo.abilities[slot].id].arcs, slot);
     // Petrified or asleep: the server keeps the old facing, so the client sends it too.
-    const aim = this.pred.noTurn ? this.lastAim : pointerAim;
+    const aim = this.pred.noTurn || this.hud.windowOpen ? this.lastAim : pointerAim;
     this.lastAim = aim;
     if (fires[0]) {
       const ids = this.reserveShots(0);
@@ -640,6 +649,11 @@ export class RunSession {
       this.disabled = m.disabled;
       this.pred.setNumbers(m.speed, m.abilities, m.fallback);
       this.hud.setAbilities(m.abilities, m.disabled);
+    } else if (m.t === 'LiveSheet') this.hud.window.setInfo(m);
+    else if (m.t === 'Error') this.hud.window.error(m.msg);
+    else if (m.t === 'HeroWeapons') {
+      this.runInfo = { ...this.runInfo, players: this.runInfo.players.map((p) => (p.ent === m.ent ? { ...p, melee: m.melee, ranged: m.ranged } : p)) };
+      this.view?.heroWeapons(m.ent, m.melee, m.ranged);
     } else if (m.t === 'Talk') this.hud.talk.show(m.view);
     else if (m.t === 'Unwilling') this.unwilling.add(m.id);
     else if (m.t === 'RunEnded') {

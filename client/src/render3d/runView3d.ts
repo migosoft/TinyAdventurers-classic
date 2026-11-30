@@ -1,6 +1,7 @@
 // The 3D view of a run (#302): a `RunView` for the run session. The camera follows the own hero (or the spectated
 // teammate) or flies free, the figures and shots are cards (`Figures3d`), and the lights come from the page's parameters. The three.js
 // `View` comes and goes (a lost device), so it is attached and detached from outside.
+import type { ItemId } from '../generated/ItemId';
 import type { FrameBounds } from '../game/anim/pose';
 import { settleOwnAim } from '../run/aim';
 import { dir8 } from '../run/input';
@@ -725,6 +726,10 @@ export class RunView3d implements RunView {
   shotEnded(shot: ShotView, how: 'wall' | 'enemy' | 'gone' | 'landed'): void {
     this.figures.shotEnded(shot, how);
     this.fx.shotEnded(shot, how, this.clockNow);
+  }
+
+  heroWeapons(ent: number, melee: ItemId, ranged: ItemId | null): void {
+    this.figures.heroWeapons(ent, melee, ranged);
   }
 
   pointerPick(fallenOfSide?: number): { x: number; y: number; r: number } | null {

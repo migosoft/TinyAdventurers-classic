@@ -106,6 +106,15 @@ describe('Figures3d', () => {
     }
   });
 
+  it('heroWeapons changes a drawn hero\'s weapon frame (#461)', () => {
+    const fg = make();
+    fg.frame(frame([ent(1, KIND.Paladin, { side: SIDE.Friendly })]), cam());
+    const was = fg['figs'].get(1)!.def.weapon;
+    fg.heroWeapons(1, 'WarHammer', null);
+    expect(fg['figs'].get(1)!.def.weapon).toBe('weapon_hammer');
+    expect(fg['figs'].get(1)!.def.weapon).not.toBe(was);
+  });
+
   it('draws a revivable fallen (#221) as its idle figure, dimmed, and none with a closed window; it opens no wall', () => {
     const fg = make();
     const dead = ent(10, KIND.Knight, { flags: FLAG.DEAD, side: SIDE.Friendly, extra: 20000 });

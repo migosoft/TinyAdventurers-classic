@@ -179,6 +179,7 @@ async function startGame(ui: HTMLElement, net: Net, atlas: Atlas, onRoster: () =
         break;
       case 'Error':
         lastError = { msg: m.msg, at: performance.now() };
+        if (gameEl.classList.contains('active')) break; // the run window shows it
         if (hub.visible) hub.error(m.msg);
         else if (outer.some((s) => s.visible)) outer.forEach((s) => s.visible && s.error(m.msg));
         else lobby.error(m.msg, m.refused);

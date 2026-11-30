@@ -1,5 +1,6 @@
 // The boundary between the run session and the view (the 3D view). Types only, except NO_STATS.
 // The session never imports the view; it asks the view two questions (pointerWorld, pointerPick), everything else flows to it.
+import type { ItemId } from '../generated/ItemId';
 import type { Ev } from '../generated/Ev';
 import type { RunStartInfo } from '../generated/RunStartInfo';
 import type { Snapshot } from '../generated/Snapshot';
@@ -149,5 +150,7 @@ export interface RunView {
   /** The hostile creature's hit cylinder under the pointer (#323): its foot and hit radius, simulation px. Null: no pointer or none under it.
    *  With `fallenOfSide`, instead the revivable fallen of that side under it (#221). */
   pointerPick(fallenOfSide?: number): { x: number; y: number; r: number } | null;
+  /** A hero's equipped weapons changed (`HeroWeapons`): its figure draws the new ones (#461). */
+  heroWeapons(ent: number, melee: ItemId, ranged: ItemId | null): void;
   destroy(): void;
 }
