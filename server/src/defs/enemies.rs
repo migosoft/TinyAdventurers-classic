@@ -38,7 +38,7 @@ pub enum EnemyType {
     Shade,
     /// A soldier who can join the party (#149): never placed by level generation, only by the start room.
     Knight,
-    /// Wildlife (#227): runs from whoever hit it. Spawned in the nymph's cove.
+    /// Wildlife (#227): runs from whoever hit it. Lives in the woodland.
     Bunny,
     /// Wildlife (#227): runs from whoever hit it; the spotted deer.
     Deer,

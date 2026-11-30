@@ -413,7 +413,7 @@ mod tests {
         hero_hit(&mut run, boar, 1.0);
         steps(&mut run, 30);
         assert!(matches!(run.monsters[boar].ai.state, AiState::Chase), "it hunts the hero");
-        // The hero is gone: out of the boar's sight, but near enough to keep the cove awake.
+        // The hero is gone: out of the boar's sight, but near enough to keep the area awake.
         run.players[0].mv.x = home.x + 140.0;
         run.players[0].mv.y = home.y;
         let seen = |run: &Run| crate::run::ai::find_visible_foe(run, boar).is_some();

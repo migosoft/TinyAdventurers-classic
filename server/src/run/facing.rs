@@ -1049,7 +1049,8 @@ mod tests {
         let (mut run, mi) = arena(EnemyType::OrcArcher);
         run.monsters[mi].ai.cd = 0.0;
         let hp = run.players[0].hp;
-        for _ in 0..(5.0 / DT) as usize {
+        // Long enough for several shots: each lands scattered by the run's rng, so one may miss.
+        for _ in 0..(20.0 / DT) as usize {
             run.step();
             if run.players[0].hp < hp {
                 break;
