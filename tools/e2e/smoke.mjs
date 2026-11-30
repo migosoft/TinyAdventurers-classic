@@ -318,6 +318,11 @@ try {
       await p2.waitForFunction((n) => document.querySelectorAll('.run-window .ui-baggrid .ui-cell[data-item]').length === n + 1 && !!document.querySelector('.run-window .ui-slot[data-slot="Melee"] .box small'), before, { timeout: 5000 })
         .catch(() => errors.push('Bob: taking off the melee weapon in the run did not put it in the window backpack'));
       await p2.screenshot({ path: `${out}/9-run-window.png` });
+      for (const tab of await p2.locator('.run-window [data-tab]').evaluateAll((bs) => bs.map((b) => b.dataset.tab))) {
+        await p2.click(`.run-window [data-tab="${tab}"]`);
+        await p2.screenshot({ path: `${out}/9-run-window-${tab}.png` });
+      }
+      await p2.click('.run-window [data-tab="equipment"]');
     }
     // A click with the window open belongs to the window: the primary ability stays ready.
     await p2.mouse.click(640, 650);
@@ -332,9 +337,9 @@ try {
     await p2.click('text=Leave dungeon');
     await p2.click('#to-hub');
     if (bobMelee) {
-      await p2.click('[data-tab="equipment"]');
+      await p2.click('.lobby:not(.hidden) [data-tab="equipment"]'); // the hub's tab, not the hidden run window's
       const ok = await p2
-        .waitForFunction(() => !!document.querySelector('.ui-slot[data-slot="Melee"] .box small') && !!document.querySelector('.ui-baggrid .ui-cell[data-item]'), null, { timeout: 10000 })
+        .waitForFunction(() => !!document.querySelector('.lobby:not(.hidden) .ui-slot[data-slot="Melee"] .box small') && !!document.querySelector('.lobby:not(.hidden) .ui-baggrid .ui-cell[data-item]'), null, { timeout: 10000 })
         .then(() => true, () => false);
       if (!ok) errors.push('Bob: the hub does not show the melee weapon banked in the inventory with the Melee slot empty');
       else console.log('run window: the melee weapon taken off in the run is banked in the inventory');

@@ -357,10 +357,11 @@ impl Progress {
             v.sort();
             v
         };
-        let fin = multiset(&items.equipment, &items.inventory);
-        if multiset(&self.equipment, &self.inventory) == fin {
+        // Exact, not as multisets: moving an item between a slot and the backpack keeps the multiset.
+        if self.equipment == items.equipment && self.inventory == items.inventory {
             return true;
         }
+        let fin = multiset(&items.equipment, &items.inventory);
         let mut expected = multiset(&items.start_equipment, &items.start_inventory);
         expected.extend(&items.found);
         expected.sort();
@@ -713,6 +714,15 @@ mod tests {
         let (mut saved, items) = run_items(&Progress::new(W));
         assert!(saved.bank_items(&items));
         assert_eq!((saved.equipment, saved.inventory.clone()), (items.equipment, items.inventory.clone()));
+    }
+
+    #[test]
+    fn an_equip_without_finds_banks() {
+        let (mut saved, mut items) = run_items(&Progress::new(W));
+        items.inventory.retain(|&i| i != ItemId::BandOfVigor);
+        items.found.clear();
+        assert!(saved.bank_items(&items));
+        assert_eq!((saved.equipment.get(EquipSlot::Melee), saved.inventory.clone()), (Some(ItemId::Knife), vec![ItemId::RedStaff]));
     }
 
     #[test]

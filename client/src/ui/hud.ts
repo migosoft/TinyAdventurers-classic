@@ -551,6 +551,7 @@ export class Hud {
   }
 
   showEnd(m: { victory: boolean; level: LevelId; boss: BossId | null; time: number; stats: PlayerStats[] }): void {
+    this.window.close();
     const mins = Math.floor(m.time / 60);
     const secs = Math.floor(m.time % 60).toString().padStart(2, '0');
     const rows = m.stats

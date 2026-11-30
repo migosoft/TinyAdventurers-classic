@@ -483,4 +483,12 @@ describe('bag button', () => {
     b.click();
     expect(hud.windowOpen).toBe(false);
   });
+
+  it('the end screen closes the run window', () => {
+    document.body.innerHTML = '';
+    const hud = new Hud(document.body, () => {}, () => {}, atlasStub);
+    hud.toggleWindow();
+    hud.showEnd({ victory: true, level: 'Dungeon', boss: null, time: 75, stats: [] });
+    expect(hud.windowOpen).toBe(false);
+  });
 });

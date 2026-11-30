@@ -1154,6 +1154,7 @@ kbd {
 .end {
   pointer-events: auto;
   position: absolute;
+  z-index: 6; /* above the run window (5) */
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
