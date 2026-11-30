@@ -1,6 +1,7 @@
 //! Water rules shared by every creature (#346): the state a creature is in, its speed, its breath. The client mirrors them in `sim/water.ts`.
 use super::{ChestSpawn, Map, Tile, HEAD_UNDER, SWIM_SPEED, UNDER_SPEED, WADE_SPEED};
 use crate::defs::progression::SUNKEN_CHEST_CHANCE;
+use crate::defs::kinds::MoveMode;
 use crate::defs::races::Traits;
 use rand::seq::IndexedRandom;
 use rand::RngExt;
@@ -65,14 +66,13 @@ pub fn head_under(water_t: f64, diving: bool, tr: Traits) -> bool {
     water_t > 0.0 && if tr.swim { diving } else { water_t >= HEAD_UNDER }
 }
 
-/// The time the drown byte sends: a swimmer's is `HEAD_UNDER` or more while diving, else below it, so a client reading `t >= HEAD_UNDER` sees the right state.
-pub fn view_water_t(water_t: f64, diving: bool, tr: Traits) -> f64 {
-    if !tr.swim || water_t <= 0.0 {
-        water_t
-    } else if diving {
-        water_t.max(HEAD_UNDER)
-    } else {
-        water_t.min(HEAD_UNDER - 0.1)
+/// How a creature moves, from its water state (#466): `float` (airborne, phasing, dashing) beats the water.
+pub fn movement_mode(float: bool, s: WaterState, tr: Traits) -> MoveMode {
+    match s {
+        _ if float => MoveMode::Float,
+        WaterState::Under => MoveMode::Under,
+        WaterState::Swimming if tr.swim => MoveMode::Swim,
+        _ => MoveMode::Ground,
     }
 }
 
@@ -125,7 +125,7 @@ pub fn sunken_chests(rng: &mut ChaCha8Rng, map: &Map, allowed: impl Fn(i32, i32)
 mod tests {
     use super::*;
     use crate::defs::races::Traits;
-    use crate::dungeon::{Tile, HEAD_UNDER, SWIM_SPEED, UNDER_SPEED, WADE_SPEED};
+    use crate::dungeon::{Tile, SWIM_SPEED, UNDER_SPEED, WADE_SPEED};
 
     const DEEP: u8 = Tile::DeepWater as u8;
     const SHALLOW: u8 = Tile::ShallowWater as u8;
@@ -194,15 +194,22 @@ mod tests {
         assert!(!can_dive(DEEP, false, Traits { dive: true, ..NONE }), "dive without swim");
     }
 
+    /// `(float, state, traits, mode)`; the client's `sim/water.ts` test copies these rows.
+    const MOVE_MODE_ROWS: [(bool, WaterState, Traits, MoveMode); 8] = [
+        (true, WaterState::Under, SWIMMER, MoveMode::Float),
+        (true, WaterState::Dry, NONE, MoveMode::Float),
+        (false, WaterState::Dry, SWIMMER, MoveMode::Ground),
+        (false, WaterState::Wading, SWIMMER, MoveMode::Ground),
+        (false, WaterState::Swimming, SWIMMER, MoveMode::Swim),
+        (false, WaterState::Swimming, NONE, MoveMode::Ground),
+        (false, WaterState::Under, SWIMMER, MoveMode::Under),
+        (false, WaterState::Under, NONE, MoveMode::Under),
+    ];
+
     #[test]
-    fn view_water_t_reads_the_state() {
-        let head_under_of_view = |t: f64| t >= HEAD_UNDER;
-        for tr in [NONE, SWIMMER] {
-            for diving in [false, true] {
-                for t in [0.0, 0.5, 1.3, 4.0] {
-                    assert_eq!(head_under_of_view(view_water_t(t, diving, tr)), head_under(t, diving, tr), "t {t} diving {diving} swim {}", tr.swim);
-                }
-            }
+    fn movement_mode_table() {
+        for (float, s, tr, want) in MOVE_MODE_ROWS {
+            assert_eq!(movement_mode(float, s, tr), want, "float {float} {s:?} swim {}", tr.swim);
         }
     }
 }

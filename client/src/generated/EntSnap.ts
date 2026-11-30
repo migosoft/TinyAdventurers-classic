@@ -2,8 +2,8 @@
 
 /**
  * Compact entity state, serialized as an array:
- * `[id, kind, x, y, hp(0-255), anim, aim, anim_ms, flags, extra, effects, side, hurt_dir, head, drown]`.
- * `drown`: the drowning stage, `wire::drown_byte` (0 = not drowning).
+ * `[id, kind, x, y, hp(0-255), anim, aim, anim_ms, flags, extra, effects, side, hurt_dir, head, drown, mode]`.
+ * `drown`: the drowning stage, `wire::drown_byte` (0 = not drowning). `mode`: a `MoveMode` id (0 Ground, 1 Swim, 2 Under, 3 Float; 0 for everything but creatures).
  * `extra` for projectiles is `(owner_id << 16) | shot_id`.
  * `extra` of a living companion is its leader's id; of a `DEAD` one, the packed revive value below.
  * `extra` of a `DEAD` creature is `window_ms | (ritual_ms << 16)`: the low 16 bits the ms left of its revive window
@@ -12,4 +12,4 @@
  * `side`: a `Side` (0 Neutral, 1 Hostile, 2 Friendly) for creatures, 0 for everything else.
  * `hurt_dir`: the direction of the last blow, `wire::hurt_byte` (0 = none); `head`: the head's angle, `wire::head_byte` (128 = ahead).
  */
-export type EntSnap = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+export type EntSnap = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];

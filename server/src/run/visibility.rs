@@ -14,7 +14,7 @@ use crate::collision::line_of_sight;
 use super::levels::Level;
 use super::Run;
 use crate::defs::enemies::EnemyType;
-use crate::defs::kinds::{flags, Anim, EntityKind};
+use crate::defs::kinds::{flags, Anim, EntityKind, MoveMode};
 use crate::defs::lights;
 use crate::dungeon::{Map, TILE};
 use crate::vispoly::View;
@@ -23,7 +23,7 @@ use crate::protocol::{EntSnap, Ev, MovingLight, SelfState, Snapshot};
 use crate::sheet::Lasting;
 use crate::run::light::{Lights, Lit};
 use crate::run::perception::dark_reach;
-use crate::dungeon::water::view_water_t;
+use crate::dungeon::water::{movement_mode, water_state};
 use crate::wire::{drown_byte, encode_snap, head_byte, hurt_byte};
 
 fn visible(view: &View, p: Vec2, radius: f64) -> bool {
@@ -191,7 +191,8 @@ fn monster_snap(run: &Run, m: &super::entities::Monster, boss_immune: bool, gaze
         None if m.anim == Anim::Gaze => gaze,
         None => m.owner.unwrap_or(0),
     };
-    EntSnap(m.id, m.kind as u8, m.pos.x as f32, m.pos.y as f32, hp_byte(m.hp, m.max_hp), m.anim as u8, m.aim as f32, ms_since(run, m.anim_start), f, extra, m.effects.bits(), side as u8, hurt_byte(m.hurt_dir), head_byte(m.gaze), drown_byte(view_water_t(m.water_t, false, m.water_traits()), m.traits.breathless || m.traits.water_breathing))
+    let mode = movement_mode(m.traits.phasing || m.airborne, water_state(run.layout.map.tile_at(m.pos), m.airborne, m.water_t, false, m.water_traits()), m.water_traits());
+    EntSnap(m.id, m.kind as u8, m.pos.x as f32, m.pos.y as f32, hp_byte(m.hp, m.max_hp), m.anim as u8, m.aim as f32, ms_since(run, m.anim_start), f, extra, m.effects.bits(), side as u8, hurt_byte(m.hurt_dir), head_byte(m.gaze), drown_byte(m.water_t, m.traits.breathless || m.traits.water_breathing), mode as u8)
 }
 
 /// The entities hero `pi` is sent: the party and its allies always, the rest what is in sight through
@@ -214,7 +215,10 @@ pub(crate) fn snapshot_ents(run: &Run, view:&View, dark: &Dark) -> Sent {
                 f |= flags::DEAD;
             }
             let extra = if p.alive { 0 } else { super::revive::packed_extra(run, p.id, p.fell_at) };
-            EntSnap(p.id, p.kind() as u8, p.mv.x as f32, p.mv.y as f32, hp_byte(p.hp, p.max_hp), p.anim as u8, p.aim as f32, ms_since(run, p.anim_start), f, extra, p.effects.bits(), p.side as u8, hurt_byte(p.hurt_dir), 128, drown_byte(view_water_t(p.mv.water_t, p.mv.diving, p.water_traits()), p.sheet.traits.breathless || p.sheet.traits.water_breathing))
+            let dashing = p.mv.dash_t > 0.0;
+            let tile = run.layout.map.tile_at(p.pos());
+            let mode = movement_mode(dashing || p.sheet.traits.phasing, water_state(tile, dashing, p.mv.water_t, p.mv.diving, p.water_traits()), p.water_traits());
+            EntSnap(p.id, p.kind() as u8, p.mv.x as f32, p.mv.y as f32, hp_byte(p.hp, p.max_hp), p.anim as u8, p.aim as f32, ms_since(run, p.anim_start), f, extra, p.effects.bits(), p.side as u8, hurt_byte(p.hurt_dir), 128, drown_byte(p.mv.water_t, p.sheet.traits.breathless || p.sheet.traits.water_breathing), mode as u8)
         })
         .collect();
     ents.extend(run.monsters.iter().filter(|m| m.alive && m.side == Side::Friendly).map(|m| monster_snap(run, m, boss_immune, gaze)));
@@ -251,7 +255,7 @@ pub(crate) fn snapshot_ents(run: &Run, view:&View, dark: &Dark) -> Sent {
             marked.push(pr.id);
         }
         let extra = (pr.owner << 16) | pr.shot as u32;
-        ents.push(EntSnap(pr.id, pr.kind as u8, pr.pos.x as f32, pr.pos.y as f32, 255, 0, pr.vel.angle() as f32, (pr.z() * 10.0).round() as u16, 0, extra, 0, 0, 0, 128, 0));
+        ents.push(EntSnap(pr.id, pr.kind as u8, pr.pos.x as f32, pr.pos.y as f32, 255, 0, pr.vel.angle() as f32, (pr.z() * 10.0).round() as u16, 0, extra, 0, 0, 0, 128, 0, MoveMode::Ground as u8));
     }
     for o in &run.objects {
         if o.gone || !visible(view, o.pos, 0.0) {
@@ -271,7 +275,7 @@ pub(crate) fn snapshot_ents(run: &Run, view:&View, dark: &Dark) -> Sent {
             marked.push(h.id);
         }
         let extra = (h.life * 1000.0) as u32;
-        ents.push(EntSnap(h.id, h.kind as u8, h.pos.x as f32, h.pos.y as f32, 255, 0, h.radius as f32, 0, 0, extra, 0, 0, 0, 128, 0));
+        ents.push(EntSnap(h.id, h.kind as u8, h.pos.x as f32, h.pos.y as f32, 255, 0, h.radius as f32, 0, 0, extra, 0, 0, 0, 128, 0, MoveMode::Ground as u8));
     }
     Sent { ents, dark: marked }
 }
@@ -805,6 +809,39 @@ mod tests {
         run.players[0].mv.water_t = 1.3;
         let hero = run.players[0].id;
         assert_eq!(drown_of(&mut run, hero), drown_byte(1.3, false));
+    }
+
+    #[test]
+    fn the_snapshot_carries_each_creatures_movement_mode() {
+        use crate::dungeon::Tile;
+        let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
+        let (tx, ty) = dark_view(&mut run, 1.0);
+        let hero = run.players[0].id;
+        let gob = run.spawn_enemy(EnemyType::GoblinArcher, Map::center_of(tx + 3, ty), None);
+        let bat = run.spawn_enemy(EnemyType::GoblinArcher, Map::center_of(tx + 3, ty + 1), None);
+        let ghost = run.spawn_enemy(EnemyType::Ghost, Map::center_of(tx + 3, ty + 2), None);
+        let (gi, bi) = (run.monster_idx(gob).unwrap(), run.monster_idx(bat).unwrap());
+        run.monsters[bi].airborne = true;
+        let mode_of = |run: &mut Run, id: u32| {
+            run.lights.refresh(&run.layout.map);
+            let dark = dark_of(run);
+            snapshot_ents(run, &run.players[0].view, &dark).ents.into_iter().find(|e| e.0 == id).unwrap().15
+        };
+        let all = |run: &mut Run| [hero, gob, bat, ghost].map(|id| mode_of(run, id));
+        let (g, s, u, f) = (MoveMode::Ground as u8, MoveMode::Swim as u8, MoveMode::Under as u8, MoveMode::Float as u8);
+        assert_eq!(all(&mut run), [g, g, f, f], "dry floor: only the airborne and the phasing float");
+        for dx in 0..=3 {
+            for dy in -1..=2 {
+                run.layout.map.set(tx + dx, ty + dy, Tile::DeepWater);
+            }
+        }
+        run.players[0].sheet.traits.swim = true;
+        run.players[0].mv.water_t = 0.5;
+        run.monsters[gi].water_t = 0.5;
+        assert_eq!(all(&mut run), [s, g, f, f], "a swimmer swims; a fresh non-swimmer is not under yet; the airborne and the ghost float over it");
+        run.players[0].mv.diving = true;
+        run.monsters[gi].water_t = 1.5;
+        assert_eq!(all(&mut run), [u, u, f, f], "a diver and a sinking non-swimmer have their heads under");
     }
 
     #[test]

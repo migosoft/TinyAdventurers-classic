@@ -5,7 +5,7 @@
 use super::Run;
 use rand::RngExt;
 use crate::defs::damage::{resolve, Damage, Resistances};
-use crate::defs::kinds::EntityKind;
+use crate::defs::kinds::{EntityKind, MoveMode};
 use crate::defs::lights::{self, LightKind};
 use crate::collision::line_of_sight;
 use crate::defs::classes::PLAYER_RADIUS;
@@ -433,7 +433,7 @@ pub fn snap(run: &Run, o: &WorldObject) -> EntSnap {
         ObjState::Torch { side, .. } | ObjState::Crystal { side, .. } => *side as u32,
         _ => 0,
     };
-    EntSnap(o.id, o.kind as u8, o.pos.x as f32, o.pos.y as f32, 255, anim, 0.0, since, 0, extra, 0, 0, 0, 128, 0)
+    EntSnap(o.id, o.kind as u8, o.pos.x as f32, o.pos.y as f32, 255, anim, 0.0, since, 0, extra, 0, 0, 0, 128, 0, MoveMode::Ground as u8)
 }
 
 impl Run {

@@ -223,6 +223,21 @@ super::enum_list::listed_enum! {
     }
 }
 
+super::enum_list::listed_enum! {
+    /// How a creature moves through the world (#466), sent in `EntSnap.15`; the client picks its pose and effects by it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum MoveMode: u8 {
+        /// Walking or wading on the ground.
+        Ground = 0,
+        /// Swimming with the head above deep water.
+        Swim = 1,
+        /// Head under deep water (a diver, or a non-swimmer sinking).
+        Under = 2,
+        /// Not touching the ground or water: airborne, phasing or dashing.
+        Float = 3,
+    }
+}
+
 pub mod flags {
     /// Concealed (a mimic as a chest).
     pub const HIDING: u8 = 1;

@@ -180,6 +180,7 @@ fn export_defs() {
     });
     let side = json!({ "Neutral": Side::Neutral as u8, "Hostile": Side::Hostile as u8, "Friendly": Side::Friendly as u8 });
     let tiles: serde_json::Map<_, _> = Tile::ALL.iter().map(|t| (format!("{t:?}"), json!(*t as u8))).collect();
+    let move_modes: serde_json::Map<_, _> = crate::defs::kinds::MoveMode::ALL.iter().map(|m| (format!("{m:?}"), json!(*m as u8))).collect();
     // Shot hitboxes per monster kind (`Monster::hit_radius`): body radius and drawn height (the hit cylinder).
     let mut hitbox = serde_json::Map::new();
     let monsters = enemies::EnemyType::ALL.iter().map(|&t| (enemies::def(t).kind, enemies::def(t).radius));
@@ -230,6 +231,8 @@ fn export_defs() {
          export const FLAG = {} as const;\n\n\
          export const SIDE = {} as const;\n\n\
          export const TILE_ID = {} as const;\n\n\
+         export const MOVE_MODE = {} as const;\n\n\
+         export type MoveMode = (typeof MOVE_MODE)[keyof typeof MOVE_MODE];\n\n\
          export const CONST = {} as const;\n\n\
          export const CLASSES = {} as const;\n\n\
          export const ABILITIES = {} as const;\n\n\
@@ -252,6 +255,7 @@ fn export_defs() {
         p(&fl),
         p(&side),
         p(&json!(tiles)),
+        p(&json!(move_modes)),
         p(&consts),
         p(&json!(class_defs)),
         p(&json!(abilities)),

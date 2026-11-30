@@ -352,8 +352,8 @@ pub struct LightInfo(pub u32, pub u8, pub u32, pub u16, pub u16, pub bool, pub u
 pub struct MovingLight(pub f32, pub f32, pub u8, pub Option<u32>);
 
 /// Compact entity state, serialized as an array:
-/// `[id, kind, x, y, hp(0-255), anim, aim, anim_ms, flags, extra, effects, side, hurt_dir, head, drown]`.
-/// `drown`: the drowning stage, `wire::drown_byte` (0 = not drowning).
+/// `[id, kind, x, y, hp(0-255), anim, aim, anim_ms, flags, extra, effects, side, hurt_dir, head, drown, mode]`.
+/// `drown`: the drowning stage, `wire::drown_byte` (0 = not drowning). `mode`: a `MoveMode` id (0 Ground, 1 Swim, 2 Under, 3 Float; 0 for everything but creatures).
 /// `extra` for projectiles is `(owner_id << 16) | shot_id`.
 /// `extra` of a living companion is its leader's id; of a `DEAD` one, the packed revive value below.
 /// `extra` of a `DEAD` creature is `window_ms | (ritual_ms << 16)`: the low 16 bits the ms left of its revive window
@@ -363,7 +363,7 @@ pub struct MovingLight(pub f32, pub f32, pub u8, pub Option<u32>);
 /// `hurt_dir`: the direction of the last blow, `wire::hurt_byte` (0 = none); `head`: the head's angle, `wire::head_byte` (128 = ahead).
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
-pub struct EntSnap(pub u32, pub u8, pub f32, pub f32, pub u8, pub u8, pub f32, pub u16, pub u8, pub u32, pub u32, pub u8, pub u8, pub u8, pub u8);
+pub struct EntSnap(pub u32, pub u8, pub f32, pub f32, pub u8, pub u8, pub f32, pub u16, pub u8, pub u32, pub u32, pub u8, pub u8, pub u8, pub u8, pub u8);
 
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]

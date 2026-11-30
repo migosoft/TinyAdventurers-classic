@@ -116,6 +116,15 @@ export const TILE_ID = {
   "Wall": 2
 } as const;
 
+export const MOVE_MODE = {
+  "Float": 3,
+  "Ground": 0,
+  "Swim": 1,
+  "Under": 2
+} as const;
+
+export type MoveMode = (typeof MOVE_MODE)[keyof typeof MOVE_MODE];
+
 export const CONST = {
   "AMBUSH_WARNING": 0.5,
   "BARREL_BLAST_R": 40.0,
