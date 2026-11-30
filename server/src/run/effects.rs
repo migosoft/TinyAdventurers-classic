@@ -694,6 +694,7 @@ impl Run {
                 p.res = sheet.res;
                 p.max_hp = sheet.max_hp;
                 p.hp = p.hp.min(p.max_hp);
+                p.sheet_dirty = true;
                 let old = std::mem::replace(&mut p.sheet, sheet);
                 let sheet = &p.sheet;
                 let changed = (old.speed, &old.primary, &old.secondary, &old.fallback, &old.disabled) != (sheet.speed, &sheet.primary, &sheet.secondary, &sheet.fallback, &sheet.disabled);

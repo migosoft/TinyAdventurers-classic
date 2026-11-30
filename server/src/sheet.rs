@@ -604,11 +604,6 @@ fn build_up(items: &[(&[Requirement], Attributes)], bare: AttrSources) -> (Vec<b
     }
 }
 
-/// The Attribute requirement that disables pick `p`, which failed with `e`. A pick fails in a run
-/// only because an Attribute fell below a requirement: its own, or that of an unusable item
-/// (`dropped`, see `usable_items`) that gave it its weapon or its version. The slot comes
-/// from the error: the weapon slot the ability uses, the slot named by `NoWeapon`, or the slot of
-/// the item that grants the version. `None` when the error has no such cause.
 /// Why a pick is disabled in a run, in words the player reads.
 fn disabled_text(e: &LoadoutError, p: Pick) -> String {
     match (e, p.source) {
@@ -621,6 +616,11 @@ fn disabled_text(e: &LoadoutError, p: Pick) -> String {
     }
 }
 
+/// The Attribute requirement that disables pick `p`, which failed with `e`: its own, or that of an
+/// unusable item (`dropped`, see `usable_items`) that gave it its weapon or its version. The slot comes
+/// from the error: the weapon slot the ability uses, the slot named by `NoWeapon`, or the slot of
+/// the item that grants the version. `None` when the error has no such cause (the item was taken off,
+/// or the pick is not in the pool).
 fn disabled_by(e: &LoadoutError, p: Pick, d: &AbilityDef, dropped: &[(EquipSlot, (Attr, i32))]) -> Option<(Attr, i32)> {
     let slot = match *e {
         LoadoutError::Requirement(_, Requirement::Attr(a, n)) => return Some((a, n)),
@@ -836,6 +836,8 @@ pub struct AttrLine {
     /// Points bought in the Attribute shop (and the debug lift).
     pub buy: i32,
     pub items: i32,
+    /// The signed points the hero's effects (the drains) add; 0 outside a run.
+    pub effects: i32,
 }
 
 /// What the character screen shows of a build: the sheet's numbers and why the loadout may not play.
@@ -1001,10 +1003,32 @@ pub fn summary(class: ClassId, b: &Build) -> SheetSummary {
             }
         }
     };
+    let unusable = usable_items(class, &used, Attributes::default()).1;
+    numbers(class, &sheet, &used, loadout_error, pool_cards(class, &used), unusable)
+}
+
+/// The live sheet of a hero in a run (#205): the numbers of `run_sheet` with the Attribute `effects`
+/// as their own column. Never fails; the picked cards of the pool carry the live abilities and the
+/// reason a pick is disabled.
+pub fn run_summary(class: ClassId, b: &Build, effects: Attributes, muted: &[Lasting]) -> SheetSummary {
+    let sheet = run_sheet(class, b, effects, muted);
+    let mut pool = pool_cards(class, b);
+    for (i, pick) in [b.loadout.primary, b.loadout.secondary].into_iter().enumerate() {
+        if let Some(card) = pool.iter_mut().find(|c| c.pick == pick) {
+            card.ability = Some(if i == 0 { sheet.primary.clone() } else { sheet.secondary.clone() });
+            card.error = sheet.disabled[i].clone();
+        }
+    }
+    let unusable = usable_items_muted(class, b, effects, muted).1;
+    numbers(class, &sheet, b, None, pool, unusable)
+}
+
+/// The fields `summary` and `run_summary` share: `sheet` is the resolved sheet of `used`.
+fn numbers(class: ClassId, sheet: &Sheet, used: &Build, loadout_error: Option<String>, pool: Vec<PoolCard>, unusable: Vec<(EquipSlot, (Attr, i32))>) -> SheetSummary {
     let src = &sheet.sources;
     let attrs = Attr::ALL
         .iter()
-        .map(|&a| AttrLine { attr: a, total: sheet.attrs.get(a), base: src.base.get(a), race: src.race.get(a), class: src.kind.get(a), buy: src.buy.get(a), items: src.items.get(a) })
+        .map(|&a| AttrLine { attr: a, total: sheet.attrs.get(a), base: src.base.get(a), race: src.race.get(a), class: src.kind.get(a), buy: src.buy.get(a), items: src.items.get(a), effects: src.effects.get(a) })
         .collect();
     let mut profs: Vec<String> = Vec::new();
     for p in self::profs(class, &used.nodes) {
@@ -1026,12 +1050,8 @@ pub fn summary(class: ClassId, b: &Build) -> SheetSummary {
         profs,
         keystones: sheet.keystones.iter().collect(),
         loadout_error,
-        pool: pool_cards(class, &used),
-        unusable: usable_items(class, &used, Attributes::default())
-            .1
-            .into_iter()
-            .map(|(slot, (a, n))| UnusableItem { slot, needs: requirement_text(&Requirement::Attr(a, n)) })
-            .collect(),
+        pool,
+        unusable: unusable.into_iter().map(|(slot, (a, n))| UnusableItem { slot, needs: requirement_text(&Requirement::Attr(a, n)) }).collect(),
     }
 }
 
@@ -2264,6 +2284,31 @@ mod tests {
         for (c, b) in [(ClassId::Wizard, frost_shard_wizard()), (ClassId::Barbarian, flame_tongue_barbarian())] {
             assert_eq!(run_sheet(c, &b, Attributes::default(), &[]), hero_sheet(c, &b).unwrap(), "{c:?}");
         }
+    }
+
+    #[test]
+    fn run_summary_shows_the_effects_column() {
+        let c = ClassId::Wizard;
+        let b = Build::start(c);
+        let plain = summary(c, &b);
+        assert_eq!(run_summary(c, &b, Attributes::default(), &[]).attrs, plain.attrs, "no effects: the same lines");
+        assert!(plain.attrs.iter().all(|l| l.effects == 0));
+        let live = run_summary(c, &b, drain(-2, 0, 0), &[]);
+        let (p, l) = (plain.attrs.iter().find(|l| l.attr == Attr::Str).unwrap(), live.attrs.iter().find(|l| l.attr == Attr::Str).unwrap());
+        assert_eq!((l.effects, l.total), (-2, p.total - 2));
+        assert_eq!(live.loadout_error, None);
+        let hs = run_sheet(c, &b, drain(-2, 0, 0), &[]);
+        let card = |pick| live.pool.iter().find(|x| x.pick == pick).unwrap();
+        assert_eq!(card(b.loadout.primary).ability.as_ref(), Some(&hs.primary));
+        assert_eq!(card(b.loadout.secondary).ability.as_ref(), Some(&hs.secondary));
+    }
+
+    #[test]
+    fn run_summary_cards_carry_the_disabled_reason() {
+        let c = ClassId::Wizard;
+        let live = run_summary(c, &frost_shard_wizard(), Attributes::new(0, 0, 0, -2, 0, 0), &[]);
+        let card = live.pool.iter().find(|x| x.pick.ability == AbilityId::FrostShard).unwrap();
+        assert_eq!(card.error.as_deref(), Some("Needs INT 14"));
     }
 
     #[test]

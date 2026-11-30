@@ -83,6 +83,31 @@ impl EffectKind {
             EffectKind::Charmed => "Charmed",
         }
     }
+    /// What the effect does, in one plain sentence for the run window (the numbers are those of its `def`).
+    pub fn text(self) -> &'static str {
+        match self {
+            EffectKind::Blind => "Cannot see: vision and darkvision drop to nothing.",
+            EffectKind::Sleep => "Asleep: cannot move or act, and sees very little; a teammate's E wakes it.",
+            EffectKind::Petrified => "Turned to stone: cannot move, act or turn, takes 75 % less physical damage and 50 % less of every other type, and is pushed 60 % less.",
+            EffectKind::Slowed => "Moves 50 % slower and cooldowns run 25 % slower.",
+            EffectKind::Accelerated => "Moves 50 % faster and cooldowns run 25 % faster.",
+            EffectKind::Burning => "Takes 6 heat damage per second; water puts it out, and it ends cold effects.",
+            EffectKind::Frozen => "Frozen solid: cannot move, act or turn, and takes 4 cold damage per second; it ends heat effects.",
+            EffectKind::Poisoned => "Takes 4 poison damage per second.",
+            EffectKind::Chilled => "Moves 30 % slower and cooldowns run 25 % slower; it ends heat effects.",
+            EffectKind::Singed => "Takes 3 heat damage per second; water puts it out, and it ends cold effects.",
+            EffectKind::Tainted => "Takes 2 poison damage per second.",
+            EffectKind::Entangled => "Cannot move; Strength shortens it.",
+            EffectKind::Fear => "Runs away from its source and cannot attack; Will shortens it.",
+            EffectKind::Warded => "Cannot be blinded, put to sleep or turned to stone.",
+            EffectKind::Coated => "Weapon attacks deal 30 % of their damage as poison and poison the target.",
+            EffectKind::Invisible => "Cannot be seen; a hit or an attack ends it.",
+            EffectKind::Weakened => "Strength is lowered by 1 for each application; they add up.",
+            EffectKind::Clumsy => "Dexterity is lowered by 1 for each application; they add up.",
+            EffectKind::Frail => "Constitution is lowered by 1 for each application; they add up.",
+            EffectKind::Charmed => "Fights for the enemy that charmed it; Will shortens it.",
+        }
+    }
     pub fn from_u8(v: u8) -> Option<EffectKind> {
         EffectKind::ALL.get(v as usize).copied()
     }
@@ -368,6 +393,15 @@ pub fn resolve_stat(base: f64, stat: Stat, kinds: &[EffectKind]) -> f64 {
 mod tests {
     use super::*;
     use crate::defs::damage::DamageType::*;
+
+    #[test]
+    fn every_effect_has_a_text() {
+        let texts: Vec<&str> = EffectKind::ALL.iter().map(|k| k.text()).collect();
+        assert!(texts.iter().all(|t| !t.is_empty() && t.ends_with('.')));
+        for (i, t) in texts.iter().enumerate() {
+            assert!(!texts[..i].contains(t), "{t} twice");
+        }
+    }
 
     #[test]
     fn charmed_is_a_harmful_wil_effect() {

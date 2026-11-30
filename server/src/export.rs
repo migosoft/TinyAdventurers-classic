@@ -204,7 +204,7 @@ fn export_defs() {
         .iter()
         .map(|k| {
             let d = effects::def(*k);
-            ((*k as u8).to_string(), json!({ "positive": d.positive, "prone": d.prone, "no_turn": d.no_turn, "flees": d.flees, "duration": d.duration, "cd_rate": effects::resolve_stat(1.0, effects::Stat::CooldownRate, &[*k]) }))
+            ((*k as u8).to_string(), json!({ "positive": d.positive, "prone": d.prone, "no_turn": d.no_turn, "flees": d.flees, "name": k.name(), "text": k.text(), "duration": d.duration, "cd_rate": effects::resolve_stat(1.0, effects::Stat::CooldownRate, &[*k]) }))
         })
         .collect();
     let effect_look: serde_json::Map<_, _> = effects::EffectLook::ALL.iter().map(|l| (format!("{l:?}"), json!(*l as u8))).collect();
@@ -240,7 +240,7 @@ fn export_defs() {
          export const LIGHT_KIND = {} as const;\n\n\
          export const LIGHT: Record<number, {{ radius: number; colour: number; intensity: number; flicker: number }}> = {};\n\n\
          export const EFFECT = {} as const;\n\n\
-         export const EFFECTS: Record<number, {{ positive: boolean; prone: boolean; no_turn: boolean; flees: boolean; duration: number; cd_rate: number }}> = {};\n\n\
+         export const EFFECTS: Record<number, {{ positive: boolean; prone: boolean; no_turn: boolean; flees: boolean; name: string; text: string; duration: number; cd_rate: number }}> = {};\n\n\
          export const EFFECT_LOOK = {} as const;\n\n\
          export const RUNE_LOOK = {} as const;\n\n\
          export const ABILITY_RUNES: Partial<Record<AbilityId, {{ look: number; primary: boolean }}>> = {};\n\n\

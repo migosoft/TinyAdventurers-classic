@@ -565,6 +565,8 @@ pub enum ServerMsg {
     Room { run_id: u32, name: String, host: u32, players: Vec<RoomPlayer>, level: LevelId, boss: Option<BossId> },
     /// The receiving player's selected character and its progress.
     Character(CharacterInfo),
+    /// The own hero's sheet during a run (#205): build, backpack and numbers with its effects.
+    LiveSheet(CharacterInfo),
     RunStarted(RunStartInfo),
     /// While the run waits for the clients to load the level: how many of the `total` heroes have reported `Loaded`.
     Loading { ready: u8, total: u8 },

@@ -16,6 +16,7 @@ pub mod effects;
 pub mod entities;
 pub mod facing;
 pub mod hero_brain;
+pub mod items;
 pub mod keystones;
 pub mod levels;
 pub mod light;
@@ -302,6 +303,8 @@ impl Run {
                 history: VecDeque::with_capacity(HISTORY_LEN),
                 charm: None,
                 fell_at: None,
+                inventory: Vec::new(),
+                sheet_dirty: true,
                 sheet,
             });
             // An item's light goes with its wearer (light ids are separate from entity ids).
@@ -1710,6 +1713,7 @@ pub async fn run_task(mut run: Run, mut rx: UnboundedReceiver<RunCmd>, lobby: Sh
         }
         let t0 = Instant::now();
         run.step();
+        run.send_live_sheets();
         if run.tick % debug::PATH_EVERY == 0 {
             debug::send_paths(&run);
         }

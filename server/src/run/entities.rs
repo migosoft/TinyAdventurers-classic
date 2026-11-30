@@ -108,6 +108,10 @@ pub struct Player {
     pub charm: Option<HeroCharm>,
     /// Run time of the fall when it left a revivable body (run/revive.rs), else `None`.
     pub fell_at: Option<f64>,
+    /// The backpack: the items the hero carries that are not worn (filled at the run's start, #461).
+    pub inventory: Vec<crate::defs::items::ItemId>,
+    /// Its `LiveSheet` is out of date: set at spawn and when its numbers are resolved again (`refresh_attrs`).
+    pub sheet_dirty: bool,
 }
 
 /// A charmed hero: the server drives it, whatever the player sends. `side` is also in `Player::side`.
