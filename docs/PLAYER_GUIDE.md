@@ -293,7 +293,7 @@ About one chest in four is a **mimic**. A mimic stays a closed chest until someo
 
 **Hitting a chest smashes it.** Any blow, arrow, spell or explosion breaks a closed chest, and most of the coins are lost in the cracks: the party gets only a third. So testing chests for mimics with a shot from afar costs you gold, and so does fighting carelessly next to a chest (enemy area attacks and barrel blasts break chests too). A closed chest stops shots, just as a mimic does. Poison does not hurt chests.
 
-**Sunken chests.** Some deep pools hold a chest on their floor (about one pool in two; never a mimic). From the shore or the surface nothing reaches it: no blow, arrow, spell, blast or dash from above touches it, and you cannot open it. Only a hero who is fully **under water** can press **E** on it (see "Water, lava and chasms"): the Elven Ranger dives for it with Q; every other hero has only the few seconds of breath after the first second in deep water, so make it quick. The Woodland has no other chests: its ponds may hold one.
+**Sunken chests.** Some deep pools hold a chest on their floor (about one pool in two; never a mimic). From the shore or the surface nothing reaches it: no blow, arrow, spell, blast or dash from above touches it, and you cannot open it. Only a hero who is fully **under water** can press **E** on it (see "Water, lava and chasms"): the Elven Ranger dives for it with Q; every other hero goes under about a second after stepping into deep water and then has only a few seconds of breath left, so be quick. The Woodland has no other chests: its ponds may hold one.
 
 ## Explosive barrels
 
