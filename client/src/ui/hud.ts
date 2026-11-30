@@ -54,8 +54,8 @@ export interface FrameStats {
   darkvision: number;
   /** Whether the hero has a living wolf; null when the secondary is not Summon Wolf. */
   wolf: boolean | null;
-  /** Seconds the predicted hero has been in deep water (0: not drowning or not alive) and the hero's breath length (s), for the breath bar. */
-  waterT?: number;
+  /** Seconds of breath the predicted hero has used up (0: not alive or breathing freely) and the hero's breath length (s), for the breath bar. */
+  breathT?: number;
   breath?: number;
 }
 
@@ -95,10 +95,10 @@ export function statsText(f: FrameStats): string {
   );
 }
 
-/** The breath bar's fill (0 to 1) after `waterT` seconds in deep water of a `breath` long; null (bar hidden) outside deep water or with no finite breath. */
-export function breathShare(waterT: number, breath: number): number | null {
-  if (!(waterT > 0) || !(breath > 0) || !Number.isFinite(breath)) return null;
-  return Math.max(0, 1 - waterT / breath);
+/** The breath bar's fill (0 to 1) after `breathT` seconds of a `breath` long; null (bar hidden) while none is used up or with no finite breath. */
+export function breathShare(breathT: number, breath: number): number | null {
+  if (!(breathT > 0) || !(breath > 0) || !Number.isFinite(breath)) return null;
+  return Math.max(0, 1 - breathT / breath);
 }
 
 /** Below this share of the breath the bar turns to its warning pulse. */
@@ -454,7 +454,7 @@ export class Hud {
 
   frame(f: FrameStats): void {
     if (this.inSettings) this.view.sync();
-    const air = breathShare(f.waterT ?? 0, f.breath ?? 0);
+    const air = breathShare(f.breathT ?? 0, f.breath ?? 0);
     this.breathBar.classList.toggle('hidden', air === null);
     if (air !== null) {
       this.breathFill.style.width = `${air * 100}%`;

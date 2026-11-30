@@ -21,12 +21,12 @@ describe('breathShare', () => {
 });
 
 describe('breath bar', () => {
-  it('shows only in deep water, filled by the predicted time, warning when low', () => {
+  it('shows while breath is used up, filled by the predicted time, warning when low', () => {
     document.body.innerHTML = '';
     const hud = new Hud(document.body, () => {}, () => {});
     const bar = document.querySelector<HTMLElement>('.breath-bar')!;
     const fill = bar.querySelector<HTMLElement>('.fill')!;
-    const f = (waterT: number) => ({ cd1: 0, cd2: 0, wolf: null, waterT, breath: 2 }) as unknown as Parameters<Hud['frame']>[0];
+    const f = (breathT: number, breath = 2) => ({ cd1: 0, cd2: 0, wolf: null, breathT, breath }) as unknown as Parameters<Hud['frame']>[0];
     hud.frame(f(0));
     expect(bar.classList.contains('hidden')).toBe(true);
     hud.frame(f(1));
@@ -35,6 +35,12 @@ describe('breath bar', () => {
     expect(bar.classList.contains('low')).toBe(false);
     hud.frame(f(1.5));
     expect(bar.classList.contains('low')).toBe(true);
+    hud.frame(f(0.5));
+    expect(bar.classList.contains('hidden')).toBe(false);
+    hud.frame(f(0));
+    expect(bar.classList.contains('hidden')).toBe(true);
+    hud.frame(f(0.5, Infinity));
+    expect(bar.classList.contains('hidden')).toBe(true);
   });
 });
 

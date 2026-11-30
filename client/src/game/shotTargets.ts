@@ -1,6 +1,6 @@
 // Which entities a hero's shot flies through (server: a Friendly shot only hits `Side::Hostile` monsters).
 import { FLAG, KIND, SIDE } from '../generated/defs';
-import { headUnder } from '../sim/map';
+import { headUnderT as headUnder } from '../sim/water';
 import { drownOf } from '../wire';
 import { FIGURES, isAnimalKind, isPlayerKind } from './anim/defs';
 

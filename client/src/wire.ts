@@ -163,6 +163,8 @@ export function unpackSnap(w: SnapW): Snapshot {
       water_t: me[22],
       breath: me[23],
       ritual: me[24],
+      breath_t: me[25],
+      diving: me[26],
     },
     boss: boss && { kind: boss[0], hp: boss[1], max_hp: boss[2], immune: boss[3] },
     ev: ev.map(unpackEv),
@@ -178,5 +180,5 @@ export function unpackSnap(w: SnapW): Snapshot {
 }
 
 export function packInput(i: InputMsg): InputW {
-  return [i.seq, i.mx, i.my, i.aim, i.aim_dist, i.primary ?? null, i.secondary ?? null, i.view_lag, i.rtt, i.act ?? false];
+  return [i.seq, i.mx, i.my, i.aim, i.aim_dist, i.primary ?? null, i.secondary ?? null, i.view_lag, i.rtt, i.act ?? false, i.dive ?? false];
 }

@@ -7,6 +7,11 @@ import { Fov } from './fov';
 import { View } from './view';
 import { TILE, TileMap, type Mover } from './map';
 import { CONST, TILE_ID } from '../generated/defs';
+import type { Traits } from '../generated/Traits';
+
+const NONE: Traits = { phasing: false, invisibility: false, knock_immune: false, bodiless: false, breathless: false, swim: false, dive: false, water_breathing: false, unhindered: false };
+const plain = { traits: NONE, breath: CONST.BREATH };
+const step = (m: TileMap, s: MoveState, mx: number, speed: number, dashSpeed: number, r: number, dt: number): MoveState => stepMove(m, s, mx, 0, false, speed, dashSpeed, r, dt, [], plain);
 
 const map = new TileMap(fixtures.w, fixtures.h, Uint8Array.from(fixtures.tiles));
 
@@ -14,14 +19,14 @@ describe('collision port', () => {
   it('matches the server step for step', () => {
     const solids = fixtures.solids.map(([x, y, half]) => ({ x, y, half }));
     for (const c of fixtures.moves) {
-      let s: MoveState = { x: c.start[0], y: c.start[1], dashT: 0, dashDx: 0, dashDy: 0, knockVx: 0, knockVy: 0, waterT: 0 };
+      let s: MoveState = { x: c.start[0], y: c.start[1], dashT: 0, dashDx: 0, dashDy: 0, knockVx: 0, knockVy: 0, waterT: 0, breathT: 0, diving: false };
       c.inputs.forEach((inp, i) => {
         if (inp.dash) {
           s = { ...s, dashT: 0.18, dashDx: inp.dash[0], dashDy: inp.dash[1] };
         }
         if (inp.knock) s = { ...s, knockVx: inp.knock[0], knockVy: inp.knock[1] };
-        s = stepMove(map, s, inp.mx, inp.my, c.speed, fixtures.dashSpeed, fixtures.radius, fixtures.dt, solids);
-        expect([s.x, s.y]).toEqual(c.out[i]);
+        s = stepMove(map, s, inp.mx, inp.my, inp.dive, c.speed, fixtures.dashSpeed, fixtures.radius, fixtures.dt, solids, { traits: c.traits, breath: c.breath });
+        expect([s.x, s.y, s.waterT, s.breathT, s.diving]).toEqual(c.out[i]);
       });
     }
   });
@@ -118,7 +123,7 @@ describe('tile rules', () => {
     for (const r of fixtures.tileRules) {
       one.set(0, 0, r.id);
       expect([one.opaque(0, 0), one.hardOpaque(0, 0)], `tile ${r.id}`).toEqual([r.opaque, r.hardOpaque]);
-      for (const mover of ['hero', 'enemy', 'demon', 'dash', 'breathless'] as Mover[]) {
+      for (const mover of ['hero', 'enemy', 'demon', 'dash', 'breathless', 'swimmer'] as Mover[]) {
         expect(one.blocks(0, 0, mover), `tile ${r.id} blocks ${mover}`).toBe(r.blocks[mover]);
         expect(one.speedFactor(TILE / 2, TILE / 2, mover), `tile ${r.id} speed ${mover}`).toBe(r.speed[mover]);
       }
@@ -132,20 +137,21 @@ describe('deep water (server collision.rs: water_t_counts_in_deep_water_and_slow
   for (let y = 1; y < 9; y++) for (let x = 1; x < 9; x++) m.set(x, y, TILE_ID.Floor);
   for (let y = 1; y < 9; y++) for (let x = 3; x <= 6; x++) m.set(x, y, TILE_ID.DeepWater);
   const dt = 1 / 60;
-  const start: MoveState = { x: 20, y: 40, dashT: 0, dashDx: 0, dashDy: 0, knockVx: 0, knockVy: 0, waterT: 0 };
+  const start: MoveState = { x: 20, y: 40, dashT: 0, dashDx: 0, dashDy: 0, knockVx: 0, knockVy: 0, waterT: 0, breathT: 0, diving: false };
 
   it('counts from the first step that starts inside, slows, and resets on leaving', () => {
     let s = start;
     let want = 0;
     let headSeen = false;
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 260; i++) {
       const inside = m.tileAt(s.x, s.y) === TILE_ID.DeepWater;
       const prev = s.x;
-      s = stepMove(m, s, 1, 0, 60, 300, 5, dt);
+      s = step(m, s, 1, 60, 300, 5, dt);
       want = inside ? want + dt : 0;
       expect(s.waterT).toBeCloseTo(want, 9);
       if (inside) {
-        const k = want >= CONST.HEAD_UNDER ? CONST.UNDER_SPEED : CONST.SWIM_SPEED;
+        const k = CONST.UNDER_SPEED;
+        expect(s.breathT).toBeCloseTo(want, 9);
         headSeen ||= want >= CONST.HEAD_UNDER;
         expect(s.x - prev).toBeCloseTo(60 * k * dt, 9);
       }
@@ -155,11 +161,11 @@ describe('deep water (server collision.rs: water_t_counts_in_deep_water_and_slow
   });
 
   it('walk-in and walk-out numbers equal the server\'s (collision.rs: walk_in_and_out_numbers)', () => {
-    const want: [number, number, number][] = [[28, 48.0, 0.0], [30, 49.400000000000006, 0.03333333333333333], [60, 70.40000000000009, 0.5333333333333333], [100, 98.0500000000002, 1.2000000000000006], [140, 112.04999999999997, 1.866666666666665], [160, 132.04999999999995, 0.0], [200, 139.0, 0.0]];
+    const want: [number, number, number][] = [[28, 48.0, 0.0], [30, 48.7, 0.03333333333333333], [60, 59.200000000000045, 0.5333333333333333], [100, 73.19999999999992, 1.2000000000000006], [140, 87.19999999999969, 1.866666666666665], [200, 108.19999999999935, 2.8666666666666614], [215, 116.04999999999929, 0.0], [260, 139.0, 0.0]];
     let s = start;
     const got: [number, number, number][] = [];
-    for (let i = 1; i <= 200; i++) {
-      s = stepMove(m, s, 1, 0, 60, 300, 5, dt);
+    for (let i = 1; i <= 260; i++) {
+      s = step(m, s, 1, 60, 300, 5, dt);
       if (want.some((w) => w[0] === i)) got.push([i, s.x, s.waterT]);
     }
     got.forEach((g, k) => {
@@ -171,7 +177,7 @@ describe('deep water (server collision.rs: water_t_counts_in_deep_water_and_slow
   });
 
   it('a dash stops the clock', () => {
-    const d = stepMove(m, { ...start, x: 3.5 * TILE, dashT: 0.3, dashDx: 1 }, 0, 0, 60, 300, 5, dt);
+    const d = stepMove(m, { ...start, x: 3.5 * TILE, dashT: 0.3, dashDx: 1 }, 0, 0, false, 60, 300, 5, dt, [], plain);
     expect(d.waterT).toBe(0);
     expect(d.x).toBeCloseTo(3.5 * TILE + 5, 9);
   });

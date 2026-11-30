@@ -107,14 +107,14 @@ describe('stepInput', () => {
     expect(s.act).toBe(false);
   });
   it('turns the held keys by the yaw, with no buttons, and says whether a key is down', () => {
-    expect(stepInput({ held: new Set(['KeyW']), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: -1, primary: false, secondary: false, act: false, held: true });
-    expect(stepInput({ held: new Set(), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, held: false });
+    expect(stepInput({ held: new Set(['KeyW']), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: -1, primary: false, secondary: false, act: false, dive: false, held: true });
+    expect(stepInput({ held: new Set(), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, dive: false, held: false });
   });
   it('held stays true when two keys cancel out', () => {
-    expect(stepInput({ held: new Set(['KeyA', 'KeyD']), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, held: true });
+    expect(stepInput({ held: new Set(['KeyA', 'KeyD']), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, dive: false, held: true });
   });
   it('while the free camera is on, nothing moves and held is false', () => {
-    expect(stepInput({ held: new Set(['KeyD', 'KeyW']), yaw: 1, free: true, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, held: false });
+    expect(stepInput({ held: new Set(['KeyD', 'KeyW']), yaw: 1, free: true, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, dive: false, held: false });
   });
 });
 
@@ -338,13 +338,19 @@ describe('the run stage', () => {
     expect(calls[2][0].lights).toHaveLength(1);
   });
 
-  it('keys: Esc opens the menu, F flips the free camera, Q and E watch only when dead', () => {
-    const { stage, hud, host, net } = setup();
+  it('keys: Esc opens the menu, F flips the free camera, Q dives while alive, Q and E watch when dead', () => {
+    const { stage, hud, host, net, run } = setup();
     expect(stage.key!({ code: 'Escape', repeat: false } as KeyboardEvent)).toBe(true);
     expect(hud.calls.some((c) => c[0] === 'toggleMenu')).toBe(true);
     expect(stage.key!({ code: 'KeyF', repeat: false } as KeyboardEvent)).toBe(true);
     expect(host.setParams).toHaveBeenCalledWith(expect.objectContaining({ free: true }));
-    expect(stage.key!({ code: 'KeyQ', repeat: false } as KeyboardEvent)).toBe(false);
+    expect(run.input.dive).toBeFalsy();
+    expect(stage.key!({ code: 'KeyQ', repeat: true } as KeyboardEvent)).toBe(true);
+    expect(run.input.dive).toBeFalsy();
+    expect(stage.key!({ code: 'KeyQ', repeat: false } as KeyboardEvent)).toBe(true);
+    expect(run.input.dive).toBe(true);
+    expect(stepInput(run.input).dive).toBe(true);
+    expect(run.input.dive).toBe(false);
     expect(net.sent.some((m) => m.t === 'Spectate')).toBe(false);
     net.emit(snap({ me: { ...snap().me, alive: false } }));
     expect(stage.key!({ code: 'KeyE', repeat: false } as KeyboardEvent)).toBe(true);

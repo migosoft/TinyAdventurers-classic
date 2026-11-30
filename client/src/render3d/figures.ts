@@ -25,7 +25,7 @@ import type { ShadowCaster } from './lights';
 import { Descents, type Descent } from './dips/descents';
 import { drownY, followT, LAVA_SINK, sinkCell, standY, stepLavaSink, stepSwimY, swimDepth } from './dips/descent';
 import { bedAt, depthFade, hidingHeightAt, isLava, LAVA_LEVEL, pondFieldOf, surfaceAt, walkBedAt, WATER_LEVEL } from './dips/shape';
-import { headUnder } from '../sim/map';
+import { headUnderT as headUnder } from '../sim/water';
 import { drownOf } from '../wire';
 import { opensWalls } from './openers';
 import type { DrawnFig, MimicCue, StuckShot } from './fx/types';

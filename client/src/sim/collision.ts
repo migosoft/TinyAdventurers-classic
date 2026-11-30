@@ -1,7 +1,9 @@
 // Port of server/src/collision.rs. Must stay operation-for-operation identical
 // so client prediction matches the server (verified by collision.test.ts).
 import { CONST, TILE_ID } from '../generated/defs';
-import { TILE, TileMap, drowningTile, underFactor, type Mover } from './map';
+import type { Traits } from '../generated/Traits';
+import { TILE, TileMap, drowningTile, type Mover } from './map';
+import { breathStep, canDive, waterSpeed, waterState } from './water';
 
 const EPS = 0.001;
 
@@ -102,8 +104,18 @@ export interface MoveState {
   /** Knockback velocity (px/s), decaying each step; zero when not pushed. */
   knockVx: number;
   knockVy: number;
-  /** Seconds in deep water (0 outside it); the head is under from `HEAD_UNDER` on. */
+  /** Seconds in deep water (0 outside it). */
   waterT: number;
+  /** Seconds of breath used up (see `breathStep`). */
+  breathT: number;
+  /** A swimmer's head is under on purpose (Q); never outside deep water. */
+  diving: boolean;
+}
+
+/** What a body brings to the water: its traits and its breath (seconds, from CON). Mirrors `WaterBody`. */
+export interface WaterBody {
+  traits: Traits;
+  breath: number;
 }
 
 /** Being pushed: no control over movement or abilities until the slide ends. */
@@ -120,18 +132,28 @@ export function stepMove(
   s: MoveState,
   mx: number,
   my: number,
+  dive: boolean,
   speed: number,
   dashSpeed: number,
   r: number,
   dt: number,
-  solids: readonly Solid[] = [],
+  solids: readonly Solid[],
+  body: WaterBody,
 ): MoveState {
   const n = { ...s };
   const isKnocked = n.dashT <= 0 && knocked(n);
   const mover: Mover = n.dashT > 0 || isKnocked ? 'dash' : 'hero';
   // A pushed hero keeps counting: only a dash (in the air) stops the clock.
-  n.waterT = drowningTile(map.tileAt(n.x, n.y), n.dashT > 0) ? n.waterT + dt : 0;
-  speed = speed * map.speedFactor(n.x, n.y, mover) * underFactor(n.waterT);
+  const tile = map.tileAt(n.x, n.y);
+  const dashing = n.dashT > 0;
+  const tr = body.traits;
+  if (dive && canDive(tile, dashing, tr)) n.diving = !n.diving;
+  if (!drowningTile(tile, dashing)) n.diving = false;
+  n.waterT = drowningTile(tile, dashing) ? n.waterT + dt : 0;
+  const state = waterState(tile, dashing, n.waterT, n.diving, tr);
+  n.breathT = breathStep(n.breathT, state, tr, dt);
+  if (n.diving && n.breathT >= body.breath) n.diving = false; // out of breath: up to the surface
+  speed = speed * map.speedFactor(n.x, n.y, mover) * waterSpeed(state, tr);
   let vx: number;
   let vy: number;
   if (n.dashT > 0) {

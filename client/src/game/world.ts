@@ -7,7 +7,8 @@ import type { Disabled } from '../ui/hud';
 import type { ResolvedAbility } from '../generated/ResolvedAbility';
 import type { Snapshot } from '../generated/Snapshot';
 import type { SelfState } from '../generated/SelfState';
-import { falling, knocked, stepMove, type MoveState, type Solid } from '../sim/collision';
+import type { Traits } from '../generated/Traits';
+import { falling, knocked, stepMove, type MoveState, type Solid, type WaterBody } from '../sim/collision';
 import type { TileMap } from '../sim/map';
 import { isHazardKind, isProjectileKind } from './anim/defs';
 import { lookOf } from './looks';
@@ -209,10 +210,14 @@ export function unseenShotLimit(rttMs: number, delay: number): number {
 
 // ------------------------------------------------------------ local prediction
 
+const NO_TRAITS: Traits = { phasing: false, invisibility: false, knock_immune: false, bodiless: false, breathless: false, swim: false, dive: false, water_breathing: false, unhindered: false };
+
 interface Pending {
   seq: number;
   mx: number;
   my: number;
+  /** Q was pressed with this input (toggles diving once, replayed once). */
+  dive: boolean;
   /** Dash started by this input (set after the move step, like the server). */
   dash: [number, number] | null;
   /** Cooldowns started by this input's primary / secondary ability (null: not used). */
@@ -267,6 +272,8 @@ export class Predictor {
   private ritualStart: { slot: 0 | 1; windup: number } | null = null;
   private ritualPress = false;
   speed: number;
+  /** From the snapshot (`me.breath`): seconds of breath, from the current CON. */
+  breath: number = CONST.BREATH;
   /** Seconds a dash lasts: the secondary's, when that is Charge. */
   private dashDuration: number;
 
@@ -277,10 +284,11 @@ export class Predictor {
     private fallback: ResolvedAbility,
     x: number,
     y: number,
+    private traits: Traits = NO_TRAITS,
   ) {
     this.speed = speed;
     this.dashDuration = dashDurationOf(abilities);
-    this.state = { x, y, dashT: 0, dashDx: 0, dashDy: 0, knockVx: 0, knockVy: 0, waterT: 0 };
+    this.state = { x, y, dashT: 0, dashDx: 0, dashDy: 0, knockVx: 0, knockVy: 0, waterT: 0, breathT: 0, diving: false };
   }
 
   /** The hero's numbers changed (an Attribute drain started or ended): speed, abilities, melee fallback. */
@@ -299,6 +307,10 @@ export class Predictor {
   /** Lost to a chasm (no more moves or attacks). */
   get falling(): boolean {
     return falling(this.map, this.state);
+  }
+
+  private get body(): WaterBody {
+    return { traits: this.traits, breath: this.breath };
   }
 
   /** In deep water: no attacks (the server ignores them), walking goes on. */
@@ -333,12 +345,12 @@ export class Predictor {
    * Advance one fixed step; `used` holds the cooldowns of the abilities this input
    * uses. Returns the sequence number for the input message.
    */
-  step(mx: number, my: number, dash: [number, number] | null, used: Used = [null, null]): number {
+  step(mx: number, my: number, dash: [number, number] | null, used: Used = [null, null], dive = false): number {
     this.seq++;
     if (this.charmed) {
       // The server drives the hero and ignores this input: nothing is predicted. The (empty) input is still
       // numbered and kept, so it replays as nothing if the charm has ended when the server answers.
-      this.pending.push({ seq: this.seq, mx: 0, my: 0, dash: null, used: [null, null] });
+      this.pending.push({ seq: this.seq, mx: 0, my: 0, dive: false, dash: null, used: [null, null] });
       if (this.pending.length > 240) this.pending.shift();
       return this.seq;
     }
@@ -369,11 +381,11 @@ export class Predictor {
     // Pushed: it ignores them until the slide ends.
     // The move is kept as sent, not as predicted: if the server sees no fall
     // (or a debug climb-out already happened there), it applies it.
-    this.pending.push({ seq: this.seq, mx, my, dash, used });
+    this.pending.push({ seq: this.seq, mx, my, dive, dash, used });
     if (this.falling) dash = null;
     else {
       if (this.knocked) dash = null;
-      this.state = stepMove(this.map, this.state, mx, my, this.speed * this.speedMul, CONST.DASH_SPEED, CONST.PLAYER_RADIUS, CONST.DT, this.solids);
+      this.state = stepMove(this.map, this.state, mx, my, dive, this.speed * this.speedMul, CONST.DASH_SPEED, CONST.PLAYER_RADIUS, CONST.DT, this.solids, this.body);
     }
     if (dash) this.state = { ...this.state, dashT: this.dashDuration, dashDx: dash[0], dashDy: dash[1] };
     if (this.pending.length > 240) this.pending.shift();
@@ -393,6 +405,7 @@ export class Predictor {
     this.noAct = me.no_act;
     this.cdMul = me.cd_mul;
     this.cdRate = me.cd_rate;
+    this.breath = me.breath;
     this.noTurn = me.effects.some(([k]) => EFFECTS[k]?.no_turn);
     if (this.charmed) {
       // The charm just began: the figure moves from where it was drawn (predicted) to the interpolated server hero
@@ -408,12 +421,12 @@ export class Predictor {
     this.pending = this.pending.filter((p) => p.seq > snap.ack);
     // The server has seen the press and runs no ritual: it broke or its target was lost; the cooldown below comes from the server.
     if (this.ritual && snap.ack >= this.ritual.seq && me.ritual === 0) this.ritual = null;
-    let s: MoveState = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy, waterT: me.water_t };
+    let s: MoveState = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy, waterT: me.water_t, breathT: me.breath_t, diving: me.diving };
     for (const p of this.pending) {
       if (falling(this.map, s)) break;
       // A push the client learned of late still voids the dashes sent during it, as on the server.
       const wasKnocked = s.dashT <= 0 && knocked(s);
-      s = stepMove(this.map, s, p.mx, p.my, this.speed * this.speedMul, CONST.DASH_SPEED, CONST.PLAYER_RADIUS, CONST.DT, this.solids);
+      s = stepMove(this.map, s, p.mx, p.my, p.dive, this.speed * this.speedMul, CONST.DASH_SPEED, CONST.PLAYER_RADIUS, CONST.DT, this.solids, this.body);
       if (p.dash && !wasKnocked) s = { ...s, dashT: this.dashDuration, dashDx: p.dash[0], dashDy: p.dash[1] };
     }
     // Control just came back: the figure was drawn from the interpolated server state, so blend from there.
@@ -456,7 +469,7 @@ export class Predictor {
     this.ritual = null;
     this.ritualStart = null;
     this.ritualPress = false;
-    this.state = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy, waterT: me.water_t };
+    this.state = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy, waterT: me.water_t, breathT: me.breath_t, diving: me.diving };
     this.offX = this.offY = 0;
     this.lastCorrection = 0;
     this.cd1 = me.cd1;
