@@ -1578,7 +1578,7 @@ mod tests {
             assert!(sunken_chests.iter().all(|c| !c.mimic), "seed {seed}: sunken mimic");
             for &(x, y) in &sunken {
                 assert!([(0, 1), (0, -1), (1, 0), (-1, 0)].iter().all(|(dx, dy)| d.map.get(x + dx, y + dy) == Tile::DeepWater as u8), "seed {seed}: sunken chest under the shore");
-                assert!(d.rooms.iter().all(|r| !matches!(r.kind, RoomKind::Start | RoomKind::Boss | RoomKind::Cove) || !r.rect.contains_tile(x, y)), "seed {seed}: sunken chest in a special room");
+                assert!(!d.rooms.iter().any(|r| matches!(r.kind, RoomKind::Start | RoomKind::Boss | RoomKind::Cove) && r.rect.contains_tile(x, y)), "seed {seed}: sunken chest in a special room");
             }
             let pools = super::super::water::deep_bodies(&d.map);
             assert!(pools.iter().all(|b| b.iter().filter(|t| sunken.contains(t)).count() <= 1), "seed {seed}: two chests in one pool");

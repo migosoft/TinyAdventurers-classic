@@ -2345,7 +2345,7 @@ pub mod tests {
         assert!(progression::CHEST_COINS.contains(&coins));
         assert_eq!(run.players[1].coins, coins, "the whole party gets the coins");
         assert!(run.events.iter().any(|(e, _)| matches!(e, Ev::Coins { .. })));
-        let msgs: Vec<_> = run.events.iter().filter_map(|(e, to)| match e { Ev::Msg { text } => Some((text.clone(), *to)), _ => None }).collect();
+        let msgs: Vec<_> = run.events.iter().filter_map(|(e, to)| match e { Ev::Notice { text } => Some((text.clone(), *to)), _ => None }).collect();
         assert_eq!(msgs.len(), 1);
         assert!(msgs[0].0.starts_with(&run.players[0].name) && msgs[0].0.contains("found a chest") && msgs[0].1.is_none(), "{msgs:?}");
         press_e(&mut run, 0);

@@ -49,6 +49,7 @@ type ZapW = [number, number, number, number, number];
 type CastW = [number, number, number, number, number, number, number, number];
 type LandW = [number, number, number, number, number, number, number];
 type CueW = [number, number, number, number, number];
+type NoticeW = [number, string];
 
 function unpackEv(e: EvW): Ev {
   switch (e[0]) {
@@ -123,6 +124,10 @@ function unpackEv(e: EvW): Ev {
     case EV.Cue: {
       const [, id, x, y, k] = e as CueW;
       return { t: 'Cue', id, x: pos(x), y: pos(y), k };
+    }
+    case EV.Notice: {
+      const [, text] = e as NoticeW;
+      return { t: 'Notice', text };
     }
     default:
       throw new Error(`unknown event code ${e[0]}`);

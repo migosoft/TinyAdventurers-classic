@@ -17,7 +17,7 @@ pub const POS_SCALE: f64 = 16.0;
 
 /// Event codes on the wire, by index. Exported to the client as `EV`.
 #[cfg(test)]
-pub const EV_CODES: [&str; 18] = ["Dmg", "Heal", "Boom", "Died", "Raise", "Immune", "Tile", "Msg", "Coins", "Sink", "Light", "LightAdd", "LightRemove", "Effect", "Zap", "Cast", "Land", "Cue"];
+pub const EV_CODES: [&str; 19] = ["Dmg", "Heal", "Boom", "Died", "Raise", "Immune", "Tile", "Msg", "Coins", "Sink", "Light", "LightAdd", "LightRemove", "Effect", "Zap", "Cast", "Land", "Cue", "Notice"];
 
 pub fn q_pos(v: f64) -> u32 {
     (v * POS_SCALE).round().max(0.0) as u32
@@ -100,6 +100,7 @@ pub enum EvW {
     Cast(u8, u32, u32, u32, u8, u16, u8, u8),
     Land(u8, u32, u32, u32, u8, u8, u32),
     Cue(u8, u32, u32, u32, u8),
+    Notice(u8, String),
 }
 
 /// `[x, y, kind, colour]`, positions scaled, see `MovingLight`.
@@ -175,6 +176,7 @@ fn ev_w(e: &Ev) -> EvW {
         Ev::Cast { id, x, y, look, windup_ms, primary, aim } => EvW::Cast(15, *id, q(*x), q(*y), *look, *windup_ms, *primary as u8, q_aim(*aim as f64)),
         Ev::Land { id, x, y, kind, aim, extra } => EvW::Land(16, *id, q(*x), q(*y), *kind, q_aim(*aim as f64), *extra),
         Ev::Cue { id, x, y, k } => EvW::Cue(17, *id, q(*x), q(*y), *k),
+        Ev::Notice { text } => EvW::Notice(18, text.clone()),
     }
 }
 
@@ -258,6 +260,7 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             Ev::Cast { id: 2, x: 130.03, y: 460.47, look: 1, windup_ms: 600, primary: true, aim: -1.2 },
             Ev::Land { id: 70002, x: 140.03, y: 450.97, kind: 28, aim: 0.5, extra: (1 << 16) | 42 },
             Ev::Cue { id: 5, x: 150.03, y: 440.97, k: 1 },
+            Ev::Notice { text: "Zoë found a chest: +12 coins".into() },
         ],
         drain: Some(vec![(400.25, 300.5), (480.0, 300.0), (330.06, 260.7)]),
         lights: vec![MovingLight(100.3, 200.7, 2, None), MovingLight(55.0, 66.06, 3, Some(0x78c8ff))],

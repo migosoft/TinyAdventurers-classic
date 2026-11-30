@@ -470,6 +470,8 @@ pub enum Ev {
     Immune { x: f32, y: f32 },
     Tile { x: u16, y: u16, v: u8 },
     Msg { text: String },
+    /// A small notice (the HUD's `notice` line), not the big story message of `Msg`.
+    Notice { text: String },
     /// Coins found at a spot (chest or kill); every living party member gets `v`.
     Coins { x: f32, y: f32, v: u32 },
     /// A hero is lost to the terrain. how: 0 falls into a chasm, 1 drowns,

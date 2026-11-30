@@ -284,7 +284,7 @@ pub fn open_chest(run: &mut Run, oi: usize, pi: usize) {
     let coins = run.rng.random_range(crate::defs::progression::CHEST_COINS);
     run.give_coins(pos, coins);
     let text = format!("{} found a chest: +{coins} coins", run.players[pi].name);
-    run.event(Ev::Msg { text }, None);
+    run.event(Ev::Notice { text }, None);
 }
 
 /// Slides a barrel straight away from `from`: `BARREL_PUSH` px by a hero of

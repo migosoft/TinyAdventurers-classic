@@ -720,6 +720,9 @@ export class RunSession {
       case 'Msg':
         this.hud.message(ev.text, 'game');
         break;
+      case 'Notice':
+        this.hud.message(ev.text, 'notice');
+        break;
       case 'Coins':
         this.view?.event(ev, this.pred.state, this.serverOwn, dark);
         if (this.isAlive) this.hud.addCoins(ev.v);

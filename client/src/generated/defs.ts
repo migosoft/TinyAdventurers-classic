@@ -1226,6 +1226,7 @@ export const EV = {
   "LightAdd": 11,
   "LightRemove": 12,
   "Msg": 7,
+  "Notice": 18,
   "Raise": 4,
   "Sink": 9,
   "Tile": 6,
