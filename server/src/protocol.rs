@@ -586,6 +586,8 @@ pub enum ServerMsg {
     /// The hero's speed or abilities changed (an Attribute effect started or ended): the numbers the client
     /// predicts with, as in `RunStartInfo`. `disabled`: the pick's requirement fails, so it does nothing; it says why in words.
     HeroChanged { speed: f64, abilities: [crate::sheet::ResolvedAbility; 2], fallback: crate::sheet::ResolvedAbility, disabled: [Option<String>; 2] },
+    /// A hero's worn weapons changed in the run (#461): the figures draw them; `melee` falls back to the class starter.
+    HeroWeapons { ent: u32, melee: ItemId, ranged: Option<ItemId> },
     /// `refused`: what kind of refusal this is, when the client must react to it (never matched on `msg`).
     Error { msg: String, refused: Option<Refusal> },
     /// Debug mode: shortest walkable path from the player to the boss (pixel waypoints).

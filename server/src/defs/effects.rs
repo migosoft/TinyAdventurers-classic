@@ -102,9 +102,9 @@ impl EffectKind {
             EffectKind::Warded => "Cannot be blinded, put to sleep or turned to stone.",
             EffectKind::Coated => "Weapon attacks deal 30 % of their damage as poison and poison the target.",
             EffectKind::Invisible => "Cannot be seen; a hit or an attack ends it.",
-            EffectKind::Weakened => "Strength is lowered by 1 for each application; they add up.",
-            EffectKind::Clumsy => "Dexterity is lowered by 1 for each application; they add up.",
-            EffectKind::Frail => "Constitution is lowered by 1 for each application; they add up.",
+            EffectKind::Weakened => "Strength is lowered for each application, by at least 1 point; they add up.",
+            EffectKind::Clumsy => "Dexterity is lowered for each application, by at least 1 point; they add up.",
+            EffectKind::Frail => "Constitution is lowered for each application, by at least 1 point; they add up.",
             EffectKind::Charmed => "Fights for the enemy that charmed it; Will shortens it.",
         }
     }

@@ -157,9 +157,9 @@ export function abilityChoice(a: ResolvedAbility, slot: 0 | 1, inMelee: boolean)
 }
 
 /**
- * Whether a use of the slot is sent: not disabled by an Attribute drain, except a ranged
+ * Whether a use of the slot is sent: not disabled (see the reason), except a ranged
  * primary in melee, which strikes with the melee weapon (the fallback) anyway. `disabled[slot]` is
- * the Attribute requirement that fails, or null for a usable pick.
+ * the reason (text) it is disabled, or null for a usable pick.
  */
 export function slotUsable(disabled: Disabled, slot: 0 | 1, primaryRanged: boolean, inMelee: boolean): boolean {
   return disabled[slot] === null || (slot === 0 && primaryRanged && inMelee);

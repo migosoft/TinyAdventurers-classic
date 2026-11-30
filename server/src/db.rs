@@ -328,9 +328,9 @@ pub async fn bank_awards(db: &Db, awards: &[Award], debug_run: bool) -> Result<V
             if let Some(items) = &a.items {
                 if !p.bank_items(items) {
                     if debug_run {
-                        tracing::warn!(character = a.character, "run items: counts differ (debug run); only the finds were appended");
+                        tracing::warn!(character = a.character, debug_run, "run items: counts differ (debug run); only the finds were appended");
                     } else {
-                        tracing::error!(character = a.character, "run items: counts differ; only the finds were appended");
+                        tracing::error!(character = a.character, debug_run, "run items: counts differ; only the finds were appended");
                     }
                 }
             }

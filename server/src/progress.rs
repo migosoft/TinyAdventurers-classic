@@ -97,7 +97,7 @@ pub fn move_item(class: ClassId, build: &mut Build, inventory: &mut Vec<ItemId>,
 }
 
 /// A hero's items at the end of a run: what is worn, the backpack, and what the run found.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunItems {
     pub equipment: Equipment,
     pub inventory: Vec<ItemId>,

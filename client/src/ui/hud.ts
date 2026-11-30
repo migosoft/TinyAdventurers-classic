@@ -1,5 +1,4 @@
 import { ABILITIES, EFFECT, EFFECTS, FLAG } from '../generated/defs';
-import type { Attr } from '../generated/Attr';
 import type { BossId } from '../generated/BossId';
 import type { LevelId } from '../generated/LevelId';
 import type { PlayerStats } from '../generated/PlayerStats';
@@ -12,7 +11,7 @@ import type { ItemId } from '../generated/ItemId';
 import type { NodeId } from '../generated/NodeId';
 import { CooldownTracker } from './cooldown';
 import { endText } from './endText';
-import { BOSS_TEXT, className, needsText } from './text';
+import { BOSS_TEXT, className } from './text';
 import { DRAIN_TEXT, effectIconSvg } from './effectIcons';
 import { SettingsView, type Choice, type Toggle } from './settings';
 import { DEBUG_PATHS } from '../game/debugPaths';
@@ -428,7 +427,7 @@ export class Hud {
       }
       const need = disabled[i];
       this.slots[i].classList.toggle('disabled', need !== null);
-      if (need) this.slots[i].title = needsText(need);
+      if (need) this.slots[i].title = need;
       else this.slots[i].removeAttribute('title');
     });
   }
@@ -443,9 +442,9 @@ export class Hud {
     this.showHint(slot, 'Too close');
   }
 
-  /** A press on a slot an Attribute drain disabled: the slot reads what it needs ("Needs DEX 14") for 0.8 s. */
-  needs(slot: 0 | 1, req: [Attr, number]): void {
-    this.showHint(slot, needsText(req));
+  /** A press on a disabled slot: the slot reads the server's reason ("Needs DEX 14", "Needs its item") for 0.8 s. */
+  needs(slot: 0 | 1, text: string): void {
+    this.showHint(slot, text)
   }
 
   private showHint(slot: 0 | 1, text: string): void {

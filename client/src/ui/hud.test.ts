@@ -385,7 +385,7 @@ describe('Hud.setAbilities', () => {
   it('renames the slots and greys the disabled ones', () => {
     document.body.innerHTML = '';
     const hud = new Hud(document.body, () => {}, () => {});
-    hud.setAbilities([ab('Strike'), ab('Charge')], [null, ['Dex', 14]]);
+    hud.setAbilities([ab('Strike'), ab('Charge')], [null, 'Needs DEX 14']);
     const slots = [...document.querySelectorAll('.slot')];
     expect(slots.map((s) => s.classList.contains('disabled'))).toEqual([false, true]);
     expect(slots[1].querySelector('.name')!.textContent).toBe('Charge');
@@ -398,11 +398,11 @@ describe('Hud.setAbilities', () => {
   it('shows what a pressed disabled slot needs, or that the target is too close, for a moment', () => {
     document.body.innerHTML = '';
     const hud = new Hud(document.body, () => {}, () => {});
-    hud.setAbilities([ab('Strike'), ab('Charge')], [null, ['Dex', 14]]);
+    hud.setAbilities([ab('Strike'), ab('Charge')], [null, 'Needs DEX 14']);
     const f = { fps: 60, frameMs: 1, rtt: 0, jitter: 0, interp: 0, snapBytes: 0, correction: 0, srvMs: 0, cd1: 0, cd2: 0, ents: 0, darkvision: 0, wolf: null } as unknown as Parameters<Hud['frame']>[0];
     const slots = [...document.querySelectorAll('.slot')];
     const name = (i: number) => slots[i].querySelector('.name')!.textContent;
-    hud.needs(1, ['Dex', 14]);
+    hud.needs(1, 'Needs DEX 14');
     hud.frame(f);
     expect(name(1)).toBe('Needs DEX 14');
     expect(slots[1].classList.contains('hint')).toBe(true);

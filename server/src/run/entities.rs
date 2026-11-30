@@ -112,6 +112,10 @@ pub struct Player {
     pub inventory: Vec<crate::defs::items::ItemId>,
     /// Its `LiveSheet` is out of date: set at spawn and when its numbers are resolved again (`refresh_attrs`).
     pub sheet_dirty: bool,
+    /// What the run found (`Run::give_item`), banked with the items.
+    pub found: Vec<crate::defs::items::ItemId>,
+    /// The hero's items changed in the run: its `Award` carries them.
+    pub items_changed: bool,
 }
 
 /// A charmed hero: the server drives it, whatever the player sends. `side` is also in `Player::side`.

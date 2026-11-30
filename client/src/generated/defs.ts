@@ -1334,166 +1334,206 @@ export const EFFECT = {
   "Weakened": 16
 } as const;
 
-export const EFFECTS: Record<number, { positive: boolean; prone: boolean; no_turn: boolean; flees: boolean; duration: number; cd_rate: number }> = {
+export const EFFECTS: Record<number, { positive: boolean; prone: boolean; no_turn: boolean; flees: boolean; name: string; text: string; duration: number; cd_rate: number }> = {
   "0": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Blind",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Cannot see: vision and darkvision drop to nothing."
   },
   "1": {
     "cd_rate": 1.0,
     "duration": 4.0,
     "flees": false,
+    "name": "Sleep",
     "no_turn": false,
     "positive": false,
-    "prone": true
+    "prone": true,
+    "text": "Asleep: cannot move or act, and sees very little; a teammate's E wakes it."
   },
   "10": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Tainted",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Takes 2 poison damage per second."
   },
   "11": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Entangled",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Cannot move; Strength shortens it."
   },
   "12": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": true,
+    "name": "Fear",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Runs away from its source and cannot attack; Will shortens it."
   },
   "13": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Warded",
     "no_turn": false,
     "positive": true,
-    "prone": false
+    "prone": false,
+    "text": "Cannot be blinded, put to sleep or turned to stone."
   },
   "14": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Coated",
     "no_turn": false,
     "positive": true,
-    "prone": false
+    "prone": false,
+    "text": "Weapon attacks deal 30 % of their damage as poison and poison the target."
   },
   "15": {
     "cd_rate": 1.0,
     "duration": 30.0,
     "flees": false,
+    "name": "Invisible",
     "no_turn": false,
     "positive": true,
-    "prone": false
+    "prone": false,
+    "text": "Cannot be seen; a hit or an attack ends it."
   },
   "16": {
     "cd_rate": 1.0,
     "duration": 20.0,
     "flees": false,
+    "name": "Weakened",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Strength is lowered for each application, by at least 1 point; they add up."
   },
   "17": {
     "cd_rate": 1.0,
     "duration": 20.0,
     "flees": false,
+    "name": "Clumsy",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Dexterity is lowered for each application, by at least 1 point; they add up."
   },
   "18": {
     "cd_rate": 1.0,
     "duration": 20.0,
     "flees": false,
+    "name": "Frail",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Constitution is lowered for each application, by at least 1 point; they add up."
   },
   "19": {
     "cd_rate": 1.0,
     "duration": 8.0,
     "flees": false,
+    "name": "Charmed",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Fights for the enemy that charmed it; Will shortens it."
   },
   "2": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Petrified",
     "no_turn": true,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Turned to stone: cannot move, act or turn, takes 75 % less physical damage and 50 % less of every other type, and is pushed 60 % less."
   },
   "3": {
     "cd_rate": 0.75,
     "duration": 3.0,
     "flees": false,
+    "name": "Slowed",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Moves 50 % slower and cooldowns run 25 % slower."
   },
   "4": {
     "cd_rate": 1.25,
     "duration": 3.0,
     "flees": false,
+    "name": "Accelerated",
     "no_turn": false,
     "positive": true,
-    "prone": false
+    "prone": false,
+    "text": "Moves 50 % faster and cooldowns run 25 % faster."
   },
   "5": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Burning",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Takes 6 heat damage per second; water puts it out, and it ends cold effects."
   },
   "6": {
     "cd_rate": 1.0,
     "duration": 2.0,
     "flees": false,
+    "name": "Frozen",
     "no_turn": true,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Frozen solid: cannot move, act or turn, and takes 4 cold damage per second; it ends heat effects."
   },
   "7": {
     "cd_rate": 1.0,
     "duration": 4.0,
     "flees": false,
+    "name": "Poisoned",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Takes 4 poison damage per second."
   },
   "8": {
     "cd_rate": 0.75,
     "duration": 3.0,
     "flees": false,
+    "name": "Chilled",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Moves 30 % slower and cooldowns run 25 % slower; it ends heat effects."
   },
   "9": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Singed",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Takes 3 heat damage per second; water puts it out, and it ends cold effects."
   }
 };
 
