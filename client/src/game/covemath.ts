@@ -75,7 +75,7 @@ export const FLOWER_RING = { radius: 0.28, sigma: 16, wobble: 12, wobbleStep: 24
 function flowerChance(dx: number, dy: number, ringR: number, field: number, wobble: (x: number, y: number) => number): number {
   const a = Math.atan2(dy, dx), R = ringR + (wobble(200 + 40 * Math.cos(a), 200 + 40 * Math.sin(a)) - 0.5) * 2 * FLOWER_RING.wobble;
   const e = (Math.hypot(dx, dy) - R) / FLOWER_RING.sigma;
-  return FLOWER_RING.ring * Math.exp(-0.5 * e * e) * (0.4 + 0.6 * field) + FLOWER_RING.sprinkle * field;
+  return FLOWER_RING.ring * Math.exp(-0.5 * e * e) * (0.55 + 0.45 * field) + FLOWER_RING.sprinkle * field;
 }
 
 // The prototype's fixed seeds belong to seed 1; other seeds shift all of them.
