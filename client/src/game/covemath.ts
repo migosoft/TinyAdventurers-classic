@@ -67,6 +67,17 @@ export function flowerField(seed: number): (x: number, y: number) => number {
   };
 }
 
+/** The cove's flower ring (#472): its radius as a share of the floor's shorter side, its softness (px, one Gaussian sigma), how far
+ * its radius wobbles around the circle (px) and over what length, the ring's and the sprinkle's peak chance, and the tries. */
+export const FLOWER_RING = { radius: 0.28, sigma: 16, wobble: 12, wobbleStep: 24, ring: 0.95, sprinkle: 0.12, tries: 6000 };
+
+/** The chance of a cove flower at (dx, dy) px from the trunk foot: the wobbling ring times the field's drifts, plus the sprinkle. */
+function flowerChance(dx: number, dy: number, ringR: number, field: number, wobble: (x: number, y: number) => number): number {
+  const a = Math.atan2(dy, dx), R = ringR + (wobble(200 + 40 * Math.cos(a), 200 + 40 * Math.sin(a)) - 0.5) * 2 * FLOWER_RING.wobble;
+  const e = (Math.hypot(dx, dy) - R) / FLOWER_RING.sigma;
+  return FLOWER_RING.ring * Math.exp(-0.5 * e * e) * (0.4 + 0.6 * field) + FLOWER_RING.sprinkle * field;
+}
+
 // The prototype's fixed seeds belong to seed 1; other seeds shift all of them.
 const seeded = (base: number, spec: CoveSpec) => base + (spec.seed - 1) * 1000;
 
@@ -142,13 +153,14 @@ export function paintCove(spec: CoveSpec): { w: number; h: number; data: Uint8Cl
   // shadow under the bottom edge first, so blades drawn later sit on top of it
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (grass(x, y) && !grass(x, y + 1)) { stoneShadow(x, y + 1); stoneShadow(x, y + 2); stoneShadow(x, y + 3); }
   for (const [x, y, dx, dy] of marks) blade(x, y, dx, dy);
-  // flowers: denser near the tree, none on the trunk
-  const rfl = rng(seeded(41, spec));
-  for (let k = 0; k < 4000; k++) {
+  // flowers (#472): a soft, loose ring around the trunk, thinning out to both sides, made of the drifts of the flower field (#473),
+  // plus a light sprinkle of those drifts on the rest of the carpet
+  const rfl = rng(seeded(41, spec)), field = flowerField(seeded(47, spec)), wobble = noise(seeded(53, spec), FLOWER_RING.wobbleStep);
+  const ringR = Math.min(W, H) * FLOWER_RING.radius;
+  for (let k = 0; k < FLOWER_RING.tries; k++) {
     const x = Math.floor(rfl() * W), y = Math.floor(rfl() * H);
     if (!grass(x - 1, y) || !grass(x + 1, y) || !grass(x, y + 1) || !grass(x, y - 1)) continue;
-    const d = Math.hypot((x - cx) / (W * 0.5), (y - cy) / (H * 0.5));
-    if (rfl() > Math.max(0, 1 - d * 1.05) ** 2 * 0.8) continue;
+    if (rfl() > flowerChance(x - cx, y - cy, ringR, field(x, y), wobble)) continue;
     const c = FLOWERS[Math.floor(rfl() * FLOWERS.length)];
     if (rfl() < 0.35) { put(x - 1, y, c); put(x + 1, y, c); put(x, y - 1, c); put(x, y + 1, G1); put(x, y, FLOWERS[1]); } else { put(x, y, c); put(x, y + 1, G1); }
   }
