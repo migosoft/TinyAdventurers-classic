@@ -292,6 +292,7 @@ pub fn send_snapshots(run: &mut Run) {
     let events = std::mem::take(&mut run.events);
     let records = super::rules_log::take(run);
     let on_hero = std::mem::take(&mut run.on_hero);
+    let for_one = std::mem::take(&mut run.for_one);
     run.refresh_lights(); // shots moved after the AI: the snapshot must match what the client casts
     let moving = run.moving_lights();
     let boss_bar = Level::boss_bar(run);
@@ -320,7 +321,7 @@ pub fn send_snapshots(run: &mut Run) {
         let mut ev: Vec<Ev> = Vec::new();
         let mut dark_ev: Vec<u16> = Vec::new();
         for (i, (e, at)) in events.iter().enumerate() {
-            if !ev_sent(&view, *at) {
+            if !ev_sent(&view, *at) || for_one.iter().any(|&(j, id)| j == i && id != run.players[pi].id) {
                 continue;
             }
             if ev_dark(&view, lights, &dark, *at, on_hero.contains(&i)) {

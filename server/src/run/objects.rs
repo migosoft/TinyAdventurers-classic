@@ -7,6 +7,7 @@ use rand::RngExt;
 use crate::defs::damage::{resolve, Damage, Resistances};
 use crate::defs::kinds::{EntityKind, MoveMode};
 use crate::defs::lights::{self, LightKind};
+use crate::defs::loot;
 use crate::collision::line_of_sight;
 use crate::defs::classes::PLAYER_RADIUS;
 use crate::defs::abilities::{KNOCK_DECAY, KNOCK_MIN_SPEED};
@@ -176,6 +177,19 @@ fn break_chest(run: &mut Run, oi: usize) {
     run.event(Ev::Boom { x: pos.x as f32, y: pos.y as f32, r: r as f32, k: BOOM_CHEST }, Some(pos));
     let coins = run.rng.random_range(crate::defs::progression::CHEST_COINS);
     run.give_coins(pos, (coins as f64 * BROKEN_CHEST_SHARE).round() as u32);
+    chest_items(run, loot::CHEST_ITEM_CHANCE);
+}
+
+/// Every living hero rolls on its own for a chest item (#462): it goes into its backpack, and only it sees the notice.
+pub fn chest_items(run: &mut Run, chance: f64) {
+    for pi in 0..run.players.len() {
+        if !run.players[pi].alive || !run.rng.random_bool(chance) {
+            continue;
+        }
+        let Some(item) = loot::pick(run.players[pi].class, &mut run.rng) else { continue };
+        run.give_item(pi, item);
+        run.event_for(pi, Ev::Notice { text: format!("+ {}", crate::defs::items::def(item).name) });
+    }
 }
 
 /// Objects whose footprint an area attack at `at` with reach `r` touches,
@@ -285,6 +299,7 @@ pub fn open_chest(run: &mut Run, oi: usize, pi: usize) {
     run.give_coins(pos, coins);
     let text = format!("{} found a chest: +{coins} coins", run.players[pi].name);
     run.event(Ev::Notice { text }, None);
+    chest_items(run, loot::CHEST_ITEM_CHANCE);
 }
 
 /// Slides a barrel straight away from `from`: `BARREL_PUSH` px by a hero of
@@ -942,6 +957,35 @@ mod tests {
         assert_eq!(chest_booms(&run), 1, "the splinter burst");
         hurt_object(&mut run, oi, Damage::physical(1.0), None);
         assert_eq!(run.players[0].coins, coins, "a broken chest pays once");
+    }
+
+    #[test]
+    fn every_living_hero_gets_its_own_chest_item_and_only_it_sees_the_notice() {
+        let mut run = test_run(&[ClassId::Wizard, ClassId::Paladin, ClassId::Barbarian], BossId::Lich);
+        run.players[2].alive = false;
+        let mut rx: Vec<_> = (0..3)
+            .map(|pi| {
+                let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+                run.players[pi].tx = Some(tx);
+                rx
+            })
+            .collect();
+        run.events.clear();
+        chest_items(&mut run, 1.0);
+        for pi in 0..3 {
+            let found = run.players[pi].found.clone();
+            let classes = |&i: &crate::defs::items::ItemId| crate::defs::items::def(i).classes.contains(&run.players[pi].class);
+            assert_eq!((found.len(), run.players[pi].inventory.iter().filter(|i| found.contains(i)).count()), if pi < 2 { (1, 1) } else { (0, 0) }, "hero {pi}");
+            assert!(found.iter().all(classes), "hero {pi} can wear {found:?}");
+        }
+        super::super::visibility::send_snapshots(&mut run);
+        for pi in 0..3 {
+            let axum::extract::ws::Message::Binary(bytes) = rx[pi].try_recv().unwrap() else { panic!("a snapshot") };
+            let snap: serde_json::Value = rmp_serde::from_slice(&bytes).unwrap();
+            let notices: Vec<String> = snap[5].as_array().unwrap().iter().filter_map(|e| e[1].as_str().filter(|t| t.starts_with("+ ")).map(String::from)).collect();
+            let want: Vec<String> = run.players[pi].found.iter().map(|&i| format!("+ {}", crate::defs::items::def(i).name)).collect();
+            assert_eq!(notices, want, "hero {pi} sees only its own find");
+        }
     }
 
     #[test]

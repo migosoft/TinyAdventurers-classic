@@ -172,6 +172,8 @@ pub struct Run {
     pub events: Vec<(Ev, Option<Vec2>)>,
     /// Indices into `events` of events on a hero: sent wherever the hero is in sight, lit or not.
     pub on_hero: Vec<usize>,
+    /// Indices into `events` of events for one hero only (index, the hero's player id), e.g. its own chest find.
+    pub for_one: Vec<(usize, u32)>,
     pub next_id: u32,
     pub rng: ChaCha8Rng,
     pub ended: Option<(bool, f64)>,
@@ -228,6 +230,7 @@ impl Run {
             lights: light::Lights::new(w, h),
             events: Vec::new(),
             on_hero: Vec::new(),
+            for_one: Vec::new(),
             next_id: 1,
             rng,
             ended: None,
@@ -476,6 +479,12 @@ impl Run {
     pub fn event_on_hero(&mut self, ev: Ev, pos: Vec2) {
         self.on_hero.push(self.events.len());
         self.event(ev, Some(pos));
+    }
+
+    /// An event only hero `pi` gets (its own find), wherever it is.
+    pub fn event_for(&mut self, pi: usize, ev: Ev) {
+        self.for_one.push((self.events.len(), self.players[pi].id));
+        self.event(ev, None);
     }
 
     pub fn player_idx(&self, id: u32) -> Option<usize> {
@@ -2360,8 +2369,8 @@ pub mod tests {
         assert!(progression::CHEST_COINS.contains(&coins));
         assert_eq!(run.players[1].coins, coins, "the whole party gets the coins");
         assert!(run.events.iter().any(|(e, _)| matches!(e, Ev::Coins { .. })));
-        let msgs: Vec<_> = run.events.iter().filter_map(|(e, to)| match e { Ev::Notice { text } => Some((text.clone(), *to)), _ => None }).collect();
-        assert_eq!(msgs.len(), 1);
+        let msgs: Vec<_> = run.events.iter().filter_map(|(e, to)| match e { Ev::Notice { text } if !text.starts_with("+ ") => Some((text.clone(), *to)), _ => None }).collect();
+        assert_eq!(msgs.len(), 1, "one party notice (item finds are each hero's own)");
         assert!(msgs[0].0.starts_with(&run.players[0].name) && msgs[0].0.contains("found a chest") && msgs[0].1.is_none(), "{msgs:?}");
         press_e(&mut run, 0);
         assert_eq!(run.players[0].coins, coins, "a chest pays only once");

@@ -288,11 +288,11 @@ Some attacks **push you away** from the attacker. Every push is a **maximum** di
 
 ## Treasure chests
 
-Some rooms have a **treasure chest** against a wall. Stand next to it and press **E** to open it: **every living hero in the party** gets 8 to 15 coins, and a small notice tells everyone who found it ("X found a chest: +N coins"). Walking into a chest does nothing.
+Some rooms have a **treasure chest** against a wall. Stand next to it and press **E** to open it: **every living hero in the party** gets 8 to 15 coins, and a small notice tells everyone who found it ("X found a chest: +N coins"). A chest may also hold an **item**: each living hero has its own chance (about one in three) to find one for its class, which goes straight into its backpack ("+ Knife" shows only on that hero's screen; see the character window, I). It may be an item you cannot use yet. Walking into a chest does nothing.
 
 About one chest in four is a **mimic**. A mimic stays a closed chest until someone comes within the reach of E (so it never shows an E hint) or hits it. Then it jumps open and attacks. A chest that rattles when you come near is a bad sign.
 
-**Hitting a chest smashes it.** Any blow, arrow, spell or explosion breaks a closed chest, and most of the coins are lost in the cracks: the party gets only a third. So testing chests for mimics with a shot from afar costs you gold, and so does fighting carelessly next to a chest (enemy area attacks and barrel blasts break chests too). A closed chest stops shots, just as a mimic does. Poison does not hurt chests.
+**Hitting a chest smashes it.** Any blow, arrow, spell or explosion breaks a closed chest, and most of the coins are lost in the cracks: the party gets only a third (items can still be found in it). So testing chests for mimics with a shot from afar costs you gold, and so does fighting carelessly next to a chest (enemy area attacks and barrel blasts break chests too). A closed chest stops shots, just as a mimic does. Poison does not hurt chests.
 
 **Sunken chests.** Some deep pools hold a chest on their floor (about one pool in two; never a mimic). From the shore or the surface nothing reaches it: no blow, arrow, spell, blast or dash from above touches it, and you cannot open it. Only a hero who is fully **under water** can press **E** on it (see "Water, lava and chasms"): the Elven Ranger dives for it with Q; every other hero goes under about a second after stepping into deep water and then has only a few seconds of breath left, so be quick. The Woodland has no other chests: its ponds may hold one.
 
