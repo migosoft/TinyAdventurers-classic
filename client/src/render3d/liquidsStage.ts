@@ -45,8 +45,8 @@ import { tilesSeed } from './cover/moss';
 import { TILE } from '../sim/map';
 
 const PAN_SPEED = 12;
-const KEYS: Record<string, Push> = { Digit1: 'chasm', Digit2: 'water', Digit3: 'barrel', Digit4: 'wade' };
-const NAMES: Record<Push, string> = { chasm: 'Push chasm', water: 'Push water', barrel: 'Push barrel', wade: 'Walk in and out' };
+const KEYS: Record<string, Push> = { Digit1: 'chasm', Digit2: 'water', Digit3: 'barrel', Digit4: 'wade', Digit5: 'swim' };
+const NAMES: Record<Push, string> = { chasm: 'Push chasm', water: 'Push water', barrel: 'Push barrel', wade: 'Walk in and out', swim: 'Swim and dive' };
 const NONE_IDS: ReadonlySet<number> = new Set();
 const ALL_VISIBLE = { isVisible: (): boolean => true };
 /**
@@ -78,7 +78,7 @@ export function parseLiquids(search: string): LiquidsOpts {
   const push = q.get('push');
   const slow = Number(q.get('slow') ?? 1);
   return {
-    push: push === 'chasm' || push === 'water' || push === 'barrel' || push === 'wade' ? push : null,
+    push: push === 'chasm' || push === 'water' || push === 'barrel' || push === 'wade' || push === 'swim' ? push : null,
     start: Number.isFinite(t) && t > 0 ? t : 0, pinned: q.has('t') && Number.isFinite(t),
     slow: Number.isFinite(slow) && slow > 0 ? slow : 1,
     models: modelKindOf(q.get('models') ?? ''),
@@ -95,7 +95,7 @@ export function createLiquidsStage(assets: Assets, p: R3dParams, search: string,
   const figures = new Figures3d({ ...galleryInit(), map }, assets.frames, atlasBounds(assets.image, assets.frames));
   // `&at=pool` frames the deep water (#448).
   const cam = { x: opts.pool ? 5.5 : map.w / 2, z: opts.pool ? 6.5 : map.h / 2 + 0.6, pitch: (p.pitch * Math.PI) / 180, yaw: (p.yaw * Math.PI) / 180 };
-  const pushes: Record<Push, number | null> = { chasm: null, water: null, barrel: null, wade: null };
+  const pushes: Record<Push, number | null> = { chasm: null, water: null, barrel: null, wade: null, swim: null };
   if (opts.push) pushes[opts.push] = 1;
   // The kit of a `&models` page, kept across a rebuilt view and ended with the stage.
   const kit: FigureKit | null = opts.models !== null || opts.barrelModel ? createStageKit(assets) : null;
@@ -204,7 +204,7 @@ export function createLiquidsStage(assets: Assets, p: R3dParams, search: string,
       prev = t;
       for (const ev of sc.events) send(ev, t);
       const ents = [...torchEnts, ...sc.ents];
-      label.textContent = `liquids (#324): t ${t.toFixed(2)} s; 1 push into the chasm, 2 into deep water, 3 the barrel, 4 a knight walks into the deep and out; WASD pans`;
+      label.textContent = `liquids (#324): t ${t.toFixed(2)} s; 1 push into the chasm, 2 into deep water, 3 the barrel, 4 a knight walks into the deep and out, 5 a Ranger swims, dives and comes up; WASD pans`;
       c.timer.lap('sim');
       stoneRun.frame(c.view);
       if (!c.view) return 0;

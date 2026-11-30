@@ -6,8 +6,8 @@ import type { PictureEv } from '../run/view';
 import { TILE } from '../sim/map';
 import { drownByte } from '../wire';
 
-export type Push = 'chasm' | 'water' | 'barrel' | 'wade';
-export const PUSHES: readonly Push[] = ['chasm', 'water', 'barrel', 'wade'];
+export type Push = 'chasm' | 'water' | 'barrel' | 'wade' | 'swim';
+export const PUSHES: readonly Push[] = ['chasm', 'water', 'barrel', 'wade', 'swim'];
 /** The ask times of the pushes (s); a push not named is not asked. */
 export type Pushes = Partial<Record<Push, number | null>>;
 export interface LiquidsFrame { ents: EntState[]; events: PictureEv[] }
@@ -33,6 +33,25 @@ const WADER_ID = 105, WADER_X = 5.5, WADER_Y0 = 4.3, WADER_Y1 = 6.3, WADER_SPEED
 /** Seconds the lane takes (there and back), and the second its centre crosses into the deep tile. */
 export const WADE_TIME = (2 * (WADER_Y1 - WADER_Y0)) / WADER_SPEED;
 const WADE_IN = (DEEP_EDGE - WADER_Y0) / WADER_SPEED;
+
+/** The swimmer's lane (#466): a Ranger walks along y 6.5 from the shallows (x 3) into the deep (the deep starts at x 4) to x 5, floats, dives, comes up and walks back out. Seconds from the ask. */
+const SWIMMER_ID = 107, SWIM_Y = 6.5, SWIM_X0 = 3, SWIM_X1 = 5, SWIM_DEEP_X = 4, SWIM_SPEED = 1.5;
+const SWIM_LEG = (SWIM_X1 - SWIM_X0) / SWIM_SPEED;
+/** The second it floats at x 5 (end of the walk in), the dive's start and end, the second it is up again and the lane's length. */
+export const SWIM_IN = SWIM_LEG;
+export const SWIM_DIVE = [SWIM_IN + 1.2, SWIM_IN + 3.2] as const;
+export const SWIM_UP = SWIM_DIVE[1] + 1.2;
+export const SWIM_TIME = SWIM_UP + SWIM_LEG;
+
+/** The swimmer at `s` seconds into its lane (null: at rest on the bank): Ground in the shallows, Swim in the deep, Under while it dives. */
+function swimmerAt(s: number | null, kind: number): EntState {
+  if (s === null || s < 0 || s >= SWIM_TIME) return ent(SWIMMER_ID, kind, SWIM_X0, SWIM_Y, SIDE.Friendly);
+  const walking = s < SWIM_IN || s >= SWIM_UP;
+  const x = s < SWIM_IN ? SWIM_X0 + s * SWIM_SPEED : s < SWIM_UP ? SWIM_X1 : SWIM_X1 - (s - SWIM_UP) * SWIM_SPEED;
+  if (x < SWIM_DEEP_X) return ent(SWIMMER_ID, kind, x, SWIM_Y, SIDE.Friendly, { anim: ANIM.Move, animMs: s * 1000 });
+  const under = s >= SWIM_DIVE[0] && s < SWIM_DIVE[1];
+  return ent(SWIMMER_ID, kind, x, SWIM_Y, SIDE.Friendly, { anim: walking ? ANIM.Move : ANIM.Idle, animMs: s * 1000, aim: s >= SWIM_UP ? Math.PI : 0, drown: drownByte(Math.max(0.1, s - (SWIM_DEEP_X - SWIM_X0) / SWIM_SPEED)), mode: under ? MOVE_MODE.Under : MOVE_MODE.Swim });
+}
 
 /** What the server sends for a creature `t` s in deep water: the stage byte, and the mode (a non-swimmer: Ground, sinking by the clock, then Under). */
 const drowning = (t: number): Pick<EntState, 'drown' | 'mode'> => ({ drown: drownByte(t), mode: t >= CONST.HEAD_UNDER ? MOVE_MODE.Under : MOVE_MODE.Ground });
@@ -111,6 +130,8 @@ function eventsOf(q: Pusher, kind: number, p: number): { at: number; ev: Picture
 export function liquidsScript(t: number, dt: number, pushes: Pushes, as?: number): LiquidsFrame {
   const w = pushes.wade ?? null;
   const ents: EntState[] = [elfAt(t, as ?? KIND.ElvenRanger), knightAt(t, as ?? KIND.Knight), waderAt(w === null ? null : t - w, as ?? KIND.Knight)];
+  const sw = pushes.swim ?? null;
+  ents.push(swimmerAt(sw === null ? null : t - sw, as ?? KIND.ElvenRanger));
   ents.push(ent(CHEST_ID, KIND.Chest, 4.5, 7.5, SIDE.Neutral));   // a sunken chest on the deep pool's floor (#459)
   const events: PictureEv[] = [];
   for (const q of PUSHERS) {

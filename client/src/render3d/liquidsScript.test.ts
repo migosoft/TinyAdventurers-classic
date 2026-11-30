@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ANIM, CONST, FLAG, KIND, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, FLAG, KIND, MOVE_MODE, TILE_ID } from '../generated/defs';
 import { TILE } from '../sim/map';
 import { liquidsMap } from './liquidsMap';
 import { drownOf } from '../wire';
-import { liquidsScript, WADE_TIME, type Pushes } from './liquidsScript';
+import { liquidsScript, SWIM_DIVE, SWIM_IN, SWIM_TIME, SWIM_UP, WADE_TIME, type Pushes } from './liquidsScript';
 
 const none: Pushes = { chasm: null, water: null, barrel: null };
 const map = liquidsMap();
@@ -99,6 +99,31 @@ describe('liquidsScript', () => {
     expect(drownOf(knight(1 + WADE_TIME + 0.1).drown ?? 0)).toBeNull();
   });
 
+  it('sends a swimming Ranger Ground on the bank, Swim at the surface, Under in the dive, Swim again, Ground on the bank (#466)', () => {
+    const pushes = { ...none, swim: 1 };
+    const ranger = (t: number) => liquidsScript(t, 0.016, pushes).ents.find((e) => e.id === 107)!;
+    const modeAt = (s: number) => ranger(1 + s).mode;
+    expect(ranger(0.5).mode).toBe(MOVE_MODE.Ground);
+    expect(modeAt(0)).toBe(MOVE_MODE.Ground);
+    expect(modeAt(SWIM_IN + 0.1)).toBe(MOVE_MODE.Swim);
+    expect(modeAt(SWIM_DIVE[0] + 0.1)).toBe(MOVE_MODE.Under);
+    expect(modeAt(SWIM_DIVE[1] - 0.1)).toBe(MOVE_MODE.Under);
+    expect(modeAt(SWIM_UP + 0.1)).toBe(MOVE_MODE.Swim);
+    expect(tileOf(ranger(1 + SWIM_IN + 0.1))).toBe(TILE_ID.DeepWater);
+    expect(modeAt(SWIM_TIME + 0.1)).toBe(MOVE_MODE.Ground);
+    expect(tileOf(ranger(1 + SWIM_TIME + 0.1))).toBe(TILE_ID.ShallowWater);
+  });
+
+  it('sends the key-4 knight Ground while it sinks and Under once drown passes HEAD_UNDER (#466)', () => {
+    const pushes = { ...none, wade: 1 };
+    const knight = (t: number) => liquidsScript(t, 0.016, pushes).ents.find((e) => e.id === 105)!;
+    for (let t = 1; t < 1 + WADE_TIME; t += 0.02) {
+      const k = knight(t), d = drownOf(k.drown ?? 0);
+      if (d && Math.abs(d.t - CONST.HEAD_UNDER) < 0.06) continue;   // the byte rounds to a tenth of a second
+      expect(k.mode, `t ${t}`).toBe(d && d.t >= CONST.HEAD_UNDER ? MOVE_MODE.Under : MOVE_MODE.Ground);
+    }
+  });
+
   it('rolls a barrel in and shows its fall anim', () => {
     const pushes = { ...none, barrel: 1 };
     const b = liquidsScript(1.35 + 0.2, 0.016, pushes).ents.find((e) => e.id === BARREL)!;
@@ -130,7 +155,7 @@ describe('liquidsScript', () => {
     const pushes: Pushes = { chasm: 1, water: 2, barrel: 3 };
     for (const kind of [KIND.Ghost, KIND.Shade]) {
       const roles = liquidsScript(0, 0.016, pushes, kind).ents.filter((e) => e.id !== BARREL && e.id !== CHEST);
-      expect(roles).toHaveLength(5);
+      expect(roles).toHaveLength(6);
       expect(roles.every((e) => (e.flags & FLAG.INCORPOREAL) !== 0), String(kind)).toBe(true);
       expect(liquidsScript(0, 0.016, pushes, kind).ents.find((e) => e.id === BARREL)!.flags & FLAG.INCORPOREAL).toBe(0);
     }
@@ -141,7 +166,7 @@ describe('liquidsScript', () => {
 
   it('without `as` plays the same script as before (imps, the elf and the knight)', () => {
     const pushes: Pushes = { chasm: 1, water: 2, barrel: 3 };
-    expect(liquidsScript(0, 0.016, none).ents.map((e) => e.kind)).toEqual([KIND.ElvenRanger, KIND.Knight, KIND.Knight, KIND.Chest, KIND.Imp, KIND.Imp, KIND.Barrel]);
+    expect(liquidsScript(0, 0.016, none).ents.map((e) => e.kind)).toEqual([KIND.ElvenRanger, KIND.Knight, KIND.Knight, KIND.ElvenRanger, KIND.Chest, KIND.Imp, KIND.Imp, KIND.Barrel]);
     for (const t of [0, 1.4, 2.4, 4.5]) {
       expect(JSON.stringify(liquidsScript(t, 0.016, pushes, undefined))).toBe(JSON.stringify(liquidsScript(t, 0.016, pushes)));
     }

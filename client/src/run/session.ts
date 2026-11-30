@@ -491,7 +491,7 @@ export class RunSession {
     });
   }
 
-  /** The heights the use reach measures with (#459): the hero's by its head, a sunken object's by its tile, a creature's by its drown byte. */
+  /** The heights the use reach measures with (#459): the hero's by its head, a sunken object's by its tile, a creature's by its movement mode (Under). */
   private useHeights(): UseHeights {
     const under = CONST.UNDER_DEPTH;
     return {
