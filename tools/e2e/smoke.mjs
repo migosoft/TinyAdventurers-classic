@@ -303,20 +303,20 @@ try {
 
   // Bob leaves the run and deletes his account by typing the password (it contains
   // w, a, s, d, e: game keys must not be swallowed outside the game).
-  // The run window (I, #461/#205): Bob takes off his worn ranged weapon in the run; it stays in the window's backpack,
+  // The run window (I, #461/#205): Bob takes off his worn melee weapon in the run; it stays in the window's backpack,
   // a click with the window open starts no attack, Escape closes the window (not the menu), and the hub shows it banked.
-  let bobRanged = null;
+  let bobMelee = null;
   if (!noChunk) {
     await p2.keyboard.press('i');
-    await p2.waitForSelector('.run-window:not(.hidden) .ui-slot[data-slot="Ranged"]', { timeout: 5000 }).catch(() => errors.push('Bob: I opened no run window on the Equipment tab'));
-    bobRanged = await p2.evaluate(() => (document.querySelector('.run-window .ui-slot[data-slot="Ranged"] .box small') ? null : 'worn')); // an empty slot shows <small>
-    if (!bobRanged) errors.push('Bob: no ranged weapon worn in the run window');
+    await p2.waitForSelector('.run-window:not(.hidden) .ui-slot[data-slot="Melee"]', { timeout: 5000 }).catch(() => errors.push('Bob: I opened no run window on the Equipment tab'));
+    bobMelee = await p2.evaluate(() => (document.querySelector('.run-window .ui-slot[data-slot="Melee"] .box small') ? null : 'worn')); // an empty slot shows <small>
+    if (!bobMelee) errors.push('Bob: no melee weapon worn in the run window');
     else {
       const count = () => p2.locator('.run-window .ui-baggrid .ui-cell[data-item]').count();
       const before = await count();
-      await p2.click('.run-window .ui-slot[data-slot="Ranged"]');
-      await p2.waitForFunction((n) => document.querySelectorAll('.run-window .ui-baggrid .ui-cell[data-item]').length === n + 1 && !!document.querySelector('.run-window .ui-slot[data-slot="Ranged"] .box small'), before, { timeout: 5000 })
-        .catch(() => errors.push('Bob: taking off the ranged weapon in the run did not put it in the window backpack'));
+      await p2.click('.run-window .ui-slot[data-slot="Melee"]');
+      await p2.waitForFunction((n) => document.querySelectorAll('.run-window .ui-baggrid .ui-cell[data-item]').length === n + 1 && !!document.querySelector('.run-window .ui-slot[data-slot="Melee"] .box small'), before, { timeout: 5000 })
+        .catch(() => errors.push('Bob: taking off the melee weapon in the run did not put it in the window backpack'));
       await p2.screenshot({ path: `${out}/9-run-window.png` });
     }
     // A click with the window open belongs to the window: the primary ability stays ready.
@@ -331,12 +331,12 @@ try {
     await p2.keyboard.press('Escape');
     await p2.click('text=Leave dungeon');
     await p2.click('#to-hub');
-    if (bobRanged) {
+    if (bobMelee) {
       await p2.click('[data-tab="equipment"]');
       await p2.waitForSelector('.ui-equip');
-      const empty = await p2.evaluate(() => !!document.querySelector('.ui-slot[data-slot="Ranged"] .box small'));
-      if (!empty || !(await p2.locator('.ui-baggrid .ui-cell[data-item]').count())) errors.push('Bob: the hub does not show the ranged weapon banked in the inventory with the Ranged slot empty');
-      else console.log('run window: the ranged weapon taken off in the run is banked in the inventory');
+      const empty = await p2.evaluate(() => !!document.querySelector('.ui-slot[data-slot="Melee"] .box small'));
+      if (!empty || !(await p2.locator('.ui-baggrid .ui-cell[data-item]').count())) errors.push('Bob: the hub does not show the melee weapon banked in the inventory with the Melee slot empty');
+      else console.log('run window: the melee weapon taken off in the run is banked in the inventory');
     }
     await p2.click('#to-roster');
     await p2.click('#delete-account');
