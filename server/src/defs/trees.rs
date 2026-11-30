@@ -311,6 +311,18 @@ mod tests {
     use crate::defs::abilities as ab;
 
     #[test]
+    fn check_buy_names_what_blocks_the_node() {
+        let (w, ok) = (ClassId::Wizard, Attributes::new(10, 10, 10, 18, 10, 10));
+        assert_eq!(check_buy(w, &[], NodeId::PU5, &ok), Err("That node is not in your tree."));
+        assert_eq!(check_buy(w, &[], NodeId::W0, &ok), Err("You already have that node."));
+        assert_eq!(check_buy(w, &[NodeId::WA2], NodeId::WA2, &ok), Err("You already have that node."));
+        assert_eq!(check_buy(w, &[], NodeId::WA3, &ok), Err("Buy a neighbouring node first."));
+        assert_eq!(check_buy(w, &[], NodeId::WA2, &Attributes::new(10, 10, 10, 14, 10, 10)), Err("A requirement of that node is not met."));
+        assert_eq!(check_buy(w, &[], NodeId::WA2, &ok), Ok(()));
+        assert_eq!(check_buy(w, &[NodeId::WA2], NodeId::WA3, &ok), Ok(()));
+    }
+
+    #[test]
     fn only_radiant_is_a_magic_node() {
         for id in NodeId::ALL {
             assert_eq!(def(id).magical, id == NodeId::PU5, "{id:?}");
