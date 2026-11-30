@@ -9,7 +9,7 @@ const none: Pushes = { chasm: null, water: null, barrel: null };
 const map = liquidsMap();
 const tileOf = (e: { x: number; y: number }): number => map.get(Math.floor(e.x / TILE), Math.floor(e.y / TILE));
 const kindOf = (t: number, kind: number) => liquidsScript(t, 0.016, none).ents.filter((e) => e.kind === kind);
-const IMP_CHASM = 102, IMP_WATER = 103, BARREL = 104;
+const IMP_CHASM = 102, IMP_WATER = 103, BARREL = 104, CHEST = 106;
 
 describe('liquidsMap', () => {
   it('is 18 x 12 with the three dips', () => {
@@ -117,8 +117,9 @@ describe('liquidsScript', () => {
       const plain = liquidsScript(t, 0.016, pushes);
       const as = liquidsScript(t, 0.016, pushes, KIND.Stag);
       expect(as.ents.map((e) => e.id)).toEqual(plain.ents.map((e) => e.id));
-      expect(as.ents.filter((e) => e.id !== BARREL).every((e) => e.kind === KIND.Stag)).toBe(true);
+      expect(as.ents.filter((e) => e.id !== BARREL && e.id !== CHEST).every((e) => e.kind === KIND.Stag)).toBe(true);
       expect(as.ents.find((e) => e.id === BARREL)!.kind).toBe(KIND.Barrel);
+      expect(as.ents.find((e) => e.id === CHEST)!.kind).toBe(KIND.Chest);
       expect(as.events.map((e) => ('id' in e ? e.id : -1))).toEqual(plain.events.map((e) => ('id' in e ? e.id : -1)));
     }
     const ev = liquidsScript(1.35 + CONST.FALL_TIME, 0.05, { ...none, chasm: 1 }, KIND.Boar).events.find((e) => e.t === 'Died') as { kind: number; id: number };
@@ -128,7 +129,7 @@ describe('liquidsScript', () => {
   it('marks every role INCORPOREAL when the kind floats (the Ghost, the Shade), and no other kind', () => {
     const pushes: Pushes = { chasm: 1, water: 2, barrel: 3 };
     for (const kind of [KIND.Ghost, KIND.Shade]) {
-      const roles = liquidsScript(0, 0.016, pushes, kind).ents.filter((e) => e.id !== BARREL);
+      const roles = liquidsScript(0, 0.016, pushes, kind).ents.filter((e) => e.id !== BARREL && e.id !== CHEST);
       expect(roles).toHaveLength(5);
       expect(roles.every((e) => (e.flags & FLAG.INCORPOREAL) !== 0), String(kind)).toBe(true);
       expect(liquidsScript(0, 0.016, pushes, kind).ents.find((e) => e.id === BARREL)!.flags & FLAG.INCORPOREAL).toBe(0);
@@ -140,7 +141,7 @@ describe('liquidsScript', () => {
 
   it('without `as` plays the same script as before (imps, the elf and the knight)', () => {
     const pushes: Pushes = { chasm: 1, water: 2, barrel: 3 };
-    expect(liquidsScript(0, 0.016, none).ents.map((e) => e.kind)).toEqual([KIND.ElvenRanger, KIND.Knight, KIND.Knight, KIND.Imp, KIND.Imp, KIND.Barrel]);
+    expect(liquidsScript(0, 0.016, none).ents.map((e) => e.kind)).toEqual([KIND.ElvenRanger, KIND.Knight, KIND.Knight, KIND.Chest, KIND.Imp, KIND.Imp, KIND.Barrel]);
     for (const t of [0, 1.4, 2.4, 4.5]) {
       expect(JSON.stringify(liquidsScript(t, 0.016, pushes, undefined))).toBe(JSON.stringify(liquidsScript(t, 0.016, pushes)));
     }

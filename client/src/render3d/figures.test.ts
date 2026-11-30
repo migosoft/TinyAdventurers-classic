@@ -1331,6 +1331,17 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     expect(model.openers[0].mid, 'mid').toBeCloseTo(dryModel.openers[0].mid + bed, 6);
   });
 
+  it('stands a chest model on the bed of the deep water (#459), and on the floor elsewhere', () => {
+    const chest = (tx: number, tz: number) => ent(31, KIND.Chest, at2(tx, tz, { side: SIDE.Neutral }));
+    const deep = dipFigs().frame(frame([chest(3, 1)]), cam(), look({ kit, ...all }));
+    const dry = dipFigs().frame(frame([chest(8, 5)]), cam(), look({ kit, ...all }));
+    const bed = bedAt(dm, 3.5, 1.5);
+    expect(bed).toBeLessThan(-0.3);
+    expect(deep.models.length).toBe(1);
+    expect(deep.models[0].lift / Math.cos(Math.PI / 4), 'world height after the stretch').toBeCloseTo(bed, 6);
+    expect(dry.models[0].lift).toBeCloseTo(0, 6);
+  });
+
   it('gives a wading model figure the same foot and hand offsets as its card (R8)', () => {
     const e = (tx: number, tz: number) => ent(10, KIND.Barbarian, at2(tx, tz));
     const bed = bedAt(dm, 1.5, 1.5);

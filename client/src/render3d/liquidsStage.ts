@@ -177,7 +177,7 @@ export function createLiquidsStage(assets: Assets, p: R3dParams, search: string,
       }
       const game = c.params.light === 'game';
       const ambient = game ? dungeonAmbient(c.params.amb) : WORK_AMBIENT;
-      const look = { ambient, dark: c.params.dark, oval: 1, ...(kit ? { models: { kit, is: (e: EntState) => opts.models !== null || e.kind === KIND.Barrel } } : {}) };
+      const look = { ambient, dark: c.params.dark, oval: 1, ...(kit ? { models: { kit, is: (e: EntState) => opts.models !== null || e.kind === KIND.Barrel || e.kind === KIND.Chest } } : {}) };
       // A pinned page plays the seconds before its clock once, then holds still.
       let fdt = dt;
       const fp = footprint(cam, c.plan.halfW, c.plan.halfH);

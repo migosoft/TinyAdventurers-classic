@@ -17,7 +17,7 @@ export const SLIDE_TIME = 0.35;
 export const BACK_TIME = 3.2;
 const EPS = 1e-9;
 
-const ELF_ID = 100, KNIGHT_ID = 101;
+const ELF_ID = 100, KNIGHT_ID = 101, CHEST_ID = 106;
 /** The speed of the walkers in tiles per second. */
 const ELF_SPEED = 2, KNIGHT_SPEED = 1.5;
 /** The elf wades up and down the U round the deep: its corners in tiles (all shallow cells). */
@@ -108,6 +108,7 @@ function eventsOf(q: Pusher, kind: number, p: number): { at: number; ev: Picture
 export function liquidsScript(t: number, dt: number, pushes: Pushes, as?: number): LiquidsFrame {
   const w = pushes.wade ?? null;
   const ents: EntState[] = [elfAt(t, as ?? KIND.ElvenRanger), knightAt(t, as ?? KIND.Knight), waderAt(w === null ? null : t - w, as ?? KIND.Knight)];
+  ents.push(ent(CHEST_ID, KIND.Chest, 4.5, 7.5, SIDE.Neutral));   // a sunken chest on the deep pool's floor (#459)
   const events: PictureEv[] = [];
   for (const q of PUSHERS) {
     const p = pushes[q.push] ?? null;
