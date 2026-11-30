@@ -480,10 +480,6 @@ export class RunSession {
     });
   }
 
-  /**
-   * Whether a monster on the ground (not an ally) or a closed chest is within the hero's
-   * reach (server `melee_target`): in melee a ranged ability falls back or is blocked.
-   */
   /** The heights the use reach measures with (#459): the hero's by its head, a sunken object's by its tile, a creature's by its drown byte. */
   private useHeights(): UseHeights {
     const under = CONST.UNDER_DEPTH;
@@ -493,6 +489,10 @@ export class RunSession {
     };
   }
 
+  /**
+   * Whether a monster on the ground (not an ally) or a closed chest is within the hero's
+   * reach (server `melee_target`): in melee a ranged ability falls back or is blocked.
+   */
   private inMelee(x: number, y: number): boolean {
     const reach = this.runInfo.fallback.range;
     for (const e of this.ents.values()) {

@@ -1572,11 +1572,12 @@ mod tests {
                 assert!(d.spawns.iter().all(|s| Map::tile_of(s.pos) != (x, y)), "seed {seed}: enemy on a chest");
             }
             // Sunken chests (#459): deep water with deep water all around, never a mimic, never in the start room, boss hall or cove, one per pool at most.
-            let sunken: Vec<(i32, i32)> = d.chests.iter().filter(|c| d.map.tile_at(c.pos) == Tile::DeepWater as u8).map(|c| Map::tile_of(c.pos)).collect();
+            let sunken_chests: Vec<_> = d.chests.iter().filter(|c| d.map.tile_at(c.pos) == Tile::DeepWater as u8).collect();
+            let sunken: Vec<(i32, i32)> = sunken_chests.iter().map(|c| Map::tile_of(c.pos)).collect();
             assert_eq!(sunken.len() + d.chests.iter().filter(|c| d.map.tile_at(c.pos) == Tile::Floor as u8).count(), d.chests.len(), "seed {seed}: chest on neither floor nor deep water");
+            assert!(sunken_chests.iter().all(|c| !c.mimic), "seed {seed}: sunken mimic");
             for &(x, y) in &sunken {
                 assert!([(0, 1), (0, -1), (1, 0), (-1, 0)].iter().all(|(dx, dy)| d.map.get(x + dx, y + dy) == Tile::DeepWater as u8), "seed {seed}: sunken chest under the shore");
-                assert!(d.chests.iter().all(|c| Map::tile_of(c.pos) != (x, y) || !c.mimic), "seed {seed}: sunken mimic");
                 assert!(d.rooms.iter().all(|r| !matches!(r.kind, RoomKind::Start | RoomKind::Boss | RoomKind::Cove) || !r.rect.contains_tile(x, y)), "seed {seed}: sunken chest in a special room");
             }
             let pools = super::super::water::deep_bodies(&d.map);

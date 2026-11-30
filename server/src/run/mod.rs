@@ -2084,8 +2084,8 @@ pub mod tests {
         // 2026-11-28, wider shallows (#448): the lich's (second) and dragon's (third) dungeons are water dungeons whose pools changed (old 9158270328425899040, 10680021631323931416). Re-recorded once, on purpose.
         // 2026-11-28, deep cores (#448): the pools now keep a deep core; the lich's (second) and dragon's (third) values moved again (2516629471373438529 to 16255856733048739777, 16950142130191230015 to 12978903233366606015). Re-recorded once, on purpose.
         // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and every entity id shifts. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 300 steps for the fire demon (first), the dragon (third) and the ice demon (fourth): only ids and the boss's place in `run.monsters` changed. The lich's (second) differs for one reason: at its start one disciple moves 8 px from (1040, 2032) to (1048, 2024), onto free ground (its ring spot straddled the wall column x = 64, a blocking tile under its box, and `appear` moves every servant to the nearest free spot), and the fight follows from there. Re-recorded once, on purpose.
-        // 2026-11-30, sunken chests (#459): the lich's (second) and dragon's (third) water dungeons now hold chests under water . Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old values come back. Re-recorded once, on purpose.
-assert_eq!(got, vec![16266686038393862372, 16836306766060227821, 18368204220063915694, 13486962179039153422]);
+        // 2026-11-30, sunken chests (#459): the lich's (second) and dragon's (third) water dungeons now hold chests under water (old 7693247694990785212, 9994089297518625044). Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old values come back. Re-recorded once, on purpose.
+        assert_eq!(got, vec![16266686038393862372, 16836306766060227821, 18368204220063915694, 13486962179039153422]);
     }
 
     #[test]
@@ -2114,7 +2114,7 @@ assert_eq!(got, vec![16266686038393862372, 16836306766060227821, 183682042200639
         // 2026-11-28, deep cores (#448): the pools now keep a deep core; the lich's (second) and dragon's (third) values moved again (2516629471373438529 to 16255856733048739777, 16950142130191230015 to 12978903233366606015). Re-recorded once, on purpose.
         // 2026-11-29, the party starts the hall (#162): same re-recording as in the test without the log.
         // 2026-11-30, sunken chests (#459): same re-recording as in the test without the log.
-assert_eq!(got, vec![16266686038393862372, 16836306766060227821, 18368204220063915694, 13486962179039153422]);
+        assert_eq!(got, vec![16266686038393862372, 16836306766060227821, 18368204220063915694, 13486962179039153422]);
     }
 
     /// The dragon's behaviour over a whole flight (#379): with today's timings the first flight starts at 10 s
@@ -2160,7 +2160,7 @@ assert_eq!(got, vec![16266686038393862372, 16836306766060227821, 183682042200639
         // 2026-11-28, wider shallows (#448): the dragon's dungeon has bigger pools; the flight is unchanged (the asserts above). Old 8766253933822080779. Re-recorded once, on purpose.
         // 2026-11-28, deep cores (#448): the pools keep a deep core; the flight is unchanged. 2061272295453902320 to 8668000233150697117. Re-recorded once, on purpose.
         // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and the entity ids shift. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 1100 steps, so only ids and the boss's later spawn (and its place in `run.monsters`) changed. The flight is unchanged (the asserts above). Re-recorded once, on purpose.
-        // 2026-11-30, sunken chests (#459): the dragon's water dungeon holds a chest under water; the flight is unchanged. Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old value comes back. Re-recorded once, on purpose.
+        // 2026-11-30, sunken chests (#459): the dragon's water dungeon holds a chest under water; the flight is unchanged. Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old value comes back (old 17407654229986555964). Re-recorded once, on purpose.
         assert_eq!(got, [1028813274094790993, 1028813274094790993]); // log off, log on: the same value
     }
 

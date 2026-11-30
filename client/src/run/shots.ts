@@ -195,7 +195,8 @@ export class Shots {
     for (const e of ents.values()) {
       if (e.flags & FLAG.DEAD || c.hit.has(e.id)) continue;
       // An opened chest lets shots pass, so does a sunken one (#459); a closed one stops them (server `stops_shots`).
-      if (e.kind === KIND.Chest && (e.anim !== 0 || onDeepWater(map, e.x, e.y))) continue;
+      if (e.kind === KIND.Chest && e.anim !== 0) continue;
+      if ((e.kind === KIND.Chest || e.kind === KIND.Barrel) && onDeepWater(map, e.x, e.y)) continue;
       // Neutral and recruited creatures are not targets of a hero's shot.
       if (shotPassesThrough(e)) continue;
       const air = (e.flags & FLAG.AIRBORNE) !== 0;
