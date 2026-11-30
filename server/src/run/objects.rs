@@ -251,13 +251,16 @@ pub fn use_object(run: &mut Run, pi: usize) {
         return;
     }
     let at = run.players[pi].pos();
+    let hero_h = run.creature_height(super::effects::Creature::Player(pi));
     let near = run
         .objects
         .iter()
         .enumerate()
-        .filter(|(_, o)| !o.gone && (matches!(&o.state, ObjState::Barrel(b) if b.sinking.is_none()) || matches!(o.state, ObjState::Torch { .. })))
+        .filter(|(_, o)| {
+            !o.gone && (matches!(&o.state, ObjState::Barrel(b) if b.sinking.is_none()) || matches!(o.state, ObjState::Torch { .. } | ObjState::Chest { opened: None }))
+        })
         .map(|(i, o)| (i, o.pos.dist(at) - o.radius - PLAYER_RADIUS))
-        .filter(|&(_, gap)| gap <= USE_REACH)
+        .filter(|&(i, gap)| in_use_reach(gap, run.object_height(i) - hero_h))
         .min_by(|a, b| a.1.total_cmp(&b.1));
     if let Some((oi, _)) = near {
         match run.objects[oi].state {
@@ -266,9 +269,20 @@ pub fn use_object(run: &mut Run, pi: usize) {
                 push_barrel(run, oi, at, str)
             }
             ObjState::Torch { light, .. } => set_torch(run, oi, !light_on(run, light)),
-            ObjState::Chest { .. } | ObjState::Crystal { .. } => {}
+            ObjState::Chest { .. } => open_chest(run, oi, pi),
+            ObjState::Crystal { .. } => {}
         }
     }
+}
+
+/// Opens a closed chest: coins for every living hero and a notice for the party.
+pub fn open_chest(run: &mut Run, oi: usize, pi: usize) {
+    let pos = run.objects[oi].pos;
+    run.objects[oi].state = ObjState::Chest { opened: Some(run.time) };
+    let coins = rand::RngExt::random_range(&mut run.rng, crate::defs::progression::CHEST_COINS);
+    run.give_coins(pos, coins);
+    let text = format!("{} found a chest: +{coins} coins", run.players[pi].name);
+    run.event(Ev::Msg { text }, None);
 }
 
 /// Slides a barrel straight away from `from`: `BARREL_PUSH` px by a hero of
@@ -949,8 +963,8 @@ mod tests {
         let coins = run.players[0].coins;
         run.players[0].mv.x = pos.x;
         run.players[0].mv.y = pos.y;
-        run.step();
-        assert_eq!(run.players[0].coins, coins, "touching the remains pays nothing");
+        use_object(&mut run, 0);
+        assert_eq!(run.players[0].coins, coins, "E at the remains pays nothing");
         assert!(run.objects.iter().all(|o| o.id != id), "and it is gone");
     }
 

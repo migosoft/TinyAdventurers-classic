@@ -203,6 +203,7 @@ export const CONST = {
   "TICK_HZ": 60.0,
   "TILE": 16.0,
   "TORCH_RADIUS": 4.0,
+  "UNDER_DEPTH": 16.0,
   "UNDER_SPEED": 0.35,
   "USE_REACH": 6.0,
   "VOLLEY_ARROWS": 3,
