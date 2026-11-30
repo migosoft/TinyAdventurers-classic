@@ -62,7 +62,7 @@ The keys sit in the same place on every keyboard layout: on a German (QWERTZ) ke
 
 The **Settings** view of the Esc menu has a checkbox for each switch: the rules log (L), its calculation lines (Shift+L) and the network stats (F3), and the **Quality** choice (see above). The keys and the checkboxes always agree.
 
-On the screen, the **E** hint is a small gold key cap that floats over the thing you can use (a barrel or a torch, a sleeping teammate with the word "Wake", the neutral knight with the word "Talk"; chests open when you walk into them). A **critical hit** shows as a big gold number. Messages come in two kinds: story messages in the middle of the screen (a force field, a teammate leaving the dungeon) and small notices (such as "You have fallen").
+On the screen, the **E** hint is a small gold key cap that floats over the thing you can use (a barrel or a torch, a sleeping teammate with the word "Wake", the neutral knight with the word "Talk", a closed treasure chest). A **critical hit** shows as a big gold number. Messages come in two kinds: story messages in the middle of the screen (a force field, a teammate leaving the dungeon) and small notices (such as "You have fallen").
 
 ## The heroes
 
@@ -196,7 +196,7 @@ Enemies, bosses and animals do not see all round. A creature **sees in a cone in
 
 The host can pick the **Woodland** in the lobby instead of the dungeon. It is a long **forest road** under open sky: it is **daylight**, so nothing is dark and you see as far as your field of vision reaches. Beyond that the forest is still drawn, only **hazy** (pale and a little washed out, never darker; the edge of your sight fades in softly, and a tree you can see is never hazy), but any creature out there stays hidden until it comes into your sight. Trees and bushes cast **shadows** on the ground, and each run's sun starts at a different place in the sky and slowly moves across it during the run, so the shadows turn and change length with it. Dark cloud shadows drift over the ground, and bees and butterflies fly about (cloud shadows, bees and butterflies are only for looks).
 
-- **The goal:** follow the road from the left to the far **clearing at the road's end**. As soon as one living hero stands in it, the party wins, and every hero still alive earns **150 XP** (a first guess). There is no boss and no treasure. If the whole party falls, the run is lost.
+- **The goal:** follow the road from the left to the far **clearing at the road's end**. As soon as one living hero stands in it, the party wins, and every hero still alive earns **150 XP** (a first guess). There is no boss, and the only treasure is a chest that may lie on the bottom of a pond (only a diver can open it). If the whole party falls, the run is lost.
 - **The road** winds through a wide strip of open meadow, with small clumps of bushes and only a tree here and there; further back on both sides the trees stand in groves with grass between them, and behind them a thick wall of undergrowth (you cannot walk through the thicket). The party starts at the left end of its stretch of road. The road and the forest go on beyond both ends, but an **invisible wall** stops you there (your shots and your sight pass it; nothing lives beyond it). Small clearings open among the trees to the side of the road. Bushes and tufts of grass rustle and shake when a hero or a creature pushes through them (only for looks).
 - **Trees block sight and shots.** Every trunk stops you and your dash (ghosts and shades slip through), and works like a pillar: **arrows and spells stop at it, and you cannot see what stands behind it**. The ground behind a trunk is only hazy (clear at the trunk, hazier the further behind it), so you can still see the grass, but an enemy or animal there stays hidden until you step aside. Trees keep well clear of the road, so you can walk it freely. The wood has leafy trees, firs and, here and there by the road, a dead tree without leaves: it blocks like any other tree. When you stand behind a tree's crown, the leaves in front of your hero thin out in a soft, speckled disc so you can still see yourself, also where several crowns overlap (the trunk stays solid).
 - **The thick forest at the edge** blocks your movement and your sight: creatures beyond it stay hidden, though its ground shows hazy.
@@ -227,7 +227,7 @@ Every nymph's cove is home to 15 wild animals: a boar, a stag, three deer and te
 | Orc warrior | Tough melee fighter, hits hard and **knocks you back**. |
 | Orc archer | Tough archer. |
 | Necromancer | Casts **Shadow Bolts** (green) and casts **Raise Dead**: after a short wind-up (0.7 s) it raises **two** skeletons or skeleton archers around itself, about every 7 seconds, up to **four alive** at a time. Kill the necromancer and all of its minions crumble. |
-| Mimic | Looks exactly like a treasure chest. Walk up to it (or hit it) and its lid flies open: it turns to face you, **hops after you** and bites. It stops chasing when you get out of sight and waits where it was found. Worth 25 coins. |
+| Mimic | Looks exactly like a treasure chest. Come within the reach of E (or hit it) and its lid flies open: it turns to face you, **hops after you** and bites. It stops chasing when you get out of sight and waits where it was found. Worth 25 coins. |
 
 **Enemy archers do not aim perfectly.** Their arrows arc like yours and scatter around you: the farther away and the clumsier the archer (Dexterity), the wider the spread. Clever archers would correct after each miss and shoot closer and closer, and the very cleverest would also **aim ahead of you when you move**. A shot that flies over or lands short of you does not need dodging.
 
@@ -287,11 +287,13 @@ Some attacks **push you away** from the attacker. Every push is a **maximum** di
 
 ## Treasure chests
 
-Some rooms have a **treasure chest** against a wall. Walk into it to open it: **every living hero in the party** gets 8 to 15 coins.
+Some rooms have a **treasure chest** against a wall. Stand next to it and press **E** to open it: **every living hero in the party** gets 8 to 15 coins, and a small notice tells everyone who found it ("X found a chest: +N coins"). Walking into a chest does nothing.
 
-About one chest in four is a **mimic**. A mimic stays a closed chest until someone comes close or hits it. Then it jumps open and attacks. A chest that rattles when you come near is a bad sign.
+About one chest in four is a **mimic**. A mimic stays a closed chest until someone comes within the reach of E (so it never shows an E hint) or hits it. Then it jumps open and attacks. A chest that rattles when you come near is a bad sign.
 
 **Hitting a chest smashes it.** Any blow, arrow, spell or explosion breaks a closed chest, and most of the coins are lost in the cracks: the party gets only a third. So testing chests for mimics with a shot from afar costs you gold, and so does fighting carelessly next to a chest (enemy area attacks and barrel blasts break chests too). A closed chest stops shots, just as a mimic does. Poison does not hurt chests.
+
+**Sunken chests.** Some deep pools hold a chest on their floor (about one pool in two; never a mimic). From the shore or the surface nothing reaches it: no blow, arrow, spell, blast or dash from above touches it, and you cannot open it. Only a hero who is fully **under water** can press **E** on it (see "Water, lava and chasms"): the Elven Ranger dives for it with Q; every other hero goes under about a second after stepping into deep water and then has only a few seconds of breath left, so be quick. The Woodland has no other chests: its ponds may hold one.
 
 ## Explosive barrels
 
@@ -344,7 +346,7 @@ Some rooms and halls hold terrain. **Chasms** appear in every dungeon. **Water**
 | Terrain | What happens |
 |---|---|
 | Shallow water (the light rim of a pool) | Slows everyone down, heroes and enemies alike. |
-| Deep water (the dark centre) | You can walk in, but you are **drowning**: you can only move (no abilities, no attacks, no using things), and you are slowed to half the shallow-water speed **the moment you step in**. After about a second you are fully under. When your **breath** runs out you drown ("X drowned"). Step out into shallow water or onto the floor and your breath is full again at once. A thin light-blue **breath bar** under your HP bar shows the air left while you are in deep water, and pulses red when it is nearly gone (a higher CON gives a longer breath). Walking, a dash that ends in it, or a knock all start it. The **Elven Ranger swims** instead: see below. |
+| Deep water (the dark centre) | You can walk in, but you are **drowning**: you can only move (no abilities, no attacks; you can use things only once you are fully under, which is how a chest on the pool's floor is opened), and you are slowed to half the shallow-water speed **the moment you step in**. After about a second you are fully under. When your **breath** runs out you drown ("X drowned"). Step out into shallow water or onto the floor and your breath is full again at once. A thin light-blue **breath bar** under your HP bar shows the air left while you are in deep water, and pulses red when it is nearly gone (a higher CON gives a longer breath). Walking, a dash that ends in it, or a knock all start it. The **Elven Ranger swims** instead: see below. |
 | Chasm | Step in, or get **knocked** in, and you **fall to your death** ("X fell into the abyss"). Every chasm across a room leaves a bridge of floor. |
 | Lava | You can walk in, but it slows you a lot and **burns for 20 damage a second**, and it sets you **burning** (see Status effects). |
 

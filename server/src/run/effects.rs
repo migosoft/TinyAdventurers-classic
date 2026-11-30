@@ -784,15 +784,16 @@ impl Run {
     /// E next to a teammate with a `wakes_on_use` effect (asleep) ends those
     /// effects. True when someone was woken; waking beats using an object.
     pub fn wake_teammate(&mut self, pi: usize) -> bool {
-        use crate::defs::{classes::PLAYER_RADIUS, objects::USE_REACH};
+        use crate::defs::{classes::PLAYER_RADIUS, objects::in_use_reach};
         let at = self.players[pi].pos();
+        let h = self.creature_height(Creature::Player(pi));
         let near = self
             .players
             .iter()
             .enumerate()
             .filter(|&(qi, q)| qi != pi && q.alive && q.effects.present_kinds().into_iter().any(|k| def(k).wakes_on_use))
             .map(|(qi, q)| (qi, q.pos().dist(at) - 2.0 * PLAYER_RADIUS))
-            .filter(|&(_, gap)| gap <= USE_REACH)
+            .filter(|&(qi, gap)| in_use_reach(gap, self.creature_height(Creature::Player(qi)) - h))
             .min_by(|a, b| a.1.total_cmp(&b.1));
         let Some((qi, _)) = near else { return false };
         for k in self.players[qi].effects.present_kinds().into_iter().filter(|&k| def(k).wakes_on_use) {

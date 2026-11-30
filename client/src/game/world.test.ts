@@ -5,7 +5,7 @@ import type { Snapshot } from '../generated/Snapshot';
 import { TILE, TileMap } from '../sim/map';
 import type { ResolvedAbility } from '../generated/ResolvedAbility';
 import fixtures from '../generated/fixtures.json';
-import { Interpolator, mayAct, Predictor, slotReady, ownPredictedShot, abilityChoice, slotUsable, cosmeticCount, cosmeticPierce, unseenShotLimit, volleyAngles, volleyShotIds, type EntState } from './world';
+import { Interpolator, mayAct, mayUse, Predictor, slotReady, ownPredictedShot, abilityChoice, slotUsable, cosmeticCount, cosmeticPierce, unseenShotLimit, volleyAngles, volleyShotIds, type EntState } from './world';
 
 const ab = (id: ResolvedAbility['id'], over: Partial<ResolvedAbility> = {}): ResolvedAbility => ({ id, cooldown: 1, cd_steps: { base: 1, attr: 'Dex', have: 10, scaled: 1, mods: 1 }, damage: 1, range: 100, arc: 0, speed: 100, radius: 4, duration: 0.2, pierce: 0, pierce_through: 0, ranged: false, projectile: null, split: { Physical: 1 }, windup: 0, behind: 0, per_cast: 0, alive: 0, ...over });
 /** Predictor for tests: the class only picks which ids the abilities carry. */
@@ -443,6 +443,16 @@ describe('Predictor diving (#346)', () => {
     pred.step(0, 0, null);
     pred.step(0, 0, null);
     expect(pred.state.diving).toBe(false);
+  });
+
+  it('mayUse: a diver under may press E, a surface swimmer may not (#459)', () => {
+    const pred = mkDiver();
+    pred.reconcile(inWater(0, true));
+    expect(pred.under).toBe(true);
+    expect(mayUse(pred)).toBe(true);
+    pred.reconcile(inWater(1, false));
+    expect(pred.under).toBe(false);
+    expect(mayUse(pred)).toBe(false);
   });
 });
 

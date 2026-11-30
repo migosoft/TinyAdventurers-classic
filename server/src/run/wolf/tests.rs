@@ -1107,8 +1107,7 @@ fn a_summon_beside_lava_lands_on_walkable_ground() {
 }
 
 #[test]
-fn only_heroes_wake_the_boss_open_chests_and_reveal_mimics() {
-    use crate::run::objects::ObjState;
+fn only_heroes_wake_the_boss_and_reveal_mimics() {
     // The wolf alone in the boss hall, the ranger just outside the open door (near enough
     // and with a path, so the wolf does not reappear beside them).
     let (mut run, id) = ranger_with_wolf();
@@ -1125,10 +1124,9 @@ fn only_heroes_wake_the_boss_open_chests_and_reveal_mimics() {
     assert!(!b.started, "the wolf does not start the hall or seal the door");
     assert!(!run.monsters.iter().any(|m| m.is_boss), "and no boss has appeared");
 
-    // On a chest and beside a hiding mimic.
+    // Beside a hiding mimic.
     let (mut run, id) = guard_run();
     let r = run.players[0].pos();
-    let chest = run.spawn_object(EntityKind::Chest, r + Vec2::new(25.0, 0.0), ObjState::Chest { opened: None });
     let mimic = run.spawn_enemy(EnemyType::Mimic, r + Vec2::new(25.0, 10.0), None);
     let mi = run.monster_idx(mimic).unwrap();
     run.monsters[mi].hiding = true;
@@ -1136,9 +1134,7 @@ fn only_heroes_wake_the_boss_open_chests_and_reveal_mimics() {
         set_wolf_pos(&mut run, id, r + Vec2::new(25.0, 2.0));
         run.step();
     }
-    let o = run.objects.iter().find(|o| o.id == chest).unwrap();
-    assert!(matches!(o.state, ObjState::Chest { opened: None }), "the wolf opens no chest");
-    assert!(run.monsters[run.monster_idx(mimic).unwrap()].hiding, "and reveals no mimic");
+    assert!(run.monsters[run.monster_idx(mimic).unwrap()].hiding, "the wolf reveals no mimic");
 }
 
 #[test]

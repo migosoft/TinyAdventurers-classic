@@ -165,7 +165,7 @@ fn export_defs() {
     let objs = json!({
         "BARREL_RADIUS": crate::defs::objects::BARREL_RADIUS, "CHEST_RADIUS": crate::defs::objects::CHEST_RADIUS, "TORCH_RADIUS": crate::defs::objects::TORCH_RADIUS, "CRYSTAL_RADIUS": crate::defs::objects::CRYSTAL_RADIUS,
         "BARREL_FUSE": crate::defs::objects::BARREL_FUSE,
-        "BARREL_BLAST_R": crate::defs::objects::BARREL_BLAST_R, "USE_REACH": crate::defs::objects::USE_REACH,
+        "BARREL_BLAST_R": crate::defs::objects::BARREL_BLAST_R, "USE_REACH": crate::defs::objects::USE_REACH, "UNDER_DEPTH": crate::defs::objects::UNDER_DEPTH,
     });
     consts.as_object_mut().unwrap().extend(objs.as_object().unwrap().clone());
     // The half size of every solid object kind, by kind id: what blocks the hero's prediction.

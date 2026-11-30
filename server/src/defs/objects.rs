@@ -49,6 +49,13 @@ pub const BARREL_PUSH: f64 = 48.0;
 pub const BROKEN_CHEST_SHARE: f64 = 1.0 / 3.0;
 /// Hand reach for using an object: gap (px) between the hero's and the object's footprints.
 pub const USE_REACH: f64 = 6.0;
+/// How far below the surface a pool's floor lies (px): a diver and an object on a deep tile stand there. Larger than `USE_REACH`.
+pub const UNDER_DEPTH: f64 = 16.0;
+
+/// Hand reach as a sphere: the flat `gap` between footprints (touching counts as 0) and the height difference `dh`.
+pub fn in_use_reach(flat_gap: f64, dh: f64) -> bool {
+    flat_gap.max(0.0).hypot(dh) <= USE_REACH
+}
 
 /// Weight for pushes: barrels slide, chests never move. A torch hangs on the
 /// wall and nothing pushes it: infinitely heavy, so a push on it is none.
@@ -73,6 +80,13 @@ pub fn profile(_kind: EntityKind) -> Profile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn use_reach_is_a_sphere() {
+        assert!(in_use_reach(6.0, 0.0));
+        assert!(!in_use_reach(0.0, UNDER_DEPTH));
+        assert!(in_use_reach(-3.0, 0.0));
+    }
 
     #[test]
     fn object_weights() {

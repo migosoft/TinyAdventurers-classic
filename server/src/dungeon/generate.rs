@@ -249,11 +249,16 @@ fn try_generate(rng: &mut ChaCha8Rng, theme: Theme) -> Option<Dungeon> {
     // Chests use their own stream so they do not change the maps of existing seeds.
     let mut chest_rng = rng.clone();
     chest_rng.set_stream(7);
-    let chests = place_chests(&mut chest_rng, &map, &rooms);
+    let mut chests = place_chests(&mut chest_rng, &map, &rooms);
     // Terrain too (stream 8): layouts, spawns and chests stay the same per seed.
     let mut terrain_rng = rng.clone();
     terrain_rng.set_stream(8);
     place_terrain(&mut terrain_rng, &mut map, &rooms, theme, &mut spawns, &chests);
+    // Chests under water (stream 15, #459), not in the start room, boss hall or cove.
+    let mut sunken_rng = rng.clone();
+    sunken_rng.set_stream(15);
+    let special = |x: i32, y: i32| rooms.iter().any(|r| matches!(r.kind, RoomKind::Start | RoomKind::Boss | RoomKind::Cove) && r.rect.contains_tile(x, y));
+    chests.extend(super::water::sunken_chests(&mut sunken_rng, &map, |x, y| !special(x, y)));
     // Chasms in the boss hall (stream 9), so knockback matters in the boss fight.
     let mut hall_rng = rng.clone();
     hall_rng.set_stream(9);
@@ -1473,18 +1478,20 @@ mod tests {
         let (w, l) = (generate(7, Theme::WATER), generate(7, Theme::LAVA));
         let base = |t: u8| if is_terrain(t) { Tile::Floor as u8 } else { t };
         assert_eq!(w.map.tiles.iter().map(|&t| base(t)).collect::<Vec<_>>(), l.map.tiles.iter().map(|&t| base(t)).collect::<Vec<_>>());
-        assert_eq!(w.chests.iter().map(|c| c.pos).collect::<Vec<_>>(), l.chests.iter().map(|c| c.pos).collect::<Vec<_>>());
+        let land = |d: &Dungeon| d.chests.iter().filter(|c| d.map.tile_at(c.pos) == Tile::Floor as u8).map(|c| c.pos).collect::<Vec<_>>();
+        assert_eq!(land(&w), land(&l));
     }
 
     #[test]
     fn guarantees_hold_over_many_seeds() {
         let (mut chests, mut mimics) = (0, 0);
+        let (mut sunken_n, mut pools_n) = (0usize, 0usize);
         let (mut terrain, mut open) = (0usize, 0usize);
         let mut seen = [0usize; 10];
         for seed in 0..200u64 {
             let theme = if seed % 2 == 0 { Theme::WATER } else { Theme::LAVA };
             let d = generate(seed, theme);
-            chests += d.chests.len();
+            chests += d.chests.iter().filter(|c| d.map.tile_at(c.pos) == Tile::Floor as u8).count();
             mimics += d.chests.iter().filter(|c| c.mimic).count();
             let (sx, sy) = d.rooms[d.start].rect.center();
             assert!(d.map.safe(sx, sy), "seed {seed}: start not walkable");
@@ -1555,16 +1562,28 @@ mod tests {
             assert!((-1..=1).all(|dy| (-1..=1).all(|dx| d.map.safe(ox + dx, oy + dy))), "seed {seed}: ogre without room around it");
             assert!(reached(ox, oy), "seed {seed}: ogre cut off");
             assert!(!d.boss_hall().contains(ogres[0].pos), "seed {seed}: ogre in the boss hall");
-            // Chests: on floor against a wall, outside the start room and boss hall, apart from enemies.
-            for c in &d.chests {
+            // Land chests: on floor against a wall, outside the start room and boss hall, apart from enemies.
+            for c in d.chests.iter().filter(|c| d.map.tile_at(c.pos) == Tile::Floor as u8) {
                 let (x, y) = Map::tile_of(c.pos);
-                assert_eq!(d.map.get(x, y), Tile::Floor as u8, "seed {seed}: chest not on floor");
                 assert!(reached(x, y), "seed {seed}: chest cut off");
                 assert!([(0, 1), (0, -1), (1, 0), (-1, 0)].iter().any(|(dx, dy)| d.map.opaque(x + dx, y + dy)), "seed {seed}: chest not against a wall");
                 assert!(!d.rooms[d.start].rect.contains(c.pos), "seed {seed}: chest in start room");
                 assert!(!d.boss_hall().contains(c.pos), "seed {seed}: chest in boss hall");
                 assert!(d.spawns.iter().all(|s| Map::tile_of(s.pos) != (x, y)), "seed {seed}: enemy on a chest");
             }
+            // Sunken chests (#459): deep water with deep water all around, never a mimic, never in the start room, boss hall or cove, one per pool at most.
+            let sunken_chests: Vec<_> = d.chests.iter().filter(|c| d.map.tile_at(c.pos) == Tile::DeepWater as u8).collect();
+            let sunken: Vec<(i32, i32)> = sunken_chests.iter().map(|c| Map::tile_of(c.pos)).collect();
+            assert_eq!(sunken.len() + d.chests.iter().filter(|c| d.map.tile_at(c.pos) == Tile::Floor as u8).count(), d.chests.len(), "seed {seed}: chest on neither floor nor deep water");
+            assert!(sunken_chests.iter().all(|c| !c.mimic), "seed {seed}: sunken mimic");
+            for &(x, y) in &sunken {
+                assert!([(0, 1), (0, -1), (1, 0), (-1, 0)].iter().all(|(dx, dy)| d.map.get(x + dx, y + dy) == Tile::DeepWater as u8), "seed {seed}: sunken chest under the shore");
+                assert!(!d.rooms.iter().any(|r| matches!(r.kind, RoomKind::Start | RoomKind::Boss | RoomKind::Cove) && r.rect.contains_tile(x, y)), "seed {seed}: sunken chest in a special room");
+            }
+            let pools = super::super::water::deep_bodies(&d.map);
+            assert!(pools.iter().all(|b| b.iter().filter(|t| sunken.contains(t)).count() <= 1), "seed {seed}: two chests in one pool");
+            sunken_n += sunken.len();
+            pools_n += pools.len();
             for p in &d.player_spawns {
                 assert_eq!(d.map.tile_at(*p), Tile::Floor as u8, "seed {seed}: player spawn not on floor");
             }
@@ -1579,6 +1598,7 @@ mod tests {
                 assert_eq!(d.map.get(x, y), Tile::DoorOpen as u8);
             }
         }
+        assert!(sunken_n > 0 && sunken_n < pools_n, "{sunken_n} sunken chests in {pools_n} pools");
         // Every dungeon has a few chests on average, some of them mimics.
         assert!(chests >= 200 * 3, "only {chests} chests in 200 dungeons");
         assert!(mimics > 0 && mimics < chests / 2, "{mimics} mimics among {chests} chests");

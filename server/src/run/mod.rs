@@ -52,7 +52,7 @@ use levels::Level;
 use entities::*;
 use targets::Side;
 use effects::Apply;
-use rand::{RngExt, SeedableRng};
+use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -551,7 +551,7 @@ impl Run {
             self.step_player(pi);
         }
         companion::update_leaders(self);
-        self.touch_chests();
+        self.wake_mimics();
         self.refresh_lights(); // the AI perceives by the lights of this tick
 
         let player_pos: Vec<Vec2> = self.players.iter().filter(|p| p.alive).map(|p| p.pos()).collect();
@@ -756,6 +756,7 @@ impl Run {
             revive::break_ritual(self, pi);
         }
         abilities::count_cast(self, pi);
+        let under = self.under(effects::Creature::Player(pi));
         let solids = self.solids(None);
         let map = &self.layout.map;
         let p = &mut self.players[pi];
@@ -797,11 +798,15 @@ impl Run {
         if knocked {
             return;
         }
-        if fx.1 || swimming {
-            return; // stunned, or swimming: no objects, no abilities
+        if fx.1 {
+            return; // stunned: no objects, no abilities
         }
-        if input.act {
+        // Swimming: only objects (a diver reaches the pool's floor), no abilities.
+        if input.act && (!swimming || under) {
             objects::use_object(self, pi);
+        }
+        if swimming {
+            return;
         }
         if let Some(shot) = input.primary.filter(|_| self.players[pi].cast.is_none()) {
             abilities::try_use(self, pi, true, shot);
@@ -1048,32 +1053,24 @@ impl Run {
         }
     }
 
-    /// A living player close to a chest opens it (coins for the whole party);
-    /// close to a sleeping mimic, the mimic wakes up.
-    fn touch_chests(&mut self) {
-        let alive: Vec<Vec2> = self.players.iter().filter(|p| p.alive).map(|p| p.pos()).collect();
-        let toucher = |pos: Vec2| alive.iter().copied().filter(|p| p.dist(pos) < enemies::CHEST_TOUCH).min_by(|a, b| a.dist(pos).total_cmp(&b.dist(pos)));
-        let near = |pos: Vec2| toucher(pos).is_some();
-        for oi in 0..self.objects.len() {
-            let o = &self.objects[oi];
-            let objects::ObjState::Chest { opened: None } = o.state else { continue };
-            if o.gone || !near(o.pos) {
-                continue;
-            }
-            let pos = o.pos;
-            self.objects[oi].state = objects::ObjState::Chest { opened: Some(self.time) };
-            let coins = self.rng.random_range(progression::CHEST_COINS);
-            self.give_coins(pos, coins);
-        }
+    /// A living hero within a chest's E reach wakes a hiding mimic (so a mimic never shows an E hint).
+    fn wake_mimics(&mut self) {
+        use crate::defs::{classes::PLAYER_RADIUS, objects::in_use_reach};
         for mi in 0..self.monsters.len() {
             let m = &self.monsters[mi];
             if !(m.alive && m.hiding && m.etype == Some(EnemyType::Mimic)) {
                 continue;
             }
-            let pos = m.pos;
-            if let Some(hero) = toucher(pos) {
+            let (pos, r) = (m.pos, m.radius);
+            let hero = (0..self.players.len())
+                .filter(|&i| self.players[i].alive)
+                .map(|i| (self.players[i].pos(), self.creature_height(effects::Creature::Player(i))))
+                .filter(|&(p, h)| in_use_reach(p.dist(pos) - r - PLAYER_RADIUS, -h))
+                .min_by(|a, b| a.0.dist(pos).total_cmp(&b.0.dist(pos)))
+                .map(|(p, _)| p);
+            if let Some(hero) = hero {
                 self.wake_mimic(mi);
-                // It turns to whoever touched it (after the wake: `notice` skips a hiding creature).
+                // It turns to whoever came near (after the wake: `notice` skips a hiding creature).
                 facing::notice(self, mi, (hero - pos).angle());
             }
         }
@@ -1089,7 +1086,7 @@ impl Run {
     }
 
     /// Coins go to every living party member, like XP.
-    fn give_coins(&mut self, pos: Vec2, coins: u32) {
+    pub(crate) fn give_coins(&mut self, pos: Vec2, coins: u32) {
         if coins == 0 {
             return;
         }
@@ -1325,6 +1322,20 @@ impl Run {
                 dungeon::water::head_under(m.water_t, false, m.water_traits())
             }
         }
+    }
+
+    /// Height of `c` for the hand-reach sphere: 0 on the ground or at the surface, the pool's floor while Under.
+    pub fn creature_height(&self, c: effects::Creature) -> f64 {
+        if self.under(c) { crate::defs::objects::UNDER_DEPTH } else { 0.0 }
+    }
+
+    /// Does object `oi` lie on the bottom of deep water? (Derived from its tile: no state.)
+    pub fn object_under_water(&self, oi: usize) -> bool {
+        self.layout.map.tile_at(self.objects[oi].pos) == dungeon::Tile::DeepWater as u8
+    }
+
+    pub fn object_height(&self, oi: usize) -> f64 {
+        if self.object_under_water(oi) { crate::defs::objects::UNDER_DEPTH } else { 0.0 }
     }
 
     pub fn creature_pos(&self, c: effects::Creature) -> Vec2 {
@@ -2073,7 +2084,8 @@ pub mod tests {
         // 2026-11-28, wider shallows (#448): the lich's (second) and dragon's (third) dungeons are water dungeons whose pools changed (old 9158270328425899040, 10680021631323931416). Re-recorded once, on purpose.
         // 2026-11-28, deep cores (#448): the pools now keep a deep core; the lich's (second) and dragon's (third) values moved again (2516629471373438529 to 16255856733048739777, 16950142130191230015 to 12978903233366606015). Re-recorded once, on purpose.
         // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and every entity id shifts. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 300 steps for the fire demon (first), the dragon (third) and the ice demon (fourth): only ids and the boss's place in `run.monsters` changed. The lich's (second) differs for one reason: at its start one disciple moves 8 px from (1040, 2032) to (1048, 2024), onto free ground (its ring spot straddled the wall column x = 64, a blocking tile under its box, and `appear` moves every servant to the nearest free spot), and the fight follows from there. Re-recorded once, on purpose.
-        assert_eq!(got, vec![16266686038393862372, 7693247694990785212, 9994089297518625044, 13486962179039153422]);
+        // 2026-11-30, sunken chests (#459): the lich's (second) and dragon's (third) water dungeons now hold chests under water (old 7693247694990785212, 9994089297518625044). Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old values come back. Re-recorded once, on purpose.
+        assert_eq!(got, vec![16266686038393862372, 16836306766060227821, 18368204220063915694, 13486962179039153422]);
     }
 
     #[test]
@@ -2101,7 +2113,8 @@ pub mod tests {
         // 2026-11-28, wider shallows (#448): the lich's (second) and dragon's (third) dungeons are water dungeons whose pools changed (old 9158270328425899040, 10680021631323931416). Re-recorded once, on purpose.
         // 2026-11-28, deep cores (#448): the pools now keep a deep core; the lich's (second) and dragon's (third) values moved again (2516629471373438529 to 16255856733048739777, 16950142130191230015 to 12978903233366606015). Re-recorded once, on purpose.
         // 2026-11-29, the party starts the hall (#162): same re-recording as in the test without the log.
-        assert_eq!(got, vec![16266686038393862372, 7693247694990785212, 9994089297518625044, 13486962179039153422]);
+        // 2026-11-30, sunken chests (#459): same re-recording as in the test without the log.
+        assert_eq!(got, vec![16266686038393862372, 16836306766060227821, 18368204220063915694, 13486962179039153422]);
     }
 
     /// The dragon's behaviour over a whole flight (#379): with today's timings the first flight starts at 10 s
@@ -2147,7 +2160,8 @@ pub mod tests {
         // 2026-11-28, wider shallows (#448): the dragon's dungeon has bigger pools; the flight is unchanged (the asserts above). Old 8766253933822080779. Re-recorded once, on purpose.
         // 2026-11-28, deep cores (#448): the pools keep a deep core; the flight is unchanged. 2061272295453902320 to 8668000233150697117. Re-recorded once, on purpose.
         // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and the entity ids shift. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 1100 steps, so only ids and the boss's later spawn (and its place in `run.monsters`) changed. The flight is unchanged (the asserts above). Re-recorded once, on purpose.
-        assert_eq!(got, [17407654229986555964, 17407654229986555964]); // log off, log on: the same value
+        // 2026-11-30, sunken chests (#459): the dragon's water dungeon holds a chest under water; the flight is unchanged. Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old value comes back (old 17407654229986555964). Re-recorded once, on purpose.
+        assert_eq!(got, [1028813274094790993, 1028813274094790993]); // log off, log on: the same value
     }
 
     /// A short fight over `run.step()`: hero 0 aims east, holding its primary if `fire`, at enemies
@@ -2305,21 +2319,50 @@ pub mod tests {
         run.step();
     }
 
+    /// Player `pi` presses E for one step.
+    fn press_e(run: &mut Run, pi: usize) {
+        let seq = run.players[pi].ack + 1;
+        run.players[pi].inputs.push_back(InputMsg { seq, act: true, ..Default::default() });
+        run.step();
+    }
+
+    fn chest_open(run: &Run, id: u32) -> bool {
+        matches!(run.objects.iter().find(|o| o.id == id).unwrap().state, objects::ObjState::Chest { opened: Some(_) })
+    }
+
     #[test]
-    fn touching_a_chest_opens_it_once_and_pays_the_party() {
+    fn e_opens_a_closed_chest_and_pays_everyone() {
         let mut run = test_run(&[ClassId::Wizard, ClassId::Paladin], BossId::FireDemon);
         run.monsters.clear(); // keep the test about the chest
-        let pos = run.layout.player_spawns[0] + Vec2::new(40.0, 0.0);
+        let at = run.players[0].pos();
+        let gap = crate::defs::objects::USE_REACH - 1.0;
+        let pos = at + Vec2::new(crate::defs::classes::PLAYER_RADIUS + crate::defs::objects::CHEST_RADIUS + gap, 0.0);
         let id = run.spawn_object(EntityKind::Chest, pos, objects::ObjState::Chest { opened: None });
-        stand_at(&mut run, pos);
-        let o = run.objects.iter().find(|o| o.id == id).unwrap();
-        assert!(matches!(o.state, objects::ObjState::Chest { opened: Some(_) }));
+        run.events.clear();
+        press_e(&mut run, 0);
+        assert!(chest_open(&run, id));
         let coins = run.players[0].coins;
         assert!(progression::CHEST_COINS.contains(&coins));
         assert_eq!(run.players[1].coins, coins, "the whole party gets the coins");
         assert!(run.events.iter().any(|(e, _)| matches!(e, Ev::Coins { .. })));
-        stand_at(&mut run, pos);
+        let msgs: Vec<_> = run.events.iter().filter_map(|(e, to)| match e { Ev::Notice { text } => Some((text.clone(), *to)), _ => None }).collect();
+        assert_eq!(msgs.len(), 1);
+        assert!(msgs[0].0.starts_with(&run.players[0].name) && msgs[0].0.contains("found a chest") && msgs[0].1.is_none(), "{msgs:?}");
+        press_e(&mut run, 0);
         assert_eq!(run.players[0].coins, coins, "a chest pays only once");
+    }
+
+    #[test]
+    fn walking_into_a_chest_no_longer_opens_it() {
+        let mut run = test_run(&[ClassId::Wizard, ClassId::Paladin], BossId::FireDemon);
+        run.monsters.clear();
+        let pos = run.layout.player_spawns[0] + Vec2::new(40.0, 0.0);
+        let id = run.spawn_object(EntityKind::Chest, pos, objects::ObjState::Chest { opened: None });
+        for _ in 0..(1.0 / DT) as usize {
+            stand_at(&mut run, pos);
+        }
+        assert!(!chest_open(&run, id));
+        assert_eq!(run.players[0].coins, 0);
     }
 
     #[test]
@@ -2940,6 +2983,97 @@ pub mod tests {
         assert!(!run.under(Creature::Player(0)));
         soak(&mut run, at, dungeon::HEAD_UNDER + 0.1);
         assert!(run.under(Creature::Player(0)));
+    }
+
+    /// A closed chest at `pos`; its id.
+    fn closed_chest(run: &mut Run, pos: Vec2) -> u32 {
+        run.spawn_object(EntityKind::Chest, pos, objects::ObjState::Chest { opened: None })
+    }
+
+    #[test]
+    fn a_diver_does_not_reach_a_land_chest() {
+        let (mut run, at) = ranger_in_deep_water();
+        let id = closed_chest(&mut run, at - Vec2::new(12.0, 0.0)); // on the shore tile, a flat gap of 1
+        press_dive(&mut run);
+        assert!(run.under(effects::Creature::Player(0)));
+        press_e(&mut run, 0);
+        assert!(!chest_open(&run, id), "the diver is 16 px below it");
+        // Control: the same chest and gap opens for a hero on land.
+        let mut land = test_run(&[ClassId::ElvenRanger], BossId::Lich);
+        land.monsters.retain(|m| m.is_boss);
+        let pos = land.players[0].pos() + Vec2::new(12.0, 0.0);
+        let id = closed_chest(&mut land, pos);
+        press_e(&mut land, 0);
+        assert!(chest_open(&land, id));
+    }
+
+    #[test]
+    fn a_surface_swimmer_does_not_reach_a_sunken_chest_but_a_diver_does() {
+        let (mut run, at) = ranger_in_deep_water();
+        let id = closed_chest(&mut run, at);
+        assert!(run.object_under_water(run.objects.len() - 1));
+        press_e(&mut run, 0);
+        assert!(!chest_open(&run, id), "a swimmer at the surface cannot even press E");
+        run.players[0].mv.diving = false;
+        assert!(!crate::defs::objects::in_use_reach(0.0, run.object_height(run.objects.len() - 1) - run.creature_height(effects::Creature::Player(0))));
+        press_dive(&mut run);
+        assert!(run.under(effects::Creature::Player(0)));
+        press_e(&mut run, 0);
+        assert!(chest_open(&run, id), "the diver opens it");
+    }
+
+    #[test]
+    fn a_diver_does_not_wake_a_teammate_on_the_shore() {
+        let mut run = test_run(&[ClassId::ElvenRanger, ClassId::Paladin], BossId::Lich);
+        run.monsters.retain(|m| m.is_boss);
+        let (tx, ty) = dungeon::Map::tile_of(run.layout.player_spawns[0]);
+        run.layout.map.set(tx + 2, ty, Tile::DeepWater);
+        let at = dungeon::Map::center_of(tx + 2, ty);
+        run.players[0].mv.x = at.x;
+        run.players[0].mv.y = at.y;
+        run.players[1].mv.x = at.x - 12.0;
+        run.players[1].mv.y = at.y;
+        run.apply_effect(effects::Creature::Player(1), crate::defs::effects::EffectKind::Sleep, None);
+        run.step();
+        press_dive(&mut run);
+        assert!(run.under(effects::Creature::Player(0)));
+        press_e(&mut run, 0);
+        assert!(run.has_effect(effects::Creature::Player(1), crate::defs::effects::EffectKind::Sleep), "still asleep");
+        press_dive(&mut run); // up again: a swimmer's E input is ignored, so use the object step directly
+        objects::use_object(&mut run, 0);
+        assert!(!run.has_effect(effects::Creature::Player(1), crate::defs::effects::EffectKind::Sleep), "control: from the surface it is in reach");
+    }
+
+    fn hiding_mimic(run: &mut Run, pos: Vec2) -> usize {
+        let id = run.spawn_enemy(EnemyType::Mimic, pos, None);
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].hiding = true;
+        mi
+    }
+
+    #[test]
+    fn a_mimic_wakes_at_a_chests_e_reach() {
+        let mut run = test_run(&[ClassId::Paladin], BossId::Lich);
+        run.monsters.retain(|m| m.is_boss);
+        let at = run.players[0].pos();
+        let reach = crate::defs::classes::PLAYER_RADIUS + crate::defs::enemies::def(EnemyType::Mimic).radius;
+        let far = hiding_mimic(&mut run, at + Vec2::new(reach + crate::defs::objects::USE_REACH + 1.0, 0.0));
+        let near = hiding_mimic(&mut run, at - Vec2::new(reach + crate::defs::objects::USE_REACH - 0.5, 0.0));
+        run.step();
+        assert!(run.monsters[far].hiding && !run.monsters[near].hiding);
+    }
+
+    #[test]
+    fn a_diver_below_does_not_wake_a_mimic() {
+        let (mut run, at) = ranger_in_deep_water();
+        press_dive(&mut run);
+        let pos = at - Vec2::new(12.0, 0.0);
+        let mi = hiding_mimic(&mut run, pos);
+        run.step();
+        assert!(run.monsters[mi].hiding, "the diver is below its reach");
+        press_dive(&mut run); // up again
+        run.step();
+        assert!(!run.monsters[mi].hiding, "control: at the surface it wakes");
     }
 
     #[test]

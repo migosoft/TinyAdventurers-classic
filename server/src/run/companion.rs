@@ -10,7 +10,7 @@ use crate::defs::classes::PLAYER_RADIUS;
 use crate::defs::companions::{Escort, KNIGHT_ESCORT, COMPANION_REACH_EVERY, WOLF_RADIUS};
 use crate::defs::effects::EffectKind;
 use crate::defs::kinds::Anim;
-use crate::defs::objects::USE_REACH;
+use crate::defs::objects::in_use_reach;
 use crate::dungeon::{Layout, Map, Mover, Rect};
 use crate::math::Vec2;
 use crate::protocol::Ev;
@@ -269,12 +269,13 @@ pub fn knight_spot(layout: &Layout, room: &Rect) -> Option<Vec2> {
 /// The Neutral monster nearest hero `pi` within hand reach that could join them (alive, not wild), if any.
 pub fn recruitable(run: &Run, pi: usize) -> Option<usize> {
     let at = run.players[pi].pos();
+    let h = run.creature_height(Creature::Player(pi));
     run.monsters
         .iter()
         .enumerate()
         .filter(|(_, m)| m.alive && m.side == Side::Neutral && m.wild.is_none())
         .map(|(i, m)| (i, m.pos.dist(at) - PLAYER_RADIUS - m.radius))
-        .filter(|&(_, gap)| gap <= USE_REACH)
+        .filter(|&(i, gap)| in_use_reach(gap, run.creature_height(Creature::Monster(i)) - h))
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(i, _)| i)
 }

@@ -48,6 +48,16 @@ export function viewWaterT(waterT: number, diving: boolean, tr: Traits): number 
   return diving ? Math.max(waterT, CONST.HEAD_UNDER) : Math.min(waterT, CONST.HEAD_UNDER - 0.1);
 }
 
+/** Can the hero use a thing `flatGap` away (edge to edge) and `dh` higher? Same formula as the server's `in_use_reach`. */
+export function inUseReach(flatGap: number, dh: number): boolean {
+  return Math.hypot(Math.max(flatGap, 0), dh) <= CONST.USE_REACH;
+}
+
+/** Is the point over deep water (where objects lie sunken)? */
+export function onDeepWater(map: { tileAt(x: number, y: number): number }, x: number, y: number): boolean {
+  return map.tileAt(x, y) === TILE_ID.DeepWater;
+}
+
 /** Head under by a drown-byte time (what `viewWaterT` produces and the 3D view reads on other figures). */
 export function headUnderT(t: number): boolean {
   return t >= CONST.HEAD_UNDER;
