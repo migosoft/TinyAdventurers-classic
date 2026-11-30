@@ -50,6 +50,9 @@ impl Run {
             None
         };
         let p = &mut self.players[pi];
+        if refusal.is_none() && item.is_none() && p.build.equipment.get(slot).is_none() {
+            return; // nothing to take off
+        }
         let moved = match refusal {
             Some(e) => Err(e),
             None => crate::progress::move_item(p.class, &mut p.build, &mut p.inventory, slot, item),
@@ -198,6 +201,16 @@ mod tests {
             assert!(!run.players[0].items_changed);
             assert_eq!(tagged(&all(&mut rxs[0]), "Error"), 1, "case {case}");
         }
+    }
+
+    #[test]
+    fn taking_off_an_empty_slot_changes_nothing() {
+        let (mut run, mut rxs) = two_wizards();
+        run.players[0].sheet_dirty = false;
+        all(&mut rxs[0]);
+        run.equip(0, EquipSlot::Ring1, None);
+        assert!(!run.players[0].items_changed && !run.players[0].sheet_dirty);
+        assert!(all(&mut rxs[0]).is_empty());
     }
 
     #[test]

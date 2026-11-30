@@ -444,7 +444,7 @@ export class Hud {
 
   /** A press on a disabled slot: the slot reads the server's reason ("Needs DEX 14", "Needs its item") for 0.8 s. */
   needs(slot: 0 | 1, text: string): void {
-    this.showHint(slot, text)
+    this.showHint(slot, text);
   }
 
   private showHint(slot: 0 | 1, text: string): void {
