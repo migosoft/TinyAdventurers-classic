@@ -244,6 +244,7 @@ pub fn bring_back(run: &mut Run, caster: Creature, who: Fallen) {
             m.announced = None;
             m.charm = None;
             m.water_t = 0.0;
+            m.breath_t = 0.0;
             m.knock = Vec2::ZERO;
             m.anim = Anim::Idle;
             m.anim_start = run.time;

@@ -402,6 +402,7 @@ impl Run {
             hiding: false,
             mover: Mover::of_creature(prof.traits, enemies::is_demon(t)),
             water_t: 0.0,
+            breath_t: 0.0,
             airborne: false,
             knock: Vec2::ZERO,
             sinking: None,
@@ -858,6 +859,7 @@ impl Run {
         }
         if m.dash.is_some() {
             m.water_t = 0.0; // in the air, like a hero's dash
+            m.breath_t = 0.0;
             return;
         }
         if let Some((t, how)) = m.sinking {
@@ -891,12 +893,15 @@ impl Run {
                 m.slam = None;
             }
             m.water_t += DT;
-            if m.water_t >= dungeon::breath(m.attrs.get(crate::defs::attributes::Attr::Con), m.traits) {
+            let state = dungeon::water::water_state(tile, false, m.water_t, false, m.traits);
+            m.breath_t = dungeon::water::breath_step(m.breath_t, state, m.traits, DT);
+            if m.breath_t >= dungeon::breath(m.attrs.get(crate::defs::attributes::Attr::Con), m.traits) {
                 self.kill_by_terrain(mi);
             }
             return;
         }
         m.water_t = 0.0;
+        m.breath_t = 0.0;
         if boss {
             return;
         }
@@ -2513,6 +2518,7 @@ pub mod tests {
         assert!(run.monsters[mi].last_hit_by == Some(0), "the hero's hit is remembered");
         run.monsters[mi].pos = dungeon::Map::center_of(dungeon::Map::tile_of(run.players[0].pos()).0 + 9, dungeon::Map::tile_of(run.players[0].pos()).1); // out in the middle
         run.monsters[mi].water_t = 0.0;
+        run.monsters[mi].breath_t = 0.0;
         let breath = dungeon::breath(run.monsters[mi].attrs.get(crate::defs::attributes::Attr::Con), Default::default());
         let mut steps = 0;
         while run.monster_idx(id).is_some() && steps < 600 {
@@ -2637,6 +2643,57 @@ pub mod tests {
         let m = &run.monsters[run.monster_idx(id).unwrap()];
         assert!(run.layout.map.can_stop_at(m.pos, Mover::Breathless), "it rests on dry ground, not in the water");
         assert_eq!(m.water_t, 0.0);
+    }
+
+    /// How far one `move_toward` step takes the creature (a clear way east).
+    fn step_len(run: &mut Run, mi: usize) -> f64 {
+        let from = run.monsters[mi].pos;
+        ai::move_toward(run, mi, from + Vec2::new(500.0, 0.0), 100.0, DT);
+        let d = run.monsters[mi].pos.dist(from);
+        run.monsters[mi].pos = from;
+        d
+    }
+
+    #[test]
+    fn a_monster_wades_slower_in_shallow_water() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
+        let mi = run.monster_idx(id).unwrap();
+        let (tx, ty) = dungeon::Map::tile_of(run.monsters[mi].pos);
+        run.layout.map.set(tx, ty, Tile::Floor);
+        let floor = step_len(&mut run, mi);
+        run.layout.map.set(tx, ty, Tile::ShallowWater);
+        let wading = step_len(&mut run, mi);
+        assert!((wading - floor * dungeon::WADE_SPEED).abs() < 1e-9, "{wading} vs {floor}");
+    }
+
+    #[test]
+    fn a_monster_in_deep_water_is_at_under_speed_at_once() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 0);
+        let mi = run.monster_idx(id).unwrap();
+        let (tx, ty) = dungeon::Map::tile_of(run.monsters[mi].pos);
+        run.layout.map.set(tx, ty, Tile::Floor);
+        let floor = step_len(&mut run, mi);
+        run.layout.map.set(tx, ty, Tile::DeepWater);
+        run.monsters[mi].mover = Mover::Breathless; // so the step is not undone by the terrain; traits stay the orc's
+        run.monsters[mi].water_t = DT; // the first tick in the water
+        let under = step_len(&mut run, mi);
+        assert!((under - floor * dungeon::UNDER_SPEED).abs() < 1e-9, "{under} vs {floor}");
+    }
+
+    #[test]
+    fn a_swimming_monster_never_drowns() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 40, 3);
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].traits.swim = true;
+        run.monsters[mi].mover = Mover::of_creature(run.monsters[mi].traits, false);
+        let mut swum = 0;
+        for _ in 0..(10.0 / DT) as usize {
+            run.step();
+            let m = &run.monsters[run.monster_idx(id).expect("alive")];
+            swum += (m.water_t > 0.0) as usize;
+            assert_eq!(m.breath_t, 0.0, "a surface swimmer's breath never drains");
+        }
+        assert!(swum > 60, "it swam for a while: {swum} ticks");
     }
 
     #[test]

@@ -448,6 +448,8 @@ pub struct Monster {
     pub last_safe: Vec2,
     /// Seconds in deep water on the ground (0 when out): the breath clock, as the heroes' `MoveState::water_t`.
     pub water_t: f64,
+    /// Seconds of breath spent in deep water (`water::breath_step`): drowns at `dungeon::breath`.
+    pub breath_t: f64,
     /// Last hero who hurt it: credited for a death by terrain.
     pub last_hit_by: Option<usize>,
     /// Status effects (run/effects.rs).
@@ -501,14 +503,10 @@ impl Monster {
         }
     }
 
-    /// The factor on its walking speed while it swims (1 on dry ground): `water_speed` by its traits (a monster never dives).
-    pub fn swim_mul(&self) -> f64 {
-        if self.water_t > 0.0 {
-            use crate::dungeon::water::{water_speed, water_state};
-            water_speed(water_state(crate::dungeon::Tile::DeepWater as u8, false, self.water_t, false, self.traits), self.traits)
-        } else {
-            1.0
-        }
+    /// The factor on its walking speed from the water under it (1 on dry ground): `water_speed` by its traits (a monster never dives).
+    pub fn water_mul(&self, map: &crate::dungeon::Map) -> f64 {
+        use crate::dungeon::water::{water_speed, water_state};
+        water_speed(water_state(map.tile_at(self.pos), self.airborne, self.water_t, false, self.traits), self.traits)
     }
 
     /// The radius of its hit cylinder: its body radius, at least `SHOT_MIN_RADIUS`.
