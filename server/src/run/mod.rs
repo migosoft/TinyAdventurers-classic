@@ -16,6 +16,7 @@ pub mod effects;
 pub mod entities;
 pub mod facing;
 pub mod hero_brain;
+pub mod items;
 pub mod keystones;
 pub mod levels;
 pub mod light;
@@ -78,6 +79,8 @@ pub struct Award {
     pub character: i32,
     pub xp: u32,
     pub coins: u32,
+    /// The run's items; `None` when the hero's items did not change.
+    pub items: Option<crate::progress::RunItems>,
 }
 
 pub struct Member {
@@ -90,6 +93,8 @@ pub struct Member {
     pub character: Option<i32>,
     /// Extra Attributes, nodes, equipment and loadout (validated in the lobby).
     pub build: Build,
+    /// The saved backpack (what is not worn).
+    pub inventory: Vec<crate::defs::items::ItemId>,
 }
 
 /// How a run ended, for the statistics.
@@ -253,7 +258,7 @@ impl Run {
                 name: m.name,
                 class: m.class,
                 build: m.build.clone(),
-                weapons: (m.build.equipment.get(crate::defs::items::EquipSlot::Melee).unwrap_or(classes::def(m.class).starter.0), m.build.equipment.get(crate::defs::items::EquipSlot::Ranged)),
+                weapons: items::worn_weapons(m.class, &m.build),
                 kind: classes::def(m.class).kind,
                 mv: MoveState::at(p.x, p.y),
                 hp: max_hp,
@@ -300,6 +305,11 @@ impl Run {
                 history: VecDeque::with_capacity(HISTORY_LEN),
                 charm: None,
                 fell_at: None,
+                start_items: (m.build.equipment, m.inventory.clone()),
+                inventory: m.inventory,
+                found: Vec::new(),
+                items_changed: false,
+                sheet_dirty: true,
                 sheet,
             });
             // An item's light goes with its wearer (light ids are separate from entity ids).
@@ -481,6 +491,7 @@ impl Run {
                 let Some(pi) = self.players.iter().position(|p| p.conn == conn) else { return };
                 match msg {
                     ClientMsg::Loaded => self.loaded(pi),
+                    ClientMsg::Equip { slot, item } => self.equip(pi, slot, item),
                     ClientMsg::Input(_) if self.players[pi].loading => {}
                     ClientMsg::Input(input) => {
                         let p = &mut self.players[pi];
@@ -1668,8 +1679,11 @@ impl Run {
     pub fn awards(&self) -> Vec<Award> {
         self.players
             .iter()
-            .filter_map(|p| Some(Award { character: p.character?, xp: p.xp, coins: p.coins }))
-            .filter(|a| a.xp > 0 || a.coins > 0)
+            .filter_map(|p| {
+                let items = p.items_changed.then(|| crate::progress::RunItems { start_equipment: p.start_items.0, start_inventory: p.start_items.1.clone(), equipment: p.build.equipment, inventory: p.inventory.clone(), found: p.found.clone() });
+                Some(Award { character: p.character?, xp: p.xp, coins: p.coins, items })
+            })
+            .filter(|a| a.xp > 0 || a.coins > 0 || a.items.is_some())
             .collect()
     }
 }
@@ -1708,6 +1722,7 @@ pub async fn run_task(mut run: Run, mut rx: UnboundedReceiver<RunCmd>, lobby: Sh
         }
         let t0 = Instant::now();
         run.step();
+        run.send_live_sheets();
         if run.tick % debug::PATH_EVERY == 0 {
             debug::send_paths(&run);
         }
@@ -1792,7 +1807,7 @@ pub mod tests {
             .map(|(i, (c, build))| {
                 let (tx, _rx) = unbounded_channel();
                 std::mem::forget(_rx);
-                Member { conn: i as u32 + 1, name: format!("p{i}"), class: *c, tx, account: None, character: None, build: build.clone() }
+                Member { conn: i as u32 + 1, name: format!("p{i}"), class: *c, tx, account: None, character: None, build: build.clone(), inventory: Vec::new() }
             })
             .collect();
         Run::new(1, members, 7, LevelChoice::Dungeon { boss: Some(boss) })
@@ -1805,7 +1820,7 @@ pub mod tests {
             .map(|(i, c)| {
                 let (tx, _rx) = unbounded_channel();
                 std::mem::forget(_rx);
-                Member { conn: i as u32 + 1, name: format!("p{i}"), class: *c, tx, account: None, character: None, build: Build::start(*c) }
+                Member { conn: i as u32 + 1, name: format!("p{i}"), class: *c, tx, account: None, character: None, build: Build::start(*c), inventory: Vec::new() }
             })
             .collect();
         Run::new(1, members, seed, LevelChoice::Dungeon { boss: Some(boss) })
@@ -1912,7 +1927,7 @@ pub mod tests {
     fn random_boss_run(seed: u64) -> Run {
         let (tx, _rx) = unbounded_channel();
         std::mem::forget(_rx);
-        let members = vec![Member { conn: 1, name: "p0".into(), class: ClassId::Paladin, tx, account: None, character: None, build: Build::start(ClassId::Paladin) }];
+        let members = vec![Member { conn: 1, name: "p0".into(), class: ClassId::Paladin, tx, account: None, character: None, build: Build::start(ClassId::Paladin), inventory: Vec::new() }];
         Run::new(1, members, seed, LevelChoice::Dungeon { boss: None })
     }
 
@@ -2252,7 +2267,7 @@ pub mod tests {
             run.players[0].xp = 40;
             run.players[0].coins = 12;
             run.players[1].xp = 10; // no character
-            assert_eq!(run.awards(), vec![Award { character: 5, xp: 40, coins: 12 }]);
+            assert_eq!(run.awards(), vec![Award { character: 5, xp: 40, coins: 12, items: None }]);
             assert_eq!(run.record(Some(true)).debug, debug);
         }
     }

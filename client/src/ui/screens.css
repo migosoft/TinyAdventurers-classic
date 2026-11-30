@@ -1170,3 +1170,42 @@
 .loading-line {
   color: var(--muted);
 }
+
+/* The run window (I) over the game: the hub's tabs without the lobby's header. */
+.run-window {
+  position: absolute;
+  inset: 0 0 90px;
+  z-index: 5; /* above the party list and notices; below tooltips (10) */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  pointer-events: auto;
+  background: rgba(10, 6, 8, 0.88);
+  text-shadow: none;
+}
+.run-window.hidden {
+  display: none;
+}
+.run-effects .fx-row {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 2px 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--edge-soft);
+}
+.run-effects .fx-head {
+  display: flex;
+  gap: 12px;
+}
+.run-effects .fx-text {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 13px;
+}
+.run-effects .pos b {
+  color: var(--green, #8fd18f);
+}
+.run-effects .neg b {
+  color: var(--red);
+}

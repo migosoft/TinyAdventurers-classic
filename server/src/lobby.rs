@@ -288,7 +288,7 @@ impl Lobby {
     }
 
     /// The character whose build may change now (buy, respec, equip, loadout, grant): not during a
-    /// run (Ruling 8) and not while ready. Returns its id and class.
+    /// run (Ruling 8; `Equip` alone goes to the run, #461) and not while ready. Returns its id and class.
     pub fn can_change(&self, id: u32) -> Result<(i32, ClassId), &'static str> {
         let c = self.conns.get(&id).ok_or("Not connected.")?;
         let ch = c.character.as_ref().ok_or("Choose a character first.")?;
@@ -544,7 +544,7 @@ impl Lobby {
                 .filter_map(|m| {
                     let c = self.conns.get(m)?;
                     let ch = c.character.as_ref()?;
-                    Some(Member { conn: *m, name: ch.name.clone(), class: ch.class, tx: c.tx.clone(), account: Some(c.account), character: Some(ch.id), build: self.build_of(*m)? })
+                    Some(Member { conn: *m, name: ch.name.clone(), class: ch.class, tx: c.tx.clone(), account: Some(c.account), character: Some(ch.id), build: self.build_of(*m)?, inventory: ch.progress.inventory.clone() })
                 })
                 .collect(),
         )
@@ -934,7 +934,7 @@ mod tests {
             l.handle(id, ClientMsg::CreateRun { name: "r".into() });
             (l.conns[&id].room.unwrap(), id)
         };
-        finish_run(&shared, rid, vec![Award { character: played.id, xp: 120, coins: 7 }], test_record(a, played.id)).await;
+        finish_run(&shared, rid, vec![Award { character: played.id, xp: 120, coins: 7, items: None }], test_record(a, played.id)).await;
         {
             let l = shared.lock().unwrap();
             assert!(l.conns[&id].room.is_none(), "back in the lobby");

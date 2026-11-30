@@ -16,4 +16,8 @@ class: number,
 /**
  * Points bought in the Attribute shop (and the debug lift).
  */
-buy: number, items: number, };
+buy: number, items: number, 
+/**
+ * The signed points the hero's effects (the drains) add; 0 outside a run.
+ */
+effects: number, };

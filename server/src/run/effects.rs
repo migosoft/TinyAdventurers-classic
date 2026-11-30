@@ -694,12 +694,13 @@ impl Run {
                 p.res = sheet.res;
                 p.max_hp = sheet.max_hp;
                 p.hp = p.hp.min(p.max_hp);
+                p.sheet_dirty = true;
                 let old = std::mem::replace(&mut p.sheet, sheet);
                 let sheet = &p.sheet;
-                let changed = (old.speed, &old.primary, &old.secondary, &old.fallback, old.disabled) != (sheet.speed, &sheet.primary, &sheet.secondary, &sheet.fallback, sheet.disabled);
+                let changed = (old.speed, &old.primary, &old.secondary, &old.fallback, &old.disabled) != (sheet.speed, &sheet.primary, &sheet.secondary, &sheet.fallback, &sheet.disabled);
                 let new_attrs = sheet.attrs;
                 if changed {
-                    let msg = crate::protocol::ServerMsg::HeroChanged { speed: sheet.speed, abilities: [sheet.primary.clone(), sheet.secondary.clone()], fallback: sheet.fallback.clone(), disabled: sheet.disabled };
+                    let msg = crate::protocol::ServerMsg::HeroChanged { speed: sheet.speed, abilities: [sheet.primary.clone(), sheet.secondary.clone()], fallback: sheet.fallback.clone(), disabled: sheet.disabled.clone() };
                     self.send(&self.players[i], &msg);
                 }
                 Attr::ALL.into_iter().map(|a| (a, old.attrs.get(a), new_attrs.get(a))).collect()

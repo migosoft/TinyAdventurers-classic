@@ -108,6 +108,16 @@ pub struct Player {
     pub charm: Option<HeroCharm>,
     /// Run time of the fall when it left a revivable body (run/revive.rs), else `None`.
     pub fell_at: Option<f64>,
+    /// The backpack: the items the hero carries that are not worn (filled at the run's start, #461).
+    pub inventory: Vec<crate::defs::items::ItemId>,
+    /// Its `LiveSheet` is out of date: set at spawn and when its numbers are resolved again (`refresh_attrs`).
+    pub sheet_dirty: bool,
+    /// The worn items and backpack when the run began (the banking compares the saved ones to them).
+    pub start_items: (crate::defs::items::Equipment, Vec<crate::defs::items::ItemId>),
+    /// What the run found (`Run::give_item`), banked with the items.
+    pub found: Vec<crate::defs::items::ItemId>,
+    /// The hero's items changed in the run: its `Award` carries them.
+    pub items_changed: bool,
 }
 
 /// A charmed hero: the server drives it, whatever the player sends. `side` is also in `Player::side`.

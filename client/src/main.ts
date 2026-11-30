@@ -7,7 +7,8 @@ import { loadAtlas, type Atlas } from './ui/atlas';
 import { showAuth } from './ui/auth';
 import { Create } from './ui/create';
 import { Hub } from './ui/hub/hub';
-import { Hud, esc } from './ui/hud';
+import { Hud } from './ui/hud';
+import { esc } from './ui/text';
 import { Lobby } from './ui/lobby';
 import { logoHeader } from './ui/logo';
 import { Roster } from './ui/roster';
@@ -145,6 +146,7 @@ async function startGame(ui: HTMLElement, net: Net, atlas: Atlas, onRoster: () =
       backToLobby();
     },
     backToLobby,
+    atlas,
   );
   hudForClose = hud;
   leaveRunOnClose = () => {
@@ -177,6 +179,7 @@ async function startGame(ui: HTMLElement, net: Net, atlas: Atlas, onRoster: () =
         break;
       case 'Error':
         lastError = { msg: m.msg, at: performance.now() };
+        if (gameEl.classList.contains('active')) break; // the run window shows it
         if (hub.visible) hub.error(m.msg);
         else if (outer.some((s) => s.visible)) outer.forEach((s) => s.visible && s.error(m.msg));
         else lobby.error(m.msg, m.refused);

@@ -2,6 +2,7 @@
 // weapons, tints and effects, and the shots. The look of a figure is `figurePose` (game/anim/pose.ts); this file turns the pose
 // into cards in the 3D view's passes (render3d/cards.ts). The board objects (chests, barrels, mimics) and the coin
 // burst are drawn here too, from the poses in game/objectPose.ts; walls, props and hazards are not.
+import type { ItemId } from '../generated/ItemId';
 import { castLenFor, type CastNote } from './castPhase';
 import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../generated/defs';
 import { ghostAlpha, ghostPhase, skimsTerrain, VANISH_SECS } from '../game/anim/entityAlpha';
@@ -179,6 +180,8 @@ interface Foot { x: number; z: number; y: number; d: Descent | undefined; starte
 interface Fig {
   mem: PoseMemory;
   def: FigureDef;
+  /** The kind's own def, before a hero's weapons. */
+  base: FigureDef;
   /** The standing body card of the last frame (null while lying, hidden or before the first). */
   body: Card | null;
   /** The model path's state: its pose memory, whether the last frame drew a model, and the instances of that frame (a vanish image copies them). */
@@ -317,7 +320,7 @@ export class Figures3d {
   /** cos(pitch) of this frame's camera: a world height times it is a card's `lift` (see `lifted`). */
   private cp = 1;
   private readonly myKind: number;
-  private readonly players: RunViewInit['info']['players'];
+  private players: RunViewInit['info']['players'];
   private readonly map: TileMap;
   /** The descents (falls into a chasm, drownings) of the entities and the fallers that outlived theirs (#324). */
   private readonly descents = new Descents<FallParts>();
@@ -388,6 +391,13 @@ export class Figures3d {
     this.skulls.push({ x: ev.x / TILE, z: ev.y / TILE, flip: Math.random() < 0.5, model: !!fig?.model });
     if (this.skulls.length > SKULL_CAP) this.skulls.shift();
     return false;
+  }
+
+  /** A hero's weapons changed (`HeroWeapons`): the entry and, when it is drawn, its def (#461). */
+  heroWeapons(ent: number, melee: ItemId, ranged: ItemId | null): void {
+    this.players = this.players.map((p) => (p.ent === ent ? { ...p, melee, ranged } : p));
+    const fig = this.figs.get(ent);
+    if (fig) fig.def = { ...fig.base, ...heroWeapons(fig.base, melee, ranged) };
   }
 
   /** A landed shot sticks in the ground; a wall or enemy end leaves nothing here (the sparks are the effects'). */
@@ -750,7 +760,7 @@ export class Figures3d {
       const mem = newPoseMemory();
       mem.lastX = s.x;
       mem.lastY = s.y;
-      fig = { mem, def: pi ? { ...base, ...heroWeapons(base, pi.melee, pi.ranged) } : base, body: null };
+      fig = { mem, base, def: pi ? { ...base, ...heroWeapons(base, pi.melee, pi.ranged) } : base, body: null };
       this.figs.set(e.id, fig);
     }
     // Reappearing in the ambush wind-up: the flicker is the entrance, the default fade-in would blur it.

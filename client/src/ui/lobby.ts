@@ -9,7 +9,7 @@ import type { RoomPlayer } from '../generated/RoomPlayer';
 import type { RunSummary } from '../generated/RunSummary';
 import type { Net } from '../net';
 import { spritePreview, type Atlas } from './atlas';
-import { esc } from './hud';
+import { esc } from './text';
 import { logoHeader } from './logo';
 import { classFigure, figureWeapon } from './classes';
 import { abilityIcon, itemIcon } from './icons';

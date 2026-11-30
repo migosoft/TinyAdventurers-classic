@@ -3,7 +3,7 @@ import { ABILITY_INFO } from '../../generated/progression';
 import type { CharacterInfo } from '../../generated/CharacterInfo';
 import type { Pick } from '../../generated/Pick';
 import type { PoolCard } from '../../generated/PoolCard';
-import { esc } from '../hud';
+import { esc } from '../text';
 import { abilityIcon } from '../icons';
 import type { TabCtx } from './hub';
 import { abilityNumbers, cooldownSteps, pickLabel, poolFor, samePick, spaced } from './model';
@@ -55,8 +55,8 @@ export function renderLoadout(ctx: TabCtx): HTMLElement {
     const col = document.createElement('div');
     col.className = 'panel ui-pick';
     col.innerHTML = `<h2><kbd>${key}</kbd> ${slot} ability</h2>`;
-    const cards = poolFor(info, slot);
     const mine = saved[slot];
+    const cards = poolFor(info, slot).filter((c) => !ctx.run || samePick(c.pick, mine));
     const missing = !cards.some((c) => samePick(c.pick, mine));
     if (missing) cards.unshift({ pick: mine, ability: null, error: null, locked: false });
     cards.forEach((c, i) => {
@@ -67,7 +67,7 @@ export function renderLoadout(ctx: TabCtx): HTMLElement {
       b.dataset.pick = JSON.stringify(c.pick);
       b.innerHTML = cardHtml(c, info, unavailable);
       b.onclick = () => {
-        if (c.locked) return;
+        if (ctx.run || c.locked) return;
         send({ t: 'SetLoadout', primary: slot === 'Primary' ? c.pick : saved.Primary, secondary: slot === 'Secondary' ? c.pick : saved.Secondary });
       };
       col.append(b);
@@ -77,7 +77,7 @@ export function renderLoadout(ctx: TabCtx): HTMLElement {
   split.append(column('Primary', 'LMB'), column('Secondary', 'RMB'));
   root.append(split);
   const err = info.sheet.loadout_error;
-  if (err) {
+  if (err && !ctx.run) {
     const w = document.createElement('div');
     w.className = 'panel ui-w ui-warn';
     const h = hint(err);

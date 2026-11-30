@@ -303,10 +303,47 @@ try {
 
   // Bob leaves the run and deletes his account by typing the password (it contains
   // w, a, s, d, e: game keys must not be swallowed outside the game).
+  // The run window (I, #461/#205): Bob takes off his worn melee weapon in the run; it stays in the window's backpack,
+  // a click with the window open starts no attack, Escape closes the window (not the menu), and the hub shows it banked.
+  let bobMelee = null;
+  if (!noChunk) {
+    await p2.keyboard.press('i');
+    await p2.waitForSelector('.run-window:not(.hidden) .ui-slot[data-slot="Melee"]', { timeout: 5000 }).catch(() => errors.push('Bob: I opened no run window on the Equipment tab'));
+    bobMelee = await p2.evaluate(() => (document.querySelector('.run-window .ui-slot[data-slot="Melee"] .box small') ? null : 'worn')); // an empty slot shows <small>
+    if (!bobMelee) errors.push('Bob: no melee weapon worn in the run window');
+    else {
+      const count = () => p2.locator('.run-window .ui-baggrid .ui-cell[data-item]').count();
+      const before = await count();
+      await p2.click('.run-window .ui-slot[data-slot="Melee"]');
+      await p2.waitForFunction((n) => document.querySelectorAll('.run-window .ui-baggrid .ui-cell[data-item]').length === n + 1 && !!document.querySelector('.run-window .ui-slot[data-slot="Melee"] .box small'), before, { timeout: 5000 })
+        .catch(() => errors.push('Bob: taking off the melee weapon in the run did not put it in the window backpack'));
+      await p2.screenshot({ path: `${out}/9-run-window.png` });
+      for (const tab of await p2.locator('.run-window [data-tab]').evaluateAll((bs) => bs.map((b) => b.dataset.tab))) {
+        await p2.click(`.run-window [data-tab="${tab}"]`);
+        await p2.screenshot({ path: `${out}/9-run-window-${tab}.png` });
+      }
+      await p2.click('.run-window [data-tab="equipment"]');
+    }
+    // A click with the window open belongs to the window: the primary ability stays ready.
+    await p2.mouse.click(640, 650);
+    await p2.waitForTimeout(300);
+    if (!(await p2.locator('.abilities .slot').first().evaluate((s) => s.classList.contains('ready')))) errors.push('Bob: a click with the run window open started an attack');
+    await p2.keyboard.press('Escape');
+    if (await p2.locator('.run-window:not(.hidden)').count()) errors.push('Bob: Escape did not close the run window');
+    if (await p2.locator('text=Leave dungeon').isVisible().catch(() => false)) errors.push('Bob: Escape with the run window open also opened the menu');
+  }
   if (!noChunk) {
     await p2.keyboard.press('Escape');
     await p2.click('text=Leave dungeon');
     await p2.click('#to-hub');
+    if (bobMelee) {
+      await p2.click('.lobby:not(.hidden) [data-tab="equipment"]'); // the hub's tab, not the hidden run window's
+      const ok = await p2
+        .waitForFunction(() => !!document.querySelector('.lobby:not(.hidden) .ui-slot[data-slot="Melee"] .box small') && !!document.querySelector('.lobby:not(.hidden) .ui-baggrid .ui-cell[data-item]'), null, { timeout: 10000 })
+        .then(() => true, () => false);
+      if (!ok) errors.push('Bob: the hub does not show the melee weapon banked in the inventory with the Melee slot empty');
+      else console.log('run window: the melee weapon taken off in the run is banked in the inventory');
+    }
     await p2.click('#to-roster');
     await p2.click('#delete-account');
     await p2.click('#delete-password');

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Hud, breathShare, debugBadgeHtml, effectChipHtml, effectRows, effectsRowHtml, helpHtml, secondaryLabel, statsText } from './hud';
+import { Hud, breathShare, debugBadgeHtml, effectChipHtml, effectsRowHtml, helpHtml, secondaryLabel, statsText } from './hud';
 import type { ResolvedAbility } from '../generated/ResolvedAbility';
 import { EFFECT } from '../generated/defs';
-import { BOSS_TEXT } from './text';
+import { BOSS_TEXT, effectRows } from './text';
 import { EFFECT_ICON } from './effectIcons';
 
 describe('breathShare', () => {
@@ -23,7 +23,7 @@ describe('breathShare', () => {
 describe('breath bar', () => {
   it('shows while breath is used up, filled by the predicted time, warning when low', () => {
     document.body.innerHTML = '';
-    const hud = new Hud(document.body, () => {}, () => {});
+    const hud = new Hud(document.body, () => {}, () => {}, atlasStub);
     const bar = document.querySelector<HTMLElement>('.breath-bar')!;
     const fill = bar.querySelector<HTMLElement>('.fill')!;
     const f = (breathT: number, breath = 2) => ({ cd1: 0, cd2: 0, wolf: null, breathT, breath }) as unknown as Parameters<Hud['frame']>[0];
@@ -62,11 +62,13 @@ const RUN = {
   ],
 } as unknown as Parameters<Hud['startRun']>[0];
 
+const atlasStub = { img: new Image(), frames: {} } as unknown as import('./atlas').Atlas;
+
 describe('Hud', () => {
   let hud: Hud;
   beforeEach(() => {
     document.body.innerHTML = '';
-    hud = new Hud(document.body, () => {}, () => {});
+    hud = new Hud(document.body, () => {}, () => {}, atlasStub);
   });
   it('marks server messages as game and client text as notice', () => {
     hud.message('A demon awakens!', 'game');
@@ -95,7 +97,7 @@ describe('Hud', () => {
     expect(document.querySelector('.note')!.textContent).toBe('Your XP and coins were added to your profile. Spend XP on Attributes and the skill tree in the lobby.');
   });
   it('writes the help line as key caps', () => {
-    expect(helpHtml()).toBe('<span><kbd>WASD</kbd>move</span><span><kbd>LMB</kbd><kbd>RMB</kbd>attack</span><span><kbd>L</kbd>log</span><span><kbd>Esc</kbd>menu</span><span><kbd>F3</kbd>stats</span>');
+    expect(helpHtml()).toBe('<span><kbd>WASD</kbd>move</span><span><kbd>LMB</kbd><kbd>RMB</kbd>attack</span><span><kbd>I</kbd>inventory</span><span><kbd>L</kbd>log</span><span><kbd>Esc</kbd>menu</span><span><kbd>F3</kbd>stats</span>');
   });
   it('the turn help shows the given labels and goes away with null', () => {
     const plain = helpHtml();
@@ -384,8 +386,8 @@ describe('Hud.setAbilities', () => {
   const ab = (id: ResolvedAbility['id']): ResolvedAbility => ({ id, cooldown: 1, cd_steps: { base: 1, attr: 'Dex', have: 10, scaled: 1, mods: 1 }, damage: 1, range: 100, arc: 0, speed: 100, radius: 4, duration: 0.2, pierce: 0, pierce_through: 0, ranged: false, projectile: null, split: { Physical: 1 }, windup: 0, behind: 0, per_cast: 0, alive: 0 });
   it('renames the slots and greys the disabled ones', () => {
     document.body.innerHTML = '';
-    const hud = new Hud(document.body, () => {}, () => {});
-    hud.setAbilities([ab('Strike'), ab('Charge')], [null, ['Dex', 14]]);
+    const hud = new Hud(document.body, () => {}, () => {}, atlasStub);
+    hud.setAbilities([ab('Strike'), ab('Charge')], [null, 'Needs DEX 14']);
     const slots = [...document.querySelectorAll('.slot')];
     expect(slots.map((s) => s.classList.contains('disabled'))).toEqual([false, true]);
     expect(slots[1].querySelector('.name')!.textContent).toBe('Charge');
@@ -397,12 +399,12 @@ describe('Hud.setAbilities', () => {
   });
   it('shows what a pressed disabled slot needs, or that the target is too close, for a moment', () => {
     document.body.innerHTML = '';
-    const hud = new Hud(document.body, () => {}, () => {});
-    hud.setAbilities([ab('Strike'), ab('Charge')], [null, ['Dex', 14]]);
+    const hud = new Hud(document.body, () => {}, () => {}, atlasStub);
+    hud.setAbilities([ab('Strike'), ab('Charge')], [null, 'Needs DEX 14']);
     const f = { fps: 60, frameMs: 1, rtt: 0, jitter: 0, interp: 0, snapBytes: 0, correction: 0, srvMs: 0, cd1: 0, cd2: 0, ents: 0, darkvision: 0, wolf: null } as unknown as Parameters<Hud['frame']>[0];
     const slots = [...document.querySelectorAll('.slot')];
     const name = (i: number) => slots[i].querySelector('.name')!.textContent;
-    hud.needs(1, ['Dex', 14]);
+    hud.needs(1, 'Needs DEX 14');
     hud.frame(f);
     expect(name(1)).toBe('Needs DEX 14');
     expect(slots[1].classList.contains('hint')).toBe(true);
@@ -414,7 +416,7 @@ describe('Hud.setAbilities', () => {
   });
   it('keeps a running cooldown ring across a setAbilities with the same ids', () => {
     document.body.innerHTML = '';
-    const hud = new Hud(document.body, () => {}, () => {});
+    const hud = new Hud(document.body, () => {}, () => {}, atlasStub);
     hud.setAbilities([ab('Strike'), ab('Charge')], [null, null]);
     const f = (cd1: number) => ({ fps: 60, frameMs: 1, rtt: 0, jitter: 0, interp: 0, snapBytes: 0, correction: 0, srvMs: 0, cd1, cd2: 0, ents: 0, darkvision: 0, wolf: null }) as unknown as Parameters<Hud['frame']>[0];
     const p = () => (document.querySelector('.slot') as HTMLElement).style.getPropertyValue('--p');
@@ -459,7 +461,7 @@ describe('statsText', () => {
 describe('fallen banner (#221)', () => {
   it('is hidden again when the hero is alive again', () => {
     document.body.innerHTML = '';
-    const hud = new Hud(document.body, () => {}, () => {});
+    const hud = new Hud(document.body, () => {}, () => {}, atlasStub);
     const info = { you: 1, players: [{ ent: 1, name: 'Ann', revives: false }] } as unknown as Parameters<Hud['snapshot']>[1];
     const snap = (alive: boolean) => ({ me: { hp: alive ? 5 : 0, max_hp: 10, alive, effects: [], paused_items: [], paused_nodes: [], spectating: null }, ents: [], boss: null }) as unknown as Parameters<Hud['snapshot']>[0];
     const banner = document.querySelector<HTMLElement>('.banner')!;
@@ -467,5 +469,26 @@ describe('fallen banner (#221)', () => {
     expect(banner.classList.contains('hidden')).toBe(false);
     hud.snapshot(snap(true), info);
     expect(banner.classList.contains('hidden')).toBe(true);
+  });
+});
+
+describe('bag button', () => {
+  it('toggles the run window', () => {
+    document.body.innerHTML = '';
+    const hud = new Hud(document.body, () => {}, () => {}, atlasStub);
+    const b = document.querySelector<HTMLElement>('.bag-btn')!;
+    expect(b.title).toBe('Inventory (I)');
+    b.click();
+    expect(hud.windowOpen).toBe(true);
+    b.click();
+    expect(hud.windowOpen).toBe(false);
+  });
+
+  it('the end screen closes the run window', () => {
+    document.body.innerHTML = '';
+    const hud = new Hud(document.body, () => {}, () => {}, atlasStub);
+    hud.toggleWindow();
+    hud.showEnd({ victory: true, level: 'Dungeon', boss: null, time: 75, stats: [] });
+    expect(hud.windowOpen).toBe(false);
   });
 });

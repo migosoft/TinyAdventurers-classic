@@ -325,6 +325,18 @@ pub async fn bank_awards(db: &Db, awards: &[Award], debug_run: bool) -> Result<V
     for a in &awards {
         match modify(&mut tx, a.character, Some(debug_run), |p| -> Result<(), ()> {
             p.bank(a.xp, a.coins);
+            if let Some(items) = &a.items {
+                let at_start = p.items_are_at(items);
+                if !p.bank_items(items) {
+                    if !at_start {
+                        tracing::info!(character = a.character, "run items: the lobby changed them meanwhile; only the finds were appended");
+                    } else if debug_run {
+                        tracing::warn!(character = a.character, debug_run, "run items: counts differ (debug run); only the finds were appended");
+                    } else {
+                        tracing::error!(character = a.character, debug_run, "run items: counts differ; only the finds were appended");
+                    }
+                }
+            }
             Ok(())
         })
         .await?
@@ -514,7 +526,7 @@ pub mod tests {
         let after = load_character(&db, a, c.id).await.unwrap().unwrap().progress;
         assert_eq!((after.rev, after.inventory.clone()), (before.rev, before.inventory.clone()), "nothing written");
 
-        bank_awards(&db, &[Award { character: c.id, xp: 10_000, coins: 0 }], false).await.unwrap();
+        bank_awards(&db, &[Award { character: c.id, xp: 10_000, coins: 0, items: None }], false).await.unwrap();
         done(update_progress(&db, c.id, Change::BuyAttr(Attr::Wil), w).await.unwrap());
 
         assert_eq!(set_account_debug(&db, a, true).await.unwrap(), Some(DebugChange { was: false, wiped: 0 }));
@@ -535,7 +547,7 @@ pub mod tests {
         let cn = create_character(&db, n, "Plain", ClassId::Paladin).await.unwrap();
         let cd = create_character(&db, d, "Tester", ClassId::Paladin).await.unwrap();
         assert!(!cn.debug && cd.debug, "create_character fills the flag");
-        let awards = [Award { character: cn.id, xp: 10, coins: 1 }, Award { character: cd.id, xp: 20, coins: 2 }];
+        let awards = [Award { character: cn.id, xp: 10, coins: 1, items: None }, Award { character: cd.id, xp: 20, coins: 2, items: None }];
 
         let out = bank_awards(&db, &awards, true).await.unwrap();
         assert_eq!(out.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![cd.id]);
@@ -556,7 +568,7 @@ pub mod tests {
         assert_eq!(set_account_debug(&db, a, true).await.unwrap(), Some(DebugChange { was: false, wiped: 0 }));
         assert!(account(&db, a).await.unwrap().unwrap().debug);
         for c in [&c1, &c2] {
-            bank_awards(&db, &[Award { character: c.id, xp: 50, coins: 5 }], true).await.unwrap();
+            bank_awards(&db, &[Award { character: c.id, xp: 50, coins: 5, items: None }], true).await.unwrap();
             done(update_progress(&db, c.id, Change::GrantItem(ItemId::Knife), c.class).await.unwrap());
         }
         let before: Vec<Progress> = list_characters(&db, a).await.unwrap().into_iter().map(|c| c.progress).collect();
@@ -596,13 +608,13 @@ pub mod tests {
         let a = create_account(&db, "Racer", "h").await.unwrap();
         let c = create_character(&db, a, "Speedy", ClassId::ElvenRanger).await.unwrap();
         let other = create_character(&db, a, "Bystander", ClassId::Paladin).await.unwrap();
-        bank_awards(&db, &[Award { character: c.id, xp: 10_000, coins: 0 }], false).await.unwrap();
+        bank_awards(&db, &[Award { character: c.id, xp: 10_000, coins: 0, items: None }], false).await.unwrap();
 
         // 20 bankings and 10 purchases at the same time.
         let mut tasks = Vec::new();
         for _ in 0..20 {
             let db = db.clone();
-            tasks.push(tokio::spawn(async move { bank_awards(&db, &[Award { character: c.id, xp: 1, coins: 2 }], false).await.unwrap(); }));
+            tasks.push(tokio::spawn(async move { bank_awards(&db, &[Award { character: c.id, xp: 1, coins: 2, items: None }], false).await.unwrap(); }));
         }
         for i in 0..10 {
             let db = db.clone();
@@ -627,7 +639,7 @@ pub mod tests {
         assert_eq!(load_character(&db, a, other.id).await.unwrap().unwrap().progress.rev, 0);
         // Banking to a deleted character is skipped.
         delete_character(&db, a, other.id).await.unwrap();
-        assert!(bank_awards(&db, &[Award { character: other.id, xp: 5, coins: 0 }], false).await.unwrap().is_empty());
+        assert!(bank_awards(&db, &[Award { character: other.id, xp: 5, coins: 0, items: None }], false).await.unwrap().is_empty());
     }
 
     #[tokio::test]

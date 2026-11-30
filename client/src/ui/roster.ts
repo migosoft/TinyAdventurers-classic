@@ -5,7 +5,7 @@ import type { CharacterInfo } from '../generated/CharacterInfo';
 import type { Me } from '../generated/Me';
 import type { Atlas } from './atlas';
 import { classFigure, figureWeapon } from './classes';
-import { esc } from './hud';
+import { esc } from './text';
 import { logoHeader } from './logo';
 import { className } from './text';
 

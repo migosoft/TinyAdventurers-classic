@@ -298,6 +298,36 @@ describe('RunSession fixed step', () => {
     expect(inputs(net)[0].primary).toBeNull();
   });
 
+  it('an open run window blocks abilities and turning, but not movement (#461)', () => {
+    const { net, hud, session } = make({}, () => ({ ...idle, primary: true, mx: 1 }));
+    const view = fakeView({ x: 0, y: 500 });
+    session.setView(view);
+    hud.windowOpen = true;
+    session.frame(STEP_MS);
+    const sent = inputs(net)[0];
+    expect(sent.primary).toBeNull();
+    expect(sent.aim).toBe(0);
+    expect(sent.mx).toBe(1);
+    expect(view.frames[view.frames.length - 1].own.aimsAtPointer).toBe(false);
+  });
+
+  it('LiveSheet, HeroWeapons and a disabled slot press are wired (#461)', () => {
+    const { hud, info, session } = make({}, () => ({ ...idle, primary: true }));
+    const view = fakeView(null);
+    const seen: unknown[] = [];
+    view.heroWeapons = (...a: unknown[]) => void seen.push(a);
+    session.setView(view);
+    const sheet = { t: 'LiveSheet' } as never;
+    session.receive(sheet);
+    expect(hud.calls).toContainEqual(['setInfo', sheet]);
+    session.receive({ t: 'HeroWeapons', ent: info.you, melee: 'WarHammer', ranged: null });
+    expect(session.info.players.find((p) => p.ent === info.you)!.melee).toBe('WarHammer');
+    expect(seen).toEqual([[info.you, 'WarHammer', null]]);
+    session.receive({ t: 'HeroChanged', speed: 60, abilities: info.abilities, fallback: info.fallback, disabled: ['Needs its item', null] });
+    session.frame(STEP_MS);
+    expect(hud.calls).toContainEqual(['needs', 0, 'Needs its item']);
+  });
+
   it('without a pointer the aim follows the movement', () => {
     const { net, session } = make({}, () => ({ ...idle, my: 1 }));
     session.setView(fakeView(null));

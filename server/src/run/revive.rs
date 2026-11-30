@@ -219,6 +219,7 @@ pub fn bring_back(run: &mut Run, caster: Creature, who: Fallen) {
             p.cast = None;
             p.charm = None;
             p.stall_water_t = 0.0;
+            p.sheet_dirty = true;
             p.inputs.clear();
             p.anim = Anim::Idle;
             p.anim_start = run.time;

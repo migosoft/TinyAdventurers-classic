@@ -96,7 +96,7 @@ export function fakeNet(): NetLike & { sent: ClientMsg[]; emit(m: ServerMsg): vo
   };
 }
 
-export function fakeHud(): HudLike & Pick<Hud, 'setToggles' | 'setChoices'> & { calls: [name: string, ...args: unknown[]][]; talk: { open: boolean; show(v: unknown): void; key(code: string, repeat: boolean): boolean }; statsOn: boolean; menuOpen: boolean } {
+export function fakeHud(): HudLike & Pick<Hud, 'setToggles' | 'setChoices'> & { calls: [name: string, ...args: unknown[]][]; talk: { open: boolean; show(v: unknown): void; key(code: string, repeat: boolean): boolean }; statsOn: boolean; menuOpen: boolean; windowOpen: boolean } {
   const calls: [string, ...unknown[]][] = [];
   const rec =
     (name: string) =>
@@ -118,6 +118,12 @@ export function fakeHud(): HudLike & Pick<Hud, 'setToggles' | 'setChoices'> & { 
     send: rec('send') as (m: ClientMsg) => void,
     statsOn: false,
     menuOpen: false,
+    windowOpen: false,
+    window: { setInfo: rec('setInfo'), error: rec('windowError') } as unknown as HudLike['window'],
+    toggleWindow() {
+      this.windowOpen = !this.windowOpen;
+      calls.push(['toggleWindow']);
+    },
     startRun: rec('startRun'),
     setDebug: rec('setDebug'),
     snapshot: rec('snapshot'),
@@ -165,6 +171,7 @@ export function fakeView(
     tiles: [] as [number, number, number][],
     ended: [] as [ShotView, string][],
     onTile: undefined as ((x: number, y: number, v: number) => void) | undefined,
+    heroWeapons(_ent: number, _melee: unknown, _ranged: unknown) {},
     frame(f: RunFrame) {
       // A copy: the session reuses `own`, the live shots and the hidden set, so older entries stay stable.
       v.frames.push({ ...f, own: { ...f.own }, shots: f.shots.map((s) => ({ ...s })), hiddenShots: new Set(f.hiddenShots), dark: new Set(f.dark) });

@@ -1,5 +1,4 @@
 import { ABILITIES, EFFECT, EFFECTS, FLAG } from '../generated/defs';
-import type { Attr } from '../generated/Attr';
 import type { BossId } from '../generated/BossId';
 import type { LevelId } from '../generated/LevelId';
 import type { PlayerStats } from '../generated/PlayerStats';
@@ -12,7 +11,7 @@ import type { ItemId } from '../generated/ItemId';
 import type { NodeId } from '../generated/NodeId';
 import { CooldownTracker } from './cooldown';
 import { endText } from './endText';
-import { BOSS_TEXT, className, needsText } from './text';
+import { BOSS_TEXT, className, effectRows, esc, type EffectRow } from './text';
 import { DRAIN_TEXT, effectIconSvg } from './effectIcons';
 import { SettingsView, type Choice, type Toggle } from './settings';
 import { DEBUG_PATHS } from '../game/debugPaths';
@@ -20,6 +19,9 @@ import { canBeRevived, ritualCaster, ritualMs, secondsLeft, windowMs } from '../
 import { CharmView, charmLeft } from './charmView';
 import { TalkBox } from './talkBox';
 import type { ClientMsg } from '../generated/ClientMsg';
+import type { Atlas } from './atlas';
+import { bagIconSvg } from './icons';
+import { RunWindow } from './runWindow';
 
 export interface FrameStats {
   fps: number;
@@ -113,6 +115,7 @@ export function secondaryLabel(wolf: boolean | null, base: string): string {
 export const HELP_KEYS: [keys: string[], label: string][] = [
   [['WASD'], 'move'],
   [['LMB', 'RMB'], 'attack'],
+  [['I'], 'inventory'],
   [['L'], 'log'],
   [['Esc'], 'menu'],
   [['F3'], 'stats'],
@@ -192,6 +195,8 @@ export class Hud {
   /** Where the talk box's messages go; the run session sets it (the HUD has no connection of its own). */
   send: (m: ClientMsg) => void = () => {};
   readonly talk = new TalkBox((m) => this.send(m));
+  /** The inventory and character window (I); the session feeds it. */
+  readonly window: RunWindow;
   menuOpen = false;
   private toggles: Toggle[] = [];
   private choices: Choice[] = [];
@@ -203,7 +208,9 @@ export class Hud {
     host: HTMLElement,
     private onLeave: () => void,
     private onBack: () => void,
+    atlas: Atlas,
   ) {
+    this.window = new RunWindow(atlas, (m) => this.send(m));
     const bottom = el('div', 'bottom');
     this.hp.append(this.hpFill, this.hpText);
     const abil = el('div', 'abilities');
@@ -216,7 +223,10 @@ export class Hud {
     const hpCol = el('div', 'hp-col');
     this.breathBar.append(this.breathFill);
     hpCol.append(this.statusHint, this.hp, this.breathBar, this.fx);
-    bottom.append(hpCol, this.coins, abil);
+    const bag = el('button', 'bag-btn', `${bagIconSvg(22)}<kbd>I</kbd>`);
+    bag.title = 'Inventory (I)';
+    bag.onclick = () => this.toggleWindow();
+    bottom.append(hpCol, this.coins, bag, abil);
     this.menu.append(el('div', 'title', 'Paused'), el('p', '', 'The dungeon keeps going while this is open.'));
     const leave = el('button', 'danger', 'Leave dungeon');
     leave.onclick = () => {
@@ -231,7 +241,7 @@ export class Hud {
     this.menu.append(resume, settings, leave);
     this.buildView();
     this.charm = new CharmView(this.root);
-    this.root.append(this.party, this.boss, this.msgs, this.banner, this.talk.el, bottom, this.debug, this.debugBadge, this.menu, this.end);
+    this.root.append(this.window.el, this.party, this.boss, this.msgs, this.banner, this.talk.el, bottom, this.debug, this.debugBadge, this.menu, this.end);
     this.helpEl = el('div', 'help', helpHtml());
     this.root.append(this.helpEl);
     host.append(this.root);
@@ -273,7 +283,15 @@ export class Hud {
     } else if (this.menu.contains(document.activeElement)) this.settingsBtn.focus(); // Back: return to the item that opened it
   }
 
+  get windowOpen(): boolean {
+    return this.window.open;
+  }
+  toggleWindow(): void {
+    this.window.toggle();
+  }
+
   startRun(info: RunStartInfo): void {
+    this.window.reset();
     if (this.menuOpen) this.toggleMenu(); // a menu left open by the last run would block attacks
     this.root.classList.remove('hidden');
     this.end.classList.add('hidden');
@@ -343,6 +361,8 @@ export class Hud {
     this.hpText.textContent = `${Math.ceil(s.me.hp)} / ${Math.round(s.me.max_hp)}`;
     this.hp.classList.toggle('low', pct < 0.3);
     this.showEffects(s.me.effects, s.me.paused_items, s.me.paused_nodes);
+    this.window.setAlive(s.me.alive && s.me.spectating == null);
+    this.window.effects(s.me);
     // Shown only while the charm is on the hero (a paused charm shows nothing).
     const by = s.me.charmed_by ?? null;
     this.charm.update(by, charmLeft(s.me.effects));
@@ -428,7 +448,7 @@ export class Hud {
       }
       const need = disabled[i];
       this.slots[i].classList.toggle('disabled', need !== null);
-      if (need) this.slots[i].title = needsText(need);
+      if (need) this.slots[i].title = need;
       else this.slots[i].removeAttribute('title');
     });
   }
@@ -443,9 +463,9 @@ export class Hud {
     this.showHint(slot, 'Too close');
   }
 
-  /** A press on a slot an Attribute drain disabled: the slot reads what it needs ("Needs DEX 14") for 0.8 s. */
-  needs(slot: 0 | 1, req: [Attr, number]): void {
-    this.showHint(slot, needsText(req));
+  /** A press on a disabled slot: the slot reads the server's reason ("Needs DEX 14", "Needs its item") for 0.8 s. */
+  needs(slot: 0 | 1, text: string): void {
+    this.showHint(slot, text);
   }
 
   private showHint(slot: 0 | 1, text: string): void {
@@ -531,6 +551,7 @@ export class Hud {
   }
 
   showEnd(m: { victory: boolean; level: LevelId; boss: BossId | null; time: number; stats: PlayerStats[] }): void {
+    this.window.close();
     const mins = Math.floor(m.time / 60);
     const secs = Math.floor(m.time % 60).toString().padStart(2, '0');
     const rows = m.stats
@@ -551,10 +572,6 @@ export class Hud {
   }
 }
 
-export function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-}
-
 /** Effect names by kind, from the generated enum ("AntiMagic" → "Anti Magic"). */
 const EFFECT_NAME: Record<number, string> = Object.fromEntries(Object.entries(EFFECT).map(([n, k]) => [k, n.replace(/([a-z])([A-Z])/g, '$1 $2')]));
 
@@ -573,27 +590,6 @@ export function effectChipHtml(k: number, left: number, amount: number, paused =
 
 const NODE_NAMES: Record<string, string> = {};
 for (const tree of Object.values(TREES)) for (const [id, n] of Object.entries(tree.nodes)) NODE_NAMES[id] = n.name;
-
-type EffectRow = readonly [kind: number, left: number, amount: number, paused: boolean];
-
-/** One row per kind: timer from the unpaused entry with the longest time left; the amount sums the unpaused entries (all, if every entry is paused). */
-export function effectRows(list: Snapshot['me']['effects']): EffectRow[] {
-  const best = new Map<number, { left: number; paused: boolean; unpaused: number; all: number }>();
-  for (const [k, left, amount, paused] of list) {
-    const cur = best.get(k);
-    if (!cur) {
-      best.set(k, { left, paused, unpaused: paused ? 0 : amount, all: amount });
-      continue;
-    }
-    cur.all += amount;
-    if (!paused) cur.unpaused += amount;
-    if ((cur.paused && !paused) || (cur.paused === paused && left > cur.left)) {
-      cur.left = left;
-      cur.paused = paused;
-    }
-  }
-  return [...best].map(([k, c]) => [k, Math.ceil(c.left), c.paused ? c.all : c.unpaused, c.paused] as const);
-}
 
 /** The own effect row: one icon per kind, then a small grey chip with the name of each paused item and node. */
 export function effectsRowHtml(rows: readonly EffectRow[], items: readonly ItemId[], nodes: readonly NodeId[]): string {

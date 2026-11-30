@@ -3,7 +3,7 @@ import { ABILITIES } from '../../generated/defs';
 import { ABILITY_INFO, ATTRS } from '../../generated/progression';
 import type { NodeId } from '../../generated/NodeId';
 import { classFigure, figureWeapon } from '../classes';
-import { esc } from '../hud';
+import { esc } from '../text';
 import { abilityIcon } from '../icons';
 import { abilityNumbers, ATTR_ORDER, cooldownSteps, monogram, nodeState, nodesOf, requirementStatus, spaced, unmetRequirements, type NodeState, type TreeKind, type TreeNode } from './model';
 import { clearTips, showTip } from './tip';
@@ -62,7 +62,7 @@ function tipHtml(n: TreeNode, state: NodeState, ctx: TabCtx): string {
     .map((r) => `<li class="${r.ok ? 'ok' : 'bad'}">Needs ${esc(r.text)} <span>(you have ${r.have})</span></li>`)
     .join('');
   const near = `<li class="${state === 'locked' ? 'bad' : 'ok'}">Next to an owned node</li>`;
-  const cost = state === 'owned' || n.kind === 'Start' ? '' : ctx.debug ? `<div class="cost">${n.cost} XP · free (debug)</div>` : `<div class="cost${info.xp < n.cost ? ' bad' : ''}">${n.cost} XP</div>`;
+  const cost = state === 'owned' || n.kind === 'Start' ? '' : ctx.run ? '<div class="cost bad">Not during a run</div>' : ctx.debug ? `<div class="cost">${n.cost} XP · free (debug)</div>` : `<div class="cost${info.xp < n.cost ? ' bad' : ''}">${n.cost} XP</div>`;
   return `<b>${esc(n.name)}</b><small>${esc(kindLine)}</small>${body}<ul>${reqs}${state === 'owned' ? '' : near}</ul>${cost}`;
 }
 
@@ -76,7 +76,7 @@ export function renderTree(ctx: TabCtx): HTMLElement {
   const w = (Math.max(...xs) - x0) * SPACE_X + 120;
   const ht = (Math.max(...ys) - y0) * SPACE_Y + 70;
   const px = (n: TreeNode): [number, number] => [(n.pos[0] - x0) * SPACE_X + 60, (n.pos[1] - y0) * SPACE_Y + 35];
-  const state = new Map(entries.map(([id]) => [id, nodeState(info, id, ctx.debug)]));
+  const state = new Map(entries.map(([id]) => [id, nodeState(info, id, ctx.debug, ctx.run)]));
   const owned = (id: string) => state.get(id as NodeId) === 'owned';
 
   const el = div('ui-split ui-treewrap');
@@ -114,7 +114,7 @@ export function renderTree(ctx: TabCtx): HTMLElement {
     e.onmouseenter = () => showTip(e, tipHtml(n, st, ctx), 'left');
     e.onmouseleave = () => clearTips();
     e.onclick = () => {
-      if (st !== 'buyable') return;
+      if (ctx.run || st !== 'buyable') return;
       if (ctx.debug) send({ t: 'DebugBuyNode', node: id });
       else if (confirm(`Buy ${n.name} for ${n.cost} XP?`)) send({ t: 'BuyNode', node: id });
     };

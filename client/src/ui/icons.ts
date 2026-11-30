@@ -36,3 +36,8 @@ export function abilityIcon(id: AbilityId, big = false): string {
   const tint = (ABILITY_INFO[id].tint ?? 'none').toLowerCase();
   return `<span class="ui-ab t-${tint}${big ? ' big' : ''}" title="${name}">${monogram(name)}</span>`;
 }
+
+/** The bag glyph of the HUD's inventory button (a UI symbol in the style of the effect icons, not pack art). */
+export function bagIconSvg(px: number): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 16 16" fill="#e8c878" stroke="#140c12" stroke-width="0.8" stroke-linejoin="round"><path d="M6 3.2C6 1.8 7 1 8 1s2 .8 2 2.2l.4 1.4C13 5.6 14.5 8 14.5 10.4 14.5 13 12.4 15 8 15s-6.5-2-6.5-4.6c0-2.4 1.5-4.8 4.1-5.8z"/><path d="M5.6 4.6h4.8" fill="none"/><path d="M6.4 9h3.2" fill="none" stroke-width="1.1"/></svg>`;
+}

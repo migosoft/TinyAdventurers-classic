@@ -7,7 +7,7 @@ import type { ClassId } from '../generated/ClassId';
 import type { Atlas } from './atlas';
 import { CLASSES, classFigure } from './classes';
 import { ATTR_ORDER, spaced } from './hub/model';
-import { esc } from './hud';
+import { esc } from './text';
 import { abilityIcon, itemIcon } from './icons';
 import { ATTR_SHORT, CLASS_TEXT, className } from './text';
 

@@ -289,6 +289,10 @@ export function createRunStage(
         case 'Escape':
           if (!e.repeat) session.toggleMenu();
           return true;
+        case 'KeyI':
+          if (e.ctrlKey || e.metaKey || e.altKey) return false;
+          if (!e.repeat) session.toggleWindow();
+          return true;
         case 'KeyE':
         case 'KeyQ':
           if (session.alive) {
