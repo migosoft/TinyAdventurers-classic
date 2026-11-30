@@ -9,7 +9,7 @@ import type { Snapshot } from '../generated/Snapshot';
 import type { SelfState } from '../generated/SelfState';
 import type { Traits } from '../generated/Traits';
 import { falling, knocked, stepMove, type MoveState, type Solid, type WaterBody } from '../sim/collision';
-import { held } from '../sim/water';
+import { held, headUnder } from '../sim/water';
 import type { TileMap } from '../sim/map';
 import { isHazardKind, isProjectileKind } from './anim/defs';
 import { lookOf } from './looks';
@@ -238,6 +238,11 @@ export function mayAct(p: Predictor): boolean {
   return !p.falling && !p.inDeep && !p.knocked && !p.noAct;
 }
 
+/** Whether E may be pressed: like `mayAct`, but deep water allows it with the head under (a surface swimmer's E is ignored, #459). */
+export function mayUse(p: Predictor): boolean {
+  return !p.falling && !p.knocked && !p.noAct && (!p.inDeep || p.under);
+}
+
 /** Whether the slot's cooldown has run out (the server's leeway is only for the network: the client waits for 0). */
 export function slotReady(p: Predictor, slot: 0 | 1): boolean {
   return (slot === 0 ? p.cd1 : p.cd2) <= 0;
@@ -317,6 +322,11 @@ export class Predictor {
 
   private get body(): WaterBody {
     return { traits: this.waterTraits, breath: this.breath };
+  }
+
+  /** Head under water (a diver below, or a non-swimmer past `HEAD_UNDER`): the height `UNDER_DEPTH` for the use reach (#459). */
+  get under(): boolean {
+    return headUnder(this.state.waterT, this.state.diving, this.waterTraits);
   }
 
   /** In deep water: no attacks (the server ignores them), walking goes on. */

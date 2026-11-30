@@ -5,7 +5,7 @@
 import { ABILITIES, ABILITY_RUNES, ANIM, CLASSES, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../generated/defs';
 import { has } from '../game/effectBits';
 import { lookOf } from '../game/looks';
-import { pickUseHint, talkable } from '../game/useHint';
+import { pickUseHint, talkable, type UseHeights } from '../game/useHint';
 import { FIGURES } from '../game/anim/defs';
 import { reviveTarget } from '../game/revive';
 import { meleeFoe } from '../game/shotTargets';
@@ -16,11 +16,11 @@ import type { ServerMsg } from '../generated/ServerMsg';
 import type { Snapshot } from '../generated/Snapshot';
 import { nextDarkvision } from '../game/darkvisionSteps';
 import { LightField } from '../game/light';
-import { abilityChoice, cosmeticCount, Interpolator, mayAct, Predictor, slotReady, slotUsable, volleyAngles, volleyShotIds, type EntState } from '../game/world';
+import { abilityChoice, cosmeticCount, Interpolator, mayAct, mayUse, Predictor, slotReady, slotUsable, volleyAngles, volleyShotIds, type EntState } from '../game/world';
 import { TileMap } from '../sim/map';
-import { viewWaterT } from '../sim/water';
+import { headUnderT, onDeepWater, viewWaterT } from '../sim/water';
 import type { Net } from '../net';
-import { hurtDirOf } from '../wire';
+import { drownOf, hurtDirOf } from '../wire';
 import type { Disabled, Hud } from '../ui/hud';
 import type { TalkBox } from '../ui/talkBox';
 import { aimAt } from './aim';
@@ -294,7 +294,7 @@ export class RunSession {
     const hiddenShots = this.shots.hidden(this.ents, this.interp.latest(), this.runInfo.you);
     this.shots.update(dt, now, { map: this.map, ents: this.ents, rtt: this.net.rtt, interpDelay: this.interp.delay }, (s, how) => this.view?.shotEnded(s, how));
     const own = this.ownHero(px, py, now);
-    const useHint = this.isAlive && !this.pred.charmed && !this.pred.noAct && !this.pred.falling ? pickUseHint(this.ents.values(), this.runInfo.you, this.pred.state.x, this.pred.state.y, this.unwilling) : null;
+    const useHint = this.isAlive && !this.pred.charmed && mayUse(this.pred) ? pickUseHint(this.ents.values(), this.runInfo.you, this.pred.state.x, this.pred.state.y, this.unwilling, this.useHeights()) : null;
     this.hintLabel = useHint?.label ?? null;
     this.hud.setAsleep(this.isAlive && has(this.myEffects(), EFFECT.Sleep));
     // Dodge lines fade over 0.6 s; none while debug is off or the hero is dead. The session owns the array, so it prunes it.
@@ -433,7 +433,7 @@ export class RunSession {
     const newPress = inp.secondary && !this.heldSecondary;
     this.heldSecondary = inp.secondary;
     const wantSecondary = inp.secondary && free && (newPress || !this.pred.ritual);
-    const act = inp.act && free;
+    const act = inp.act && !charmed && !this.hud.menuOpen && mayUse(this.pred);
 
     let primary: number | null = null;
     let secondary: number | null = null;
@@ -484,13 +484,23 @@ export class RunSession {
    * Whether a monster on the ground (not an ally) or a closed chest is within the hero's
    * reach (server `melee_target`): in melee a ranged ability falls back or is blocked.
    */
+  /** The heights the use reach measures with (#459): the hero's by its head, a sunken object's by its tile, a creature's by its drown byte. */
+  private useHeights(): UseHeights {
+    const under = CONST.UNDER_DEPTH;
+    return {
+      me: this.pred.under ? under : 0,
+      of: (e) => ((FIGURES[e.kind] ? headUnderT(drownOf(e.drown ?? 0)?.t ?? 0) : onDeepWater(this.map, e.x, e.y)) ? under : 0),
+    };
+  }
+
   private inMelee(x: number, y: number): boolean {
     const reach = this.runInfo.fallback.range;
     for (const e of this.ents.values()) {
       // A closed chest is struck like the hidden mimic it may be. A flying dragon is out of reach,
       // and a calm animal is no melee foe (a grudging boar is sent Hostile).
       if (e.kind === KIND.Chest) {
-        if (e.anim === 0 && Math.hypot(e.x - x, e.y - y) - CONST.CHEST_RADIUS <= reach) return true;
+        // A sunken chest cannot be struck (#459).
+        if (e.anim === 0 && !onDeepWater(this.map, e.x, e.y) && Math.hypot(e.x - x, e.y - y) - CONST.CHEST_RADIUS <= reach) return true;
       } else if (e.id !== this.runInfo.you && meleeFoe(e) && Math.hypot(e.x - x, e.y - y) - (FIGURES[e.kind]?.baseR ?? 6) <= reach) return true;
     }
     return false;
