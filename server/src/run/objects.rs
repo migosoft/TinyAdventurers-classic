@@ -964,6 +964,7 @@ mod tests {
         run.players[0].mv.x = pos.x;
         run.players[0].mv.y = pos.y;
         use_object(&mut run, 0);
+        run.step();
         assert_eq!(run.players[0].coins, coins, "E at the remains pays nothing");
         assert!(run.objects.iter().all(|o| o.id != id), "and it is gone");
     }
