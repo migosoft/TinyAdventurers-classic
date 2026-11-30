@@ -1340,3 +1340,23 @@ kbd {
 .member .pwait:empty {
   display: none;
 }
+
+/* The bag button next to the coins: the glyph with a small key cap. */
+.hud .bag-btn {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  cursor: pointer;
+}
+.hud .bag-btn kbd {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  font-size: 9px;
+  padding: 0 3px;
+}

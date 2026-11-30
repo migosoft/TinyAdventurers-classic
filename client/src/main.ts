@@ -145,6 +145,7 @@ async function startGame(ui: HTMLElement, net: Net, atlas: Atlas, onRoster: () =
       backToLobby();
     },
     backToLobby,
+    atlas,
   );
   hudForClose = hud;
   leaveRunOnClose = () => {

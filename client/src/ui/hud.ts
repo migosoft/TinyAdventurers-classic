@@ -19,6 +19,9 @@ import { canBeRevived, ritualCaster, ritualMs, secondsLeft, windowMs } from '../
 import { CharmView, charmLeft } from './charmView';
 import { TalkBox } from './talkBox';
 import type { ClientMsg } from '../generated/ClientMsg';
+import type { Atlas } from './atlas';
+import { bagIconSvg } from './icons';
+import { RunWindow } from './runWindow';
 
 export interface FrameStats {
   fps: number;
@@ -112,6 +115,7 @@ export function secondaryLabel(wolf: boolean | null, base: string): string {
 export const HELP_KEYS: [keys: string[], label: string][] = [
   [['WASD'], 'move'],
   [['LMB', 'RMB'], 'attack'],
+  [['I'], 'inventory'],
   [['L'], 'log'],
   [['Esc'], 'menu'],
   [['F3'], 'stats'],
@@ -191,6 +195,8 @@ export class Hud {
   /** Where the talk box's messages go; the run session sets it (the HUD has no connection of its own). */
   send: (m: ClientMsg) => void = () => {};
   readonly talk = new TalkBox((m) => this.send(m));
+  /** The inventory and character window (I); the session feeds it. */
+  readonly window: RunWindow;
   menuOpen = false;
   private toggles: Toggle[] = [];
   private choices: Choice[] = [];
@@ -202,7 +208,9 @@ export class Hud {
     host: HTMLElement,
     private onLeave: () => void,
     private onBack: () => void,
+    atlas: Atlas,
   ) {
+    this.window = new RunWindow(atlas, (m) => this.send(m));
     const bottom = el('div', 'bottom');
     this.hp.append(this.hpFill, this.hpText);
     const abil = el('div', 'abilities');
@@ -215,7 +223,10 @@ export class Hud {
     const hpCol = el('div', 'hp-col');
     this.breathBar.append(this.breathFill);
     hpCol.append(this.statusHint, this.hp, this.breathBar, this.fx);
-    bottom.append(hpCol, this.coins, abil);
+    const bag = el('button', 'bag-btn', `${bagIconSvg(22)}<kbd>I</kbd>`);
+    bag.title = 'Inventory (I)';
+    bag.onclick = () => this.toggleWindow();
+    bottom.append(hpCol, this.coins, bag, abil);
     this.menu.append(el('div', 'title', 'Paused'), el('p', '', 'The dungeon keeps going while this is open.'));
     const leave = el('button', 'danger', 'Leave dungeon');
     leave.onclick = () => {
@@ -230,7 +241,7 @@ export class Hud {
     this.menu.append(resume, settings, leave);
     this.buildView();
     this.charm = new CharmView(this.root);
-    this.root.append(this.party, this.boss, this.msgs, this.banner, this.talk.el, bottom, this.debug, this.debugBadge, this.menu, this.end);
+    this.root.append(this.window.el, this.party, this.boss, this.msgs, this.banner, this.talk.el, bottom, this.debug, this.debugBadge, this.menu, this.end);
     this.helpEl = el('div', 'help', helpHtml());
     this.root.append(this.helpEl);
     host.append(this.root);
@@ -272,7 +283,15 @@ export class Hud {
     } else if (this.menu.contains(document.activeElement)) this.settingsBtn.focus(); // Back: return to the item that opened it
   }
 
+  get windowOpen(): boolean {
+    return this.window.open;
+  }
+  toggleWindow(): void {
+    this.window.toggle();
+  }
+
   startRun(info: RunStartInfo): void {
+    this.window.reset();
     if (this.menuOpen) this.toggleMenu(); // a menu left open by the last run would block attacks
     this.root.classList.remove('hidden');
     this.end.classList.add('hidden');
@@ -342,6 +361,8 @@ export class Hud {
     this.hpText.textContent = `${Math.ceil(s.me.hp)} / ${Math.round(s.me.max_hp)}`;
     this.hp.classList.toggle('low', pct < 0.3);
     this.showEffects(s.me.effects, s.me.paused_items, s.me.paused_nodes);
+    this.window.setAlive(s.me.alive && s.me.spectating == null);
+    this.window.effects(s.me);
     // Shown only while the charm is on the hero (a paused charm shows nothing).
     const by = s.me.charmed_by ?? null;
     this.charm.update(by, charmLeft(s.me.effects));
