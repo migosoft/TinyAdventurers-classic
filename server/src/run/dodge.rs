@@ -35,15 +35,35 @@ pub struct Threat {
 /// through creatures (`Pierce::Through { left > 0 }`: treated as passing any number of them, an approximation).
 pub fn course_hit(run: &Run, pi: usize, mi: usize, at: Vec2, extra: f64) -> Option<f64> {
     let pr = &run.projectiles[pi];
-    let m = &run.monsters[mi];
     let speed = pr.vel.len();
     if speed <= 0.0 {
         return None;
     }
-    // Per tick the real flight takes `substeps` equal steps; its life runs out after a whole tick.
-    let substeps = ((speed * super::DT) / 4.0).ceil().max(1.0);
-    let step = speed * super::DT / substeps;
-    let steps = ((pr.life / super::DT).ceil().max(0.0) * substeps) as i32;
+    // Early exit (#252): every replayed point lies on the flight's segment or is the arc's landing point, and a hit
+    // needs one closer to `at` than `reach`; 1 px of slack covers the rounding of the replayed points.
+    let (step, steps) = substeps(speed, pr.life);
+    let reach = run.monsters[mi].hit_radius() + pr.radius + extra + 1.0;
+    let dir = pr.vel * (1.0 / speed);
+    let along = ((at.x - pr.pos.x) * dir.x + (at.y - pr.pos.y) * dir.y).clamp(0.0, steps.max(0) as f64 * step);
+    if (pr.pos + dir * along).dist(at) >= reach && pr.arc.as_ref().map_or(true, |a| a.land.dist(at) >= reach) {
+        return None;
+    }
+    replay(run, pi, mi, at, extra)
+}
+
+/// The length of one substep of a shot flying at `speed` and how many it takes in the rest of its `life`: per tick
+/// the real flight takes equal substeps at most 4 px long, and its life runs out after a whole tick.
+fn substeps(speed: f64, life: f64) -> (f64, i32) {
+    let per_tick = ((speed * super::DT) / 4.0).ceil().max(1.0);
+    (speed * super::DT / per_tick, ((life / super::DT).ceil().max(0.0) * per_tick) as i32)
+}
+
+/// `course_hit` without its early exit: the replay itself.
+fn replay(run: &Run, pi: usize, mi: usize, at: Vec2, extra: f64) -> Option<f64> {
+    let pr = &run.projectiles[pi];
+    let m = &run.monsters[mi];
+    let speed = pr.vel.len();
+    let (step, steps) = substeps(speed, pr.life);
     let flies_through = matches!(pr.pierce, Pierce::Through { left, .. } if left > 0);
     for k in 1..=steps {
         let s = k as f64 * step;
@@ -1116,5 +1136,97 @@ mod tests {
         enemy_use(&mut run, EnemyType::Imp, at + Vec2::new(60.0, 0.0), AbilityId::FireBolt, at);
         crate::run::tests::face(&mut run, mi, at + Vec2::new(60.0, 0.0));
         assert_eq!(threats(&run, mi).len(), 1, "an enemy's bolt is");
+    }
+
+    /// #252: the cost of a tick in a crowded fight (4 Rangers shooting every tick into 30 orcs that dodge, or not). `cargo test --release --bin '*' dodge_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn dodge_cost() {
+        for dodgers in [true, false] {
+            let mut run = test_run(&[ClassId::ElvenRanger; 4], BossId::Lich);
+            run.lights.fill();
+            run.monsters.clear();
+            let c = run.players[0].pos();
+            floor_around(&mut run, c, 14);
+            if !dodgers {
+                run.smarts.tier_int[0] = 99;
+            }
+            for i in 0..4 {
+                run.players[i].mv.x = c.x - 60.0;
+                run.players[i].mv.y = c.y - 45.0 + 30.0 * i as f64;
+            }
+            let mut ids = Vec::new();
+            for k in 0..30 {
+                let at = c + Vec2::new(40.0 + 12.0 * (k % 6) as f64, -70.0 + 28.0 * (k / 6) as f64);
+                let id = run.spawn_enemy(EnemyType::OrcWarrior, at, None);
+                let mi = run.monster_idx(id).unwrap();
+                run.monsters[mi].ai.cd = 1e9;
+                crate::run::tests::face(&mut run, mi, c);
+                ids.push(id);
+            }
+            let sheet = crate::sheet::hero_sheet(ClassId::ElvenRanger, &crate::defs::loadout::Build::start(ClassId::ElvenRanger)).unwrap();
+            let (mut step_ns, mut shots, ticks) = (0u128, 0usize, 600);
+            for t in 0..ticks {
+                for i in 0..4 {
+                    let mi = run.monster_idx(ids[(t * 4 + i) % ids.len()]).unwrap();
+                    let to = run.monsters[mi].pos;
+                    let p = &mut run.players[i];
+                    p.hp = 1e6;
+                    p.sheet = sheet.clone();
+                    p.cd1 = 0.0;
+                    p.aim = p.pos().angle_to(to);
+                    p.aim_dist = p.pos().dist(to);
+                    crate::run::abilities::try_use(&mut run, i, true, 1);
+                }
+                for m in run.monsters.iter_mut() {
+                    m.hp = 1e6;
+                    m.ai.cd = 1e9;
+                }
+                shots += run.projectiles.iter().filter(|p| !p.dead).count();
+                let t0 = std::time::Instant::now();
+                run.step();
+                step_ns += t0.elapsed().as_nanos();
+            }
+            println!("dodgers {dodgers}: {:.1} shots in flight, Run::step {:.1} us/tick", shots as f64 / ticks as f64, step_ns as f64 / ticks as f64 / 1e3);
+        }
+    }
+
+    #[test]
+    fn the_early_exit_never_drops_a_hit() {
+        // Random flat bolts and arcing arrows, part-flown, against random places near their line: `course_hit`
+        // (early exit, then the replay) says exactly what the replay alone says.
+        use rand::{RngExt, SeedableRng};
+        let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(252);
+        let (mut hits, mut misses) = (0, 0);
+        for (class, ability) in [(ClassId::Wizard, AbilityId::MagicMissile), (ClassId::ElvenRanger, AbilityId::Shoot)] {
+            let (mut run, mi) = fixture(class, 60.0);
+            let c = run.players[0].pos();
+            floor_around(&mut run, c, 12);
+            run.monsters[mi].pos = run.monsters[mi].pos + Vec2::new(0.0, 300.0); // out of the way: only `at` stands in the shots' path
+            for _ in 0..200 {
+                run.projectiles.clear();
+                fire(&mut run, ability, rng.random_range(0.0..std::f64::consts::TAU), rng.random_range(20.0..260.0));
+                for _ in 0..rng.random_range(0..20) {
+                    crate::run::abilities::tick_projectiles(&mut run, crate::run::DT);
+                }
+                if run.projectiles.is_empty() || run.projectiles[0].dead {
+                    continue;
+                }
+                let (pos, vel) = (run.projectiles[0].pos, run.projectiles[0].vel);
+                for _ in 0..50 {
+                    let at = pos + vel.norm() * rng.random_range(-20.0..300.0) + vel.norm().perp() * rng.random_range(-25.0..25.0);
+                    for extra in [0.0, run.smarts.margin] {
+                        let real = replay(&run, 0, mi, at, extra);
+                        assert_eq!(course_hit(&run, 0, mi, at, extra), real, "{ability:?} at {at:?}, extra {extra}");
+                        if real.is_some() {
+                            hits += 1;
+                        } else {
+                            misses += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(hits > 1000 && misses > 1000, "both kinds tested: {hits} hits, {misses} misses");
     }
 }
