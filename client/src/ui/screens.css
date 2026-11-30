@@ -1175,6 +1175,7 @@
 .run-window {
   position: absolute;
   inset: 0 0 90px;
+  z-index: 5; /* above the party list and notices; below tooltips (10) */
   display: flex;
   flex-direction: column;
   align-items: center;

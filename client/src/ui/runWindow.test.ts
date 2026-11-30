@@ -39,6 +39,7 @@ test('first open shows Equipment, later opens the last tab, reset returns to Equ
   expect(w.open).toBe(false);
   w.toggle();
   expect(on()).toBe('Equipment');
+  expect(w.el.textContent).toContain('Loading…');
 });
 
 test('while not alive an Equipment click sends nothing and the tab says read only', () => {

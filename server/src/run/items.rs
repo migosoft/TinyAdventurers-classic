@@ -245,7 +245,7 @@ mod tests {
         run.players[0].character = Some(3);
         run.give_item(0, ItemId::BandOfVigor);
         let a = &run.awards()[0];
-        assert_eq!(a.items, Some(RunItems { equipment: run.players[0].build.equipment, inventory: vec![ItemId::BandOfVigor], found: vec![ItemId::BandOfVigor] }));
+        assert_eq!(a.items, Some(RunItems { start_equipment: run.players[0].start_items.0, start_inventory: Vec::new(), equipment: run.players[0].build.equipment, inventory: vec![ItemId::BandOfVigor], found: vec![ItemId::BandOfVigor] }));
         assert!(run.players[0].sheet_dirty);
     }
 

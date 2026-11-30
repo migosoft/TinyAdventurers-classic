@@ -326,8 +326,11 @@ pub async fn bank_awards(db: &Db, awards: &[Award], debug_run: bool) -> Result<V
         match modify(&mut tx, a.character, Some(debug_run), |p| -> Result<(), ()> {
             p.bank(a.xp, a.coins);
             if let Some(items) = &a.items {
+                let at_start = p.items_are_at(items);
                 if !p.bank_items(items) {
-                    if debug_run {
+                    if !at_start {
+                        tracing::info!(character = a.character, "run items: the lobby changed them meanwhile; only the finds were appended");
+                    } else if debug_run {
                         tracing::warn!(character = a.character, debug_run, "run items: counts differ (debug run); only the finds were appended");
                     } else {
                         tracing::error!(character = a.character, debug_run, "run items: counts differ; only the finds were appended");

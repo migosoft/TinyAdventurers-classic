@@ -333,9 +333,10 @@ try {
     await p2.click('#to-hub');
     if (bobMelee) {
       await p2.click('[data-tab="equipment"]');
-      await p2.waitForSelector('.ui-equip');
-      const empty = await p2.evaluate(() => !!document.querySelector('.ui-slot[data-slot="Melee"] .box small'));
-      if (!empty || !(await p2.locator('.ui-baggrid .ui-cell[data-item]').count())) errors.push('Bob: the hub does not show the melee weapon banked in the inventory with the Melee slot empty');
+      const ok = await p2
+        .waitForFunction(() => !!document.querySelector('.ui-slot[data-slot="Melee"] .box small') && !!document.querySelector('.ui-baggrid .ui-cell[data-item]'), null, { timeout: 10000 })
+        .then(() => true, () => false);
+      if (!ok) errors.push('Bob: the hub does not show the melee weapon banked in the inventory with the Melee slot empty');
       else console.log('run window: the melee weapon taken off in the run is banked in the inventory');
     }
     await p2.click('#to-roster');

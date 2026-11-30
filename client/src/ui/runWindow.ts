@@ -43,6 +43,7 @@ export class RunWindow {
   toggle(): void {
     if (this.open) this.close();
     else {
+      this.errorLine.textContent = '';
       this.el.classList.remove('hidden');
       this.render();
     }
@@ -75,7 +76,8 @@ export class RunWindow {
     this.close();
     this.tab = 'equipment';
     this.errorLine.textContent = '';
-    if (this.open) this.render();
+    this.info = null;
+    this.me = null;
   }
 
   private render(): void {

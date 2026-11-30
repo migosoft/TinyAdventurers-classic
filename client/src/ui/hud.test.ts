@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Hud, breathShare, debugBadgeHtml, effectChipHtml, effectRows, effectsRowHtml, helpHtml, secondaryLabel, statsText } from './hud';
+import { Hud, breathShare, debugBadgeHtml, effectChipHtml, effectsRowHtml, helpHtml, secondaryLabel, statsText } from './hud';
 import type { ResolvedAbility } from '../generated/ResolvedAbility';
 import { EFFECT } from '../generated/defs';
-import { BOSS_TEXT } from './text';
+import { BOSS_TEXT, effectRows } from './text';
 import { EFFECT_ICON } from './effectIcons';
 
 describe('breathShare', () => {

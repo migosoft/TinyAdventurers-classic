@@ -12,7 +12,6 @@ import type { NodeId } from '../generated/NodeId';
 import { CooldownTracker } from './cooldown';
 import { endText } from './endText';
 import { BOSS_TEXT, className, effectRows, esc, type EffectRow } from './text';
-export { effectRows, esc };
 import { DRAIN_TEXT, effectIconSvg } from './effectIcons';
 import { SettingsView, type Choice, type Toggle } from './settings';
 import { DEBUG_PATHS } from '../game/debugPaths';

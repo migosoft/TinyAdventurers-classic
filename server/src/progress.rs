@@ -99,6 +99,9 @@ pub fn move_item(class: ClassId, build: &mut Build, inventory: &mut Vec<ItemId>,
 /// A hero's items at the end of a run: what is worn, the backpack, and what the run found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunItems {
+    /// What the hero wore and carried when the run began.
+    pub start_equipment: Equipment,
+    pub start_inventory: Vec<ItemId>,
     pub equipment: Equipment,
     pub inventory: Vec<ItemId>,
     pub found: Vec<ItemId>,
@@ -343,26 +346,38 @@ impl Progress {
         Ok(())
     }
 
-    /// Banks a run's items: the run's equipment and backpack replace the saved ones when they hold
-    /// exactly what was saved plus what the run found; otherwise (the saved items changed meanwhile,
-    /// or a debug override) only the finds are appended. Returns whether it replaced.
+    /// Banks a run's items, in this order: (a) the saved items already equal the run's final ones (a
+    /// retried bank): nothing changes; (b) the saved items still equal the run's start and the final
+    /// ones hold exactly start + finds: the run's equipment and backpack replace them; (c) otherwise
+    /// (the lobby changed them after the run began, or a debug override) only the finds are appended.
+    /// Returns false only for (c).
     pub fn bank_items(&mut self, items: &RunItems) -> bool {
         let multiset = |eq: &Equipment, inv: &[ItemId]| {
             let mut v: Vec<ItemId> = EquipSlot::ALL.iter().filter_map(|&s| eq.get(s)).chain(inv.iter().copied()).collect();
             v.sort();
             v
         };
-        let mut expected = multiset(&self.equipment, &self.inventory);
+        let fin = multiset(&items.equipment, &items.inventory);
+        if multiset(&self.equipment, &self.inventory) == fin {
+            return true;
+        }
+        let mut expected = multiset(&items.start_equipment, &items.start_inventory);
         expected.extend(&items.found);
         expected.sort();
-        let ok = expected == multiset(&items.equipment, &items.inventory);
-        if ok {
+        let unchanged = self.equipment == items.start_equipment && self.inventory == items.start_inventory;
+        if unchanged && expected == fin {
             self.equipment = items.equipment;
             self.inventory = items.inventory.clone();
+            true
         } else {
             self.inventory.extend(&items.found);
+            false
         }
-        ok
+    }
+
+    /// Whether the saved items still equal what the run started with.
+    pub fn items_are_at(&self, items: &RunItems) -> bool {
+        self.equipment == items.start_equipment && self.inventory == items.start_inventory
     }
 
     /// Stores any pick whose ability fits its slot; the rest is checked by the sheet.
@@ -683,7 +698,13 @@ mod tests {
         saved.grant_item(W, ItemId::Knife).unwrap();
         let mut equipment = saved.equipment;
         equipment.set(EquipSlot::Melee, Some(ItemId::Knife));
-        let items = RunItems { equipment, inventory: vec![ItemId::RedStaff, ItemId::BandOfVigor], found: vec![ItemId::BandOfVigor] };
+        let items = RunItems {
+            start_equipment: saved.equipment,
+            start_inventory: saved.inventory.clone(),
+            equipment,
+            inventory: vec![ItemId::RedStaff, ItemId::BandOfVigor],
+            found: vec![ItemId::BandOfVigor],
+        };
         (saved, items)
     }
 
@@ -692,6 +713,26 @@ mod tests {
         let (mut saved, items) = run_items(&Progress::new(W));
         assert!(saved.bank_items(&items));
         assert_eq!((saved.equipment, saved.inventory.clone()), (items.equipment, items.inventory.clone()));
+    }
+
+    #[test]
+    fn a_retried_bank_changes_nothing() {
+        let (mut saved, items) = run_items(&Progress::new(W));
+        assert!(saved.bank_items(&items));
+        let once = saved.clone();
+        assert!(saved.bank_items(&items));
+        assert_eq!((saved.equipment, saved.inventory), (once.equipment, once.inventory));
+    }
+
+    #[test]
+    fn a_lobby_change_after_leaving_wins() {
+        let (mut saved, items) = run_items(&Progress::new(W));
+        saved.equip(W, EquipSlot::Melee, Some(ItemId::Knife)).unwrap();
+        let before = saved.clone();
+        assert!(!saved.bank_items(&items));
+        let mut want = before.inventory.clone();
+        want.push(ItemId::BandOfVigor);
+        assert_eq!((saved.equipment, saved.inventory), (before.equipment, want));
     }
 
     #[test]

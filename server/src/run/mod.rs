@@ -305,6 +305,7 @@ impl Run {
                 history: VecDeque::with_capacity(HISTORY_LEN),
                 charm: None,
                 fell_at: None,
+                start_items: (m.build.equipment, m.inventory.clone()),
                 inventory: m.inventory,
                 found: Vec::new(),
                 items_changed: false,
@@ -1679,7 +1680,7 @@ impl Run {
         self.players
             .iter()
             .filter_map(|p| {
-                let items = p.items_changed.then(|| crate::progress::RunItems { equipment: p.build.equipment, inventory: p.inventory.clone(), found: p.found.clone() });
+                let items = p.items_changed.then(|| crate::progress::RunItems { start_equipment: p.start_items.0, start_inventory: p.start_items.1.clone(), equipment: p.build.equipment, inventory: p.inventory.clone(), found: p.found.clone() });
                 Some(Award { character: p.character?, xp: p.xp, coins: p.coins, items })
             })
             .filter(|a| a.xp > 0 || a.coins > 0 || a.items.is_some())
