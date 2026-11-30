@@ -215,7 +215,7 @@ pub fn input(run: &mut Run, pi: usize) -> InputMsg {
             b.shot = b.shot.wrapping_add(n2);
         }
     }
-    InputMsg { seq, mx, my, aim: aim as f32, aim_dist: aim_dist as f32, primary, secondary, view_lag, rtt, act: false }
+    InputMsg { seq, mx, my, aim: aim as f32, aim_dist: aim_dist as f32, primary, secondary, view_lag, rtt, act: false, dive: false }
 }
 
 #[cfg(test)]

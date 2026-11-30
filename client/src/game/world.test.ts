@@ -26,7 +26,7 @@ function chasmMap(): TileMap {
 }
 
 function snap(ack: number, x: number, y: number): Snapshot {
-  const me = { alive: true, hp: 100, max_hp: 100, x, y, dash_t: 0, dash_dx: 0, dash_dy: 0, knock_vx: 0, knock_vy: 0, cd1: 0, cd2: 0, spectating: null, darkvision: 0, vision: 9, effects: [], speed_mul: 1, no_act: false, cd_mul: 1, cd_rate: 1, paused_items: [], paused_nodes: [], charmed_by: null, water_t: 0, breath: 2.2, ritual: 0 };
+  const me = { alive: true, hp: 100, max_hp: 100, x, y, dash_t: 0, dash_dx: 0, dash_dy: 0, knock_vx: 0, knock_vy: 0, cd1: 0, cd2: 0, spectating: null, darkvision: 0, vision: 9, effects: [], speed_mul: 1, no_act: false, cd_mul: 1, cd_rate: 1, paused_items: [], paused_nodes: [], charmed_by: null, water_t: 0, breath: 2.2, ritual: 0, breath_t: 0, diving: false };
   return { tick: ack, ack, ents: [], me, boss: null, ev: [], drain: null, lights: [], looks: [], dark: [], dark_ev: [], solids: [], srv_ms: 0, log: null };
 }
 
@@ -395,6 +395,54 @@ describe('ownPredictedShot', () => {
     expect(ownPredictedShot((7 << 16) | 0xf000, 7)).toBeNull();
     expect(ownPredictedShot((7 << 16) | 0xffff, 7)).toBeNull();
     expect(ownPredictedShot((8 << 16) | 5, 7)).toBeNull();
+  });
+});
+
+describe('Predictor diving (#346)', () => {
+  const diver = { phasing: false, invisibility: false, knock_immune: false, bodiless: false, breathless: false, swim: true, dive: true, water_breathing: false, unhindered: false };
+  const pool = () => {
+    const tiles = new Uint8Array(12 * 5).fill(TILE_ID.Wall);
+    for (let y = 1; y < 4; y++) for (let x = 1; x < 11; x++) tiles[y * 12 + x] = TILE_ID.DeepWater;
+    return new TileMap(12, 5, tiles);
+  };
+  const at = { x: 5 * TILE, y: 2 * TILE + 8 };
+  const inWater = (ack: number, diving: boolean, breath_t = 0) => ({ ...snap(ack, at.x, at.y), me: { ...snap(ack, at.x, at.y).me, water_t: 1, breath_t, diving } });
+  const mkDiver = () => new Predictor(pool(), 60, [ab('Shoot'), ab('SummonWolf')], ab('Strike'), at.x, at.y, diver);
+
+  it('a dive toggle replays once, however often the server answers before it has seen the input', () => {
+    const pred = mkDiver();
+    pred.reconcile(inWater(0, false));
+    pred.step(0, 0, null, [null, null], true);
+    expect(pred.state.diving).toBe(true);
+    pred.reconcile(inWater(0, false)); // ack before the press: replayed from the server state
+    expect(pred.state.diving).toBe(true);
+    pred.step(0, 0, null);
+    pred.reconcile(inWater(0, false));
+    expect(pred.state.diving).toBe(true);
+  });
+
+  it('cannot dive while unable to act', () => {
+    const pred = mkDiver();
+    pred.reconcile({ ...inWater(0, false), me: { ...inWater(0, false).me, no_act: true } });
+    pred.step(0, 0, null, [null, null], true);
+    expect(pred.state.diving).toBe(false);
+  });
+
+  it('takes diving and breath from the server once it has seen the input (a stall surfaced the diver)', () => {
+    const pred = mkDiver();
+    pred.reconcile(inWater(0, false));
+    pred.step(0, 0, null, [null, null], true);
+    pred.reconcile(inWater(1, false, 0.4));
+    expect(pred.state.diving).toBe(false);
+    expect(pred.state.breathT).toBe(0.4);
+  });
+
+  it('takes the breath length from the snapshot: the diver surfaces when it has run out', () => {
+    const pred = mkDiver();
+    pred.reconcile({ ...inWater(0, true, 2.19), me: { ...inWater(0, true, 2.19).me, breath: 2.2 } });
+    pred.step(0, 0, null);
+    pred.step(0, 0, null);
+    expect(pred.state.diving).toBe(false);
   });
 });
 

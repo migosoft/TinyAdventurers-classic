@@ -81,8 +81,10 @@ pub struct Player {
     pub sinking: Option<(f64, Sink)>,
     /// Centre of the last safe tile stood on (debug mode puts a fallen hero back here).
     pub last_safe: Vec2,
-    /// Server-only: seconds in deep water on silent ticks (no input), not yet matched by inputs. Kept apart from
-    /// `mv.water_t`, which stays exactly what the client predicts; inputs pay it back, death counts both.
+    /// Server-only: seconds in deep water on silent ticks (no input), not yet matched by inputs; it grows only while
+    /// the breath drains (`water::drains`), so a surface swimmer stalls nothing. Kept apart from `mv.water_t` and
+    /// `mv.breath_t`, which stay exactly what the client predicts; inputs pay it back, and it counts on both: death
+    /// for a non-swimmer, surfacing for a diver.
     pub stall_water_t: f64,
     /// Time since the last lava burn.
     pub burn_t: f64,
@@ -446,6 +448,8 @@ pub struct Monster {
     pub last_safe: Vec2,
     /// Seconds in deep water on the ground (0 when out): the breath clock, as the heroes' `MoveState::water_t`.
     pub water_t: f64,
+    /// Seconds of breath spent in deep water (`water::breath_step`): drowns at `dungeon::breath`.
+    pub breath_t: f64,
     /// Last hero who hurt it: credited for a death by terrain.
     pub last_hit_by: Option<usize>,
     /// Status effects (run/effects.rs).
@@ -499,13 +503,14 @@ impl Monster {
         }
     }
 
-    /// The factor on its walking speed while it swims (1 on dry ground): slower in deep water, slower again with the head under.
-    pub fn swim_mul(&self) -> f64 {
-        if self.water_t > 0.0 {
-            crate::dungeon::SWIM_SPEED * crate::dungeon::under_factor(self.water_t)
-        } else {
-            1.0
+    /// The factor on its walking speed from the water under it (1 on dry ground): `water_speed` by its traits (a monster never dives).
+    pub fn water_mul(&self, map: &crate::dungeon::Map) -> f64 {
+        use crate::dungeon::water::{water_speed, water_state};
+        // A phantom and a flier ignore the terrain (as `Map::speed_factor` does).
+        if matches!(self.mover_now(), Mover::Incorporeal | Mover::Dash) {
+            return 1.0;
         }
+        water_speed(water_state(map.tile_at(self.pos), self.airborne, self.water_t, false, self.traits), self.traits)
     }
 
     /// The radius of its hit cylinder: its body radius, at least `SHOT_MIN_RADIUS`.

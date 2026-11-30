@@ -28,7 +28,7 @@ pub fn find_visible_hero(run: &Run, from: Vec2, sight: Sight, dir: f64, side: ta
     run.players
         .iter()
         .enumerate()
-        .filter(|(_, p)| targets::foes(side, p.side) && p.alive && !crate::dungeon::head_under(p.water_total()) && !p.effects.has(EffectKind::Invisible))
+        .filter(|(i, p)| targets::foes(side, p.side) && p.alive && !run.under(Creature::Player(*i)) && !p.effects.has(EffectKind::Invisible))
         .filter(|(_, p)| super::perception::sees(run, sight, from, dir, p.pos()))
         .map(|(i, p)| (i, p.pos().dist(from)))
         .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -63,7 +63,7 @@ pub(crate) fn set_anim(run: &mut Run, mi: usize, a: Anim) {
 /// A monster on ground it cannot walk (blown into lava): it walks straight
 /// to the nearest tile it can, ignoring heroes until it is out.
 pub fn escape_terrain(run: &mut Run, mi: usize, dt: f64) {
-    let (pos, mover, speed) = (run.monsters[mi].pos, run.monsters[mi].mover, run.monsters[mi].speed * run.monsters[mi].effects.speed_mul() * run.monsters[mi].swim_mul());
+    let (pos, mover, speed) = (run.monsters[mi].pos, run.monsters[mi].mover, run.monsters[mi].speed * run.monsters[mi].effects.speed_mul() * run.monsters[mi].water_mul(&run.layout.map));
     if speed <= 0.0 {
         return;
     }
@@ -154,7 +154,7 @@ pub fn move_toward(run: &mut Run, mi: usize, to: Vec2, speed: f64, dt: f64) -> b
     let mover = m.mover_now();
     // Walking off the facing is slower; a flying creature (a dash) goes where it likes.
     let off = if mover == Mover::Dash { 1.0 } else { super::facing::off_facing_mul(d.angle(), m.aim) };
-    let speed = speed * m.effects.speed_mul() * m.swim_mul() * off;
+    let speed = speed * m.effects.speed_mul() * m.water_mul(&run.layout.map) * off;
     if speed <= 0.0 {
         return false;
     }

@@ -1,6 +1,7 @@
 pub mod cove;
 pub mod generate;
 pub mod stone;
+pub mod water;
 pub mod water_shapes;
 pub mod woodland;
 
@@ -9,7 +10,7 @@ use crate::math::Vec2;
 
 pub const TILE: f64 = 16.0;
 /// Speed multipliers on terrain (tuned in the balancing pass).
-pub const SHALLOW_SPEED: f64 = 0.7;
+pub const WADE_SPEED: f64 = 0.7;
 pub const LAVA_SPEED: f64 = 0.4;
 /// Lava burns heroes for this much every `LAVA_TICK` seconds (20/s).
 pub const LAVA_DAMAGE: f64 = 10.0;
@@ -29,34 +30,20 @@ pub const BREATH: f64 = 2.2;
 /// Change of that breath per CON point, through `factor` (balancing pass).
 pub const BREATH_PCT: f64 = 0.10;
 /// Swimming speed with the head above water (balancing pass).
-pub const SWIM_SPEED: f64 = SHALLOW_SPEED;
+pub const SWIM_SPEED: f64 = WADE_SPEED;
 /// Speed with the head under water (balancing pass).
-pub const UNDER_SPEED: f64 = SHALLOW_SPEED * 0.5;
+pub const UNDER_SPEED: f64 = WADE_SPEED * 0.5;
 
-/// Is the head under water after `t` seconds in deep water?
-pub fn head_under(t: f64) -> bool {
-    t >= HEAD_UNDER
-}
-
-/// Factor on walking speed for the time `t` in deep water: slower once the head is under.
-pub fn under_factor(t: f64) -> f64 {
-    if head_under(t) {
-        UNDER_SPEED / SWIM_SPEED
-    } else {
-        1.0
-    }
-}
-
-/// Seconds in deep water before a creature of this CON drowns (infinite when breathless).
-pub fn breath(con: i32, breathless: bool) -> f64 {
-    if breathless {
+/// Seconds in deep water before a creature of this CON drowns (infinite when breathless or water-breathing).
+pub fn breath(con: i32, tr: crate::defs::races::Traits) -> f64 {
+    if tr.breathless || tr.water_breathing {
         f64::INFINITY
     } else {
         BREATH * crate::defs::attributes::factor(con, BREATH_PCT)
     }
 }
 
-/// Does this tile start the water clock of a walker? Here only deep water, and not mid-dash. #346's Swim trait plugs in here (and in `drowningTile` in `client/src/sim/map.ts`).
+/// Does this tile start the water clock of a walker (`water_t`)? Deep water, and not mid-dash; every creature, swimmer or not (what the water does to it is `water::water_state`). Mirrored by `drowningTile` in `client/src/sim/map.ts`.
 pub fn drowning_tile(t: u8, dashing: bool) -> bool {
     !dashing && t == Tile::DeepWater as u8
 }
@@ -118,6 +105,8 @@ pub enum Mover {
     /// Ghosts and shades (the phasing trait): drift through walls and solid objects and float over
     /// terrain. Only Void and the edge of the map stop them; they may not rest inside a wall (`can_stop`).
     Incorporeal,
+    /// A creature that swims (`swim` or `unhindered`): deep water is passable and a resting place; chasm and lava still block.
+    Swimmer,
 }
 
 impl Mover {
@@ -125,6 +114,8 @@ impl Mover {
     pub fn of_creature(traits: crate::defs::races::Traits, demon: bool) -> Mover {
         if traits.phasing {
             Mover::Incorporeal
+        } else if traits.swim || traits.unhindered {
+            Mover::Swimmer
         } else if traits.breathless {
             Mover::Breathless
         } else if demon {
@@ -222,7 +213,7 @@ impl Map {
         match mover {
             Mover::Dash | Mover::Incorporeal => false,
             Mover::Hero => false,
-            Mover::Breathless => t == Tile::Chasm as u8 || t == Tile::Lava as u8,
+            Mover::Breathless | Mover::Swimmer => t == Tile::Chasm as u8 || t == Tile::Lava as u8,
             Mover::Demon => t == Tile::DeepWater as u8 || t == Tile::Chasm as u8,
             Mover::Enemy => t == Tile::DeepWater as u8 || t == Tile::Chasm as u8 || t == Tile::Lava as u8,
         }
@@ -258,15 +249,11 @@ impl Map {
         let (x, y) = Map::tile_of(p);
         self.get(x, y)
     }
-    /// Walking speed multiplier on this tile (a dash and a phantom ignore terrain).
+    /// Walking speed multiplier of the ground itself: lava only (a dash and a phantom ignore terrain). The water's is `water::water_speed`, by the creature's traits.
     pub fn speed_factor(&self, p: Vec2, mover: Mover) -> f64 {
         let t = self.tile_at(p);
         if mover == Mover::Dash || mover == Mover::Incorporeal {
             1.0
-        } else if t == Tile::ShallowWater as u8 {
-            SHALLOW_SPEED
-        } else if t == Tile::DeepWater as u8 {
-            SWIM_SPEED
         } else if t == Tile::Lava as u8 && mover != Mover::Demon {
             LAVA_SPEED
         } else {
@@ -565,6 +552,20 @@ mod tests {
     }
 
     #[test]
+    fn swimmer_may_rest_in_deep_water() {
+        let mut m = Map::new(4, 1);
+        for (x, t) in [Tile::Floor, Tile::DeepWater, Tile::Chasm, Tile::Lava].into_iter().enumerate() {
+            m.set(x as i32, 0, t);
+        }
+        assert!(!m.blocks(1, 0, Mover::Swimmer) && m.can_stop(1, 0, Mover::Swimmer));
+        assert!(m.blocks(2, 0, Mover::Swimmer) && m.blocks(3, 0, Mover::Swimmer));
+        let tr = |swim, unhindered| crate::defs::races::Traits { swim, unhindered, ..Default::default() };
+        assert_eq!(Mover::of_creature(tr(true, false), false), Mover::Swimmer);
+        assert_eq!(Mover::of_creature(tr(false, true), false), Mover::Swimmer);
+        assert_eq!(Mover::of_creature(tr(false, false), false), Mover::Enemy);
+    }
+
+    #[test]
     fn breathless_swims_through_deep_water_but_never_rests_in_it() {
         let mut m = Map::new(5, 1);
         for (x, t) in [Tile::Floor, Tile::DeepWater, Tile::Chasm, Tile::Lava, Tile::ShallowWater].into_iter().enumerate() {
@@ -573,14 +574,12 @@ mod tests {
         assert!(!m.blocks(1, 0, Mover::Breathless) && !m.can_stop(1, 0, Mover::Breathless));
         assert!(m.blocks(2, 0, Mover::Breathless) && m.blocks(3, 0, Mover::Breathless));
         assert!(m.can_stop(4, 0, Mover::Breathless));
-        assert_eq!(m.speed_factor(Map::center_of(1, 0), Mover::Breathless), SWIM_SPEED);
-        for mover in [Mover::Hero, Mover::Enemy, Mover::Demon] {
-            assert_eq!(m.speed_factor(Map::center_of(1, 0), mover), SWIM_SPEED, "{mover:?}");
+        for mover in [Mover::Breathless, Mover::Hero, Mover::Enemy, Mover::Demon] {
+            assert_eq!(m.speed_factor(Map::center_of(1, 0), mover), 1.0, "the water's speed is `water_speed`'s: {mover:?}");
         }
         for t in 0..=Tile::Lava as u8 {
             assert!(!Map::terrain_blocks(t, Mover::Hero), "a hero is blocked by no terrain: {t}");
         }
-        assert!(under_factor(HEAD_UNDER) < 1.0 && under_factor(HEAD_UNDER - 0.01) == 1.0);
     }
 
     #[test]

@@ -25,6 +25,7 @@ Gather a party of up to four heroes and crawl through a dungeon full of goblins,
 | **E** (while alive) | Wake a sleeping teammate next to you (see Status effects), talk to the neutral knight next to you (see Sides and companions), push the barrel right next to you (see Explosive barrels), or light or put out the torch next to you (see Seeing in the dark) |
 | **Space** | While a conversation box is open: go on to the next line (see Conversations) |
 | **1 to 4** | While a conversation box is open: vote for that answer |
+| **Q** (while alive) | Elven Ranger only: dive under the water, or come back up (see Water, lava and chasms) |
 | **Q / E** | After you die, switch which teammate you watch |
 | **Esc** | Menu: resume, Settings (including the picture Quality) or leave the dungeon |
 | **L** | Turn the rules log on or off (see The rules log) |
@@ -277,7 +278,7 @@ Some attacks **push you away** from the attacker. Every push is a **maximum** di
 | Lich: Nova | only the Wizard, 16 px (the lich's STR is only 10) |
 
 - The push slides you for a moment. **You have no control until it ends**: no walking, no attacks, and a dash can't break out of it.
-- Walls stop the slide, but **chasms and deep water do not**: a push over a chasm's edge is a fall, a push into deep water starts the drowning (you can still swim out if there is time). Lava just burns.
+- Walls stop the slide, but **chasms and deep water do not**: a push over a chasm's edge is a fall, a push into deep water starts the drowning (you can still walk out if there is time). Lava just burns.
 - **Only a few attacks push**: the orc warrior's and chort's claws, the ogre's club and Ground Slam, the bosses' big attacks, and any **Fireball**. Imps, skeletons, mimics and other shots don't push.
 - **Bosses are never pushed**, not even by your Fireball. Neither are your friends by your Fireball, nor a mimic that is still hiding.
 - The bosses push with **their own STR**. The lich is weak (STR 10): its Nova hardly moves anyone any more.
@@ -343,7 +344,7 @@ Some rooms and halls hold terrain. **Chasms** appear in every dungeon. **Water**
 | Terrain | What happens |
 |---|---|
 | Shallow water (the light rim of a pool) | Slows everyone down, heroes and enemies alike. |
-| Deep water (the dark centre) | You can walk in, but you are **drowning**: you can only move (no abilities, no attacks, no using things) and slowly, and you sink. After about a second you are fully under and move at half that speed. When your **breath** runs out you drown ("X drowned"). Step out into shallow water or onto the floor and your breath is full again at once. A thin light-blue **breath bar** under your HP bar shows the air left while you are in deep water, and pulses red when it is nearly gone (a higher CON gives a longer breath). Walking, a dash that ends in it, or a knock all start it. |
+| Deep water (the dark centre) | You can walk in, but you are **drowning**: you can only move (no abilities, no attacks, no using things), and you are slowed to half the shallow-water speed **the moment you step in**. After about a second you are fully under. When your **breath** runs out you drown ("X drowned"). Step out into shallow water or onto the floor and your breath is full again at once. A thin light-blue **breath bar** under your HP bar shows the air left while you are in deep water, and pulses red when it is nearly gone (a higher CON gives a longer breath). Walking, a dash that ends in it, or a knock all start it. The **Elven Ranger swims** instead: see below. |
 | Chasm | Step in, or get **knocked** in, and you **fall to your death** ("X fell into the abyss"). Every chasm across a room leaves a bridge of floor. |
 | Lava | You can walk in, but it slows you a lot and **burns for 20 damage a second**, and it sets you **burning** (see Status effects). |
 
@@ -353,6 +354,7 @@ Some rooms and halls hold terrain. **Chasms** appear in every dungeon. **Water**
 - Shots and sight pass over all terrain.
 - Pools and lava are drawn with natural, rounded shores that can reach up to half a tile past the ground that really counts: what slows, drowns or burns you is the terrain under your feet, so a figure at the very edge may look a little wet or singed without being so.
 - Enemies can fall, drown and burn too, if a **barrel blast** pushes them in (see Explosive barrels).
+- **The Elven Ranger swims and dives.** She stays on the surface of deep water and **never drowns there**: she can use no abilities in it either, but she moves at the shallow-water speed and her breath does not run down. Press **Q** in deep water to **dive**: while she is under, nothing can reach her (no attacks, spells or arrows hit her, and enemies lose her), she can only move, and at half speed, and the breath bar empties. Press **Q** again to come up. When her breath runs out she comes up by herself and her breath fills again while she swims at the surface; she never drowns. Every other hero drowns as described above.
 - **Your breath** is about 2.2 seconds at 10 Constitution, and each point of **Constitution** above or below 10 adds or takes away about a fifth of a second (10 %). A drain on your Constitution (Frail) shortens it. Your breath counts from the moment you step in, not from when you go under, so with a low Constitution you can drown before you are fully under.
 - **Undead never drown** (skeletons, the lich's servants): they have no breath, make no bubbles, and wade through deep water, but they never stop or fight in it, and they walk out if they are pushed in. Ghosts and Shades float over it. Other enemies never walk into deep water themselves.
 - **Once your head is under water you are out of reach:** nobody can target or hit you, no arrow or spell finds you and no heal reaches you (damage over time keeps its time but does nothing). That goes for enemies too: you cannot hit one whose head is under. Before that point you are in the fight as usual, but you cannot act.

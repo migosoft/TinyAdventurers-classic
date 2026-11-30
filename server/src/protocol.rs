@@ -79,6 +79,9 @@ pub struct InputMsg {
     /// Use the nearest object in hand reach (E): push a barrel.
     #[serde(default)]
     pub act: bool,
+    /// Toggle diving (Q): true on the one input after a press. Needs the `swim` and `dive` traits and deep water.
+    #[serde(default)]
+    pub dive: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -215,6 +218,8 @@ pub struct RunStartInfo {
     pub abilities: [crate::sheet::ResolvedAbility; 2],
     /// Strike with the melee weapon: what a ranged primary does in melee.
     pub fallback: crate::sheet::ResolvedAbility,
+    /// The receiving hero's traits (race, class, later gear): prediction needs the water ones.
+    pub traits: crate::defs::races::Traits,
     /// Every static light (torches, lava) and its state.
     pub lights: Vec<LightInfo>,
     /// A debug run: every hero is in debug mode (badge, F4/F7/F8/F9).
@@ -379,6 +384,10 @@ pub struct SelfState {
     pub water_t: f64,
     /// Seconds the hero can stay in deep water before drowning, from its current CON (drains included); the breath bar's length.
     pub breath: f64,
+    /// Seconds of that breath spent (0 on land and in the shallows); a swimmer's counts down again at the surface.
+    pub breath_t: f64,
+    /// The hero's head is under on purpose (Q).
+    pub diving: bool,
     /// Remaining cooldowns (s).
     pub cd1: f32,
     pub cd2: f32,

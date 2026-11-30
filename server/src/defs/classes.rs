@@ -41,17 +41,20 @@ pub struct ClassDef {
     /// The starting melee weapon and, if any, ranged weapon.
     #[serde(skip)]
     pub starter: (ItemId, Option<ItemId>),
+    /// Always-on qualities of the class (merged with the race's and the gear's into the Sheet's).
+    #[serde(skip)]
+    pub traits: races::Traits,
 }
 
 pub fn def(class: ClassId) -> ClassDef {
     use AbilityId::*;
     use WeaponKind as K;
     match class {
-        ClassId::Wizard => ClassDef { class, kind: EntityKind::Wizard, hp: 70.0, speed: 72.0, attr_mods: Attributes::new(-2, 4, 2, 5, 3, 0), base_hp: 60.0, weight: 9.0, primary: MagicMissile, secondary: Fireball, weapons: &[K::Staff, K::Dagger], max_armor: ArmorClass::Cloth, starter: (ItemId::RedStaff, None) },
-        ClassId::Paladin => ClassDef { class, kind: EntityKind::Paladin, hp: 120.0, speed: 66.0, attr_mods: Attributes::new(5, -2, 3, 0, 2, 4), base_hp: 105.0, weight: 12.0, primary: Strike, secondary: HolyLight, weapons: &[K::Sword, K::Mace, K::Hammer], max_armor: ArmorClass::Heavy, starter: (ItemId::KnightSword, None) },
-        ClassId::Barbarian => ClassDef { class, kind: EntityKind::Barbarian, hp: 140.0, speed: 70.0, attr_mods: Attributes::new(5, 3, 4, -2, 2, 0), base_hp: 120.0, weight: 13.0, primary: Strike, secondary: Charge, weapons: &[K::Axe, K::Hammer, K::Club, K::Sword, K::Spear, K::ThrowingAxe], max_armor: ArmorClass::Medium, starter: (ItemId::GreatAxe, None) },
+        ClassId::Wizard => ClassDef { class, kind: EntityKind::Wizard, hp: 70.0, speed: 72.0, attr_mods: Attributes::new(-2, 4, 2, 5, 3, 0), base_hp: 60.0, weight: 9.0, primary: MagicMissile, secondary: Fireball, weapons: &[K::Staff, K::Dagger], max_armor: ArmorClass::Cloth, starter: (ItemId::RedStaff, None), traits: races::Traits::default() },
+        ClassId::Paladin => ClassDef { class, kind: EntityKind::Paladin, hp: 120.0, speed: 66.0, attr_mods: Attributes::new(5, -2, 3, 0, 2, 4), base_hp: 105.0, weight: 12.0, primary: Strike, secondary: HolyLight, weapons: &[K::Sword, K::Mace, K::Hammer], max_armor: ArmorClass::Heavy, starter: (ItemId::KnightSword, None), traits: races::Traits::default() },
+        ClassId::Barbarian => ClassDef { class, kind: EntityKind::Barbarian, hp: 140.0, speed: 70.0, attr_mods: Attributes::new(5, 3, 4, -2, 2, 0), base_hp: 120.0, weight: 13.0, primary: Strike, secondary: Charge, weapons: &[K::Axe, K::Hammer, K::Club, K::Sword, K::Spear, K::ThrowingAxe], max_armor: ArmorClass::Medium, starter: (ItemId::GreatAxe, None), traits: races::Traits::default() },
         ClassId::ElvenRanger => {
-            ClassDef { class, kind: EntityKind::ElvenRanger, hp: 90.0, speed: 80.0, attr_mods: Attributes::new(0, 3, 2, -2, 4, 3), base_hp: 80.0, weight: 10.0, primary: Shoot, secondary: SummonWolf, weapons: &[K::Dagger, K::DuellingSword, K::Machete, K::Bow, K::Crossbow], max_armor: ArmorClass::Light, starter: (ItemId::Rapier, Some(ItemId::ElvenBow)) }
+            ClassDef { class, kind: EntityKind::ElvenRanger, hp: 90.0, speed: 80.0, attr_mods: Attributes::new(0, 3, 2, -2, 4, 3), base_hp: 80.0, weight: 10.0, primary: Shoot, secondary: SummonWolf, weapons: &[K::Dagger, K::DuellingSword, K::Machete, K::Bow, K::Crossbow], max_armor: ArmorClass::Light, starter: (ItemId::Rapier, Some(ItemId::ElvenBow)), traits: races::Traits { swim: true, dive: true, ..races::Traits::default() } }
         }
     }
 }
@@ -100,6 +103,14 @@ mod tests {
         for (c, a) in today {
             assert_eq!(attr_sources(c).total(), a, "{c:?}");
             assert_eq!(attr_sources(c).total(), races::creature_sources(races(c), def(c).attr_mods).total(), "{c:?}");
+        }
+    }
+
+    #[test]
+    fn elven_ranger_swims_and_dives() {
+        for c in ClassId::ALL {
+            let t = def(c).traits;
+            assert_eq!((t.swim, t.dive, t.water_breathing, t.unhindered), (c == ClassId::ElvenRanger, c == ClassId::ElvenRanger, false, false), "{c:?}");
         }
     }
 

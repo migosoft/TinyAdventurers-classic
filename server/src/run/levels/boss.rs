@@ -115,6 +115,7 @@ fn appear(run: &mut Run) {
         hiding: false,
         mover,
         water_t: 0.0,
+        breath_t: 0.0,
         airborne: false,
         knock: Vec2::ZERO,
         sinking: None,

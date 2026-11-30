@@ -402,6 +402,7 @@ impl Run {
             hiding: false,
             mover: Mover::of_creature(prof.traits, enemies::is_demon(t)),
             water_t: 0.0,
+            breath_t: 0.0,
             airborne: false,
             knock: Vec2::ZERO,
             sinking: None,
@@ -441,6 +442,7 @@ impl Run {
             speed: p.sheet.speed,
             abilities: [p.sheet.primary.clone(), p.sheet.secondary.clone()],
             fallback: p.sheet.fallback.clone(),
+            traits: p.sheet.traits,
             lights: self.light_infos(),
             debug: self.debug,
             daylight: self.layout.daylight,
@@ -780,11 +782,13 @@ impl Run {
             &p.mv,
             if fx.0 == 0.0 { 0 } else { input.mx },
             if fx.0 == 0.0 { 0 } else { input.my },
+            input.dive && !fx.1, // no diving while unable to act (it would undo the crowd control)
             p.sheet.speed * fx.0,
             crate::defs::abilities::DASH_SPEED,
             classes::PLAYER_RADIUS,
             DT,
             &solids,
+            crate::collision::WaterBody { traits: p.sheet.traits, breath: dungeon::breath(p.sheet.attrs.get(crate::defs::attributes::Attr::Con), p.sheet.traits) },
         );
         p.moving = !knocked && fx.0 > 0.0 && (input.mx != 0 || input.my != 0);
         if dashing {
@@ -855,6 +859,7 @@ impl Run {
         }
         if m.dash.is_some() {
             m.water_t = 0.0; // in the air, like a hero's dash
+            m.breath_t = 0.0;
             return;
         }
         if let Some((t, how)) = m.sinking {
@@ -888,12 +893,16 @@ impl Run {
                 m.slam = None;
             }
             m.water_t += DT;
-            if m.water_t >= dungeon::breath(m.attrs.get(crate::defs::attributes::Attr::Con), m.traits.breathless) {
+            // Not dashing: a dashing or airborne monster returned above, so this tile is walked on.
+            let state = dungeon::water::water_state(tile, false, m.water_t, false, m.traits);
+            m.breath_t = dungeon::water::breath_step(m.breath_t, state, m.traits, DT);
+            if m.breath_t >= dungeon::breath(m.attrs.get(crate::defs::attributes::Attr::Con), m.traits) {
                 self.kill_by_terrain(mi);
             }
             return;
         }
         m.water_t = 0.0;
+        m.breath_t = 0.0;
         if boss {
             return;
         }
@@ -968,14 +977,25 @@ impl Run {
             return;
         }
         if dungeon::drowning_tile(tile, false) {
+            let tr = p.sheet.traits;
+            let state = dungeon::water::water_state(tile, false, p.water_total(), p.mv.diving, tr);
             // A tick with an input covers its own time; only the surplus of a burst pays an earlier stall back.
-            p.stall_water_t = (p.stall_water_t + DT - DT * applied as f64).max(0.0);
-            if p.water_total() >=dungeon::breath(p.sheet.attrs.get(crate::defs::attributes::Attr::Con), false) {
-                self.kill_player(pi, Sink::Drown);
-                return;
+            // Only a draining breath stalls: a surface swimmer stalls nothing.
+            p.stall_water_t = if dungeon::water::drains(state, tr) { (p.stall_water_t + DT - DT * applied as f64).max(0.0) } else { 0.0 };
+            if p.mv.breath_t + p.stall_water_t >= dungeon::breath(p.sheet.attrs.get(crate::defs::attributes::Attr::Con), tr) {
+                if !tr.swim {
+                    self.kill_player(pi, Sink::Drown);
+                    return;
+                }
+                // A diver whose breath ran out on a silent tick comes up instead (the next snapshot tells the client).
+                p.mv.diving = false;
+                p.mv.breath_t += p.stall_water_t;
+                p.stall_water_t = 0.0;
             }
         } else {
             p.mv.water_t = 0.0;
+            p.mv.breath_t = 0.0;
+            p.mv.diving = false;
             p.stall_water_t = 0.0;
         }
         if self.layout.map.safe(tx, ty) {
@@ -1294,10 +1314,16 @@ impl Run {
     /// Is `c`'s head under water? Then it is out of reach: not targeted, and no hit, damage or effect reaches
     /// it (its own breath still runs out).
     pub fn under(&self, c: effects::Creature) -> bool {
-        dungeon::head_under(match c {
-            effects::Creature::Player(i) => self.players[i].water_total(),
-            effects::Creature::Monster(i) => self.monsters[i].water_t,
-        })
+        match c {
+            effects::Creature::Player(i) => {
+                let p = &self.players[i];
+                dungeon::water::head_under(p.water_total(), p.mv.diving, p.sheet.traits)
+            }
+            effects::Creature::Monster(i) => {
+                let m = &self.monsters[i];
+                dungeon::water::head_under(m.water_t, false, m.traits)
+            }
+        }
     }
 
     pub fn creature_pos(&self, c: effects::Creature) -> Vec2 {
@@ -1341,10 +1367,10 @@ impl Run {
 
     /// Heals monster `mi` up to its maximum; returns what it gained. Shown like a hero's heal for an ally.
     pub fn heal_monster(&mut self, mi: usize, amount: f64, by: Option<(u32, What)>) -> f64 {
-        let m = &mut self.monsters[mi];
-        if !m.alive || m.side == Side::Neutral || dungeon::head_under(m.water_t) {
+        if !self.monsters[mi].alive || self.monsters[mi].side == Side::Neutral || self.under(effects::Creature::Monster(mi)) {
             return 0.0;
         }
+        let m = &mut self.monsters[mi];
         let hp_before = m.hp;
         let healed = amount.min(m.max_hp - m.hp).max(0.0);
         m.hp += healed;
@@ -2469,7 +2495,7 @@ pub mod tests {
     fn a_pushed_orc_swims_out_or_drowns() {
         // One tile into a strip three wide: it walks out and lives.
         let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 3, 0);
-        let breath = dungeon::breath(run.monsters[run.monster_idx(id).unwrap()].attrs.get(crate::defs::attributes::Attr::Con), false);
+        let breath = dungeon::breath(run.monsters[run.monster_idx(id).unwrap()].attrs.get(crate::defs::attributes::Attr::Con), Default::default());
         for _ in 0..(breath / DT) as usize + 60 {
             run.step();
         }
@@ -2493,7 +2519,8 @@ pub mod tests {
         assert!(run.monsters[mi].last_hit_by == Some(0), "the hero's hit is remembered");
         run.monsters[mi].pos = dungeon::Map::center_of(dungeon::Map::tile_of(run.players[0].pos()).0 + 9, dungeon::Map::tile_of(run.players[0].pos()).1); // out in the middle
         run.monsters[mi].water_t = 0.0;
-        let breath = dungeon::breath(run.monsters[mi].attrs.get(crate::defs::attributes::Attr::Con), false);
+        run.monsters[mi].breath_t = 0.0;
+        let breath = dungeon::breath(run.monsters[mi].attrs.get(crate::defs::attributes::Attr::Con), Default::default());
         let mut steps = 0;
         while run.monster_idx(id).is_some() && steps < 600 {
             run.step();
@@ -2619,6 +2646,80 @@ pub mod tests {
         assert_eq!(m.water_t, 0.0);
     }
 
+    /// How far one `move_toward` step takes the creature (a clear way east).
+    fn step_len(run: &mut Run, mi: usize) -> f64 {
+        let (from, aim) = (run.monsters[mi].pos, run.monsters[mi].aim);
+        ai::move_toward(run, mi, from + Vec2::new(500.0, 0.0), 100.0, DT);
+        let d = run.monsters[mi].pos.dist(from);
+        run.monsters[mi].pos = from;
+        run.monsters[mi].aim = aim;
+        d
+    }
+
+    #[test]
+    fn a_phantom_and_a_flier_ignore_the_water_under_them() {
+        for flier in [false, true] {
+            let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
+            let mi = run.monster_idx(id).unwrap();
+            let (tx, ty) = dungeon::Map::tile_of(run.monsters[mi].pos);
+            if flier {
+                run.monsters[mi].airborne = true;
+            } else {
+                run.monsters[mi].traits.phasing = true;
+                run.monsters[mi].mover = Mover::Incorporeal;
+            }
+            run.layout.map.set(tx, ty, Tile::Floor);
+            let floor = step_len(&mut run, mi);
+            for tile in [Tile::ShallowWater, Tile::DeepWater] {
+                run.layout.map.set(tx, ty, tile);
+                run.monsters[mi].water_t = DT;
+                assert!((step_len(&mut run, mi) - floor).abs() < 1e-9, "flier {flier} on {tile:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_monster_wades_slower_in_shallow_water() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
+        let mi = run.monster_idx(id).unwrap();
+        let (tx, ty) = dungeon::Map::tile_of(run.monsters[mi].pos);
+        run.layout.map.set(tx, ty, Tile::Floor);
+        let floor = step_len(&mut run, mi);
+        run.layout.map.set(tx, ty, Tile::ShallowWater);
+        let wading = step_len(&mut run, mi);
+        assert!((wading - floor * dungeon::WADE_SPEED).abs() < 1e-9, "{wading} vs {floor}");
+    }
+
+    #[test]
+    fn a_monster_in_deep_water_is_at_under_speed_at_once() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 0);
+        let mi = run.monster_idx(id).unwrap();
+        let (tx, ty) = dungeon::Map::tile_of(run.monsters[mi].pos);
+        run.layout.map.set(tx, ty, Tile::Floor);
+        let floor = step_len(&mut run, mi);
+        run.layout.map.set(tx, ty, Tile::DeepWater);
+        run.monsters[mi].mover = Mover::Breathless; // so the step is not undone by the terrain; traits stay the orc's
+        run.monsters[mi].water_t = DT; // the first tick in the water
+        let under = step_len(&mut run, mi);
+        assert!((under - floor * dungeon::UNDER_SPEED).abs() < 1e-9, "{under} vs {floor}");
+    }
+
+    #[test]
+    fn a_swimming_monster_never_drowns() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 40, 3);
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].traits.swim = true;
+        run.monsters[mi].mover = Mover::of_creature(run.monsters[mi].traits, false);
+        let mut swum = 0;
+        for _ in 0..(10.0 / DT) as usize {
+            run.step();
+            let m = &run.monsters[run.monster_idx(id).expect("alive")];
+            swum += (m.water_t > 0.0) as usize;
+            assert_eq!(m.breath_t, 0.0, "a surface swimmer's breath never drains");
+        }
+        assert!(swum > 60, "it swam for a while: {swum} ticks");
+    }
+
     #[test]
     fn a_leaping_monster_zeroes_its_water_clock_like_a_dashing_hero() {
         let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
@@ -2731,7 +2832,7 @@ pub mod tests {
         stand_at(&mut run, at);
         assert!(run.players[0].sinking.is_none(), "no instant sinking any more");
         assert!(run.players[0].stall_water_t > 0.0, "a stalled hero's clock runs apart from the predicted one");
-        let breath = dungeon::breath(con0(&run), false);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
         for _ in 0..(breath / DT) as usize + 2 {
             run.step();
         }
@@ -2760,7 +2861,7 @@ pub mod tests {
     fn a_hero_walks_in_and_drowns_when_breath_runs_out() {
         let (mut run, at) = terrain_run(Tile::DeepWater);
         stand_at(&mut run, at - Vec2::new(12.0, 0.0)); // clear of the tile's edge (8 px from its centre)
-        let breath = dungeon::breath(con0(&run), false);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
         let (mut ticks, mut entered) = (0, None);
         while run.players[0].alive && ticks < 600 {
             // Walk in, then hold still in the water (an input every tick).
@@ -2795,7 +2896,7 @@ pub mod tests {
     fn a_hero_who_gets_out_lives_and_breath_refills() {
         let (mut run, at) = terrain_run(Tile::DeepWater);
         let dry = at - Vec2::new(32.0, 0.0);
-        let breath = dungeon::breath(con0(&run), false);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
         soak(&mut run, at, breath - 0.3);
         assert!(run.players[0].alive && run.players[0].stall_water_t > 0.0);
         stand_at(&mut run, dry);
@@ -2804,12 +2905,83 @@ pub mod tests {
         assert!(run.players[0].alive, "the breath refilled");
     }
 
+    /// A lone Elven Ranger (swim and dive) on the deep tile `terrain_run` lays two tiles from its spawn, already in the water.
+    fn ranger_in_deep_water() -> (Run, Vec2) {
+        let mut run = test_run(&[ClassId::ElvenRanger], BossId::Lich);
+        run.monsters.retain(|m| m.is_boss);
+        let (tx, ty) = dungeon::Map::tile_of(run.layout.player_spawns[0]);
+        run.layout.map.set(tx + 2, ty, Tile::DeepWater);
+        let at = dungeon::Map::center_of(tx + 2, ty);
+        stand_at(&mut run, at);
+        walk(&mut run, 0, None);
+        assert!(run.players[0].mv.water_t > 0.0 && run.players[0].alive);
+        (run, at)
+    }
+
+    fn press_dive(run: &mut Run) {
+        let seq = run.players[0].ack + 1;
+        run.players[0].inputs.push_back(InputMsg { seq, dive: true, ..Default::default() });
+        run.step();
+    }
+
+    #[test]
+    fn a_diving_ranger_is_out_of_reach_and_a_surface_one_is_not() {
+        use crate::run::effects::Creature;
+        let (mut run, _) = ranger_in_deep_water();
+        assert!(!run.under(Creature::Player(0)), "swimming at the surface");
+        press_dive(&mut run);
+        assert!(run.players[0].mv.diving && run.under(Creature::Player(0)), "head under");
+        press_dive(&mut run);
+        assert!(!run.players[0].mv.diving && !run.under(Creature::Player(0)), "up again");
+        // A non-swimmer's head goes under by time alone.
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        stand_at(&mut run, at);
+        assert!(!run.under(Creature::Player(0)));
+        soak(&mut run, at, dungeon::HEAD_UNDER + 0.1);
+        assert!(run.under(Creature::Player(0)));
+    }
+
+    #[test]
+    fn a_stunned_ranger_cannot_dive() {
+        let (mut run, _) = ranger_in_deep_water();
+        run.players[0].effects.add(crate::defs::effects::EffectKind::Petrified, 4.0);
+        press_dive(&mut run);
+        assert!(!run.players[0].mv.diving);
+    }
+
+    #[test]
+    fn a_stalled_diver_surfaces_and_never_drowns() {
+        let (mut run, at) = ranger_in_deep_water();
+        press_dive(&mut run);
+        assert!(run.players[0].mv.diving);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        soak(&mut run, at, breath + 1.0); // no inputs for longer than the breath
+        let p = &run.players[0];
+        assert!(p.alive && p.sinking.is_none(), "never drowns");
+        assert!(!p.mv.diving, "came up on its own");
+        soak(&mut run, at, breath + 1.0);
+        assert!(run.players[0].alive, "and stays up");
+    }
+
+    #[test]
+    fn a_ranger_never_drowns_at_the_surface() {
+        let (mut run, at) = ranger_in_deep_water();
+        for _ in 0..(10.0 / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        soak(&mut run, at, 10.0);
+        let p = &run.players[0];
+        assert!(p.alive && !p.mv.diving && p.mv.breath_t == 0.0 && p.stall_water_t == 0.0);
+        assert!(p.mv.water_t > 10.0, "still in the water: {}", p.mv.water_t);
+    }
+
     #[test]
     fn breath_scales_with_con() {
-        assert!((dungeon::breath(10, false) - 2.2).abs() < 1e-9);
-        assert!(dungeon::breath(14, false) > 2.2);
-        assert!((dungeon::breath(-100, false) - 2.2 * 0.1).abs() < 1e-9);
-        assert_eq!(dungeon::breath(3, true), f64::INFINITY);
+        assert!((dungeon::breath(10, Default::default()) - 2.2).abs() < 1e-9);
+        assert!(dungeon::breath(14, Default::default()) > 2.2);
+        assert!((dungeon::breath(-100, Default::default()) - 2.2 * 0.1).abs() < 1e-9);
+        assert_eq!(dungeon::breath(3, crate::defs::races::Traits { breathless: true, ..Default::default() }), f64::INFINITY);
+        assert_eq!(dungeon::breath(3, crate::defs::races::Traits { water_breathing: true, ..Default::default() }), f64::INFINITY);
     }
 
     #[test]
@@ -2847,7 +3019,7 @@ pub mod tests {
     #[test]
     fn a_stalled_hero_still_drowns() {
         let (mut run, at) = terrain_run(Tile::DeepWater);
-        let breath = dungeon::breath(con0(&run), false);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
         let mut n = 0;
         while run.players[0].alive && n < 600 {
             run.players[0].mv.x = at.x;
@@ -2862,11 +3034,11 @@ pub mod tests {
     #[test]
     fn con_drain_shortens_breath_at_once() {
         let (mut run, at) = terrain_run(Tile::DeepWater);
-        let before = dungeon::breath(con0(&run), false);
+        let before = dungeon::breath(con0(&run), run.players[0].sheet.traits);
         soak(&mut run, at, before - 0.5);
         assert!(run.players[0].alive);
         run.players[0].sheet.attrs.add(crate::defs::attributes::Attr::Con, -6);
-        assert!(dungeon::breath(con0(&run), false) < before - 0.5);
+        assert!(dungeon::breath(con0(&run), run.players[0].sheet.traits) < before - 0.5);
         soak(&mut run, at, 0.1);
         assert!(!run.players[0].alive, "the drained CON drowns the hero now");
     }
@@ -2876,7 +3048,7 @@ pub mod tests {
         let (mut run, at) = terrain_run(Tile::DeepWater);
         run.debug = true;
         run.set_debug(0, true);
-        let breath = dungeon::breath(con0(&run), false);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
         let rescue = (breath / DT).ceil() as usize + 1;
         for _ in 0..rescue {
             soak(&mut run, at, DT);
@@ -2895,7 +3067,7 @@ pub mod tests {
     #[test]
     fn a_dash_out_of_deep_water() {
         let (mut run, at) = terrain_run(Tile::DeepWater);
-        let breath = dungeon::breath(con0(&run), false);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
         soak(&mut run, at, breath - 0.3);
         let p = &mut run.players[0];
         p.mv.dash_t = 0.3;

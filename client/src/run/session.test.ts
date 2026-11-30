@@ -257,7 +257,7 @@ describe('RunSession messages', () => {
 });
 
 const STEP_MS = 1000 * CONST.DT;
-const idle: StepInput = { mx: 0, my: 0, primary: false, secondary: false, act: false, held: false };
+const idle: StepInput = { mx: 0, my: 0, primary: false, secondary: false, act: false, dive: false, held: false };
 
 describe('RunSession fixed step', () => {
   it("a fixed step sends one Input with the host's movement", () => {

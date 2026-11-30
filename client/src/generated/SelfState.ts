@@ -20,6 +20,14 @@ water_t: number,
  */
 breath: number, 
 /**
+ * Seconds of that breath spent (0 on land and in the shallows); a swimmer's counts down again at the surface.
+ */
+breath_t: number, 
+/**
+ * The hero's head is under on purpose (Q).
+ */
+diving: boolean, 
+/**
  * Remaining cooldowns (s).
  */
 cd1: number, cd2: number, 

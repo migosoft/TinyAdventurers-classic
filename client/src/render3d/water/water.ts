@@ -2,7 +2,8 @@
 // drips that land become ripple sources (for the surface) and cues (for the droplet effects), in tiles. Pure: no three.js, no effects.
 import { CONST } from '../../generated/defs';
 import { WATER_LEVEL, isWater, pondFieldOf } from '../dips/shape';
-import { headUnder, type TileMap } from '../../sim/map';
+import type { TileMap } from '../../sim/map';
+import { headUnderT as headUnder } from '../../sim/water';
 import type { DrawnFig } from '../fx/types';
 import type { Footprint } from '../lights';
 import { Fish } from '../pond/fish';

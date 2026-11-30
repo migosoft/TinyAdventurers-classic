@@ -7,7 +7,7 @@
 //!   bytes and readable form for the client's unpack test.
 //! The protocol types themselves are exported by ts-rs (`#[ts(export)]`).
 
-use crate::collision::{step_move, MoveState, Solid};
+use crate::collision::{step_move, MoveState, Solid, WaterBody};
 use crate::defs::abilities::{self as ab, AbilityId};
 use crate::defs::attributes::Attr;
 use crate::defs::classes::{self, PLAYER_RADIUS};
@@ -113,7 +113,7 @@ fn export_defs() {
         "LICH_NOVA_WINDUP": lich_ability(AbilityId::Nova).windup,
         "LICH_NOVA_KNOCK": lich_ability(AbilityId::Nova).push,
         "LICH_NOVA_STR": lich_ability(AbilityId::Nova).push_str,
-        "SHALLOW_SPEED": crate::dungeon::SHALLOW_SPEED,
+        "WADE_SPEED": crate::dungeon::WADE_SPEED,
         "LAVA_SPEED": crate::dungeon::LAVA_SPEED,
         "FALL_TIME": crate::dungeon::FALL_TIME,
         "DROWN_TIME": crate::dungeon::DROWN_TIME,
@@ -579,6 +579,7 @@ fn export_fixtures() {
     let solids = fixture_solids();
     let mut rng = ChaCha8Rng::seed_from_u64(99);
     let mut moves = Vec::new();
+    let plain = WaterBody { traits: crate::defs::races::Traits::default(), breath: crate::dungeon::BREATH };
     for case in 0..10 {
         let (tx, ty) = if case < 6 { (3, 3 + case * 2) } else { (12, 3 + (case - 6) * 4) };
         let mut s = MoveState::at(tx as f64 * TILE + 8.0, ty as f64 * TILE + 8.0);
@@ -608,15 +609,35 @@ fn export_fixtures() {
                 s.knock_vy = a.sin() * v;
             }
             let pushed = [s.knock_vx, s.knock_vy];
-            s = step_move(&map, &s, mx, my, speed, ab::DASH_SPEED, PLAYER_RADIUS, DT, &solids);
+            s = step_move(&map, &s, mx, my, false, speed, ab::DASH_SPEED, PLAYER_RADIUS, DT, &solids, plain);
             inputs.push(json!({
-                "mx": mx, "my": my,
+                "mx": mx, "my": my, "dive": false,
                 "dash": if dash { json!([s.dash_dx, s.dash_dy]) } else { json!(null) },
                 "knock": if knock { json!(pushed) } else { json!(null) },
             }));
-            out.push(json!([s.x, s.y]));
+            out.push(json!([s.x, s.y, s.water_t, s.breath_t, s.diving]));
         }
-        moves.push(json!({ "start": [start.x, start.y], "speed": speed, "inputs": inputs, "out": out }));
+        moves.push(json!({ "start": [start.x, start.y], "speed": speed, "traits": plain.traits, "breath": plain.breath, "inputs": inputs, "out": out }));
+    }
+    // A Ranger walks into the pool, dives once, and stays until the breath runs out and it surfaces; later it dives
+    // again and presses Q a second time to come up (the dive is a toggle).
+    {
+        let ranger = WaterBody { traits: classes::def(ClassId::ElvenRanger).traits, breath: crate::dungeon::BREATH };
+        let (tx, ty) = (13, 6);
+        let mut s = MoveState::at(tx as f64 * TILE + 8.0, ty as f64 * TILE + 8.0);
+        let start = s;
+        let speed = 80.0;
+        let (mut inputs, mut out) = (Vec::new(), Vec::new());
+        for step in 0..400 {
+            let mx: i8 = if step < 30 { 1 } else { 0 };
+            let dive = matches!(step, 25 | 250 | 300);
+            s = step_move(&map, &s, mx, 0, dive, speed, ab::DASH_SPEED, PLAYER_RADIUS, DT, &solids, ranger);
+            inputs.push(json!({ "mx": mx, "my": 0, "dive": dive, "dash": null, "knock": null }));
+            out.push(json!([s.x, s.y, s.water_t, s.breath_t, s.diving]));
+        }
+        let dived = out.iter().filter(|o| o[4] == json!(true)).count();
+        assert!(dived > 100 && out[399][4] == json!(false), "the case dives, runs out of breath and comes up: {dived}");
+        moves.push(json!({ "start": [start.x, start.y], "speed": speed, "traits": ranger.traits, "breath": ranger.breath, "inputs": inputs, "out": out }));
     }
     let mut fov = Fov::new(map.w, map.h);
     let mut fovs = Vec::new();
@@ -703,7 +724,7 @@ fn export_fixtures() {
     }
     // Every tile's rules, so a new or changed tile fails the client's port: sight, light, walking and speed per mover.
     use crate::dungeon::Mover;
-    let movers = [("hero", Mover::Hero), ("enemy", Mover::Enemy), ("demon", Mover::Demon), ("dash", Mover::Dash), ("breathless", Mover::Breathless)];
+    let movers = [("hero", Mover::Hero), ("enemy", Mover::Enemy), ("demon", Mover::Demon), ("dash", Mover::Dash), ("breathless", Mover::Breathless), ("swimmer", Mover::Swimmer)];
     let tile_rules: Vec<serde_json::Value> = Tile::ALL
         .iter()
         .map(|&t| {

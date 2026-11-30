@@ -2334,6 +2334,7 @@ mod tests {
         run.players[0].hp = 1.0;
         run.monsters[mi].water_t = 1.3;
         run.players[0].mv.water_t = 1.3;
+        run.players[0].mv.diving = true; // a Ranger's head goes under only by diving
         assert_eq!(run.heal_monster(mi, 5.0, None), 0.0);
         assert_eq!(run.heal_player(0, 5.0, None), 0.0);
         assert!(run.monsters[mi].hp == 1.0 && run.players[0].hp == 1.0);

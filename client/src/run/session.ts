@@ -18,6 +18,7 @@ import { nextDarkvision } from '../game/darkvisionSteps';
 import { LightField } from '../game/light';
 import { abilityChoice, cosmeticCount, Interpolator, mayAct, Predictor, slotReady, slotUsable, volleyAngles, volleyShotIds, type EntState } from '../game/world';
 import { TileMap } from '../sim/map';
+import { viewWaterT } from '../sim/water';
 import type { Net } from '../net';
 import { hurtDirOf } from '../wire';
 import type { Disabled, Hud } from '../ui/hud';
@@ -145,7 +146,7 @@ export class RunSession {
     this.map = new TileMap(info.width, info.height, new Uint8Array(tiles), new Uint8Array(wallTop));
     for (const t of tiles) if (t === TILE_ID.DoorClosed) this.sealedCells++;
     this.myKind = CLASSES[deps.myClass].kind;
-    this.pred = new Predictor(this.map, info.speed, info.abilities, info.fallback, info.spawn_x, info.spawn_y);
+    this.pred = new Predictor(this.map, info.speed, info.abilities, info.fallback, info.spawn_x, info.spawn_y, info.traits);
     this.light = new LightField(this.map);
     this.light.daylight = info.daylight;
     this.light.load(info.lights);
@@ -338,7 +339,7 @@ export class RunSession {
       cd1: this.pred.cd1,
       cd2: this.pred.cd2,
       ents: this.ents.size,
-      waterT: this.isAlive ? this.pred.state.waterT : 0,
+      breathT: this.isAlive ? this.pred.state.breathT : 0,
       breath: this.lastSnap?.me.breath,
       darkvision,
       wolf: this.runInfo.abilities[1].id === 'SummonWolf' ? this.hasOwnWolf() : null,
@@ -362,7 +363,7 @@ export class RunSession {
     o.entangled = lookOf(this.lastSnap?.looks ?? [], this.runInfo.you, EFFECT.Entangled);
     o.dashing = this.pred.state.dashT > 0;
     o.sinking = this.pred.falling;
-    o.waterT = this.pred.state.waterT;
+    o.waterT = viewWaterT(this.pred.state.waterT, this.pred.state.diving, this.runInfo.traits);
     o.aimsAtPointer = this.isAlive && !this.pred.charmed && !this.pred.noTurn;
     o.aimFromX = this.pred.state.x;
     o.aimFromY = this.pred.state.y;
@@ -460,7 +461,8 @@ export class RunSession {
       if (used[1] === null) secondary = null;
       else if (ABILITIES[this.runInfo.abilities[1].id].shape === 'Dash') dash = [Math.cos(aim), Math.sin(aim)];
     }
-    const seq = this.pred.step(mx, my, dash, used);
+    const dive = inp.dive && !charmed && !this.pred.noAct;
+    const seq = this.pred.step(mx, my, dash, used, dive);
     const viewLag = this.net.rtt / 2 + this.interp.delay * 1000;
     this.net.send({
       t: 'Input',
@@ -474,6 +476,7 @@ export class RunSession {
       view_lag: Math.min(Math.round(viewLag), 65535),
       rtt: Math.min(Math.round(this.net.rtt), 65535),
       act,
+      dive,
     });
   }
 
