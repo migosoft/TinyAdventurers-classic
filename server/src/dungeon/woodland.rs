@@ -56,6 +56,8 @@ pub const SUN_ELEVATION: std::ops::RangeInclusive<u8> = 35..=70;
 
 /// The pond rolls from its own stream too (#360), so a seed without a pond keeps its old map.
 const POND_SALT: u64 = 0x504f_4e44_3336_30;
+/// The chests under the pond's water (#459) roll from their own stream too.
+const SUNKEN_SALT: u64 = 0x5355_4e4b_3435_39;
 /// Water (#360): the chance of a pond, tries to place it, blobs, the first blob's and the next blobs' radii,
 /// how far into the previous blob a next centre lies (share of the way to its edge), the first centre's
 /// gap to the road beyond its radius.
@@ -1003,7 +1005,8 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
     let mut sun_rng = ChaCha8Rng::seed_from_u64(seed ^ SUN_SALT);
     let sun = Sun { side: if sun_rng.random_bool(0.5) { -1 } else { 1 }, elevation_deg: sun_rng.random_range(SUN_ELEVATION) };
     let wl = Woodland { plants, start, end, clearings, animals, seed: rng.random_range(1..=1_000_000), sun, palette: WOODLAND_FOLIAGE.palette, pond, road: (0..WOODLAND_W).map(centre).collect(), ellipses };
-    let layout = Layout { map, spawns, chests: vec![], barrels: vec![], torches: vec![], suns: vec![], player_spawns, cove: None, daylight: true, woodland: Some(wl.clone()), stone: vec![] };
+    let chests = super::water::sunken_chests(&mut ChaCha8Rng::seed_from_u64(seed ^ SUNKEN_SALT), &map, |_, _| true);
+    let layout = Layout { map, spawns, chests, barrels: vec![], torches: vec![], suns: vec![], player_spawns, cove: None, daylight: true, woodland: Some(wl.clone()), stone: vec![] };
     (layout, wl)
 }
 
@@ -1354,6 +1357,27 @@ mod tests {
         let line: HashSet<(i32, i32)> = w.pond.iter().flat_map(|p| p.streams.iter()).flat_map(|s| path_tiles(&s.points)).collect();
         let near_line = |x: i32, y: i32| (-1..=1).any(|dy| (-1..=1).any(|dx| line.contains(&(x + dx, y + dy))));
         (0..WOODLAND_H).flat_map(|y| (0..WOODLAND_W).map(move |x| (x, y))).filter(|&(x, y)| is_water(l, x, y) && !near_line(x, y)).collect()
+    }
+
+    #[test]
+    fn woodland_chests_are_sunken_only() {
+        let (mut some, mut ponds_without) = (0, 0);
+        each(|seed, l, _| {
+            let bodies = super::super::water::deep_bodies(&l.map);
+            for c in &l.chests {
+                let (x, y) = Map::tile_of(c.pos);
+                assert!(!c.mimic, "seed {seed}");
+                assert!([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(dx, dy)| l.map.get(x + dx, y + dy) == Tile::DeepWater as u8), "seed {seed}: chest not deep all round");
+            }
+            for b in &bodies {
+                let n = l.chests.iter().filter(|c| b.contains(&Map::tile_of(c.pos))).count();
+                assert!(n <= 1, "seed {seed}: two chests in one body");
+                some += n;
+                ponds_without += 1 - n.min(1);
+            }
+            assert_eq!(l.chests.len(), bodies.iter().map(|b| l.chests.iter().filter(|c| b.contains(&Map::tile_of(c.pos))).count()).sum::<usize>(), "seed {seed}: chest outside the water");
+        });
+        assert!(some > 0 && ponds_without > 0, "{some} chests, {ponds_without} bodies without");
     }
 
     #[test]

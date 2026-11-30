@@ -1,6 +1,10 @@
 //! Water rules shared by every creature (#346): the state a creature is in, its speed, its breath. The client mirrors them in `sim/water.ts`.
-use super::{Tile, HEAD_UNDER, SWIM_SPEED, UNDER_SPEED, WADE_SPEED};
+use super::{ChestSpawn, Map, Tile, HEAD_UNDER, SWIM_SPEED, UNDER_SPEED, WADE_SPEED};
+use crate::defs::progression::SUNKEN_CHEST_CHANCE;
 use crate::defs::races::Traits;
+use rand::seq::IndexedRandom;
+use rand::RngExt;
+use rand_chacha::ChaCha8Rng;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaterState {
@@ -70,6 +74,51 @@ pub fn view_water_t(water_t: f64, diving: bool, tr: Traits) -> f64 {
     } else {
         water_t.min(HEAD_UNDER - 0.1)
     }
+}
+
+/// Every connected body (4-neighbour) of deep water, in row-major order of its first tile.
+pub fn deep_bodies(map: &Map) -> Vec<Vec<(i32, i32)>> {
+    let deep = |x: i32, y: i32| map.get(x, y) == Tile::DeepWater as u8;
+    let mut seen = vec![false; (map.w * map.h) as usize];
+    let mut out = Vec::new();
+    for y in 0..map.h {
+        for x in 0..map.w {
+            if !deep(x, y) || seen[(y * map.w + x) as usize] {
+                continue;
+            }
+            seen[(y * map.w + x) as usize] = true;
+            let mut body = vec![(x, y)];
+            let mut i = 0;
+            while i < body.len() {
+                let (cx, cy) = body[i];
+                i += 1;
+                for (nx, ny) in [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)] {
+                    if deep(nx, ny) && !seen[(ny * map.w + nx) as usize] {
+                        seen[(ny * map.w + nx) as usize] = true;
+                        body.push((nx, ny));
+                    }
+                }
+            }
+            out.push(body);
+        }
+    }
+    out
+}
+
+/// Under-water chests (#459): each deep body with a tile that has deep water on all four sides (and is `allowed`)
+/// gets one with chance `SUNKEN_CHEST_CHANCE`, on a random such tile. Never a mimic.
+pub fn sunken_chests(rng: &mut ChaCha8Rng, map: &Map, allowed: impl Fn(i32, i32) -> bool) -> Vec<ChestSpawn> {
+    let deep = |x: i32, y: i32| map.get(x, y) == Tile::DeepWater as u8;
+    let mut out = Vec::new();
+    for body in deep_bodies(map) {
+        let mut spots: Vec<(i32, i32)> = body.into_iter().filter(|&(x, y)| deep(x + 1, y) && deep(x - 1, y) && deep(x, y + 1) && deep(x, y - 1) && allowed(x, y)).collect();
+        spots.sort_unstable(); // the flood's order must not matter
+        if !spots.is_empty() && rng.random_bool(SUNKEN_CHEST_CHANCE) {
+            let &(x, y) = spots.choose(rng).unwrap();
+            out.push(ChestSpawn { pos: Map::center_of(x, y), mimic: false });
+        }
+    }
+    out
 }
 
 #[cfg(test)]
