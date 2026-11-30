@@ -48,7 +48,7 @@ impl Run {
             let caster = self
                 .monsters
                 .iter()
-                .filter(|m| m.alive && m.side == Side::Hostile && m.sinking.is_none() && !crate::dungeon::water::head_under(m.water_t, false, m.traits))
+                .filter(|m| m.alive && m.side == Side::Hostile && m.sinking.is_none() && !crate::dungeon::water::head_under(m.water_t, false, m.water_traits()))
                 .min_by(|a, b| a.pos.dist(from).total_cmp(&b.pos.dist(from)))
                 .map(|m| (m.id, m.pos));
             if caster.is_none() {

@@ -12,6 +12,12 @@ pub enum WaterState {
     Under,
 }
 
+/// The traits the water rules read (#460): a creature its effects hold still (speed factor 0: asleep, frozen,
+/// petrified, entangled, slowed to nothing) cannot swim or dive, so it sinks and drowns like a non-swimmer.
+pub fn held(tr: Traits, speed_mul: f64) -> Traits {
+    if speed_mul <= 0.0 { Traits { swim: false, dive: false, ..tr } } else { tr }
+}
+
 pub fn water_state(tile: u8, dashing: bool, water_t: f64, diving: bool, tr: Traits) -> WaterState {
     if tile == Tile::ShallowWater as u8 {
         WaterState::Wading
@@ -120,6 +126,13 @@ mod tests {
         }
         assert_eq!(breath_step(1.0, Dry, NONE, 0.5), 0.0);
         assert_eq!(breath_step(1.0, Wading, NONE, 0.5), 0.0);
+    }
+
+    #[test]
+    fn held_still_no_swimming() {
+        let diver = Traits { dive: true, breathless: true, ..SWIMMER };
+        assert_eq!(held(diver, 0.0), Traits { swim: false, dive: false, ..diver });
+        assert_eq!(held(diver, 0.1), diver);
     }
 
     #[test]

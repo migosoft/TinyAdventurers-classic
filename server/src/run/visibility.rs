@@ -191,7 +191,7 @@ fn monster_snap(run: &Run, m: &super::entities::Monster, boss_immune: bool, gaze
         None if m.anim == Anim::Gaze => gaze,
         None => m.owner.unwrap_or(0),
     };
-    EntSnap(m.id, m.kind as u8, m.pos.x as f32, m.pos.y as f32, hp_byte(m.hp, m.max_hp), m.anim as u8, m.aim as f32, ms_since(run, m.anim_start), f, extra, m.effects.bits(), side as u8, hurt_byte(m.hurt_dir), head_byte(m.gaze), drown_byte(view_water_t(m.water_t, false, m.traits), m.traits.breathless || m.traits.water_breathing))
+    EntSnap(m.id, m.kind as u8, m.pos.x as f32, m.pos.y as f32, hp_byte(m.hp, m.max_hp), m.anim as u8, m.aim as f32, ms_since(run, m.anim_start), f, extra, m.effects.bits(), side as u8, hurt_byte(m.hurt_dir), head_byte(m.gaze), drown_byte(view_water_t(m.water_t, false, m.water_traits()), m.traits.breathless || m.traits.water_breathing))
 }
 
 /// The entities hero `pi` is sent: the party and its allies always, the rest what is in sight through
@@ -214,7 +214,7 @@ pub(crate) fn snapshot_ents(run: &Run, view:&View, dark: &Dark) -> Sent {
                 f |= flags::DEAD;
             }
             let extra = if p.alive { 0 } else { super::revive::packed_extra(run, p.id, p.fell_at) };
-            EntSnap(p.id, p.kind() as u8, p.mv.x as f32, p.mv.y as f32, hp_byte(p.hp, p.max_hp), p.anim as u8, p.aim as f32, ms_since(run, p.anim_start), f, extra, p.effects.bits(), p.side as u8, hurt_byte(p.hurt_dir), 128, drown_byte(view_water_t(p.mv.water_t, p.mv.diving, p.sheet.traits), p.sheet.traits.breathless || p.sheet.traits.water_breathing))
+            EntSnap(p.id, p.kind() as u8, p.mv.x as f32, p.mv.y as f32, hp_byte(p.hp, p.max_hp), p.anim as u8, p.aim as f32, ms_since(run, p.anim_start), f, extra, p.effects.bits(), p.side as u8, hurt_byte(p.hurt_dir), 128, drown_byte(view_water_t(p.mv.water_t, p.mv.diving, p.water_traits()), p.sheet.traits.breathless || p.sheet.traits.water_breathing))
         })
         .collect();
     ents.extend(run.monsters.iter().filter(|m| m.alive && m.side == Side::Friendly).map(|m| monster_snap(run, m, boss_immune, gaze)));

@@ -9,6 +9,7 @@ import type { Snapshot } from '../generated/Snapshot';
 import type { SelfState } from '../generated/SelfState';
 import type { Traits } from '../generated/Traits';
 import { falling, knocked, stepMove, type MoveState, type Solid, type WaterBody } from '../sim/collision';
+import { held } from '../sim/water';
 import type { TileMap } from '../sim/map';
 import { isHazardKind, isProjectileKind } from './anim/defs';
 import { lookOf } from './looks';
@@ -309,8 +310,13 @@ export class Predictor {
     return falling(this.map, this.state);
   }
 
+  /** Its traits as the water rules read them: no swimming while held still (`held`, #460). */
+  get waterTraits(): Traits {
+    return held(this.traits, this.speedMul);
+  }
+
   private get body(): WaterBody {
-    return { traits: this.traits, breath: this.breath };
+    return { traits: this.waterTraits, breath: this.breath };
   }
 
   /** In deep water: no attacks (the server ignores them), walking goes on. */

@@ -159,6 +159,11 @@ impl Player {
         self.mv.water_t + self.stall_water_t
     }
 
+    /// Its traits as the water rules read them: no swimming while held still (`water::held`, #460).
+    pub fn water_traits(&self) -> crate::defs::races::Traits {
+        crate::dungeon::water::held(self.sheet.traits, self.effects.speed_mul())
+    }
+
     /// Takes in what every processed input says about the connection: its sequence number, and the client's
     /// view lag and round trip. A charmed hero's inputs do only this.
     pub fn acknowledge(&mut self, input: &InputMsg) {
@@ -476,6 +481,11 @@ pub struct Monster {
 }
 
 impl Monster {
+    /// Its traits as the water rules read them: no swimming while held still (`water::held`, #460).
+    pub fn water_traits(&self) -> crate::defs::races::Traits {
+        crate::dungeon::water::held(self.traits, self.effects.speed_mul())
+    }
+
     /// What it sees now: its sight, its cone widened by WIL, through its effects (blindness).
     pub fn sight_now(&self) -> Sight {
         self.effects.sight(self.sight.widened(&self.attrs))
@@ -510,7 +520,8 @@ impl Monster {
         if matches!(self.mover_now(), Mover::Incorporeal | Mover::Dash) {
             return 1.0;
         }
-        water_speed(water_state(map.tile_at(self.pos), self.airborne, self.water_t, false, self.traits), self.traits)
+        let tr = self.water_traits();
+        water_speed(water_state(map.tile_at(self.pos), self.airborne, self.water_t, false, tr), tr)
     }
 
     /// The radius of its hit cylinder: its body radius, at least `SHOT_MIN_RADIUS`.

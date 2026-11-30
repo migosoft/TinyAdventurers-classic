@@ -363,7 +363,7 @@ export class RunSession {
     o.entangled = lookOf(this.lastSnap?.looks ?? [], this.runInfo.you, EFFECT.Entangled);
     o.dashing = this.pred.state.dashT > 0;
     o.sinking = this.pred.falling;
-    o.waterT = viewWaterT(this.pred.state.waterT, this.pred.state.diving, this.runInfo.traits);
+    o.waterT = viewWaterT(this.pred.state.waterT, this.pred.state.diving, this.pred.waterTraits);
     o.aimsAtPointer = this.isAlive && !this.pred.charmed && !this.pred.noTurn;
     o.aimFromX = this.pred.state.x;
     o.aimFromY = this.pred.state.y;

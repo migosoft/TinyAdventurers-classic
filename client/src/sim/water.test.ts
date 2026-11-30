@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CONST, TILE_ID } from '../generated/defs';
 import type { Traits } from '../generated/Traits';
-import { breathStep, canDive, drains, headUnder, headUnderT, viewWaterT, waterSpeed, waterState } from './water';
+import { breathStep, canDive, drains, headUnder, held, headUnderT, viewWaterT, waterSpeed, waterState } from './water';
 
 const NONE: Traits = { phasing: false, invisibility: false, knock_immune: false, bodiless: false, breathless: false, swim: false, dive: false, water_breathing: false, unhindered: false };
 const SWIMMER: Traits = { ...NONE, swim: true };
@@ -62,5 +62,10 @@ describe('water rules (mirror of dungeon/water.rs)', () => {
       }
     }
     expect(headUnderT(CONST.HEAD_UNDER)).toBe(true);
+  });
+  it('held still, no swimming', () => {
+    const diver = { ...SWIMMER, dive: true, breathless: true };
+    expect(held(diver, 0)).toEqual({ ...diver, swim: false, dive: false });
+    expect(held(diver, 0.1)).toBe(diver);
   });
 });

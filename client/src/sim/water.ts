@@ -4,6 +4,11 @@ import type { Traits } from '../generated/Traits';
 
 export type WaterState = 'dry' | 'wading' | 'swimming' | 'under';
 
+/** The traits the water rules read (#460): a creature its effects hold still (speed factor 0) cannot swim or dive. */
+export function held(tr: Traits, speedMul: number): Traits {
+  return speedMul <= 0 ? { ...tr, swim: false, dive: false } : tr;
+}
+
 export function waterState(tile: number, dashing: boolean, waterT: number, diving: boolean, tr: Traits): WaterState {
   if (tile === TILE_ID.ShallowWater) return 'wading';
   if (tile === TILE_ID.DeepWater && !dashing) return (tr.swim ? diving : waterT >= CONST.HEAD_UNDER) ? 'under' : 'swimming';

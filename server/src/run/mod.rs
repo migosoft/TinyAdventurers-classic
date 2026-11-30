@@ -788,7 +788,7 @@ impl Run {
             classes::PLAYER_RADIUS,
             DT,
             &solids,
-            crate::collision::WaterBody { traits: p.sheet.traits, breath: dungeon::breath(p.sheet.attrs.get(crate::defs::attributes::Attr::Con), p.sheet.traits) },
+            crate::collision::WaterBody { traits: p.water_traits(), breath: dungeon::breath(p.sheet.attrs.get(crate::defs::attributes::Attr::Con), p.sheet.traits) },
         );
         p.moving = !knocked && fx.0 > 0.0 && (input.mx != 0 || input.my != 0);
         if dashing {
@@ -894,8 +894,9 @@ impl Run {
             }
             m.water_t += DT;
             // Not dashing: a dashing or airborne monster returned above, so this tile is walked on.
-            let state = dungeon::water::water_state(tile, false, m.water_t, false, m.traits);
-            m.breath_t = dungeon::water::breath_step(m.breath_t, state, m.traits, DT);
+            let tr = m.water_traits();
+            let state = dungeon::water::water_state(tile, false, m.water_t, false, tr);
+            m.breath_t = dungeon::water::breath_step(m.breath_t, state, tr, DT);
             if m.breath_t >= dungeon::breath(m.attrs.get(crate::defs::attributes::Attr::Con), m.traits) {
                 self.kill_by_terrain(mi);
             }
@@ -977,7 +978,7 @@ impl Run {
             return;
         }
         if dungeon::drowning_tile(tile, false) {
-            let tr = p.sheet.traits;
+            let tr = p.water_traits();
             let state = dungeon::water::water_state(tile, false, p.water_total(), p.mv.diving, tr);
             // A tick with an input covers its own time; only the surplus of a burst pays an earlier stall back.
             // Only a draining breath stalls: a surface swimmer stalls nothing.
@@ -1317,11 +1318,11 @@ impl Run {
         match c {
             effects::Creature::Player(i) => {
                 let p = &self.players[i];
-                dungeon::water::head_under(p.water_total(), p.mv.diving, p.sheet.traits)
+                dungeon::water::head_under(p.water_total(), p.mv.diving, p.water_traits())
             }
             effects::Creature::Monster(i) => {
                 let m = &self.monsters[i];
-                dungeon::water::head_under(m.water_t, false, m.traits)
+                dungeon::water::head_under(m.water_t, false, m.water_traits())
             }
         }
     }
@@ -2973,6 +2974,69 @@ pub mod tests {
         let p = &run.players[0];
         assert!(p.alive && !p.mv.diving && p.mv.breath_t == 0.0 && p.stall_water_t == 0.0);
         assert!(p.mv.water_t > 10.0, "still in the water: {}", p.mv.water_t);
+    }
+
+    #[test]
+    fn a_sleeping_ranger_sinks_and_drowns() {
+        use crate::run::effects::Creature;
+        let (mut run, _) = ranger_in_deep_water();
+        for _ in 0..(2.0 / DT) as usize {
+            walk(&mut run, 0, None); // past HEAD_UNDER at the surface
+        }
+        run.players[0].effects.add(crate::defs::effects::EffectKind::Sleep, 20.0);
+        walk(&mut run, 0, None);
+        assert!(run.under(Creature::Player(0)), "held still: under at once");
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        for _ in 0..((breath + 0.5) / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        assert!(!run.players[0].alive || run.players[0].sinking.is_some(), "drowned asleep");
+    }
+
+    #[test]
+    fn a_short_freeze_does_not_drown_a_ranger() {
+        use crate::run::effects::Creature;
+        let (mut run, _) = ranger_in_deep_water();
+        for _ in 0..(2.0 / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        run.players[0].effects.add(crate::defs::effects::EffectKind::Frozen, 1.0);
+        for _ in 0..(1.5 / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        let p = &run.players[0];
+        assert!(p.alive && p.sinking.is_none() && !run.under(Creature::Player(0)), "thawed and swimming again");
+        assert!(p.mv.breath_t < dungeon::breath(con0(&run), p.sheet.traits));
+    }
+
+    #[test]
+    fn roots_sink_a_swimmer_and_a_slow_does_not() {
+        use crate::defs::effects::EffectKind;
+        use crate::run::effects::Creature;
+        let (mut run, _) = ranger_in_deep_water();
+        for _ in 0..(2.0 / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        run.players[0].effects.add(EffectKind::Slowed, 5.0);
+        walk(&mut run, 0, None);
+        assert!(!run.under(Creature::Player(0)), "slowed, it still swims");
+        run.players[0].effects.add(EffectKind::Entangled, 5.0);
+        walk(&mut run, 0, None);
+        assert!(run.under(Creature::Player(0)), "rooted: no move, no swim");
+    }
+
+    #[test]
+    fn a_sleeping_swimming_monster_drowns() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 40, 3);
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].traits.swim = true;
+        run.monsters[mi].mover = Mover::of_creature(run.monsters[mi].traits, false);
+        run.monsters[mi].water_t = DT;
+        run.monsters[mi].effects.add(crate::defs::effects::EffectKind::Sleep, 20.0);
+        for _ in 0..(10.0 / DT) as usize {
+            run.step();
+        }
+        assert!(run.monster_idx(id).is_none_or(|i| !run.monsters[i].alive), "drowned in its sleep");
     }
 
     #[test]
