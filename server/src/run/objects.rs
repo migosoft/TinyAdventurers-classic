@@ -184,8 +184,9 @@ pub fn objects_in(run: &Run, at: Vec2, r: f64, cone: Option<(f64, f64)>) -> Vec<
     run.objects
         .iter()
         .enumerate()
-        .filter(|(_, o)| {
-            if o.gone || o.pos.dist(at) > r + o.radius {
+        .filter(|(i, o)| {
+            // Nothing reaches an object under water from above (#459).
+            if o.gone || o.pos.dist(at) > r + o.radius || run.object_under_water(*i) {
                 return false;
             }
             match cone {
@@ -1003,6 +1004,39 @@ mod tests {
         use_ability(&mut run, crate::defs::abilities::AbilityId::MagicMissile, 0.0);
         step_for(&mut run, 1.0);
         assert!(run.monsters[mi].hp < hp, "it hit the monster behind");
+    }
+
+    /// A closed chest on a deep-water tile, `off` from the hero.
+    fn sunken_chest_at(run: &mut Run, off: Vec2) -> usize {
+        let (_, oi) = chest_at(run, off);
+        let (tx, ty) = Map::tile_of(run.objects[oi].pos);
+        run.layout.map.set(tx, ty, Tile::DeepWater);
+        assert!(run.object_under_water(oi));
+        oi
+    }
+
+    #[test]
+    fn a_shot_flies_over_a_sunken_chest() {
+        let mut run = clear_run(BossId::Lich);
+        let oi = sunken_chest_at(&mut run, Vec2::new(40.0, 0.0));
+        let mi = monster_at(&mut run, Vec2::new(80.0, 0.0));
+        let hp = run.monsters[mi].hp;
+        run.smarts.tier_int[0] = 99;
+        use_ability(&mut run, crate::defs::abilities::AbilityId::MagicMissile, 0.0);
+        step_for(&mut run, 1.0);
+        assert!(run.monsters[mi].hp < hp, "it hit the monster behind");
+        assert!(!run.objects[oi].gone, "the chest is untouched");
+    }
+
+    #[test]
+    fn blasts_and_strikes_leave_a_sunken_chest_whole() {
+        let mut run = clear_run(BossId::Lich);
+        let oi = sunken_chest_at(&mut run, Vec2::new(14.0, 0.0));
+        let pos = run.objects[oi].pos;
+        run.events.clear();
+        hurt_objects_in(&mut run, pos, 30.0, None, Damage::physical(5.0));
+        use_ability(&mut run, crate::defs::abilities::AbilityId::Strike, 0.0);
+        assert!(!run.objects[oi].gone && chest_booms(&run) == 0);
     }
 
     #[test]

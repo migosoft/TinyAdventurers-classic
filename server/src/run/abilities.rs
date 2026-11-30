@@ -147,7 +147,7 @@ pub fn melee_targets(run: &Run, pi: usize, split: &DamageSplit) -> Vec<MeleeTarg
         .objects
         .iter()
         .enumerate()
-        .filter(|(_, o)| !o.gone && matches!(o.state, crate::run::objects::ObjState::Chest { opened: None }))
+        .filter(|&(i, o)| !o.gone && matches!(o.state, crate::run::objects::ObjState::Chest { opened: None }) && !run.object_under_water(i))
         .map(|(i, o)| (MeleeTarget::Object(i), o.pos.dist(pos) - o.radius));
     let mut near: Vec<(MeleeTarget, f64)> = monsters.chain(heroes).chain(chests).filter(|&(_, d)| d <= reach).collect();
     near.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -1047,7 +1047,7 @@ fn melee_arc(run: &mut Run, c: Creature, a: &ResolvedAbility, crit: bool) -> Opt
         .filter(|&i| {
             let o = &run.objects[i];
             let d = o.pos.dist(pos);
-            if o.gone || d > range + o.radius {
+            if o.gone || d > range + o.radius || run.object_under_water(i) {
                 return false;
             }
             let in_arc = angle_diff(pos.angle_to(o.pos), aim).abs() <= arc / 2.0 || d < o.radius + run.creature_radius(c);
@@ -1241,7 +1241,7 @@ pub(crate) fn aim_reached(pr: &Projectile, p: Vec2) -> bool {
 
 /// The object a shot of radius `r` at `p` runs into, if one stops shots there.
 pub(crate) fn stopping_object(run: &Run, p: Vec2, r: f64) -> Option<usize> {
-    run.objects.iter().position(|o| o.stops_shots() && o.pos.dist(p) < o.radius + r)
+    run.objects.iter().enumerate().position(|(i, o)| o.stops_shots() && o.pos.dist(p) < o.radius + r && !run.object_under_water(i))
 }
 
 /// Whether shot `pr` hits creature `c` when it is close enough: everything but the distance (side, alive, not
