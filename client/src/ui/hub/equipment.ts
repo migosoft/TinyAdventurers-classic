@@ -55,7 +55,7 @@ export function renderEquipment(ctx: TabCtx): HTMLElement {
   const { info, atlas, send } = ctx;
   const root = el('div', 'ui-split ui-equip');
 
-  const doll = el('div', 'panel ui-doll', '<h2>Equipped <span class="muted">· fixed for the whole run</span></h2>');
+  const doll = el('div', 'panel ui-doll', `<h2>Equipped${ctx.run ? '' : ' <span class="muted">· fixed for the whole run</span>'}</h2>`);
   const grid = el('div', 'ui-dollgrid');
   const fig = el('div', 'ui-figure');
   fig.append(classFigure(atlas, info.class, 6, figureWeapon(info)));
@@ -125,7 +125,7 @@ export function renderEquipment(ctx: TabCtx): HTMLElement {
     if (data.startsWith('slot:')) send({ t: 'Equip', slot: data.slice(5) as EquipSlot, item: null });
   };
 
-  if (ctx.debug) {
+  if (ctx.debug && !ctx.run) {
     const ids = Object.entries(defs).filter(([, d]) => d.hero && d.classes.includes(info.class)).map(([id, d]) => `<option value="${id}">${esc(d.name)}</option>`);
     const row = el('div', 'ui-grant', `<select data-grant>${ids.join('')}</select><button data-grant-go>Grant</button>`);
     row.querySelector<HTMLButtonElement>('[data-grant-go]')!.onclick = () => send({ t: 'DebugGrantItem', item: row.querySelector<HTMLSelectElement>('[data-grant]')!.value as ItemId });

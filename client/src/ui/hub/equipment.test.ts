@@ -19,7 +19,7 @@ beforeEach(() => {
   clearTips();
 });
 const draw = (info: CharacterInfo, debug = false) => {
-  el = renderEquipment({ info, atlas, send: (m) => sent.push(m), debug });
+  el = renderEquipment({ info, atlas, send: (m) => sent.push(m), debug, run: false });
   document.body.replaceChildren(el);
   return el;
 };

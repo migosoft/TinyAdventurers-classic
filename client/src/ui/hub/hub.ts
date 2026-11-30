@@ -12,9 +12,9 @@ import { renderTree } from './tree';
 import { clearTips } from './tip';
 
 export type HubTab = 'sheet' | 'tree' | 'equipment' | 'loadout';
-export type TabCtx = { info: CharacterInfo; atlas: Atlas; send: (m: ClientMsg) => void; debug: boolean };
+export type TabCtx = { info: CharacterInfo; atlas: Atlas; send: (m: ClientMsg) => void; debug: boolean; run: boolean };
 
-const TABS: [HubTab, string][] = [
+export const TABS: [HubTab, string][] = [
   ['sheet', 'Sheet'],
   ['tree', 'Skill tree'],
   ['equipment', 'Equipment'],
@@ -22,7 +22,7 @@ const TABS: [HubTab, string][] = [
 ];
 const COIN = '<i class="coin-icon"></i>';
 
-const RENDER: Record<HubTab, (ctx: TabCtx) => HTMLElement> = { sheet: renderSheet, tree: renderTree, equipment: renderEquipment, loadout: renderLoadout };
+export const RENDER: Record<HubTab, (ctx: TabCtx) => HTMLElement> = { sheet: renderSheet, tree: renderTree, equipment: renderEquipment, loadout: renderLoadout };
 
 export class Hub {
   tab: HubTab = 'sheet';
@@ -132,6 +132,6 @@ export class Hub {
     info.innerHTML = `<b>${esc(c.name)}</b><small>${className(c.class)}</small>`;
     this.who.replaceChildren(classFigure(this.atlas, c.class, 2, figureWeapon(c)), info);
     this.purse.innerHTML = `<b>${c.xp} XP</b><span>${COIN}${c.coins}</span>`;
-    this.body.append(RENDER[this.tab]({ info: c, atlas: this.atlas, send: this.send, debug: this.debug }));
+    this.body.append(RENDER[this.tab]({ info: c, atlas: this.atlas, send: this.send, debug: this.debug, run: false }));
   }
 }
