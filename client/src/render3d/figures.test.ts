@@ -15,7 +15,7 @@ import { LIE_SINK, sideReach } from './models/pose3d';
 import { variationOf } from './models/variation';
 import { DESCS, FIT_KIND, modelKeyOf, outlineFrame, TUBE_DESCS, type DescKey } from './models/table';
 import type { SpritePixels } from './models/weapons';
-import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID, MOVE_MODE, type MoveMode } from '../generated/defs';
 import { FIGURES, PROJECTILES } from '../game/anim/defs';
 import { ghostPhase, ghostPulse, INCORPOREAL_ALPHA, VANISH_SECS } from '../game/anim/entityAlpha';
 import { MELEE_T, type FrameBounds } from '../game/anim/pose';
@@ -2182,8 +2182,8 @@ describe('Figures3d on the bed of a dip (#324)', () => {
     });
 
     it('a surface swimmer stays at the chin however long its clock runs; a held one (Ground) sinks by the clock; diving glides', () => {
-      const at = (t: number, mode: number): EntState => knight(3, 1, { drown: drownByte(t), mode: mode as EntState['mode'] });
-      const foot = (fg: Figures3d, t: number, mode: number, i: number) => { const o = fg.frame(frame([at(t, mode)], { now: 10 + i / 60, dt: 1 / 60 }), cam()); return low(o.cards) - dryLow; };
+      const at = (t: number, mode: MoveMode): EntState => knight(3, 1, { drown: drownByte(t), mode });
+      const foot = (fg: Figures3d, t: number, mode: MoveMode, i: number) => { const o = fg.frame(frame([at(t, mode)], { now: 10 + i / 60, dt: 1 / 60 }), cam()); return low(o.cards) - dryLow; };
       const sw = dipFigs(), held = dipFigs();
       let y0 = 0, yEnd = 0, heldEnd = 0;
       for (let i = 0; i < 200; i++) { const t = 0.05 + i / 60 * 0.5; yEnd = foot(sw, t + 3, MOVE_MODE.Swim, i); heldEnd = foot(held, t + 3, MOVE_MODE.Ground, i); if (i === 0) y0 = yEnd; }

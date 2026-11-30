@@ -191,7 +191,8 @@ fn monster_snap(run: &Run, m: &super::entities::Monster, boss_immune: bool, gaze
         None if m.anim == Anim::Gaze => gaze,
         None => m.owner.unwrap_or(0),
     };
-    let mode = movement_mode(m.traits.phasing || m.airborne, water_state(run.layout.map.tile_at(m.pos), m.airborne, m.water_t, false, m.water_traits()), m.water_traits());
+    let in_air = m.airborne || m.dash.is_some(); // a monster's dash is in the air, as a hero's (`terrain_monster`)
+    let mode = movement_mode(m.traits.phasing || in_air, water_state(run.layout.map.tile_at(m.pos), in_air, m.water_t, false, m.water_traits()), m.water_traits());
     EntSnap(m.id, m.kind as u8, m.pos.x as f32, m.pos.y as f32, hp_byte(m.hp, m.max_hp), m.anim as u8, m.aim as f32, ms_since(run, m.anim_start), f, extra, m.effects.bits(), side as u8, hurt_byte(m.hurt_dir), head_byte(m.gaze), drown_byte(m.water_t, m.traits.breathless || m.traits.water_breathing), mode as u8)
 }
 
@@ -848,6 +849,8 @@ mod tests {
         assert_eq!(mode_of(&mut run, hero), g, "a held swimmer cannot swim: it sinks like a non-swimmer");
         run.players[0].mv.water_t = 1.5;
         assert_eq!(mode_of(&mut run, hero), u, "and its head goes under in time");
+        run.monsters[gi].dash = Some(crate::run::entities::MonsterDash { id: crate::defs::abilities::AbilityId::Pounce, dir: crate::math::Vec2::new(1.0, 0.0), left: 50.0, hit: Vec::new(), attack: true });
+        assert_eq!(mode_of(&mut run, gob), f, "a dashing monster is in the air over deep water");
     }
 
     #[test]

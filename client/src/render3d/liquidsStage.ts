@@ -24,7 +24,7 @@ import { MOVE_KEYS, type Host, type Stage, type StageCtx } from './host';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient } from './light';
 import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, viewTop, selectCasters, selectLights, staticCands } from './lights';
 import { LIQUIDS_TORCHES, liquidsMap } from './liquidsMap';
-import { BACK_TIME, SLIDE_TIME, liquidsScript, PUSHES, type Push } from './liquidsScript';
+import { BACK_TIME, SLIDE_TIME, SWIM_TIME, liquidsScript, PUSHES, type Push } from './liquidsScript';
 import type { FigureKit } from './models/kit';
 import { MODEL_OF_KIND } from './models/table';
 import { seenOpeners } from './openers';
@@ -141,7 +141,7 @@ export function createLiquidsStage(assets: Assets, p: R3dParams, search: string,
   /** Asks a push at the page's clock; ignored while that push is still playing. */
   const ask = (k: Push): boolean => {
     const at = pushes[k];
-    if (at !== null && t < at + SLIDE_TIME + BACK_TIME) return false;
+    if (at !== null && t < at + (k === 'swim' ? SWIM_TIME : SLIDE_TIME + BACK_TIME)) return false;
     pushes[k] = t;
     return true;
   };
