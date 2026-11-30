@@ -67,6 +67,7 @@ const DEEP_PIT = 0.7, DEEP_RAMP = 0.2; // tiles: the radius of the hollow that k
 const CORE = 0.5, REACH = 1.5; // stream: full current within CORE of the line, none REACH away // balancing
 const FADE = 3; // tiles into the pond, straight on from the end segment, over which the current dies // balancing
 const DECK_GROW = 0.5; // a deck reaches this far past its rect at both ends of its travel axis // balancing
+const LAND_FROM = DECK_GROW, LAND_SOFT = 0.3; // tiles past a deck's rect where its landing is dry, and over which the drawn water fades toward it (#449)
 
 const FAR = 1e12; // stands for infinity in the distance transform
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
@@ -201,6 +202,21 @@ export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): Po
   // No drawn water far outside the water tiles: the mask fades between CLIP_NEAR and CLIP_FAR tiles from them.
   const fromTiles = distance((k) => tileWater[k] === 1);
   for (let k = 0; k < W * H; k++) mask[k] *= 1 - smooth((fromTiles[k] / R - CLIP_NEAR) / (CLIP_FAR - CLIP_NEAR));
+  // A bridge lands on dry ground (#449): the drawn water may reach into the floor tile past a deck's end, so it is cleared from the
+  // landing (that tile, across the deck's width, from LAND_FROM past the rect), fading over LAND_SOFT: the shore lies under the deck.
+  for (const b of pond.bridges) {
+    const d = deckOf(b);
+    const [a0, a1, c0, c1] = d.alongX ? [d.x0, d.x1, d.z0, d.z1] : [d.z0, d.z1, d.x0, d.x1];
+    for (const [l0, l1] of [[a0 - 1, a0 - LAND_FROM], [a1 + LAND_FROM, a1 + 1]]) {
+      const [lx0, lx1, lz0, lz1] = d.alongX ? [l0, l1, c0, c1] : [c0, c1, l0, l1];
+      const i0 = Math.max(0, Math.floor((lx0 - LAND_SOFT - ox) * R)), i1 = Math.min(W - 1, Math.ceil((lx1 + LAND_SOFT - ox) * R));
+      const j0 = Math.max(0, Math.floor((lz0 - LAND_SOFT - oz) * R)), j1 = Math.min(H - 1, Math.ceil((lz1 + LAND_SOFT - oz) * R));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const out = Math.hypot(Math.max(lx0 - px(i), 0, px(i) - lx1), Math.max(lz0 - pz(j), 0, pz(j) - lz1));
+        mask[j * W + i] *= smooth(out / LAND_SOFT);
+      }
+    }
+  }
   // A hollow under every DeepWater tile (where the wobbled shore comes near one): a little deeper than DEEP_MIN at the centre, because the bilinear read between samples loses some.
   const deepFloor = new Float32Array(W * H), tileDeep = new Uint8Array(W * H);
   for (let tz = 0; tz < bh; tz++) for (let tx = 0; tx < bw; tx++) {
