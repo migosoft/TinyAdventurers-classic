@@ -373,12 +373,13 @@ export class RunSession {
     o.dashing = this.pred.state.dashT > 0;
     o.sinking = this.pred.falling;
     o.waterT = viewWaterT(this.pred.state.waterT, this.pred.state.diving, this.pred.waterTraits);
-    o.aimsAtPointer = this.isAlive && !this.pred.charmed && !this.pred.noTurn;
+    const still = this.pred.noTurn || this.hud.windowOpen;
+    o.aimsAtPointer = this.isAlive && !this.pred.charmed && !still;
     o.aimFromX = this.pred.state.x;
     o.aimFromY = this.pred.state.y;
     if (this.isAlive && !this.pred.charmed) {
       // Petrified or asleep: the weapon keeps the facing from before the effect.
-      o.aim = this.pred.noTurn ? this.lastAim : this.aimInfo(this.lastInput.mx, this.lastInput.my).aim;
+      o.aim = still ? this.lastAim : this.aimInfo(this.lastInput.mx, this.lastInput.my).aim;
       const tLocal = now - this.localAnim.start;
       let anim = this.localAnim.anim;
       // The ritual's channel lasts as long as the ritual runs.

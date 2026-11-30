@@ -300,13 +300,15 @@ describe('RunSession fixed step', () => {
 
   it('an open run window blocks abilities and turning, but not movement (#461)', () => {
     const { net, hud, session } = make({}, () => ({ ...idle, primary: true, mx: 1 }));
-    session.setView(fakeView({ x: 0, y: 500 }));
+    const view = fakeView({ x: 0, y: 500 });
+    session.setView(view);
     hud.windowOpen = true;
     session.frame(STEP_MS);
     const sent = inputs(net)[0];
     expect(sent.primary).toBeNull();
     expect(sent.aim).toBe(0);
     expect(sent.mx).toBe(1);
+    expect(view.frames[view.frames.length - 1].own.aimsAtPointer).toBe(false);
   });
 
   it('LiveSheet, HeroWeapons and a disabled slot press are wired (#461)', () => {

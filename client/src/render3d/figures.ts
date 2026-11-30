@@ -393,7 +393,6 @@ export class Figures3d {
     return false;
   }
 
-  /** A landed shot sticks in the ground; a wall or enemy end leaves nothing here (the sparks are the effects'). */
   /** A hero's weapons changed (`HeroWeapons`): the entry and, when it is drawn, its def (#461). */
   heroWeapons(ent: number, melee: ItemId, ranged: ItemId | null): void {
     this.players = this.players.map((p) => (p.ent === ent ? { ...p, melee, ranged } : p));
@@ -401,6 +400,7 @@ export class Figures3d {
     if (fig) fig.def = { ...fig.base, ...heroWeapons(fig.base, melee, ranged) };
   }
 
+  /** A landed shot sticks in the ground; a wall or enemy end leaves nothing here (the sparks are the effects'). */
   shotEnded(shot: ShotView, how: 'wall' | 'enemy' | 'gone' | 'landed'): void {
     if (how === 'landed') this.stick(shot.x, shot.y, shot.kind, Math.atan2(shot.vy, shot.vx));
   }
