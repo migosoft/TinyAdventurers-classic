@@ -8,7 +8,7 @@
 import { TILE_ID } from '../../generated/defs';
 import { TILE, type TileMap } from '../../sim/map';
 import type { Rgba } from '../../render3d/trees/kinds';
-import { BASE, EDGE, FLOWERS, G1, noise, PATCH, rng, type Rgb } from '../covemath';
+import { BASE, EDGE, FLOWERS, flowerField, G1, noise, PATCH, rng, type Rgb } from '../covemath';
 import type { RoadEdge } from './road';
 
 /** The tiles the woodland paints itself (the dungeon tile art is skipped there): the pond's water tiles too, whose bank and bed are painted (#360). */
@@ -55,8 +55,8 @@ const WET_SPECKS = 0.12;
 const STONE_CELL = 7, STONES_LAND = 0.04, STONES_FEW = 0.05, STONES_MANY = 0.3, STONES_DEEP = 0.4;
 /** A stone's rows by size (small, middle, large), lit from the top left: L lit, S stone, D dark, a dot nothing. */
 const STONE_SHAPES = [['LS', 'SD'], ['LSS', 'SDD'], ['.LS.', 'LSSD', '.DD.']];
-/** One flower per this many px² of grass. */
-const FLOWER_AREA = 40;
+/** One flower per this many px² of grass where the flower field (#473) is full; it fades to none between the drifts. */
+const FLOWER_AREA = 16;
 
 // the plant palette `P`'s browns (d, c, b) and thicket greens (0, 1)
 const DIRT_D: Rgb = [176, 112, 74], DIRT_C: Rgb = [143, 64, 41], DIRT_B: Rgb = [98, 53, 43];
@@ -184,18 +184,19 @@ export function kindRow(map: TileMap, seed: number, ty: number, out: Uint8Array)
   kindRows(map, seed)(ty, out);
 }
 
-/** Flower spots (px, the flower's own pixel; it and its four neighbours show grass), about one per FLOWER_AREA px² of grass, never on road, thicket or a bank. */
+/** Flower spots (px, the flower's own pixel; it and its four neighbours show grass) in soft drifts: one per FLOWER_AREA px² of grass
+ * times `flowerField` at the spot, never on road, thicket or a bank. */
 export function flowerSpots(map: TileMap, seed: number, shore?: Shore, road?: RoadEdge): { x: number; y: number }[] {
   const k = kinds(map, shore, road);
   const r = rng(seed * 7919 + 41);
   const out: { x: number; y: number }[] = [];
-  const per = (TILE * TILE) / FLOWER_AREA;
+  const per = (TILE * TILE) / FLOWER_AREA, field = flowerField(seed);
   for (let ty = 0; ty < map.h; ty++) for (let tx = 0; tx < map.w; tx++) {
     if ((k[ty * map.w + tx] & KIND) !== GRASS) continue;
     const n = Math.floor(per + r());
     for (let i = 0; i < n; i++) {
       const x = tx * TILE + 1 + Math.floor(r() * (TILE - 2)), y = ty * TILE + 1 + Math.floor(r() * (TILE - 2));
-      if (grassAt(k, map.w, map.h, seed, x, y) && grassAt(k, map.w, map.h, seed, x - 1, y) && grassAt(k, map.w, map.h, seed, x + 1, y) && grassAt(k, map.w, map.h, seed, x, y - 1) && grassAt(k, map.w, map.h, seed, x, y + 1)) out.push({ x, y });
+      if (r() < field(x, y) && grassAt(k, map.w, map.h, seed, x, y) && grassAt(k, map.w, map.h, seed, x - 1, y) && grassAt(k, map.w, map.h, seed, x + 1, y) && grassAt(k, map.w, map.h, seed, x, y - 1) && grassAt(k, map.w, map.h, seed, x, y + 1)) out.push({ x, y });
     }
   }
   return out;

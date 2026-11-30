@@ -57,6 +57,16 @@ export function noise(seed: number, step: number) {
   };
 }
 
+/** Where flowers grow (#473): a density 0..1 per px that fades smoothly between bare grass and dense drifts. A broad noise
+ * (4 tiles) makes the drifts, a small one (1.5 tiles) frays their edges; the wide smoothstep keeps every change gradual. */
+export function flowerField(seed: number): (x: number, y: number) => number {
+  const broad = noise(seed * 31 + 5, 64), fine = noise(seed * 31 + 6, 24);
+  return (x, y) => {
+    const t = Math.min(1, Math.max(0, (0.75 * broad(x, y) + 0.25 * fine(x, y) - 0.44) / 0.32));
+    return t * t * (3 - 2 * t);
+  };
+}
+
 // The prototype's fixed seeds belong to seed 1; other seeds shift all of them.
 const seeded = (base: number, spec: CoveSpec) => base + (spec.seed - 1) * 1000;
 
