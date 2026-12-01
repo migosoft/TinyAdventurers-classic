@@ -281,9 +281,11 @@ describe('pondField (#360)', () => {
     for (let x = 2; x <= 4; x++) for (let z = 1; z <= 3; z++) m.set(x, z, TILE_ID.DeepWater);
     // a deck along x on row 2 from x 1 to 7: decks stand on Floor in the rules map
     for (let x = 1; x <= 7; x++) m.set(x, 2, TILE_ID.Floor);
+    m.set(5, 1, TILE_ID.DeepWater); // deep on one long side only
     const pond: PondInfo = { seed: 1, blobs: [], streams: [], bridges: [{ rect: [1, 2, 7, 1], along_x: true, road: false }] };
     const view = pondViewMap(m, pond);
     expect(view.get(3, 2)).toBe(TILE_ID.DeepWater);
+    expect(view.get(5, 2)).toBe(TILE_ID.ShallowWater);
     expect(view.get(6, 2)).toBe(TILE_ID.ShallowWater);
     expect(view.get(1, 2)).toBe(TILE_ID.ShallowWater);
   });

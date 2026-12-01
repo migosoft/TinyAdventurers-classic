@@ -1349,17 +1349,18 @@ mod tests {
         // Re-pinned in #431: bigger ponds, more footbridges. Re-pinned in #438: willows at the pond (seed 42 keeps its value).
         // Re-pinned in #445 (rand 0.10): the random stream maps differently, so every seed's map differs. Rules unchanged.
         // Re-pinned in #448: the shallows around a pond's deep part are a tile wider (DEEP_IN 3.0); seeds 1, 2 and 3 differ, 7 and 42 have no deep part that changes.
-        assert_eq!(got, vec![18385793181006754425, 11857959918021212177, 4924031797302141272, 10752533025122834650, 5257703936492519330]);
+        // Re-pinned in #361 (stage 1): the level is 276×96 with eight clearings and the ponds are larger; every seed differs (7 and 42 still have no pond).
+        assert_eq!(got, vec![402699716737367128, 8445805533614983135, 1499558864829492564, 6629501595241088903, 6908304695406701026]);
     }
 
     /// The fingerprints pinned before the water (#360): a seed without a pond must still print them.
     const PRE_WATER_PINS: [(u64, u64); 5] = [
-        (1, 10293044552774504163),
-        (2, 2449216727139127116),
-        (3, 3178422832859391124),
-        (7, 10752533025122834650),
-        (42, 5257703936492519330),
-    ];
+        (1, 12117878013541459672),
+        (2, 14516749682895975249),
+        (3, 309450692130371201),
+        (7, 6629501595241088903),
+        (42, 6908304695406701026),
+    ]; // re-recorded in #361 (the level is 276×96 with eight clearings) from one local run with POND_PCT 0
 
     #[test]
     fn the_map_without_a_pond_is_the_old_map() {

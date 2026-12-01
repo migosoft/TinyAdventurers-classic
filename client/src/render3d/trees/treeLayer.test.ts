@@ -414,7 +414,7 @@ describe('chunkGeometry', () => {
       sums.push(fnv(g.getIndex()!.array as ArrayLike<number>, true));
       h = fnv([h, k, ...sums], true);
     }
-    expect(chunks.size).toBe(64);
-    expect(h.toString(16)).toBe('9e340654');
+    expect(chunks.size).toBe(98);
+    expect(h.toString(16)).toBe('b721bc28'); // re-recorded in #361: the level is 276×96 (98 chunks, was 64)
   }, 60_000);
 });
