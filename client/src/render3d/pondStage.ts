@@ -10,7 +10,9 @@
 // `rivermouth` (where the brook enters the river). In the river's channel the knight drifts by the rules' current (`currentAt`; the page has no
 // drowning); key 1 or the panel's button drops him into the channel upstream of the bridge. The river's own life and fish: `&see=rfrog:<i>|rpad:<i>|rreed:<i>|rfly:<i>`
 // holds the camera on that thing of its shallows, `&see=rfish:<i>` on that fish of its channel.
-import { ANIM, CONST, KIND, LEAF_PALETTE, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
+// The jetty (#474): levels 0 to 2 have one running north-south, `&pond=6` one running east-west; `&at=jetty` starts the knight on the bank beside
+// its shore end, `jetty:on` on its middle, `jetty:tip` on its last tile, `jetty:swim` in the water beside it. WASD walks him out and off the tip.
+import { ANIM, BRIDGE_KIND, CONST, KIND, LEAF_PALETTE, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import type { PondInfo } from '../generated/PondInfo';
 import type { WoodlandInfo } from '../generated/WoodlandInfo';
 import demo from '../generated/pond-demo.json';
@@ -167,6 +169,17 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
     if (at === 'bridge' && field.decks.length) {
       const d = field.decks[0];
       return d.alongX ? { x: d.x0 + 0.5, z: (d.z0 + d.z1) / 2 } : { x: (d.x0 + d.x1) / 2, z: d.z0 + 0.5 };
+    }
+    const jetty = /^jetty(?::(on|tip|swim))?$/.exec(at ?? ''), jd = field.decks.find((d) => d.kind === BRIDGE_KIND.Jetty && d.wet);
+    if (jetty && jd) {
+      // `s` tiles out from the jetty's shore end along it, `c` tiles beside its middle line
+      const [a0, a1, cm] = jd.alongX ? [jd.x0, jd.x1, (jd.z0 + jd.z1) / 2] : [jd.z0, jd.z1, (jd.x0 + jd.x1) / 2], out = jd.wet![1] ? 1 : -1;
+      const spot = (s: number, c: number): { x: number; z: number } => { const a = (out > 0 ? a0 : a1) + out * s; return jd.alongX ? { x: a, z: cm + c } : { x: cm + c, z: a }; };
+      if (jetty[1] === 'on') return spot((a1 - a0) / 2, 0);
+      if (jetty[1] === 'tip') return spot(a1 - a0 - 0.5, 0);
+      if (jetty[1] === 'swim') return spot(a1 - a0 - 1.5, 1);
+      const beside = spot(-0.5, 1);
+      return nearestLand(rules, beside.x, beside.z) ?? pondStart();
     }
     if (river) {
       const [bx, bz, bw, bh] = river.bridge.rect, up = bz + bh / 2 - river.flow * RIVER_UP;

@@ -42,6 +42,14 @@ for (const pond of [4, 5]) {
   }
   shots.push({ name: `p${pond}-stonebridge-yaw45`, q: `&pond=${pond}&at=stonebridge&zoom=4&hour=9.5&yaw=45` });
 }
+// The jetty (#474): level 0 (north-south, a pond with nothing else) and level 6 (east-west): from the bank at zoom 2 and 6, the knight
+// on it, at its tip and in the water beside it, and one turned 45°.
+for (const pond of [0, 6]) {
+  for (const hour of [9.5, 18.5]) for (const zoom of [2, 6]) shots.push({ name: `p${pond}-jetty-z${zoom}-h${hour}`, q: `&pond=${pond}&at=jetty&zoom=${zoom}&hour=${hour}` });
+  for (const on of ['on', 'tip', 'swim']) shots.push({ name: `p${pond}-jetty-${on}`, q: `&pond=${pond}&at=jetty:${on}&zoom=6&hour=9.5` });
+  shots.push({ name: `p${pond}-jetty-tip-z2`, q: `&pond=${pond}&at=jetty:tip&zoom=2&hour=9.5` });
+  shots.push({ name: `p${pond}-jetty-yaw45`, q: `&pond=${pond}&at=jetty:on&zoom=4&hour=9.5&yaw=45` });
+}
 // ONLY=<regexp>: only the shots whose name matches (ONLY='^p4-stonebridge').
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 if (only) shots.splice(0, shots.length, ...shots.filter((s) => only.test(s.name)));

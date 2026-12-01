@@ -169,12 +169,36 @@ describe('the ?r3d=pond stage (#360)', () => {
     expect(live(setup('?r3d=pond&pond=0&t=3').run(3, 0.016))).toBe(0);
   }, 60_000);
 
-  it('walks the knight on the rules map: it moves, and never into deep water', () => {
+  // Deep water has not blocked a hero since #448 (`TileMap.blocks`); the old "never into deep water" only held while level 0's start lay
+  // north of its pond. Since #474 the start is south of it and W walks him through the pond.
+  it('walks the knight on the rules map: it moves, and never onto a tile that blocks a hero', () => {
     const { stage, run } = setup('?r3d=pond&pond=0');
     const rules = rulesOf(0);
     const z0 = stage.knight.z;
-    for (let i = 0; i < 200; i++) { run(1, 0.1, ['KeyW']); expect(rules.get(Math.floor(stage.knight.x), Math.floor(stage.knight.z))).not.toBe(TILE_ID.DeepWater); }
+    for (let i = 0; i < 200; i++) { run(1, 0.1, ['KeyW']); expect(rules.blocks(Math.floor(stage.knight.x), Math.floor(stage.knight.z), 'hero')).toBe(false); }
     expect(stage.knight.z).not.toBeCloseTo(z0, 1);
+  });
+
+  it('the jetty\'s starts stand where they say, and he walks off its tip into the water (#474)', () => {
+    for (const [i, key] of [[0, 'KeyW'], [6, 'KeyD']] as const) { // level 0's jetty runs north, level 6's east
+      const rules = rulesOf(i), start = (at: string) => setup(`?r3d=pond&pond=${i}&at=${at}`);
+      const tile = (k: { x: number; z: number }): number => rules.get(Math.floor(k.x), Math.floor(k.z));
+      const deck = start('jetty').stage.scene.field.decks.find((d) => d.wet)!;
+      const on = (k: { x: number; z: number }): boolean => k.x >= deck.x0 && k.x <= deck.x1 && k.z >= deck.z0 && k.z <= deck.z1;
+      // on the bank beside the shore end: dry, off the jetty, within 2 tiles of it
+      const bank = start('jetty').stage.knight;
+      expect(isWater(tile(bank)) || on(bank)).toBe(false);
+      expect(Math.hypot(Math.max(deck.x0 - bank.x, 0, bank.x - deck.x1), Math.max(deck.z0 - bank.z, 0, bank.z - deck.z1))).toBeLessThan(2);
+      for (const at of ['jetty:on', 'jetty:tip']) { const k = start(at).stage.knight; expect(on(k), at).toBe(true); expect(tile(k), at).toBe(TILE_ID.Floor); }
+      expect(isWater(tile(start('jetty:swim').stage.knight))).toBe(true);
+      // from the tip's tile straight on: over the edge into the water, with the planks under his feet until then
+      const { stage, run } = start('jetty:tip');
+      expect(stage.scene.field.deckAt(stage.knight.x, stage.knight.z)).not.toBeNull();
+      run(10, 0.05, [key]);
+      expect(on(stage.knight)).toBe(false);
+      expect(isWater(tile(stage.knight))).toBe(true);
+      expect(stage.scene.field.deckAt(stage.knight.x, stage.knight.z)).toBeNull();
+    }
   });
 
   it('a step in shallow water is WADE_SPEED times a step on dry ground', () => {
