@@ -884,22 +884,32 @@ fn export_bindings_pond_shape_fixture() {
 fn export_bindings_river_fixture() {
     use crate::dungeon::water_shapes::{current_at, half_at, line_at, river_inside};
     let find = |want: fn(&crate::dungeon::woodland::River) -> bool| (1..=2000u64).map(crate::dungeon::woodland::generate).find(|(_, w)| w.river.as_ref().is_some_and(want)).expect("a seed for the river case");
-    let rivers: Vec<serde_json::Value> = [find(|r| r.ford.is_none()), find(|r| r.ford.is_some())]
+    // one river flows south (no ford), one north (with a ford): both directions are pinned
+    let rivers: Vec<serde_json::Value> = [find(|r| r.ford.is_none() && r.shape.flow == 1), find(|r| r.ford.is_some() && r.shape.flow == -1)]
         .iter()
         .map(|(layout, w)| {
             let r = w.river.as_ref().unwrap();
             let rows = r.shape.line.len() as f64;
-            let samples: Vec<serde_json::Value> = (0..20)
+            let sample = |x: f64, y: f64| {
+                let tile = layout.map.get(x.floor() as i32, y.floor() as i32);
+                let (cx, cy) = current_at(&r.shape, tile, x, y);
+                let (dx, dy) = current_at(&r.shape, Tile::DeepWater as u8, x, y);
+                json!([x, y, river_inside(&r.shape, r.seed, x, y), tile, cx, cy, dx, dy])
+            };
+            let mut samples: Vec<serde_json::Value> = (0..20)
                 .flat_map(|j| (0..30).map(move |i| (i, j)))
                 .map(|(i, j)| {
                     let y = rows * (j as f64 + 0.37) / 20.0;
-                    let x = line_at(&r.shape, y) - half_at(&r.shape, y) - 2.0 + (2.0 * half_at(&r.shape, y) + 4.0) * i as f64 / 29.0;
-                    let tile = layout.map.get(x.floor() as i32, y.floor() as i32);
-                    let (cx, cy) = current_at(&r.shape, tile, x, y);
-                    let (dx, dy) = current_at(&r.shape, Tile::DeepWater as u8, x, y);
-                    json!([x, y, river_inside(&r.shape, r.seed, x, y), tile, cx, cy, dx, dy])
+                    sample(line_at(&r.shape, y) - half_at(&r.shape, y) - 2.0 + (2.0 * half_at(&r.shape, y) + 4.0) * i as f64 / 29.0, y)
                 })
                 .collect();
+            // the tables' ends: y in [0, 0.5) and [h - 0.5, h], in the channel, on the bank and well outside
+            for y in [0.0, 0.1, 0.4, rows - 0.5, rows - 0.4, rows - 0.1, rows] {
+                let (c, h) = (line_at(&r.shape, y), half_at(&r.shape, y));
+                for x in [c, c + h * 0.9, c - h - 0.5, c + h + 3.0] {
+                    samples.push(sample(x, y));
+                }
+            }
             json!({ "line": r.shape.line, "half": r.shape.half, "flow": r.shape.flow, "seed": r.seed, "samples": samples })
         })
         .collect();

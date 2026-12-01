@@ -6,8 +6,11 @@ import { currentAt, riverInside } from './water';
 describe('the river port (#361)', () => {
   it('is the server\'s shape and current, to 1e-9 on every sample of the fixture', () => {
     expect(fixture).toHaveLength(2);
+    expect(fixture.map((r) => r.flow)).toEqual([1, -1]); // one river flows south, one north
     for (const r of fixture) {
-      expect(r.samples.length).toBe(600);
+      expect(r.samples.length).toBe(628); // 600 on the grid, 28 at the tables' ends
+      expect(r.samples.some((s) => s[1] < 0.5)).toBe(true);
+      expect(r.samples.some((s) => s[1] >= r.line.length - 0.5)).toBe(true);
       for (const [x, y, v, tile, cx, cy, dx, dy] of r.samples) {
         expect(Math.abs(riverInside(r, r.seed, x, y) - v)).toBeLessThan(1e-9);
         const [ax, ay] = currentAt(r, tile, x, y);
