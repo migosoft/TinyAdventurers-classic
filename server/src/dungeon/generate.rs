@@ -1068,8 +1068,9 @@ fn place_barrels(rng: &mut ChaCha8Rng, map: &Map, rooms: &[Room], spawns: &[Spaw
                 let mut placed = 0;
                 // The spot is `(x, y)` when it is valid and `try_place` takes it.
                 let place = |x: i32, y: i32, walled: &mut Map, out: &mut Vec<(i32, i32)>| -> bool {
-                    // Three tiles of plain floor all round, so a wide boss can always walk past.
-                    let open = (-3..=3).all(|dy| (-3..=3).all(|dx| map.get(x + dx, y + dy) == Tile::Floor as u8));
+                    // Plain floor all round (3 tiles, a wide boss's body width if more, as the chasm gaps), so the boss can always walk past.
+                    let ring = 3.max(body);
+                    let open = (-ring..=ring).all(|dy| (-ring..=ring).all(|dx| map.get(x + dx, y + dy) == Tile::Floor as u8));
                     if !open || hall_keep_clear(r, clear_square(body), x, y) || out.iter().any(|&(bx, by)| (bx - x).abs() <= 3 && (by - y).abs() <= 3) {
                         return false;
                     }
@@ -1631,7 +1632,7 @@ mod tests {
     #[test]
     fn for_boss_sets_liquid_and_stone() {
         assert_eq!(Theme::for_boss(BossId::Lich), Theme { liquid: Liquid::Water, stone: StoneLayout::Laid, hall: (26, 20), body: 1 });
-        assert_eq!(Theme::for_boss(BossId::RedDragon), Theme { liquid: Liquid::Water, stone: StoneLayout::Rock, hall: (26, 20), body: 3 });
+        assert_eq!(Theme::for_boss(BossId::RedDragon), Theme { liquid: Liquid::Water, stone: StoneLayout::Rock, hall: (38, 28), body: 6 });
         assert_eq!(Theme::for_boss(BossId::FireDemon), Theme { liquid: Liquid::Lava, stone: StoneLayout::Zones, hall: (26, 20), body: 2 });
     }
 
@@ -1648,6 +1649,17 @@ mod tests {
                 let c = d.rooms.iter().find(|r| r.kind == RoomKind::Cove).unwrap().rect;
                 assert!(size_is(&c, (COVE_W, COVE_H)) && (COVE_W, COVE_H) == (26, 20), "{boss:?} seed {seed}");
             }
+        }
+    }
+
+    #[test]
+    fn a_wide_boss_gets_a_38_by_28_hall_and_the_cove_stays() {
+        let theme = Theme { liquid: Liquid::Water, stone: StoneLayout::Rock, hall: (38, 28), body: 6 };
+        for seed in 0..8 {
+            let d = generate(seed, theme);
+            assert!(size_is(d.boss_hall(), (38, 28)), "seed {seed}");
+            let c = d.rooms.iter().find(|r| r.kind == RoomKind::Cove).unwrap().rect;
+            assert!(size_is(&c, (COVE_W, COVE_H)), "seed {seed}");
         }
     }
 

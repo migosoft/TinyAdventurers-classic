@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONST, FLAG, KIND, SIDE } from '../generated/defs';
+import { CONST, FLAG, HITBOX, KIND, SIDE } from '../generated/defs';
 import { type Cam } from './camera';
 import { cylinderOf, fallenCylinderOf, pickCylinder, pickable, type PickCyl } from './pick';
 import { renderPlan } from './quality';
@@ -47,7 +47,7 @@ for (const p of [30, 48.6, 80]) for (const yaw of [0, 90, 135]) {
       expect(pickCylinder(cam, plan, zoom, ...pt, [near, far])).toBe(near);
     });
     it('the lifted dragon', () => {
-      const d = cyl(4, g.x, g.z, 12, 24 + CONST.DRAGON_LIFT);
+      const d = cyl(4, g.x, g.z, 12, 24 + HITBOX[KIND.RedDragon].lift);
       expect(pickCylinder(cam, plan, zoom, ...at(d, 0, d.h - 2), [d])).toBe(d);
       expect(pickCylinder(cam, plan, zoom, ...at(d, 0, d.h + d.r * sp + 1), [d])).toBeNull();
     });
@@ -68,9 +68,11 @@ describe('cylinderOf', () => {
     for (const e of skip) { expect(pickable(e)).toBe(false); expect(cylinderOf({ id: 1, ...e }, here)).toBeNull(); }
     expect(cylinderOf({ id: 1, kind: KIND.Ghost, side: SIDE.Hostile, flags: 0 }, { ...here, alpha: 0 })).toBeNull();
   });
-  it('a hostile goblin archer is a 6 x 10 cylinder; airborne adds the lift', () => {
+  it('a hostile goblin archer is a 6 x 10 cylinder; airborne adds the kind\'s lift', () => {
     expect(cylinderOf({ id: 7, ...goblin }, { x: 3, z: 4, y: 0.5, alpha: 1 })).toEqual({ id: 7, x: 3, z: 4, y: 0.5, r: 6, h: 10 });
-    expect(cylinderOf({ id: 7, ...goblin, flags: FLAG.AIRBORNE }, here)?.h).toBe(10 + CONST.DRAGON_LIFT);
+    expect(cylinderOf({ id: 7, ...goblin, flags: FLAG.AIRBORNE }, here)?.h).toBe(10);
+    const dragon = { kind: KIND.RedDragon, side: SIDE.Hostile, flags: FLAG.AIRBORNE };
+    expect(cylinderOf({ id: 7, ...dragon }, here)?.h).toBe(HITBOX[KIND.RedDragon].h + HITBOX[KIND.RedDragon].lift);
   });
 });
 

@@ -456,6 +456,51 @@ mod tests {
         }
     }
 
+    /// Review focus 6: the big body fits its hall and gets to a hero standing in any corner, behind chasms or not.
+    #[test]
+    fn a_dragon_fits_its_hall_and_reaches_every_corner() {
+        for boss in [BossId::RedDragon, BossId::WhiteDragon] {
+            for seed in 0..10u64 {
+                for corner in 0..4 {
+                    let mut run = crate::run::tests::test_run_seed(&[ClassId::Paladin], boss, seed);
+                    run.monsters.clear();
+                    run.lights.fill(); // the test is not about darkness
+                    let arena = run.level.boss().unwrap().arena;
+                    // The free floor tile nearest the corner (a tile in from the walls), standing on it.
+                    let (cx, cy) = (if corner % 2 == 0 { arena.x + 1 } else { arena.x + arena.w - 2 }, if corner < 2 { arena.y + 1 } else { arena.y + arena.h - 2 });
+                    let (tx, ty) = (arena.y..arena.y + arena.h)
+                        .flat_map(|y| (arena.x..arena.x + arena.w).map(move |x| (x, y)))
+                        .filter(|&(x, y)| run.layout.map.get(x, y) == Tile::Floor as u8)
+                        .min_by_key(|&(x, y)| (x - cx).pow(2) + (y - cy).pow(2))
+                        .expect("the hall has floor");
+                    let hero = Vec2::new((tx as f64 + 0.5) * TILE, (ty as f64 + 0.5) * TILE);
+                    let who = format!("{boss:?} seed {seed} corner {corner}");
+                    put(&mut run, 0, hero);
+                    run.step();
+                    let b = run.monsters.iter().position(|m| m.is_boss).unwrap_or_else(|| panic!("{who}: the fight started"));
+                    crate::run::tests::face(&mut run, b, hero); // it wakes looking at the hero: the test is about the way, not the gaze
+                    let (r, p) = (run.monsters[b].radius, run.monsters[b].pos);
+                    let (x0, x1, y0, y1) = (((p.x - r) / TILE).floor() as i32, ((p.x + r - 0.001) / TILE).floor() as i32, ((p.y - r) / TILE).floor() as i32, ((p.y + r - 0.001) / TILE).floor() as i32);
+                    assert!((y0..=y1).all(|y| (x0..=x1).all(|x| arena.contains_tile(x, y) && !run.layout.map.blocks(x, y, Mover::Enemy))), "{who}: the boss's circle lies inside the arena on free tiles");
+                    let mut reached = false;
+                    for _ in 0..(30.0 / DT) as usize {
+                        put(&mut run, 0, hero);
+                        run.players[0].hp = run.players[0].max_hp;
+                        run.step();
+                        let m = run.monsters.iter().find(|m| m.is_boss).unwrap();
+                        assert!(arena.contains(m.pos), "{who}: the boss stays in the arena");
+                        if m.pos.dist(hero) - m.radius <= 150.0 {
+                            reached = true;
+                            break;
+                        }
+                    }
+                    let m = run.monsters.iter().find(|m| m.is_boss).unwrap();
+                    assert!(reached, "{who}: the boss's edge comes within 150 px of the hero (boss {:?} anim {:?} air {}, hero {hero:?})", m.pos, m.anim, m.airborne);
+                }
+            }
+        }
+    }
+
     #[test]
     fn an_arrow_through_the_empty_hall_hits_nothing() {
         let mut run = bare(&[ClassId::ElvenRanger, ClassId::Wizard], BossId::Lich);

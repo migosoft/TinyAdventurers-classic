@@ -913,7 +913,7 @@ pub(crate) mod tests {
         let caster = orc(&mut run);
         let mi = {
             let m = &mut run.monsters[caster];
-            m.kit = crate::sheet::monster_kit(&[AbilityId::Revivification], &m.attrs, &[], crate::sheet::Body { radius: m.radius }, &[]);
+            m.kit = crate::sheet::monster_kit(&[AbilityId::Revivification], &m.attrs, &[], crate::sheet::Body::of(m.radius), &[]);
             m.dormant = true;
             caster
         };

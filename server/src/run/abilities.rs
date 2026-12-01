@@ -1614,7 +1614,7 @@ mod tests {
         let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
         let mi = put_enemy(&mut run, 0, EnemyType::SkeletonWarrior, 30.0, 10.0);
         let d = crate::defs::enemies::def(EnemyType::SkeletonWarrior);
-        run.monsters[mi].kit = monster_kit(&[AbilityId::Strike, AbilityId::Vanish], &run.monsters[mi].attrs, d.weapons, Body { radius: d.radius }, &[]);
+        run.monsters[mi].kit = monster_kit(&[AbilityId::Strike, AbilityId::Vanish], &run.monsters[mi].attrs, d.weapons, Body::of(d.radius), &[]);
         run.monsters[mi].traits.invisibility = true;
         let kit_cd = run.monsters[mi].kit.get(AbilityId::Vanish).expect("Vanish in the kit").cooldown;
         let c = Creature::Monster(mi);
@@ -2669,7 +2669,7 @@ mod tests {
             run.monsters[mi].attrs.add(Attr::Cha, cha - now);
             // The kit is resolved at spawn: resolve it again with the changed Attribute.
             let d = crate::defs::enemies::def(t);
-            run.monsters[mi].kit = crate::sheet::monster_kit(d.abilities, &run.monsters[mi].attrs, d.weapons, crate::sheet::Body { radius: d.radius }, &[]);
+            run.monsters[mi].kit = crate::sheet::monster_kit(d.abilities, &run.monsters[mi].attrs, d.weapons, crate::sheet::Body::of(d.radius), &[]);
         }
         crate::run::tests::face(&mut run, mi, p);
         assert!(monster_use(&mut run, mi, AbilityId::FireBolt, p));
@@ -3563,7 +3563,7 @@ mod tests {
         let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
         let mi = put_enemy(&mut run, 0, EnemyType::SkeletonWarrior, 30.0, 10.0);
         let d = crate::defs::enemies::def(EnemyType::SkeletonWarrior);
-        let kit = monster_kit(&[AbilityId::Strike, AbilityId::Vanish], &run.monsters[mi].attrs, d.weapons, Body { radius: d.radius }, &[]);
+        let kit = monster_kit(&[AbilityId::Strike, AbilityId::Vanish], &run.monsters[mi].attrs, d.weapons, Body::of(d.radius), &[]);
         let own = kit.get(AbilityId::Vanish).expect("Vanish in the kit").effect.first().copied().expect("Vanish's own effect");
         assert_eq!(own.kind, EffectKind::Invisible, "Invisible stays its first entry");
         run.monsters[mi].kit = kit.with_own_effects(AbilityId::Vanish, vec![own, eff(EffectKind::Accelerated)]);
@@ -4867,7 +4867,7 @@ mod monster_uses {
         use crate::defs::attributes::Attributes;
         use crate::defs::items::ItemId;
         let attrs = Attributes::default();
-        let body = crate::sheet::Body { radius: 5.0 };
+        let body = crate::sheet::Body::of(5.0);
         // Bite needs a bite weapon, Shoot a bow.
         for (id, weapon) in [(AbilityId::Bite, ItemId::SkeletonSword), (AbilityId::Shoot, ItemId::SkeletonSword)] {
             let r = std::panic::catch_unwind(|| crate::sheet::monster_kit(&[id], &attrs, &[weapon], body, &[]));
@@ -4891,7 +4891,7 @@ mod monster_uses {
         let hero_ball = run.projectiles.pop().expect("the Wizard's Fireball");
         let attrs = run.players[0].sheet.attrs;
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
-        run.monsters[bi].kit = monster_kit(&[AbilityId::Fireball], &attrs, &[], Body { radius: run.monsters[bi].radius }, &[]);
+        run.monsters[bi].kit = monster_kit(&[AbilityId::Fireball], &attrs, &[], Body::of(run.monsters[bi].radius), &[]);
         assert!(monster_use(&mut run, bi, AbilityId::Fireball, at + Vec2::new(60.0, 0.0)));
         let dragon_ball = run.projectiles.pop().expect("the dragon's Fireball");
         assert_eq!(hero_ball.damage.why.what, What::Ability(AbilityId::Fireball));

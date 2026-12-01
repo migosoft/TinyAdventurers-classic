@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ANIM, KIND } from '../../generated/defs';
-import { FIGURES, heroWeapons, isWindup } from './defs';
+import { FIGURES, heroWeapons, isBossKind, isWindup } from './defs';
 
 describe('heroWeapons', () => {
   it('gives a melee class the melee item sprite', () => {
@@ -35,5 +35,12 @@ describe('isWindup', () => {
     expect(isWindup(ANIM.Windup)).toBe(true);
     expect(isWindup(ANIM.Summon)).toBe(true);
     expect(isWindup(ANIM.Slam)).toBe(false);
+  });
+});
+
+describe('the white dragon (#377)', () => {
+  it('is a boss kind drawn pale blue-white', () => {
+    expect(isBossKind(KIND.WhiteDragon)).toBe(true);
+    expect(FIGURES[KIND.WhiteDragon].tint).toBe(0xcfe6ff);
   });
 });

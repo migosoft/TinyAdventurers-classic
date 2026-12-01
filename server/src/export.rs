@@ -71,6 +71,8 @@ fn export_defs() {
     // The dragon's telegraphs: the numbers of the abilities in its kit.
     let dragon_kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(crate::protocol::BossId::RedDragon), &crate::defs::bosses::attr_sources(crate::protocol::BossId::RedDragon).total(), &[]);
     let dragon_ability = |id: AbilityId| dragon_kit.get(id).expect("the dragon uses it").clone();
+    let white_kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(crate::protocol::BossId::WhiteDragon), &crate::defs::bosses::attr_sources(crate::protocol::BossId::WhiteDragon).total(), &[]);
+    let white_ability = |id: AbilityId| white_kit.get(id).expect("the white dragon uses it").clone();
     let demon_kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(crate::protocol::BossId::FireDemon), &crate::defs::bosses::attr_sources(crate::protocol::BossId::FireDemon).total(), &[]);
     let demon_ability = |id: AbilityId| demon_kit.get(id).expect("the demon uses it").clone();
     let lich_kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(crate::protocol::BossId::Lich), &crate::defs::bosses::attr_sources(crate::protocol::BossId::Lich).total(), &[]);
@@ -144,6 +146,18 @@ fn export_defs() {
         "DEMON_SWOOP_KNOCK": demon_ability(AbilityId::Swoop).push,
     });
     consts.as_object_mut().unwrap().extend(demon.as_object().unwrap().clone());
+    // The dragons' sizes, and the swooshes' reach drawn at the damage reach to the hero's centre (as the bite's telegraph is).
+    let dragons = json!({
+        "RED_DRAGON_SIZE": bosses::RED_DRAGON_SIZE,
+        "WHITE_DRAGON_SIZE": bosses::WHITE_DRAGON_SIZE,
+        "DRAGON_CLAW_RANGE": dragon_ability(AbilityId::Strike).range + PLAYER_RADIUS,
+        "DRAGON_TAIL_RANGE": dragon_ability(AbilityId::TailWhip).range + PLAYER_RADIUS,
+        "WHITE_DRAGON_CLAW_RANGE": white_ability(AbilityId::Strike).range + PLAYER_RADIUS,
+        "WHITE_DRAGON_TAIL_RANGE": white_ability(AbilityId::TailWhip).range + PLAYER_RADIUS,
+        "WHITE_DRAGON_BITE_RANGE": white_ability(AbilityId::Bite).range + PLAYER_RADIUS,
+        "WHITE_DRAGON_SMASH_RADIUS": white_ability(AbilityId::Smash).radius,
+    });
+    consts.as_object_mut().unwrap().extend(dragons.as_object().unwrap().clone());
     let lich = json!({
         "LICH_ORB_SPEED": lich_ability(AbilityId::BlindingCurse).speed,
         "LICH_GAZE_WINDUP": lich_ability(AbilityId::StoneGaze).windup,
@@ -154,7 +168,7 @@ fn export_defs() {
     });
     consts.as_object_mut().unwrap().extend(lich.as_object().unwrap().clone());
     consts.as_object_mut().unwrap().insert("AMBUSH_WARNING".into(), json!(crate::run::ambush::AMBUSH_WARNING));
-    let shots = json!({ "SHOT_HEIGHT": crate::run::entities::SHOT_HEIGHT, "SHOT_MIN_RADIUS": crate::run::entities::SHOT_MIN_RADIUS, "GRAVITY": crate::run::entities::GRAVITY, "DRAGON_LIFT": crate::run::entities::DRAGON_LIFT });
+    let shots = json!({ "SHOT_HEIGHT": crate::run::entities::SHOT_HEIGHT, "SHOT_MIN_RADIUS": crate::run::entities::SHOT_MIN_RADIUS, "GRAVITY": crate::run::entities::GRAVITY });
     consts.as_object_mut().unwrap().extend(shots.as_object().unwrap().clone());
     let water = json!({ "HEAD_UNDER": crate::dungeon::HEAD_UNDER, "BREATH": crate::dungeon::BREATH, "BREATH_PCT": crate::dungeon::BREATH_PCT, "SWIM_SPEED": crate::dungeon::SWIM_SPEED, "UNDER_SPEED": crate::dungeon::UNDER_SPEED });
     consts.as_object_mut().unwrap().extend(water.as_object().unwrap().clone());
@@ -186,11 +200,11 @@ fn export_defs() {
     let monsters = enemies::EnemyType::ALL.iter().map(|&t| (enemies::def(t).kind, enemies::def(t).radius));
     let boss_defs = crate::protocol::BossId::ALL.iter().map(|&b| (bosses::def(b).kind, bosses::def(b).radius));
     for (kind, r) in monsters.chain(boss_defs) {
-        hitbox.insert((kind as u8).to_string(), json!({ "r": r, "h": kind.body_height() }));
+        hitbox.insert((kind as u8).to_string(), json!({ "r": r, "h": kind.body_height(), "lift": kind.flight_lift() }));
     }
-    hitbox.insert((EntityKind::Barrel as u8).to_string(), json!({ "r": crate::defs::objects::BARREL_RADIUS, "h": 0.0 }));
+    hitbox.insert((EntityKind::Barrel as u8).to_string(), json!({ "r": crate::defs::objects::BARREL_RADIUS, "h": 0.0, "lift": 0.0 }));
     // Closed chests stop shots too (the client skips opened ones).
-    hitbox.insert((EntityKind::Chest as u8).to_string(), json!({ "r": crate::defs::objects::CHEST_RADIUS, "h": 0.0 }));
+    hitbox.insert((EntityKind::Chest as u8).to_string(), json!({ "r": crate::defs::objects::CHEST_RADIUS, "h": 0.0, "lift": 0.0 }));
     let ev: serde_json::Map<String, serde_json::Value> =
         crate::wire::EV_CODES.iter().enumerate().map(|(i, n)| (n.to_string(), json!(i))).collect();
     let dmg_types: serde_json::Map<_, _> = crate::defs::damage::DamageType::ALL.iter().map(|t| (t.name().to_string(), json!(*t as u8))).collect();
@@ -237,7 +251,7 @@ fn export_defs() {
          export const CLASSES = {} as const;\n\n\
          export const ABILITIES = {} as const;\n\n\
          export const ITEMS = {} as const;\n\n\
-         export const HITBOX: Record<number, {{ r: number; h: number }}> = {};\n\n\
+         export const HITBOX: Record<number, {{ r: number; h: number; lift: number }}> = {};\n\n\
          export const EV = {} as const;\n\n\
          export const DMG_TYPE = {} as const;\n\n\
          export const LIGHT_KIND = {} as const;\n\n\

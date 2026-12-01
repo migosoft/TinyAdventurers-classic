@@ -259,19 +259,21 @@ mod tests {
 
     #[test]
     fn the_bite_starts_at_todays_distance_from_a_hero() {
-        // Today's bite: it starts within 46 - 4 px of the hero's centre, and not beyond.
-        for (dist, starts) in [(42.0, true), (42.5, false)] {
+        // Today's bite: it starts within 46 - 4 px of the hero's centre, and not beyond, measured from the body's
+        // edge (the dragon's size moves the centre out by `grown`).
+        let g = crate::defs::bosses::def(BossId::RedDragon).grown;
+        for (dist, starts) in [(42.0 + g, true), (42.5 + g, false)] {
             let (mut run, mut d, _) = dragon_with_ready(&[Vec2::new(dist, 0.0)], &[AbilityId::Bite]);
             d.tick(&mut run, DT);
             assert_eq!(d.action.map(|(a, _)| a) == Some(Action::Bite), starts, "{dist} px");
         }
         // And the hit reaches the 46 px of today.
-        let (mut run, mut d, bi) = dragon_with_ready(&[Vec2::new(42.0, 0.0)], &[AbilityId::Bite]);
+        let (mut run, mut d, bi) = dragon_with_ready(&[Vec2::new(42.0 + g, 0.0)], &[AbilityId::Bite]);
         let hp = run.players[0].hp;
         let w = windup(&run, bi, AbilityId::Bite);
         ticks(&mut run, &mut d, w + 2.0 * DT);
         assert!(run.players[0].hp < hp);
-        let (mut run, _, bi) = dragon_with_ready(&[Vec2::new(46.0, 0.0), Vec2::new(47.0, 0.0)], &[AbilityId::Bite]);
+        let (mut run, _, bi) = dragon_with_ready(&[Vec2::new(46.0 + g, 0.0), Vec2::new(47.0 + g, 0.0)], &[AbilityId::Bite]);
         let hp: Vec<f64> = run.players.iter().map(|p| p.hp).collect();
         let at = ahead(&run, bi);
         assert!(monster_use(&mut run, bi, AbilityId::Bite, at));
@@ -317,8 +319,9 @@ mod tests {
 
     #[test]
     fn the_tail_whip_hits_behind_only() {
-        // One hero behind the dragon (it faces east), one in front and close.
-        let (mut run, mut d, bi) = dragon_with_ready(&[Vec2::new(-30.0, 0.0), Vec2::new(30.0, 0.0)], &[AbilityId::TailWhip]);
+        // One hero behind the dragon (it faces east), one in front and close (both beyond its body).
+        let g = crate::defs::bosses::def(BossId::RedDragon).grown;
+        let (mut run, mut d, bi) = dragon_with_ready(&[Vec2::new(-30.0 - g, 0.0), Vec2::new(30.0 + g, 0.0)], &[AbilityId::TailWhip]);
         let hp: Vec<f64> = run.players.iter().map(|p| p.hp).collect();
         d.tick(&mut run, DT);
         assert_eq!(run.monsters[bi].anim, Anim::Tail, "the whip starts with its wind-up");
@@ -373,7 +376,7 @@ mod tests {
         assert_eq!(ball.kind, EntityKind::DragonFireball, "the dragon's own ball");
         assert_eq!((ball.side, ball.explode_k), (crate::run::targets::Side::Hostile, 4));
         let attrs = run.monsters[bi].attrs;
-        let expected = resolve_ability(&ab::def(AbilityId::Fireball), &attrs, &[], Body { radius: 17.0 }).unwrap();
+        let expected = resolve_ability(&ab::def(AbilityId::Fireball), &attrs, &[], Body::of(17.0)).unwrap();
         assert!((ball.damage.amount - expected.damage).abs() < 1e-9);
         assert!((ball.damage.amount - 46.8).abs() < 1e-9, "45 at INT 15, the dragon has INT 16: {}", ball.damage.amount);
         assert_eq!(ball.push, ab::FIREBALL_PUSH);
@@ -537,7 +540,7 @@ mod tests {
 
     #[test]
     fn the_smash_spares_heroes_outside_its_radius() {
-        let radius = ab::def(AbilityId::Smash).own.radius;
+        let radius = ab::def(AbilityId::Smash).own.radius + crate::defs::bosses::def(BossId::RedDragon).grown;
         let (mut run, _, bi) = dragon_with(&[Vec2::new(radius + 8.0, 0.0)]);
         let hp = run.players[0].hp;
         let at = ahead(&run, bi);

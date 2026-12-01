@@ -541,7 +541,7 @@ impl Monster {
 
     /// The height of its top above the ground, where an arcing shot passes over it (the dragon is lifted).
     pub fn shot_top(&self) -> f64 {
-        self.kind.body_height() + if self.airborne { DRAGON_LIFT } else { 0.0 }
+        self.kind.body_height() + if self.airborne { self.kind.flight_lift() } else { 0.0 }
     }
 
 }
@@ -558,8 +558,6 @@ pub fn hit_radius(body_r: f64) -> f64 {
 pub const SHOT_HEIGHT: f64 = 8.0;
 /// The pull on an arcing weapon shot (px/s²; #321).
 pub const GRAVITY: f64 = 320.0;
-/// How far a flying monster is drawn above the ground (px; the dragon's `lift` at 1.2x scale).
-pub const DRAGON_LIFT: f64 = 17.0;
 
 /// The flight of an arcing shot (#321): `flown` of `flight` seconds are over; it ends at `land`.
 pub struct Arc {

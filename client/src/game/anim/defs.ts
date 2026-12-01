@@ -175,25 +175,35 @@ export const FIGURES: Record<number, FigureDef> = {
     windups: { [ANIM.Melee]: CONST.DRAGON_CLAW_WINDUP, [ANIM.Bite]: CONST.DRAGON_BITE_WINDUP, [ANIM.Tail]: CONST.DRAGON_TAIL_WINDUP, [ANIM.Breath]: CONST.DRAGON_BREATH_WINDUP },
     slam: { r: CONST.DRAGON_SMASH_RADIUS, anim: ANIM.Land, t: CONST.DRAGON_LAND },
     flight: { takeoff: CONST.DRAGON_TAKEOFF, land: CONST.DRAGON_LAND },
-    lift: 14,
+    lift: 14 * CONST.RED_DRAGON_SIZE,
     footY: DRAGON_FRAME.footY,
     mouth: DRAGON_POINTS.mouth,
     nostrils: DRAGON_POINTS.nostrils,
-    swing: { ...CLAW, reach: 40, color: 0xffc0a0 },
-    tail: { reach: 46, arc: 2.4, color: 0xffc0a0 },
+    swing: { ...CLAW, reach: CONST.DRAGON_CLAW_RANGE, color: 0xffc0a0 },
+    tail: { reach: CONST.DRAGON_TAIL_RANGE, arc: 2.4, color: 0xffc0a0 },
     bite: { reach: CONST.DRAGON_BITE_RANGE, color: 0xfff0d0 },
     handX: 8,
     handY: 16,
     attack: 'melee',
     base: 0x7a1010,
-    baseR: 16,
-    scale: 1.2,
+    baseR: 16 * CONST.RED_DRAGON_SIZE,
+    scale: 1.2 * CONST.RED_DRAGON_SIZE,
   },
 };
 // The ice demon is drawn like the fire demon until it has a look of its own (#442).
 FIGURES[KIND.IceDemon] = FIGURES[KIND.FireDemon];
 // The white dragon is the red sprite tinted pale blue-white until it has a look of its own (#377).
-FIGURES[KIND.WhiteDragon] = { ...FIGURES[KIND.RedDragon], tint: 0xcfe6ff };
+FIGURES[KIND.WhiteDragon] = {
+  ...FIGURES[KIND.RedDragon],
+  tint: 0xcfe6ff,
+  slam: { ...FIGURES[KIND.RedDragon].slam!, r: CONST.WHITE_DRAGON_SMASH_RADIUS },
+  lift: 14 * CONST.WHITE_DRAGON_SIZE,
+  swing: { ...FIGURES[KIND.RedDragon].swing!, reach: CONST.WHITE_DRAGON_CLAW_RANGE },
+  tail: { ...FIGURES[KIND.RedDragon].tail!, reach: CONST.WHITE_DRAGON_TAIL_RANGE },
+  bite: { ...FIGURES[KIND.RedDragon].bite!, reach: CONST.WHITE_DRAGON_BITE_RANGE },
+  baseR: 16 * CONST.WHITE_DRAGON_SIZE,
+  scale: 1.2 * CONST.WHITE_DRAGON_SIZE,
+};
 
 /** Projectiles: a pack sprite (arrows) or a runtime glow of the given color. `gloom`: the lich's dark purple shimmer (a flickering glow trailing dark smoke and sparks). */
 export const PROJECTILES: Record<number, { frame?: string; scale: number; glow?: number; trail?: number; gloom?: boolean; spin?: boolean; /** A frame shot that is magic: the colour of its trail and sparkles in 3D (#407; none yet). */ magic?: number; /** Overrides the air's guess from size and glow; rarely needed. */ air?: { r?: number; heat?: number } }> = {

@@ -208,7 +208,7 @@ mod tests {
     fn a_volley_teaches_range_finding_once() {
         let (mut run, mi, _) = fixture(1, 16, 10, 100.0);
         let m = &mut run.monsters[mi];
-        m.kit = crate::sheet::monster_kit(&[crate::defs::abilities::AbilityId::Volley], &m.attrs, &[crate::defs::items::ItemId::GoblinShortbow], crate::sheet::Body { radius: m.radius }, &[]);
+        m.kit = crate::sheet::monster_kit(&[crate::defs::abilities::AbilityId::Volley], &m.attrs, &[crate::defs::items::ItemId::GoblinShortbow], crate::sheet::Body::of(m.radius), &[]);
         crate::run::ai::perform_attack(&mut run, mi, Creature::Player(0), false, None);
         assert_eq!(run.projectiles.len(), 3);
         assert_eq!(run.projectiles.iter().filter(|p| p.aimed.is_some()).count(), 1, "the middle arrow stands for the volley");

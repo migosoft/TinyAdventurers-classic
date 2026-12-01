@@ -273,8 +273,9 @@ mod tests {
                 run.layout.map.set(tx + dx, ty + dy, Tile::Chasm);
             }
         }
-        for dy in -2..=2 {
-            for dx in 3..=8 {
+        // Floor east of the hole, wide enough to hold the body (85 px: 7 tiles across, 9 down).
+        for dy in -4..=4 {
+            for dx in 3..=12 {
                 run.layout.map.set(tx + dx, ty + dy, Tile::Floor);
             }
         }
@@ -375,9 +376,9 @@ mod tests {
     fn walled_hole() -> (Run, usize, Flight, i32, i32) {
         let (mut run, bi, mut f) = over_a_hole(true);
         let (tx, ty) = crate::dungeon::Map::tile_of(run.monsters[bi].pos);
-        for dy in -12..=12 {
-            for dx in -12..=12 {
-                if !((-2..=2).contains(&dx) && (-2..=2).contains(&dy)) && !((3..=8).contains(&dx) && (-2..=2).contains(&dy)) {
+        for dy in -14..=14 {
+            for dx in -14..=14 {
+                if !((-2..=2).contains(&dx) && (-2..=2).contains(&dy)) && !((3..=12).contains(&dx) && (-4..=4).contains(&dy)) {
                     run.layout.map.set(tx + dx, ty + dy, Tile::Wall);
                 }
             }
@@ -399,9 +400,9 @@ mod tests {
     fn it_leaves_a_tile_behind_a_solid_object_for_another() {
         let (mut run, bi, mut f, tx, ty) = walled_hole();
         barrel_wall(&mut run, tx, ty);
-        // Ground to the west that holds the body: floor (dx -11..-6), chasm between it and the hole.
-        for dx in -11..=-3 {
-            for dy in -2..=2 {
+        // Ground to the west that holds the body: floor (dx -14..-6), chasm between it and the hole.
+        for dx in -14..=-3 {
+            for dy in -4..=4 {
                 run.layout.map.set(tx + dx, ty + dy, if dx <= -6 { Tile::Floor } else { Tile::Chasm });
             }
         }
@@ -428,11 +429,11 @@ mod tests {
     #[test]
     fn it_flies_back_to_where_it_took_off_when_no_ground_in_reach_holds_it() {
         let (mut run, bi, mut f, tx, ty) = walled_hole();
-        for dy in -2..=2 {
+        for dy in -4..=4 {
             run.layout.map.set(tx + 3, ty + dy, Tile::Wall);
         }
         // The only ground is behind the wall, so no straight flight finds it; the take-off spot is there (a charm moved the boss).
-        f.origin = Map::center_of(tx + 6, ty);
+        f.origin = Map::center_of(tx + 8, ty);
         assert!(landing_spot(&run, bi, false, &[]).is_none());
         lands_on_ground(run, bi, f);
     }

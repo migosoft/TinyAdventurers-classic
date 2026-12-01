@@ -1,5 +1,7 @@
 //! Numeric ids used in compact snapshots. Exported to `client/src/generated/kinds.ts`.
 
+use super::bosses;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum EntityKind {
@@ -177,7 +179,8 @@ impl EntityKind {
             Boar => 12.0,
             Lich => 28.0,
             // 43 px frames drawn at 1.2x.
-            RedDragon | WhiteDragon => 51.0,
+            RedDragon => bosses::DRAGON_BASE_HEIGHT * bosses::RED_DRAGON_SIZE,
+            WhiteDragon => bosses::DRAGON_BASE_HEIGHT * bosses::WHITE_DRAGON_SIZE,
             FireDemon | IceDemon => 58.0,
             // 12 opaque rows plus the 1-px idle bob (client/scripts/spectre-frames.ts).
             Ghost | Shade => 13.0,
@@ -186,6 +189,17 @@ impl EntityKind {
             Paladin => 20.0,
             Barbarian => 21.0,
             Mimic => 14.0,
+            _ => 0.0,
+        }
+    }
+
+    /// How far a flier's body hangs above its foot in the air (px): 0 for everything that does not fly.
+    pub fn flight_lift(self) -> f64 {
+        use EntityKind::*;
+        match self {
+            FireDemon | IceDemon => bosses::DRAGON_BASE_LIFT,
+            RedDragon => bosses::DRAGON_BASE_LIFT * bosses::RED_DRAGON_SIZE,
+            WhiteDragon => bosses::DRAGON_BASE_LIFT * bosses::WHITE_DRAGON_SIZE,
             _ => 0.0,
         }
     }

@@ -219,7 +219,7 @@ mod tests {
         let mi = run.monster_idx(id).unwrap();
         let (m, d) = (&run.monsters[mi], enemies::def(EnemyType::OrcWarrior));
         let abilities = [d.abilities, &[AbilityId::Pounce]].concat();
-        run.monsters[mi].kit = crate::sheet::monster_kit(&abilities, &m.attrs, d.weapons, crate::sheet::Body { radius: m.radius }, &[]);
+        run.monsters[mi].kit = crate::sheet::monster_kit(&abilities, &m.attrs, d.weapons, crate::sheet::Body::of(m.radius), &[]);
         run.monsters[mi].ai.hold = 99.0;
         run.monsters[mi].last_safe = Map::center_of(tx + dx - 2, ty);
         (run, mi)
