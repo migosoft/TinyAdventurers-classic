@@ -87,6 +87,7 @@ fn export_defs() {
         "DASH_SPEED": ab::DASH_SPEED,
         "KNOCK_DECAY": ab::KNOCK_DECAY,
         "KNOCK_MIN_SPEED": ab::KNOCK_MIN_SPEED,
+        "CURRENT_SPEED": crate::dungeon::water_shapes::CURRENT_SPEED,
         "MIMIC_HOP_CYCLE": enemies::MIMIC_HOP_CYCLE,
         "MIMIC_HOP_AIR_START": enemies::MIMIC_HOP_AIR.0,
         "MIMIC_HOP_AIR_END": enemies::MIMIC_HOP_AIR.1,

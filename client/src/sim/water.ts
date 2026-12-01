@@ -62,9 +62,6 @@ export interface RiverLine {
   flow: number;
 }
 
-/** px/s, as the server's `CURRENT_SPEED`. */
-export const CURRENT_SPEED = 32;
-
 /** Port of `table_at`: linear between row middles, clamped at both ends. */
 function tableAt(table: readonly number[], y: number): number {
   const p = Math.min(Math.max(y - 0.5, 0), table.length - 1);
@@ -97,7 +94,7 @@ export function currentAt(r: RiverLine, tile: number, x: number, y: number): [nu
   const lo = Math.max(row - 1, 0);
   const hi = Math.min(row + 1, last);
   const d = hi > lo ? (r.line[hi] - r.line[lo]) / (hi - lo) : 0;
-  const k = (r.flow * CURRENT_SPEED) / Math.sqrt(d * d + 1);
+  const k = (r.flow * CONST.CURRENT_SPEED) / Math.sqrt(d * d + 1);
   return [d * k, k];
 }
 
