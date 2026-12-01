@@ -7,7 +7,7 @@ import { fragment, fragmentTextures, loops, readsInBranches, vertex, type Builde
 import { OUTLINE_EDGE } from '../dips/shape';
 import { BUBBLE_CAP } from './bubbles';
 import { STIR_CAP } from './lava';
-import { lavaMaterial, shimmerMaterial, type LavaMaterial, type ShimmerMaterial } from './lavaNodes';
+import { figureShimmerMaterial, lavaMaterial, shimmerMaterial, type LavaMaterial, type ShimmerMaterial } from './lavaNodes';
 
 const lava = (): LavaMaterial => lavaMaterial(makeSight());
 const shimmer = (): ShimmerMaterial => shimmerMaterial(makeSight(), new Texture(), { w: 4, h: 3 }, viewTowardUniform());
@@ -146,5 +146,35 @@ describe('the lava and shimmer materials', () => {
       expect(now, B.name).toContain(b);
       expect(now, B.name).not.toContain(a);
     }
+  });
+});
+
+describe('the heat above a fire demon (#442)', () => {
+  const fig = (): ShimmerMaterial => figureShimmerMaterial(makeSight(), viewTowardUniform());
+  /** The quad's vertex layout (view.ts): its corners, the place in the column and the foot the sight is read at. */
+  const quad = (): BufferGeometry => {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(18), 3));
+    g.setAttribute('uv', new BufferAttribute(new Float32Array(12), 2));
+    g.setAttribute('foot', new BufferAttribute(new Float32Array(12), 2));
+    return g;
+  };
+  for (const B of [GLSLNodeBuilder, WGSLNodeBuilder]) {
+    it(`${B.name}: samples the scene copy once and the sight mask, no lava light, and discards nothing`, () => {
+      const code = fragment(B, fig().material, { geometry: quad() });
+      expect(samples(code)).toEqual([1, 1]);
+      expect(code).toContain('sightOrigin');
+      expect(discards(code)).toBe(0);
+      expect(loops(code)).toEqual([]);
+    });
+    it(`${B.name}: shows the copy setScene gives it`, () => {
+      const s = fig(), a = new Texture();
+      s.setScene(a);
+      expect(fragmentTextures(B, s.material, { geometry: quad() })).toContain(a);
+    });
+  }
+  it('blends, tests depth and writes none', () => {
+    const s = fig().material;
+    expect([s.transparent, s.depthTest, s.depthWrite]).toEqual([true, true, false]);
   });
 });

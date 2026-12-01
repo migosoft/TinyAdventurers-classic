@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newFxBuf } from '../models/fx';
-import { burst, crystal, thrown, groundRing, screenAxes, type BurstSpec, type MAxes } from './shapes';
+import { DEMON_FX } from './demonFx';
+import { burst, crystal, thrown, groundRing, puff, screenAxes, tongue, type BurstSpec, type MAxes } from './shapes';
 import { FxTris } from './tris';
 
 const cam = { x: 0, z: 0, pitch: 0.9, yaw: 0.3 };
@@ -8,6 +9,39 @@ const ax: MAxes = screenAxes(cam, { right: [0, 0, 0], up: [0, 0, 0] });
 const dump = (T: FxTris): number[] => { const o = newFxBuf(); T.flush(o, cam, false); return o.position; };
 
 describe('shapes', () => {
+  it('a puff is a fan of its sides within its radius, full at the middle and clear at the rim', () => {
+    const T = new FxTris(100);
+    puff(T, ax, 1, 2, 3, 0.5, [1, 1, 1], 0.8, 6);
+    expect(T.n).toBe(6);
+    const o = newFxBuf(); T.flush(o, cam, false);
+    for (let i = 0; i < o.position.length; i += 3) expect(Math.hypot(o.position[i] - 1, o.position[i + 1] - 2, o.position[i + 2] - 3)).toBeLessThanOrEqual(0.5 + 1e-6);
+    for (let t = 0; t < 6; t++) expect([o.rgba[t * 12 + 3], o.rgba[t * 12 + 7], o.rgba[t * 12 + 11]]).toEqual([expect.closeTo(0.8, 6), 0, 0]);
+  });
+
+  it('a tongue of flame stands on the screen within its size, thins with age, and is gone at the end of its life', () => {
+    const tall = (k: number): { n: number; h: number; w: number } => {
+      const T = new FxTris(100);
+      tongue(T, ax, 1, 2, 3, 0.4, k, 0.37, 1, DEMON_FX.tongue);
+      const p = dump(T);
+      let lo = Infinity, hi = -Infinity, l = Infinity, r = -Infinity;
+      for (let i = 0; i < p.length; i += 3) {
+        const u = (p[i] - 1) * ax.up[0] + (p[i + 1] - 2) * ax.up[1] + (p[i + 2] - 3) * ax.up[2], s = (p[i] - 1) * ax.right[0] + (p[i + 2] - 3) * ax.right[2];
+        lo = Math.min(lo, u); hi = Math.max(hi, u); l = Math.min(l, s); r = Math.max(r, s);
+        expect(Number.isFinite(p[i] + p[i + 1] + p[i + 2])).toBe(true);
+      }
+      return { n: T.n, h: hi - lo, w: r - l };
+    };
+    const young = tall(0.3), old = tall(0.9);
+    expect(young.n).toBeGreaterThan(8);
+    expect(young.n).toBeLessThanOrEqual(14);
+    expect(young.h).toBeLessThanOrEqual(0.4 + 1e-6);
+    expect(young.h).toBeGreaterThan(0.3);
+    expect(young.w).toBeLessThan(0.4);
+    expect(old.w).toBeLessThan(young.w);
+    expect(tall(1).n).toBe(0);
+    expect(tall(0).n).toBe(0);
+  });
+
   it('groundRing is flat and within r1', () => {
     const T = new FxTris(1000);
     groundRing(T, 2, 3, 0.05, 0.4, 1.5, [1, 1, 1], 0.5, 0.2, 16);

@@ -134,6 +134,8 @@ export interface FxFrame {
   stuck?: readonly StuckShot[];
   /** A magic colour (0xrrggbb) for single shots by entity id: the fx page's magic arrows (no game shot is magic yet, #407). */
   shotMagic?: ReadonlyMap<number, number>;
+  /** The height a falling drop lands on at (x, z), tiles (#442); undefined: 0 everywhere. */
+  floor?: (x: number, z: number) => number;
 }
 
 /** Draws one record at `age` seconds into its life. Returning `false` retires the record at once (it has nothing left to draw). */

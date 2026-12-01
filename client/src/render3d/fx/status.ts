@@ -20,7 +20,7 @@ import { bonePoint } from '../models/rig';
 import type { SmokeSpec } from '../models/tubeDesc';
 import { SPECTRE_FORM } from '../figures';
 import type { FxTris } from './tris';
-import type { DrawnFig, FxOut } from './types';
+import { FX_FIGURE_LIGHT_CAP, type DrawnFig, type FxOut } from './types';
 
 const rgbIn = (c: number, out: MV3): MV3 => { out[0] = ((c >> 16) & 255) / 255; out[1] = ((c >> 8) & 255) / 255; out[2] = (c & 255) / 255; return out; };
 const c0: MV3 = [0, 0, 0];
@@ -396,7 +396,7 @@ export function drawStatus(out: FxOut, frame: FxFrame, fx: Effects3d): void {
   const now = frame.ctx.now;
   for (let k = 0; k < nearN; k++) {
     const f = figs[nearIdx[k]], I = 0.9 + 0.1 * Math.sin(now * 17 + f.id);
-    addLight(out, `bn${f.id}`, f.x, f.foot + f.top * 0.4, f.z, 2.5, 1.2 * I, 0.6 * I, 0.2 * I, LIGHT_KIND.Fire);
+    addLight(out, `bn${f.id}`, f.x, f.foot + f.top * 0.4, f.z, 2.5, 1.2 * I, 0.6 * I, 0.2 * I, LIGHT_KIND.Fire, FX_FIGURE_LIGHT_CAP);
   }
   veils(out, frame);
   smokes(out, frame, fx);

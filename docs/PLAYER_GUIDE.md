@@ -382,6 +382,8 @@ The boss waits in a large hall at the far end of the dungeon. Each run has one b
 ### The demon lords: Kharzul and Ysskar
 A demon dungeon ends with one of two demon lords, chosen at random: **Kharzul, Lord of Cinders**, a fire demon, or **Ysskar, Lord of Rime**, an ice demon. They fight with the same moves; Kharzul's are fire, Ysskar's are cold. Kharzul shrugs off fire and fears cold; Ysskar shrugs off cold and fears fire.
 
+Tell them apart by the name on the health bar and by their attacks (fire and burning ground, or frost and frozen ground). For now both are drawn as the same red demon in the dungeon.
+
 Every attack shows its pose first, while the demon flashes red: that is your moment to step away. It does not follow a fixed order: whenever it is free, it picks one of the attacks it can use at that moment, at random.
 - **Claw:** a quick claw sweep with its left hand.
 - **Scimitar:** a great curved blade in its right hand, burning (Kharzul) or icy (Ysskar). It draws the blade back for almost a second before the wide, long blow: step out of reach while it winds up. The blade's fire singes you, its ice chills you. It swings it only every few seconds.

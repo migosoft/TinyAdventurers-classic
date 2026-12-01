@@ -13,8 +13,6 @@ export interface BuiltLayer {
   frame(insts: readonly BuiltInst[], slotOf: (id: number) => number): void;
   /** How many owners the last frame drew. */
   readonly drawn: number;
-  /** True: the layer draws into the id scene, so the id pass must run. */
-  readonly ids?: boolean;
   dispose(): void;
 }
 

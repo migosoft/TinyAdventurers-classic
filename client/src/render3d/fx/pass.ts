@@ -16,6 +16,7 @@ import { registerBooms } from './booms';
 import { registerBursts } from './bursts';
 import { registerField } from './field';
 import { registerFigureFx } from './figureFx';
+import { registerDemonFx } from './demonFx';
 import { registerWaterFx } from './waterFx';
 import { registerLavaFx } from './lavaFx';
 import type { WaterCues } from '../water/water';
@@ -55,6 +56,8 @@ export interface FxPassIn {
   /** The frame shots stuck in the ground (`FigureOut.stuck`) and the fx page's magic shots (`FxFrame`). */
   stuck?: readonly StuckShot[];
   shotMagic?: ReadonlyMap<number, number>;
+  /** The height a falling drop lands on (`FxFrame.floor`). */
+  floor?: (x: number, z: number) => number;
 }
 
 export class FxPass {
@@ -73,6 +76,7 @@ export class FxPass {
     registerBursts();
     registerBooms();
     registerFigureFx();
+    registerDemonFx();
     registerWaterFx();
     registerLavaFx();
     registerHazards();
@@ -115,6 +119,7 @@ export class FxPass {
     fin.fp = p.fp;
     fin.stuck = p.stuck;
     fin.shotMagic = p.shotMagic;
+    fin.floor = p.floor;
     const out = this.out, sm = this.smoke;
     sm.position.length = 0; sm.rgba.length = 0; sm.c.length = 0; sm.n = 0; sm.dropped = 0;
     fx.frame(fin, out);

@@ -20,18 +20,26 @@ export function poolInView(boxes: readonly { x0: number; z0: number; x1: number;
 
 /**
  * The extra passes of a frame whose picture is w x h px: none without a pool in view. Water copies the scene and (with reflections) mirrors
- * it at half size, at least 1 px. Lava copies it only for the heat shimmer, and never mirrors.
+ * it at half size, at least 1 px. Lava copies it only for the heat shimmer, and never mirrors; so does a fire demon that is drawn
+ * (`figure`, #442: the hot air above it shows the copy too). `shimmer` is the lava's sheets.
  */
 export function picturePasses(
-  i: { water: boolean; lava: boolean; reflect: boolean; heat: boolean }, w: number, h: number,
+  i: { water: boolean; lava: boolean; reflect: boolean; heat: boolean; figure: boolean }, w: number, h: number,
 ): { copy: boolean; mirror: { w: number; h: number } | null; shimmer: boolean } {
   const shimmer = i.lava && i.heat;
   return {
-    copy: i.water || shimmer,
+    copy: i.water || shimmer || (i.figure && i.heat),
     mirror: i.water && i.reflect ? { w: Math.max(1, Math.ceil(w / 2)), h: Math.max(1, Math.ceil(h / 2)) } : null,
     shimmer,
   };
 }
+
+/**
+ * Whether the hot air over the fire demons (#442) is drawn this frame: only on a frame with the copy it shows. A warm-up frame (#434)
+ * with the copy draws it without a fire demon too (one empty triangle), so its pipeline is built under the loading screen and not when
+ * the boss is first seen.
+ */
+export const figureHeatDrawn = (i: { figure: boolean; warm: boolean; copy: boolean }): boolean => (i.figure || i.warm) && i.copy;
 
 /** A camera position and target mirrored in the plane y = level; the mirror camera's up is (0, -1, 0). */
 export function mirrorPose(

@@ -2,7 +2,8 @@
 // per-frame data of a built figure (`BuiltInst`, `BuiltDrawn`), and the registry of built figures by kind (`BUILT_OF_KIND`).
 // The registry imports `lich/figure.ts`, which imports only types from here; `lich/shape.ts` uses `newBuiltBuf`.
 import { KIND } from '../generated/defs';
-import { DEMON_FIGURE } from './demon/figure';
+import { DEMON_FIGURE, ICE_DEMON_FIGURE } from './demon/figure';
+import type { FigureKit } from './models/kit';
 import { LICH_FIGURE } from './lich/figure';
 
 export type V3 = [number, number, number];
@@ -36,10 +37,16 @@ export function newBuiltBuf(maxVerts: number, maxIndices: number): BuiltBuf {
 export interface BuiltInst {
   owner: number; key: string;
   x: number; z: number; lift: number; /** World rad. */ yaw: number; /** Tiles per builder unit. */ scale: number;
-  body: BuiltBuf; glow: BuiltBuf | null; /** The body pushed out into the outline's hull; null: none. */ hull?: BuiltBuf | null;
+  body: BuiltBuf; glow: BuiltBuf | null;
   /** Four levels the builder's own material reads (the lich: rune, staff rune, wave, spare). */
   levels: [number, number, number, number];
   tint: [number, number, number]; stone: boolean; alpha: number; dark: boolean; cut: boolean; groundY: number;
+  /** A skinned figure's bone matrices (`BuiltDrawn.bones`), copied by the layer each frame; `body` is then empty. */
+  bones?: Float32Array;
+  /** `BuiltDrawn.temper`: which material the layer makes (-1 cold). */
+  temper?: 1 | -1;
+  /** `BuiltDrawn.paint`: what the builder's own paint reads this frame. */
+  paint?: Float32Array;
   sight: { hard: number; soft: number }; reach: number;
 }
 
@@ -48,27 +55,47 @@ export interface BuiltIn { anim: number; animT: number; effects: number; flags: 
 
 /** What a built figure hands back: its buffers (owned by its memory, valid until its next `draw`), levels, yaw and the points the view lights and tags. */
 export interface BuiltDrawn {
-  body: BuiltBuf; glow: BuiltBuf | null; hull?: BuiltBuf | null; levels: [number, number, number, number]; yaw: number;
+  body: BuiltBuf; glow: BuiltBuf | null; levels: [number, number, number, number]; yaw: number;
+  /** 16 floats a bone, column-major: rest point -> model frame. The layer draws its own static geometry with them; `body` is then empty. */
+  bones?: Float32Array;
+  /** 1 hot, -1 cold. */
+  temper?: 1 | -1;
+  /** What the figure's own paint reads this frame (the demon: `PAINT_OF` in demon/figure.ts); the layer copies it into its uniforms. */
+  paint?: Float32Array;
   /** Builder units the body hangs above its foot (flight). */
   lift?: number;
   /** Builder units, model frame. */
-  anchors: { hand: V3; gem?: V3; eyes?: V3; chest?: V3; mouth?: V3 };
-  halos: ReadonlyArray<{ at: V3; r: number; rgb: V3 }>;
+  anchors: { hand: V3; gem?: V3; eyes?: V3; chest?: V3; mouth?: V3; /** Five points along the blade's edge, grip to tip. */ blade?: V3[]; eyeL?: V3; eyeR?: V3 };
+  /**
+   * `face`: the way the halo shines (a unit vector, model frame): it fades as that way turns from the camera (the demon's eyes).
+   * `tall`: its height as a share of its width (default 1). `lift`: builder units it is moved toward the camera, past what
+   * lies over its place (default 0.45, the lich's).
+   */
+  halos: ReadonlyArray<{ at: V3; r: number; rgb: V3; face?: V3; tall?: number; lift?: number }>;
   /** `chest`, `mouth`: 0..1 levels of a warm light at that anchor. */
   magic: { gem: number; flare: number; chest?: number; mouth?: number };
 }
 
 export interface BuiltFigure {
-  key: string; picture: string; /** Game px per builder unit. */ unit: number; /** Game px. */ top: number; hem: number;
+  key: string; /** The painted picture the layer reads; null: the figure draws without one. */ picture: string | null; /** Game px per builder unit. */ unit: number; /** Game px. */ top: number; hem: number;
+  /** The key whose outline frame it shares when its own would not fit the atlas (the ice demon's is the fire demon's); else its own. */
+  outline?: string;
   newMem(): unknown;
   draw(s: BuiltIn, dt: number, mem: unknown): BuiltDrawn;
   /** The rest pose's body without loose parts, for the lamp outline. */
   rest(): BuiltBuf;
+  /** True once everything the layer needs is loaded; starts the loading. */
+  ready(kit: FigureKit): boolean;
 }
 
-/** The built figures by entity kind: the lich (#358) and the demon (#379). */
-export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = { [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: DEMON_FIGURE };
+/** The built figures by entity kind: the lich (#358) and the demons (#379, #442). */
+export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = { [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: ICE_DEMON_FIGURE };
 export const builtOf = (kind: number): BuiltFigure | null => BUILT_OF_KIND[kind] ?? null;
+/** The built figure of a key (`BuiltFigure.key`). */
+export const builtWithKey = (key: string): BuiltFigure | null => Object.values(BUILT_OF_KIND).find((f) => f?.key === key) ?? null;
+
+/** How bright a halo with a face is (the demon spike's `eyeGlows`): `toward` is its face against the way to the camera, 1 straight at it. */
+export const haloFade = (toward: number): number => Math.max(0, toward + 0.25) ** 0.7;
 
 /**
  * A point of a built figure in the world (tiles): `a` in builder units in the model frame, turned by `yaw` (the model's +x goes to

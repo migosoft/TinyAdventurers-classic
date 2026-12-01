@@ -56,7 +56,7 @@ export interface DrawnFig {
   mouth?: V3;
   nostril?: V3;
   /** A built figure's points (the lich's staff gem, eyes and chest) and its levels (#358); world, tiles, the height stretched. `undefined` for every other figure. */
-  gem?: V3; eyes?: V3; chest?: V3; magic?: { gem: number; flare: number; chest?: number; mouth?: number };
+  gem?: V3; eyes?: V3; chest?: V3; /** The demon's eyes, and five points along its blade's edge (grip to tip); its temper (1 hot, -1 cold). */ eyeL?: V3; eyeR?: V3; blade?: V3[]; temper?: 1 | -1; magic?: { gem: number; flare: number; chest?: number; mouth?: number };
   /** Facing, world rad: a model's drawn yaw, else the aim. */
   yaw: number;
   /** World y the swoosh lies at: the model's shoulder, the card's hand. */
@@ -83,3 +83,5 @@ export const FX_KIND_CAP = 12;
 /** Cast records have their own cap (decision on #308): a crowd of casters must not push out a boss's wind-up. */
 export const FX_CAST_CAP = 24;
 export const FX_LIGHT_CAP = 6;
+/** The most of those the lights tied to figures may take (a spectre's halo, a built figure's gem, chest, mouth and blade, a burning figure): the frame drawers run before the records, and two slots stay for a record's light (an explosion, a zap). */
+export const FX_FIGURE_LIGHT_CAP = FX_LIGHT_CAP - 2;

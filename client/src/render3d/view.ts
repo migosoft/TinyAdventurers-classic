@@ -33,6 +33,8 @@ import {
 import { CONST } from '../generated/defs';
 import type { StoneField } from './stone/field';
 import { sharpCopyNode } from './sharpCopy';
+import { bloomPresent } from './bloom';
+import { texture } from 'three/tsl';
 import { snapGround, viewRay, type Cam } from './camera';
 import { floorAt as cutFloorAt, heightBytes, maxHeight, topIn } from './heights';
 import type { TileMap } from '../sim/map';
@@ -70,7 +72,7 @@ import type { FigureInst } from './models/instances';
 import type { FigureKit } from './models/kit';
 import { FigureLayer, figureLooks, imageTexture } from './models/layer';
 import { figureMaterials, seeMaterials } from './models/nodes';
-import type { BuiltInst } from './built';
+import { builtWithKey, type BuiltInst } from './built';
 import { LichLayer, type BuiltLayer } from './lich/layer';
 import { lichMaterials } from './lich/nodes';
 import { DemonLayer } from './demon/layer';
@@ -98,10 +100,10 @@ import { BED_RES, LAVA_LEVEL, WATER_LEVEL, pondFieldOf } from './dips/shape';
 import { FIELD_STRIDE, refreshWaterField, waterField } from './water/waterField';
 import { buildWaterChunk } from './water/waterMesh';
 import { ceilingMaterial, waterMaterial, type WaterSky } from './water/waterNodes';
-import { CEILING_LAYER, WATER_LAYER, mirrorPose, picturePasses, poolInView } from './water/passes';
+import { CEILING_LAYER, WATER_LAYER, figureHeatDrawn, mirrorPose, picturePasses, poolInView } from './water/passes';
 import { BUBBLE } from './lava/bubbles';
 import { buildLavaChunk, buildShimmerChunk, type LavaChunk } from './lava/lavaMesh';
-import { lavaMaterial, shimmerMaterial } from './lava/lavaNodes';
+import { figureShimmerMaterial, lavaMaterial, shimmerMaterial } from './lava/lavaNodes';
 import { FIELD_OLD, buildField, fieldMaterial as makeFieldMaterial, fieldUniforms } from './fieldMesh';
 import type { Opener } from './figures';
 import { SEE_DEFAULTS, discQuads, discTowards, type SeeLook } from './seeThrough';
@@ -173,6 +175,8 @@ export interface FrameInput {
    * triangle, one chunk mesh of each kind though off screen), so three builds their programs and pipelines now and not at the first sight in play.
    */
   warm?: boolean;
+  /** The bloom (#442; `blooms(params)`): the picture is half-float and the present step adds the glow of colours above 1. False: the plain path, 8-bit, drawn straight to the canvas at High. */
+  bloom: boolean;
   /** The effects (#308): blended triangles (unlit) and lit triangles; absent: none. */
   fx?: { tris: FxBuf; lit: FxBuf; /** The smoke quads of the smoke bodies (#359); absent: none. */ smoke?: SmokeBuf };
   /** The force field's life (#308): `age` seconds since it appeared (absent: an old one, no fade-in), `t` the clock. */
@@ -205,6 +209,8 @@ export interface FrameInput {
   };
   /** The lava's surface (#344): the packed bubbles and rings of `Lava3d.step`, its clock, and whether the heat shimmer runs (`shimmers(params)`). Absent: a calm surface, no shimmer. */
   lavaPool?: { bubbles: Float32Array | null; stirs: Float32Array | null; now: number; heat: boolean };
+  /** The columns of hot air over the frame's fire demons (#442, `figureHeat` of fx/demonFx.ts): the foot (tiles), the half width and the height. Passed only while the heat shimmer runs (`shimmers(params)`); absent or empty: none. */
+  figureHeat?: readonly { x: number; y: number; z: number; r: number; h: number }[];
   /** The crystals (#380) and wall torches (#391): a big cluster whose light `off` names is drawn broken, a torch without its flame (the chunk is rebuilt only when a light of it switched); `now` is the clock of the lights' pulse (s), which the gems' glow and the flames follow. Absent: every one as it was, clock `t`. */
   wallLights?: { off: (lightId: number) => boolean; now: number };
 }
@@ -465,8 +471,13 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const toward = viewTowardUniform();
   const water = waterMaterial(lighting, sight, fieldTex, map, toward, { daylight: world.painted, pond: pondFieldOf(map) });
   // The copy of the opaque scene the water sees through, and the mirror picture: resized in place (the water's nodes keep the texture objects).
-  const sceneCopy = new RenderTarget(1, 1, { depthBuffer: false, magFilter: NearestFilter, minFilter: NearestFilter, generateMipmaps: false });
-  sceneCopy.texture.colorSpace = NoColorSpace;
+  const makeSceneCopy = (half: boolean): RenderTarget => {
+    const t = new RenderTarget(1, 1, { depthBuffer: false, magFilter: NearestFilter, minFilter: NearestFilter, generateMipmaps: false, ...(half ? { type: HalfFloatType } : {}) });
+    t.texture.colorSpace = NoColorSpace;
+    return t;
+  };
+  // Half-float while the bloom is on, so a colour above 1 seen through the water or the heat shimmer keeps its value; swapped by `setBloomPicture`.
+  let sceneCopy = makeSceneCopy(false);
   const mirrorTarget = new RenderTarget(1, 1, { depthBuffer: true, magFilter: LinearFilter, minFilter: LinearFilter, generateMipmaps: false });
   mirrorTarget.texture.colorSpace = NoColorSpace;
   water.setScene(sceneCopy.texture);
@@ -482,6 +493,9 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const torchesOff = new Set<number>();
   const shimmer = shimmerMaterial(sight, lighting.lavaTexture, map, toward);
   shimmer.setScene(sceneCopy.texture);
+  // The hot air over a fire demon (#442): the same wobble of the same copy, on quads of the frame (`FrameInput.figureHeat`).
+  const figShimmer = figureShimmerMaterial(sight, toward);
+  figShimmer.setScene(sceneCopy.texture);
   const mirrorCam = new OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   mirrorCam.up.set(0, -1, 0);
   mirrorCam.layers.set(0);
@@ -821,24 +835,27 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   });
   // The built figures (#358): one layer per built key, made when the first instance of the key arrives (and its picture is ready). A new
   // key (#377, #379) is one more entry here. A view built after a lost device makes its own layers and pictures from the kit.
-  // Both pictures keep their mip levels: without them the demon's thin cracks sparkle where the figure is drawn small (its material sorts
-  // the filtered alpha by ranges, demon/glow.ts).
-  const builtFactories: Record<string, (paint: Texture) => BuiltLayer> = {
-    lich: (paint) => new LichLayer(scene, () => lichMaterials({ lighting, sight, shared: figures.shared, paint }), AIR_SKIP_LAYER),
-    demon: (paint) => new DemonLayer(scene, idScene, () => demonMaterials({ lighting, sight, shared: figures.shared, paint, idTex: idTarget.texture })),
+  // The lich's picture keeps its mip levels.
+  // The fire and the ice demon (#442) share one layer, so they share the skin's geometry; their instances differ in their key.
+  const builtFactories: Record<string, (paint: Texture | null) => BuiltLayer> = {
+    lich: (paint) => new LichLayer(scene, () => lichMaterials({ lighting, sight, shared: figures.shared, paint: paint! }), AIR_SKIP_LAYER),
+    demon: () => new DemonLayer(scene, (kind) => demonMaterials({ lighting, sight, shared: figures.shared, kind }), AIR_SKIP_LAYER),
   };
-  const builtLayers = new Map<string, { layer: BuiltLayer; paint: Texture }>();
+  const layerOf = (key: string): string => (key === 'iceDemon' ? 'demon' : key);
+  const builtLayers = new Map<string, { layer: BuiltLayer; paint: Texture | null }>();
   const builtByKey = new Map<string, BuiltInst[]>();
   const noLayer = new Set<string>();
   const builtFrame = (f: FigureFrame | undefined): void => {
     for (const l of builtByKey.values()) l.length = 0;
-    if (f) for (const i of f.built) { let l = builtByKey.get(i.key); if (!l) builtByKey.set(i.key, l = []); l.push(i); }
+    if (f) for (const i of f.built) { const k = layerOf(i.key); let l = builtByKey.get(k); if (!l) builtByKey.set(k, l = []); l.push(i); }
     for (const [key, list] of builtByKey) {
       if (list.length > 0 && !builtFactories[key] && !noLayer.has(key)) { noLayer.add(key); console.warn(`built figure ${key}: no layer factory in view.ts, nothing is drawn`); }
       let e = builtLayers.get(key);
       if (!e && list.length > 0 && f && builtFactories[key]) {
-        const img = f.kit.picture(key);
-        if (img) { const paint = imageTexture(img, { mips: true }); builtLayers.set(key, e = { layer: builtFactories[key](paint), paint }); }
+        // a figure without a picture (the demon) makes its layer at once: its instances exist only once it is ready
+        const pic = builtWithKey(key)?.picture ?? null, img = pic === null ? null : f.kit.picture(pic);
+        if (pic === null) builtLayers.set(key, e = { layer: builtFactories[key](null), paint: null });
+        else if (img) { const paint = imageTexture(img, { mips: true }); builtLayers.set(key, e = { layer: builtFactories[key](paint), paint }); }
       }
       e?.layer.frame(list, (id) => slotOf.get(id) ?? -1);
     }
@@ -876,6 +893,15 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   fxDyn.mesh.renderOrder = 5;
   fxLitDyn.mesh.renderOrder = 5;
   smokeDyn.mesh.renderOrder = SMOKE_ORDER;
+  // The hot air over the fire demons (#442): as the lava's sheets, on the water's layer (drawn after the scene copy, which it shows), order 0.
+  const heatDyn = new DynMesh([['position', 3], ['uv', 2], ['foot', 2]], figShimmer.material);
+  const heatData: Record<string, Float32Array> = { position: new Float32Array(0), uv: new Float32Array(0), foot: new Float32Array(0) };
+  /** The corners of a column's quad as two triangles: across (-1..1) and up (0..1). */
+  const HEAT_QUAD = [-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1];
+  heatDyn.mesh.layers.set(WATER_LAYER);
+  heatDyn.mesh.renderOrder = 0;
+  heatDyn.mesh.visible = false;
+  scene.add(heatDyn.mesh);
   // The air (#307): specks and embers (additive), smoke and drops (blended) as camera-facing quads, and the haze sheets.
   const air = airMaterials(lighting, sight, { sun: world.painted, toward });
   const airBuf = newAirBuffers();
@@ -924,17 +950,40 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const fullViewport = new Vector4();
   // The copy samples the target linearly at sharpened positions (sharpCopy.ts), so the target is always LinearFilter.
   let copy: ReturnType<typeof sharpCopyNode> | null = null;
-  function targetFor(w: number, h: number): RenderTarget {
-    if (!target || target.width !== w || target.height !== h) {
+  // The bloom's present step (#442), its own quad: `quad` also copies the picture into the scene copy and must stay a plain copy. Built with the first bloom frame.
+  let bloomShow: { quad: QuadMesh; material: NodeMaterial; input: ReturnType<typeof texture>; node: ReturnType<typeof bloomPresent>['bloom'] } | null = null;
+  /** Whether the picture target and the scene copy are half-float (the bloom is on). */
+  let halfPicture = false;
+  function targetFor(w: number, h: number, half = false): RenderTarget {
+    if (!target || target.width !== w || target.height !== h || half !== halfPicture) {
       target?.dispose();
-      target = new RenderTarget(w, h, { depthBuffer: true, magFilter: LinearFilter, minFilter: LinearFilter, generateMipmaps: false });
+      target = new RenderTarget(w, h, { depthBuffer: true, magFilter: LinearFilter, minFilter: LinearFilter, generateMipmaps: false, ...(half ? { type: HalfFloatType } : {}) });
       target.texture.colorSpace = NoColorSpace;
+      if (half !== halfPicture) {
+        sceneCopy.dispose();
+        sceneCopy = makeSceneCopy(half);
+        water.setScene(sceneCopy.texture);
+        shimmer.setScene(sceneCopy.texture);
+        figShimmer.setScene(sceneCopy.texture);
+        halfPicture = half;
+      }
       if (!copy) {
         // Built once: the shader stays, a new target only swaps the sampled texture.
         copy = sharpCopyNode(target.texture);
         copyMaterial.fragmentNode = copy.node;
         copyMaterial.needsUpdate = true;
       } else copy.node.value = target.texture;
+      if (half) {
+        if (!bloomShow) {
+          const input = texture(target.texture);
+          const m = new NodeMaterial();
+          m.depthTest = false;
+          m.depthWrite = false;
+          const b = bloomPresent(copy.node, input);
+          m.fragmentNode = b.node;
+          bloomShow = { quad: new QuadMesh(m), material: m, input, node: b.bloom };
+        } else bloomShow.input.value = target.texture;
+      }
     }
     return target;
   }
@@ -953,6 +1002,8 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   };
   /** Whether the last frame's picture was drawn with the scene copy (a pool in view), for `readback`. */
   let lastCopy = false;
+  /** Whether the last frame was drawn with the bloom, for `readback`. */
+  let lastBloom = false;
   /**
    * The picture with a pool in view, into `target`: the opaque scene (layer 0), a copy of its colour, then the water and everything
    * translucent over it with the depth kept. The water reads the copy: what lies behind its surface.
@@ -1146,7 +1197,17 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       try {
         // The shafts of the last frame (the march target still holds them) over the picture, as `draw` does. The composite keeps the last
         // frame's `uvScale`, so this is right only when the readback target matches the picture's plan (its crop of the art-size frustum).
-        if (lastCopy && target && target.width === w && target.height === h) {
+        if (lastBloom && target && target.width === w && target.height === h && bloomShow) {
+          // The bloom's picture: the half-float target, then the present step with the glow of the last frame.
+          if (lastCopy) splitPicture(target);
+          else {
+            renderer.setRenderTarget(target);
+            renderer.render(scene, camera);
+          }
+          if (lastShafts && shafts) compositeShafts(shafts);
+          renderer.setRenderTarget(rt);
+          bloomShow.quad.render(renderer);
+        } else if (lastCopy && target && target.width === w && target.height === h) {
           // A pool was in view: the same split picture as `draw` (the water's uniforms and the mirror picture are the last frame's), then copied over.
           splitPicture(target);
           if (lastShafts && shafts) compositeShafts(shafts);
@@ -1197,7 +1258,23 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       water.setRipples(f.water?.ripples ?? null);
       if (f.water?.sky) water.setSky(f.water.sky);
       water.setFish(f.water?.fish ?? null);
-      lava.time.value = shimmer.time.value = f.lavaPool?.now ?? f.t;
+      lava.time.value = shimmer.time.value = figShimmer.time.value = f.lavaPool?.now ?? f.t;
+      // The hot air over the fire demons (#442): one upright quad each, turned to the camera, from the foot up.
+      const heats = f.figureHeat?.length ?? 0;
+      if (heats > 0) {
+        if (heatData.position.length < heats * 18) { heatData.position = new Float32Array(heats * 18); heatData.uv = new Float32Array(heats * 12); heatData.foot = new Float32Array(heats * 12); }
+        const cy = Math.cos(f.cam.yaw), sy = Math.sin(f.cam.yaw);
+        for (let i = 0; i < heats; i++) {
+          const q = f.figureHeat![i];
+          for (let v = 0; v < 6; v++) {
+            const u = HEAT_QUAD[v * 2], w = HEAT_QUAD[v * 2 + 1], o = i * 6 + v;
+            heatData.position[o * 3] = q.x + cy * q.r * u; heatData.position[o * 3 + 1] = q.y + q.h * w; heatData.position[o * 3 + 2] = q.z + sy * q.r * u;
+            heatData.uv[o * 2] = u; heatData.uv[o * 2 + 1] = w;
+            heatData.foot[o * 2] = q.x; heatData.foot[o * 2 + 1] = q.z;
+          }
+        }
+      }
+      heatDyn.set(heatData, heats * 6);
       crystal.time.value = flame.time.value = f.wallLights?.now ?? f.t;
       if (f.wallLights) {
         // A light that switched: its chunk's clusters are built again, broken or whole; its chunk's torches, with or without their flame.
@@ -1266,7 +1343,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       if (f.models?.built) figureSight(f.models.built, frameMask);
       figures.frame(f.models, (id) => slotOf.get(id) ?? -1);
       builtFrame(f.models);
-      if (f.warm) for (const d of [cards, ghosts, decals, shadows, glows, smokeDyn, fxDyn, fxLitDyn, airAdd, airBlend, hazeDyn]) d.warm();
+      if (f.warm) for (const d of [cards, ghosts, decals, shadows, glows, smokeDyn, fxDyn, fxLitDyn, airAdd, airBlend, hazeDyn, heatDyn]) d.warm();   // `heatDyn` is shown below, on the warm frames that make the copy
       if (!!f.warm !== chunksWarm) setChunksWarm(!!f.warm);
       timer?.lap('models');
       lighting.setLights(f.lights);
@@ -1420,8 +1497,15 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       const fp = footprint(f.cam, p.halfW, p.halfH);
       // The warm-up frames draw both ways, whatever is in view: straight to the canvas, then as with pools in view (the target, the scene copy, the mirror) (#434).
       const pools = f.warm ? warmDraws++ % 2 === 1 : null;
-      const wp = picturePasses({ water: pools ?? poolInView(boxesOfWater(), fp), lava: pools ?? poolInView(boxesOfLava(), fp), reflect: f.water?.reflect ?? false, heat: f.lavaPool?.heat ?? false }, p.targetW, p.targetH);
+      // a fire demon is drawn (#442): its callers list the hot air only while the heat shimmer is on
+      const hotFigure = (f.figureHeat?.length ?? 0) > 0;
+      const wp = picturePasses({ water: pools ?? poolInView(boxesOfWater(), fp), lava: pools ?? poolInView(boxesOfLava(), fp), reflect: f.water?.reflect ?? false, heat: f.lavaPool?.heat ?? hotFigure, figure: hotFigure }, p.targetW, p.targetH);
+      // the figures' hot air shows the copy: drawn on no frame without it
+      heatDyn.mesh.visible = figureHeatDrawn({ figure: hotFigure, warm: !!f.warm, copy: wp.copy });
       lastCopy = wp.copy;
+      lastBloom = f.bloom;
+      // The direct path (High at a whole zoom) draws to the canvas in 8 bit: no bloom there.
+      const direct = p.direct && !wp.copy && !f.bloom;
       if (wp.shimmer !== shimmerOn) {
         shimmerOn = wp.shimmer;
         for (const c of shimmerChunks) if (c) c.mesh.visible = shimmerOn;
@@ -1460,12 +1544,10 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         water.setMirror({ picture: mirrorTarget.texture, matrix: mirrorMatrix });
         timer?.lap('mirror');
       } else water.setMirror(null);
-      let builtIds = false;
-      for (const e of builtLayers.values()) if (e.layer.ids && e.layer.drawn > 0) builtIds = true;
-      if (figures.drawn.figures > 0 || builtIds) {
+      if (figures.drawn.figures > 0) {
         // The id pass: the size of the target the picture is drawn into, so the hull's texel fetch hits its own pixel on both backends.
         let iw = p.targetW, ih = p.targetH;
-        if (p.direct && !wp.copy) {
+        if (direct) {
           const sz = renderer.getDrawingBufferSize(idSize);
           iw = sz.x;
           ih = sz.y;
@@ -1478,7 +1560,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         figures.shared.idOn.value = 1;
         timer?.lap('models');
       }
-      if (p.direct && !wp.copy) {
+      if (direct) {
         renderer.setRenderTarget(null);
         renderer.render(scene, camera);
         // High draws straight to the canvas: there is no copy, so 'present' is not booked (it stays 0).
@@ -1490,7 +1572,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         return renderer.info.render.drawCalls;
       }
       // Into the picture's target; with a pool in view also on High, where the target has the canvas's size.
-      const rt = targetFor(p.targetW, p.targetH);
+      const rt = targetFor(p.targetW, p.targetH, f.bloom);
       copy!.size.value.set(p.targetW, p.targetH);
       copy!.scale.value.set(p.scaleX, p.scaleY);
       if (wp.copy) splitPicture(rt);
@@ -1504,12 +1586,13 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         timer?.lap('shafts');
       }
       renderer.setRenderTarget(null);
-      if (p.direct) quad.render(renderer); // the whole canvas
+      const present = f.bloom && bloomShow ? bloomShow.quad : quad;
+      if (p.direct) present.render(renderer); // the whole canvas
       else {
         renderer.getViewport(fullViewport);
         // The viewport origin is the top-left corner of the canvas on both backends.
         renderer.setViewport(p.dstX, p.dstY, p.dstW, p.dstH);
-        quad.render(renderer);
+        present.render(renderer);
         renderer.setViewport(fullViewport);
       }
       timer?.lap('present');
@@ -1533,6 +1616,8 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         for (const x of [...bridges, ...bridgeMats]) x.dispose();
         flame.material.dispose();
         shimmer.material.dispose();
+        figShimmer.material.dispose();
+        heatDyn.dispose();
         sceneCopy.dispose();
         mirrorTarget.dispose();
         idTarget.dispose();
@@ -1552,6 +1637,8 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
           shafts = null;
         }
         copyMaterial.dispose();
+        bloomShow?.material.dispose();
+        bloomShow?.node.dispose();
         mask.dispose();
         sunTarget?.dispose();
         sunDepth?.dispose();
@@ -1562,7 +1649,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         casterMaterial?.dispose();
         trees.dispose();
         figures.dispose();
-        for (const e of builtLayers.values()) { e.layer.dispose(); e.paint.dispose(); }
+        for (const e of builtLayers.values()) { e.layer.dispose(); e.paint?.dispose(); }
         builtLayers.clear();
         figureTex?.dispose();
         coverLayer.dispose();

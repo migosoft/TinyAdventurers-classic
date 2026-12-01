@@ -20,6 +20,8 @@ export const RAISE_LOOKS: Readonly<Record<number, { ring: number; motes: readonl
 /** The ground hazards' looks: tint of the glow, default radius (px), its squash (x, y), strength, the rising sparks (chance per frame at 60 Hz, rise px/s, colours). */
 export const HAZARD_LOOKS: Record<number, { tint: number; r: number; sx: number; sy: number; alpha: number; sparks: number; rise: number; colors: number[] }> = {
   [KIND.FirePatch]: { tint: 0xff5010, r: 10, sx: 1.75, sy: 0.98, alpha: 1, sparks: 0.5, rise: 25, colors: [0xff7020, 0xffd040] },
+  // the fire patch's footprint; its sparks are the slow cold motes
+  [KIND.FrostPatch]: { tint: 0xbfe8ff, r: 10, sx: 1.75, sy: 0.98, alpha: 1, sparks: 0.15, rise: 5, colors: [0xe0f8ff, 0xffffff] },
   [KIND.HolyGround]: { tint: 0xffd040, r: 40, sx: 1, sy: 0.7, alpha: 0.45, sparks: 0.15, rise: 15, colors: [0xffd040, 0xfff0a0] },
   [KIND.Roots]: { tint: 0x40a040, r: 36, sx: 1, sy: 0.7, alpha: 0.5, sparks: 0.2, rise: 10, colors: [0x60c050, 0x90e070] },
 };

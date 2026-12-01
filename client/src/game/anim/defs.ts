@@ -35,6 +35,8 @@ export type Mount = 'blade' | 'bow' | 'staff';
 export type Dir = 'left' | 'right';
 
 export interface FigureDef {
+  /** Warm (1) or cold (-1): the colours of what the figure breathes and bears (`DrawnFig.temper`). Unset: warm. */
+  temper?: 1 | -1;
   idle: string;
   run: string;
   hit?: string;
@@ -193,12 +195,13 @@ export const FIGURES: Record<number, FigureDef> = {
     scale: 1.2 * CONST.RED_DRAGON_SIZE,
   },
 };
-// The ice demon is drawn like the fire demon until it has a look of its own (#442).
-FIGURES[KIND.IceDemon] = FIGURES[KIND.FireDemon];
-// The white dragon is the red sprite tinted pale blue-white until it has a look of its own (#377).
+// The ice demon's card is the fire demon's (#442); it is cold, so what it breathes is frost.
+FIGURES[KIND.IceDemon] = { ...FIGURES[KIND.FireDemon], temper: -1 };
+// The white dragon is the red sprite tinted pale blue-white until it has a look of its own (#377); cold, so it breathes frost.
 FIGURES[KIND.WhiteDragon] = {
   ...FIGURES[KIND.RedDragon],
   tint: 0xcfe6ff,
+  temper: -1,
   windups: { [ANIM.Melee]: CONST.WHITE_DRAGON_CLAW_WINDUP, [ANIM.Bite]: CONST.WHITE_DRAGON_BITE_WINDUP, [ANIM.Tail]: CONST.WHITE_DRAGON_TAIL_WINDUP, [ANIM.Breath]: CONST.WHITE_DRAGON_BREATH_WINDUP },
   breath: { reach: CONST.WHITE_DRAGON_BREATH_RANGE },
   slam: { ...FIGURES[KIND.RedDragon].slam!, r: CONST.WHITE_DRAGON_SMASH_RADIUS },
@@ -218,9 +221,8 @@ export const PROJECTILES: Record<number, { frame?: string; scale: number; glow?:
   [KIND.Arrow]: { frame: 'weapon_arrow', scale: 0.6 },
   [KIND.ShadowBolt]: { glow: 0x40e060, scale: 1, trail: 0x205a20 },
   [KIND.FrostBolt]: { glow: 0x9ae0ff, scale: 1, trail: 0xe0f8ff },
-  // The ice demon's orb and ball look like the Frost Bolt until they have their own (#442).
   [KIND.FrostOrb]: { glow: 0x9ae0ff, scale: 1, trail: 0xe0f8ff },
-  [KIND.FrostBall]: { glow: 0x9ae0ff, scale: 1, trail: 0xe0f8ff },
+  [KIND.FrostBall]: { glow: 0x9ae0ff, scale: 1.6, trail: 0xe0f8ff },
   [KIND.GloomBolt]: { glow: 0x9a50f0, scale: 1.1, trail: 0x5a1a8a, gloom: true },
   [KIND.FireOrb]: { glow: 0xff8030, scale: 0.9, trail: 0xff8030 },
   [KIND.FireBolt]: { glow: 0xff7020, scale: 0.7, trail: 0xffb040 },

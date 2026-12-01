@@ -56,10 +56,12 @@ import { Cove3d } from './cove3d';
 import type { FrameInput, SunFrame, View } from './view';
 import { Effects3d } from './fx/effects3d';
 import { FxPass } from './fx/pass';
+import { landingAt } from './dips/shape';
+import { figureHeat, type FigureHeat } from './fx/demonFx';
 import { Shake, blastFalloff, groundShift } from './fx/shake';
 import { onOwnHero } from '../game/damage';
 import type { FrameRects } from './worldMesh';
-import { plantShadowOf, reflects, shimmers, type R3dParams } from './params';
+import { blooms, plantShadowOf, reflects, shimmers, type R3dParams } from './params';
 import { Lava3d, type LavaCues, type LavaIn } from './lava/lava';
 
 const TILE = 16;
@@ -571,8 +573,8 @@ export class RunView3d implements RunView {
     c.timer.renderStart();
     this.drawCalls = view.draw(
       {
-        cam: drawCam, ground: this.ground, warm: this.warm, fx: { tris: this.fxPass.blend, lit: this.fxPass.lit, smoke: this.fxPass.smoke }, field: this.fieldIn(c.now), plan: c.plan, dynamic, lights, ambient, lava, lavaVersion: this.lavaVersion, darkvision, casters, shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
-        see: { openers: this.seen, look: seeLook(c.params) }, sight, sun, cracks, top, shafts: c.params.shafts, air, brush, ...(this.forest ? { trees: this.forest.frame({ wind: c.params.wind, t: c.now }) } : {}), cover: { on: c.params.cover, gh: c.params.gh, wind: c.params.wind, t: c.now }, water: wi, lavaPool: li, wallLights: this.wallLightsIn(c.now), plantShadows: this.plantShadowsIn(c.params),
+        cam: drawCam, ground: this.ground, warm: this.warm, fx: { tris: this.fxPass.blend, lit: this.fxPass.lit, smoke: this.fxPass.smoke }, field: this.fieldIn(c.now), plan: c.plan, dynamic, lights, ambient, lava, lavaVersion: this.lavaVersion, darkvision, casters, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
+        see: { openers: this.seen, look: seeLook(c.params) }, sight, sun, cracks, top, shafts: c.params.shafts, air, brush, ...(this.forest ? { trees: this.forest.frame({ wind: c.params.wind, t: c.now }) } : {}), cover: { on: c.params.cover, gh: c.params.gh, wind: c.params.wind, t: c.now }, water: wi, lavaPool: li, ...(li.heat ? { figureHeat: figureHeat(fo.figs, this.hidden, this.heats) } : {}), wallLights: this.wallLightsIn(c.now), plantShadows: this.plantShadowsIn(c.params),
       },
       c.timer,
     );
@@ -607,9 +609,13 @@ export class RunView3d implements RunView {
   /** The effects of this frame: the glows join the figures' (`fo.glows`), the triangles are sorted into the pass's two buffers, the lights wait in `fxPass.out.lights`. */
   private fxFrame(f: RunFrame, c: StageCtx, cam: Cam, fo: FigureOut, fp: ReturnType<typeof footprint>, water: WaterCues, lava: LavaCues): void {
     this.fxPass.run(this.fx, {
-      cam, now: c.now, quality: c.params.quality, figs: fo.figs, ents: f.ents, shots: f.shots, hiddenShots: f.hiddenShots, snap: f.snap, hidden: this.hidden, you: f.you, ownCast: f.ownCast, cues: fo.cues, falls: fo.falls, water, lava, fp, stuck: fo.stuck,
+      cam, now: c.now, quality: c.params.quality, figs: fo.figs, ents: f.ents, shots: f.shots, hiddenShots: f.hiddenShots, snap: f.snap, hidden: this.hidden, you: f.you, ownCast: f.ownCast, cues: fo.cues, falls: fo.falls, water, lava, fp, stuck: fo.stuck, floor: this.floor,
     }, fo.glows);
   }
+  /** The hot air over the frame's fire demons (#442), reused. */
+  private readonly heats: FigureHeat[] = [];
+  /** Where a falling drop of the effects lands (the demon's molten beads, #442). */
+  private readonly floor = (x: number, z: number): number => landingAt(this.map, x, z);
 
   /** The air of this frame (#307): the torches, shots and movers of the frame feed the simulation; the haze is for the dungeon only. */
   private airFrame(f: RunFrame, c: StageCtx, fp: ReturnType<typeof footprint>, lights: readonly Light[], cracks: readonly Crack[], pollen: boolean): NonNullable<FrameInput['air']> {
