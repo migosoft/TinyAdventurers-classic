@@ -27,9 +27,9 @@ const HURT = { every: 1, secs: 0.1 } as const;
 
 /** The act `walk` goes there and back on a line: `far` tiles at the server's speed (34 px/s, `defs/bosses.rs`), then it stands `rest` s and turns round. */
 export const WALK = { far: 6, speed: 34 / CONST.TILE, rest: 2.8 } as const;
-/** Where the walking dragon is `at` seconds into the loop: tiles along its line, whether it faces back, whether it walks. */
-export function walkPath(at: number): { along: number; back: boolean; moving: boolean } {
-  const leg = WALK.far / WALK.speed, half = leg + WALK.rest, s = at - Math.floor(at / (2 * half)) * 2 * half, second = s >= half, u = second ? s - half : s;
+/** Where the walking dragon is `at` seconds into the loop: tiles along its line, whether it faces back, whether it walks. `rest`: the standing time at an end (the page's `&rest=`; 0: it turns back on the move). */
+export function walkPath(at: number, rest: number = WALK.rest): { along: number; back: boolean; moving: boolean } {
+  const leg = WALK.far / WALK.speed, half = leg + rest, s = at - Math.floor(at / (2 * half)) * 2 * half, second = s >= half, u = second ? s - half : s;
   const went = Math.min(u, leg) * WALK.speed, moving = u < leg;
   // at an end it already faces the way it goes next: it turns round while it stands
   return { along: second ? WALK.far - went : went, back: second === moving, moving };

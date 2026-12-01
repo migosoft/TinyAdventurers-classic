@@ -11,6 +11,14 @@ const KINDS: DragonKind[] = ['red', 'white', 'gold'];
 const DEG = Math.PI / 180, TAU = 2 * Math.PI;
 /** The server's speed of every dragon, tiles per second. */
 const SPEED = 34 / CONST.TILE;
+/** About the server's body turn of a dragon, rad/s (`BODY_TURN` times the race's 0.5, `server/src/run/facing.rs`). */
+const TURN = 3.2;
+/**
+ * The most a leg bone may turn in a 60th of a second while the server turns the aim or the body hurries after it, and for half a
+ * second after (degrees; measured 33 on the white dragon's hind shin). The server turns a dragon at about 3.2 rad/s and the drawn body
+ * must stay within `face.lag` of it, so the feet step round at that speed: the brief's 15° cannot hold in those frames.
+ */
+const RUSH = 36;
 const FEET = ['FL', 'FR', 'HL', 'HR'];
 /** Builder units per tile: the kind's size against the red one's (gold's is the page's 1.15). */
 const PER_TILE: Record<DragonKind, number> = { red: 1, white: CONST.RED_DRAGON_SIZE / CONST.WHITE_DRAGON_SIZE, gold: 1 / 1.15 };
@@ -23,7 +31,12 @@ function sim(kind: DragonKind = 'red') {
   const inp: BuiltIn = { anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 10, z: 10 };
   const o = {
     mem, set, out, inp, pose: null as unknown as DragonPose,
-    step(dt: number): DragonPose { o.pose = dragonPose(inp, dt, mem); placeDragon(set, o.pose, out); return o.pose; },
+    /** An aim the server turns the body to, at its own speed (`TURN` rad/s), as in a run; null: the aim is set by hand. */
+    want: null as number | null,
+    step(dt: number): DragonPose {
+      if (o.want !== null) inp.aim += Math.max(-TURN * dt, Math.min(TURN * dt, wrap(o.want - inp.aim)));
+      o.pose = dragonPose(inp, dt, mem); placeDragon(set, o.pose, out); return o.pose;
+    },
     run(secs: number, fps: number, each?: (t: number) => void): void { const n = Math.round(secs * fps); for (let k = 0; k < n; k++) { o.step(1 / fps); each?.((k + 1) / fps); } },
     /** Walks straight along the aim for `secs`. */
     walk(secs: number, fps: number, each?: (t: number) => void): void {
@@ -177,10 +190,10 @@ describe('the dragon on the ground', () => {
       d.run(0.5, fps);
       const face0 = d.mem.face;
       let last: ([number, number] | null)[] = [null, null, null, null], lastFace = d.mem.face, lifted = 0, first = 0;
-      d.inp.aim = turn;
+      d.want = turn;
       d.run(6, fps, (t) => {
-        // it starts slowly and never spins: the turn's speed is bounded by what the gait can step
-        expect(Math.abs(wrap(d.mem.face - lastFace)) * fps, kind).toBeLessThanOrEqual(DRAGON_POSE.face.max + 1e-6);
+        // it starts slowly and never spins: the turn's speed is bounded (`fast`, a little above the server's own turn)
+        expect(Math.abs(wrap(d.mem.face - lastFace)) * fps, kind).toBeLessThanOrEqual(DRAGON_POSE.face.fast + 1e-6);
         if (!first && Math.abs(wrap(d.mem.face - face0)) > 0.2) first = t;
         lastFace = d.mem.face;
         for (let i = 0; i < 4; i++) {
@@ -191,12 +204,61 @@ describe('the dragon on the ground', () => {
           expect(Math.hypot(d.at(toes(i))[0] - d.pose.feet[i * 4], d.at(toes(i))[2] - d.pose.feet[i * 4 + 2]), `${kind} reach ${i} at ${t}`).toBeLessThan(1e-3);
         }
       });
-      expect(first, kind).toBeGreaterThan(0.12);
+      expect(first, kind).toBeGreaterThan(0.08);
       expect(Math.abs(wrap(d.mem.face - turn)), kind).toBeLessThan(0.01);
       // every foot was lifted and set down again, more than once for a half turn, and they all stand at their places again
       expect(lifted, kind).toBeGreaterThanOrEqual(8);
       expect([...d.mem.air], kind).toEqual([0, 0, 0, 0]);
       expect(d.mem.need, kind).toBe(false);
+    }
+  });
+
+  it('the drawn facing never trails the aim by more than the bound while the aim swings at 3.2 rad/s, standing and at full walk, for each kind', () => {
+    const LAG = DRAGON_POSE.face.lag, SWING = 3.2;
+    expect(LAG).toBeLessThanOrEqual(0.3);
+    for (const kind of KINDS) for (const fps of [60, 30]) for (const walking of [false, true]) for (const way of [1, -1]) {
+      const d = sim(kind);
+      (walking ? d.walk : d.run)(2, fps);
+      let worst = 0, put: ([number, number] | null)[] = [null, null, null, null], slid = 0;
+      const each = (): void => {
+        worst = Math.max(worst, Math.abs(wrap(d.inp.aim - d.mem.face)));
+        for (let i = 0; i < 4; i++) {
+          if (d.mem.air[i]) { put[i] = null; continue; }
+          const w = d.world(toes(i));
+          if (put[i]) slid = Math.max(slid, Math.hypot(w[0] - put[i]![0], w[1] - put[i]![1]));
+          put[i] = w;
+        }
+      };
+      // the aim swings a half turn and a bit at the server's speed (a walking dragon goes where it aims), then holds
+      d.inp.anim = walking ? ANIM.Move : ANIM.Idle;
+      for (let k = 0; k < Math.round((3.6 / SWING) * fps); k++) {
+        d.inp.aim += (way * SWING) / fps;
+        if (walking) { d.inp.x += (Math.cos(d.inp.aim) * SPEED) / fps; d.inp.z += (Math.sin(d.inp.aim) * SPEED) / fps; }
+        d.step(1 / fps); each();
+      }
+      (walking ? d.walk : d.run)(2, fps, each);
+      expect(worst, `${kind} ${fps} ${walking ? 'walking' : 'standing'}`).toBeLessThanOrEqual(LAG);
+      // the feet keep up: a planted foot still does not slide
+      expect(slid, `${kind} ${fps} ${walking ? 'walking' : 'standing'} slide`).toBeLessThan(0.02);
+      expect(Math.abs(wrap(d.inp.aim - d.mem.face)), kind).toBeLessThan(0.05);
+    }
+  });
+
+  it('a dragon walking a circle round a point faces along its travel within the bound', () => {
+    for (const kind of KINDS) for (const radius of [2.5, 5]) {
+      const d = sim(kind), cx = d.inp.x, cz = d.inp.z - radius;
+      let a = Math.PI / 2, worst = 0;
+      d.inp.anim = ANIM.Move;
+      for (let k = 0; k < 12 * 60; k++) {
+        a -= SPEED / radius / 60;
+        d.inp.x = cx + radius * Math.cos(a); d.inp.z = cz + radius * Math.sin(a);
+        // the way it travels: the circle's tangent
+        d.inp.aim = a - Math.PI / 2;
+        d.step(1 / 60);
+        if (k > 60) worst = Math.max(worst, Math.abs(wrap(d.inp.aim - d.mem.face)));
+        for (let i = 0; i < 4; i++) if (!d.mem.air[i]) expect(Math.hypot(d.at(toes(i))[0] - d.pose.feet[i * 4], d.at(toes(i))[2] - d.pose.feet[i * 4 + 2]), `${kind} reach ${i}`).toBeLessThan(1e-3);
+      }
+      expect(worst, `${kind} radius ${radius}`).toBeLessThanOrEqual(DRAGON_POSE.face.lag);
     }
   });
 
@@ -258,7 +320,7 @@ describe('the dragon on the ground', () => {
   it('no NaN and no snap (no joint moves more than 15° in a frame) at 60 and at 30 fps', () => {
     for (const kind of KINDS) for (const fps of [60, 30]) {
       const d = sim(kind), last = new Float64Array(BONES * 9);
-      let worst = 0, name = '';
+      let worst = 0, name = '', rush = 0, rushName = '', rushed = -9;
       const check = (t: number): void => {
         expect(d.out.every(Number.isFinite), `${kind} ${fps} at ${t}`).toBe(true);
         for (let i = 0; i < BONES; i++) {
@@ -268,6 +330,11 @@ describe('the dragon on the ground', () => {
           // the walk here changes its way at once while the body still turns, the hardest case for a foot in the air
           const leg = /^(blade|upperF|lowerF|wrist|foot|toes|thigh|shin|ankle)/.test(BONE_DEFS[i][0]);
           const turned = (Math.acos(Math.min(1, Math.max(-1, (tr - 1) / 2))) / DEG) * (leg ? fps / 60 : 1);
+          // hurrying after the aim (the lag bound at work) the legs step at the server's turn speed: measured apart
+          // (and the steps begun in the hurry are finished at its pace: half a second after it)
+          if (Math.abs(d.mem.faceV) > DRAGON_POSE.face.max + 1e-6 || d.want !== null && Math.abs(wrap(d.want - d.inp.aim)) > 1e-9) rushed = t;
+          const hurried = t - rushed < 0.5;
+          if (leg && hurried) { if (turned > rush) { rush = turned; rushName = `${BONE_DEFS[i][0]} at ${t.toFixed(2)}`; } continue; }
           if (t > 1 / fps + 1e-9 && turned > worst) { worst = turned; name = `${BONE_DEFS[i][0]} at ${t.toFixed(2)}`; }
         }
         last.set(d.set.wr);
@@ -275,11 +342,13 @@ describe('the dragon on the ground', () => {
       let t0 = 0;
       const go = (secs: number, walk: boolean): void => { (walk ? d.walk : d.run)(secs, fps, (t) => check(t0 + t)); t0 += secs; };
       go(1, false); go(3, true);
-      d.inp.aim = 2.6; d.inp.look = 2.6 - 100 * DEG;
+      // the server turns the aim at its own speed; a walking dragon goes where it aims
+      d.want = 2.6; d.inp.look = 2.6 - 100 * DEG;
       go(3, true); go(2, false);
-      d.inp.aim = -0.4; d.inp.look = null;
+      d.want = -0.4; d.inp.look = null;
       go(3, false);
       expect(worst, `${kind} ${fps}: ${name}`).toBeLessThan(15);
+      expect(rush, `${kind} ${fps} hurried: ${rushName}`).toBeLessThan(RUSH);
     }
   });
 

@@ -5,9 +5,10 @@
 // Query: `&kind=red|white|gold`, `&three=1` (all three side by side, the knight beside for size), `&act=` (dragonScript.ts), `&at=<s>`
 // (pins the act's clock, seconds into its loop), `&slow=<n>` (the page's clock n times slower), `&face=<deg>` (a fixed aim),
 // `&look=<deg>` (the head's angle off the body's), `&circles=1` (the hit circle and the breath's cone on the floor, the server's),
+// `&rest=<s>` (the walk's standing time at an end, default 2.8; 0: it turns back on the move). The aim turns at the server's speed.
 // `&wallh=`, `&hallh=`, `&t=<s>` (pins the page's clock), `&zoom=`, `&light=work`. `&at=` without `&t=` pins the page at 3 s.
 // Readouts: `window.__r3d.built` and `window.__r3d.dragonMs`.
-import { CONST, HITBOX, KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, HITBOX, KIND, SIDE } from '../generated/defs';
 import { BUILT_AS } from './built';
 import { DRAGON_FIGURES, GOLD_SIZE } from './dragon/figure';
 import type { DragonKind } from './dragon/look';
@@ -36,9 +37,11 @@ const SPOT = { dx: -4, gap: 4.5, three: { dx: -3, dz: 3.5 } } as const;
 
 export const dragonMap = (): ReturnType<typeof hallMap> => hallMap([]);
 
-export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean }
+export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean; /** The walk's standing time at an end (s). */ rest: number }
 /** The furthest the head turns after the knight (rad): the dragon's neck, as the server has it. */
 const HEAD = (120 * Math.PI) / 180;
+/** About the server's body turn of a dragon, rad/s (`BODY_TURN` times the race's 0.5, `server/src/run/facing.rs`). */
+const SERVER_TURN = 3.2;
 
 export function parseDragon(search: string): DragonOpts {
   const q = new URLSearchParams(search);
@@ -46,7 +49,7 @@ export function parseDragon(search: string): DragonOpts {
   const kind = q.get('kind') as DragonKind, act = q.get('act') as DragonAct, face = num('face'), look = num('look'), slow = num('slow');
   return {
     kind: KINDS.includes(kind) ? kind : 'red', three: q.get('three') === '1', act: DRAGON_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'),
-    face: face === null ? null : (face * Math.PI) / 180, look: look === null ? 0 : (look * Math.PI) / 180, lookSet: look !== null, slow: slow !== null && slow > 0 ? slow : 1, circles: q.get('circles') === '1',
+    face: face === null ? null : (face * Math.PI) / 180, look: look === null ? 0 : (look * Math.PI) / 180, lookSet: look !== null, slow: slow !== null && slow > 0 ? slow : 1, circles: q.get('circles') === '1', rest: Math.max(0, num('rest') ?? WALK.rest),
   };
 }
 
@@ -84,7 +87,7 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
   const opts = parseDragon(search), q = new URLSearchParams(search);
   const at = { x: HALL_CENTRE.x + SPOT.dx, z: HALL_CENTRE.z };
   /** `ox`, `oz`: how far the walking dragon is from its spot (tiles); `head`: the head's angle off the body's. */
-  const state = { act: opts.act, origin: 0, kind: opts.kind, three: opts.three, aim: opts.face ?? 0, ox: 0, oz: 0, head: opts.look };
+  const state = { act: opts.act, origin: 0, kind: opts.kind, three: opts.three, aim: opts.face ?? 0, ox: 0, oz: 0, head: opts.look, moving: true, turned: false };
   BUILT_AS.set(ID.gold, DRAGON_FIGURES.gold);
   const shown = (): readonly DragonKind[] => (state.three ? KINDS : [state.kind]);
   const placeOf = (k: DragonKind): { x: number; z: number } => (state.three
@@ -103,22 +106,29 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
       { name: 'three', pressed: () => state.three, press: () => { state.three = !state.three; } },
       { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },
     ],
-    sim(_dt, t, knight): void {
+    sim(dt, t, knight): void {
+      const was = state.aim;
       // the camera and the facing follow the middle of what is shown
       const mid = placeOf(state.three ? 'white' : state.kind);
       at.x = mid.x; at.z = mid.z;
       const toKnight = Math.atan2(knight.z - at.z - state.oz, knight.x - at.x - state.ox);
       if (state.act === 'walk') {
         // there and back on a line through its spot, along the fixed aim (or east); it turns round where it stands
-        const way = opts.face ?? 0, path = walkPath(actClock(t)), along = path.along - WALK.far / 2;
+        const way = opts.face ?? 0, path = walkPath(actClock(t), opts.rest), along = path.along - WALK.far / 2;
         state.ox = Math.cos(way) * along; state.oz = Math.sin(way) * along; state.aim = way + (path.back ? Math.PI : 0);
+        state.moving = path.moving;
       } else { state.ox = state.oz = 0; state.aim = opts.face ?? toKnight; }
+      // as in a run, the body's aim turns at the server's speed (the first frame shows it at once)
+      if (state.turned) { const left = Math.atan2(Math.sin(state.aim - was), Math.cos(state.aim - was)), most = SERVER_TURN * dt; state.aim = was + Math.max(-most, Math.min(most, left)); }
+      state.turned = true;
       // with a fixed aim (and on the walk) the head alone follows the knight, as in a run; `&look=` fixes it
       const free = opts.face !== null || state.act === 'walk';
       state.head = opts.lookSet || !free ? opts.look : Math.max(-HEAD, Math.min(HEAD, Math.atan2(Math.sin(toKnight - state.aim), Math.cos(toKnight - state.aim))));
     },
     ents(t) {
       const sent = dragonScript(state.act, actClock(t));
+      // `&rest=` moves the walk's standing time: the anim follows the path the stage walks
+      if (state.act === 'walk') sent.anim = state.moving ? ANIM.Move : ANIM.Idle;
       return {
         drain: null,
         ents: shown().map((k): EntState => {

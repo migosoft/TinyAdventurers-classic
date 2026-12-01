@@ -39,6 +39,7 @@ export const footHome = (kind: DragonKind, foot: number): V => placeOf(kind, (fo
  * - `elbow`, `knee`: the way the joint points, in the shoulders' and the hips' frame (left side: out, up, ahead). Nearly level: a
  *   leg points down, so its line never comes near this one and the joint never flips.
  * - `tailFloor`: units a tail joint may sink to at most (or its own height in the bind pose, where that is lower).
+ * - `eye`: rad an eye turns at `pose.gaze` 1.
  * - `jaw`: the jaw's drop at `pose.jaw` 1. `ribs`: how much wider and deeper the trunk's bones are at a full breath, hips end to shoulders end.
  * - `blade`: how far the shoulder blade swings with its leg (rad per unit the foot stands ahead of its place).
  * - `toes`: a lifted foot's toes hang this much more than the foot is tipped.
@@ -49,7 +50,7 @@ export const footHome = (kind: DragonKind, foot: number): V => placeOf(kind, (fo
  */
 export const RULES = {
   elbow: [0.75, 0.05, -0.66], knee: [0.66, 0.05, 0.75],
-  tailFloor: 0.42,
+  tailFloor: 0.42, eye: 0.2,
   jaw: 0.56, ribs: [[0.02, 0.012], [0.05, 0.03], [0.045, 0.028]], blade: 0.22, toes: 0.3,
   fold: { leg: [0.42, 0.3], arm: [0, 0, 0], elbow: [0, 0, 0], in: [0.05, 0.07, 0.09, 0.1], lift: [0, 0, 0, 0], curl: [0.3, 0.26, 0.22, 0.16], droop: [-0.2, -0.14, -0.08, 0] },
 } as const;
@@ -77,6 +78,8 @@ BONE_DEFS.forEach(([n], i) => {
 });
 
 const LOCAL = new Float64Array(9), TMP = new Float64Array(9), RF = new Float64Array(9);
+/** The trunk's bones, hips end first (the ribs). */
+const TRUNK = Array.from({ length: TRUNK_N }, (_, t) => B[`trunk${t}`]);
 
 /**
  * Solves a leg: the two long bones from the joint `a` (already placed) to the end `a + 2` (the wrist, the hock), then the foot
@@ -136,7 +139,7 @@ export function placeDragon(bs: BoneSet, pose: DragonPose, out: Float32Array): v
     else if (role === R_SKULL) { turn = pose.head[0]; x = pose.head[1]; z = pose.head[2]; }
     else if (role === R_JAW) x = pose.jaw * RULES.jaw;
     else if (role === R_TAIL) { y = pose.tail[n * 2]; x = pose.tail[n * 2 + 1] - (n > 0 ? carry : 0); }
-    else if (role === R_EYE) { y = pose.gaze[0] * 0.3; x = pose.gaze[1] * 0.3; }
+    else if (role === R_EYE) { y = pose.gaze[0] * RULES.eye; x = pose.gaze[1] * RULES.eye; }
     else if (role === R_LEG && n < 2) x = -RULES.blade * (pose.feet[n * 4 + 2] - at[(i + 5) * 3 + 2] - pose.root[2]);
     else if (role >= R_W1 && role <= R_WFB) {
       const w = pose.wings[side > 0 ? 0 : 1];
@@ -180,7 +183,7 @@ export function placeDragon(bs: BoneSet, pose: DragonPose, out: Float32Array): v
   // the breath: the trunk's bones a little wider and deeper (after the walk, so nothing they carry moves)
   const br = pose.breathe;
   if (br !== 0) for (let t = 0; t < TRUNK_N; t++) {
-    const o = B[`trunk${t}`] * 9, sx = 1 + RULES.ribs[t][0] * br, sy = 1 + RULES.ribs[t][1] * br;
+    const o = TRUNK[t] * 9, sx = 1 + RULES.ribs[t][0] * br, sy = 1 + RULES.ribs[t][1] * br;
     for (let a = 0; a < 3; a++) { wr[o + a] *= sx; wr[o + 3 + a] *= sy; }
   }
   writeMatrices(bs, out);

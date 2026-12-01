@@ -121,6 +121,10 @@ describe('the ?r3d=dragon stage', () => {
     expect(walkPath(1)).toEqual({ along: WALK.speed, back: false, moving: true });
     expect(walkPath(leg + 1)).toEqual({ along: WALK.far, back: true, moving: false });
     expect(walkPath(-1)).toEqual({ along: 0, back: false, moving: false });
+    // `&rest=0`: it turns back on the move
+    expect(walkPath(leg + 1, 0)).toEqual({ along: WALK.far - WALK.speed, back: true, moving: true });
+    expect(parseDragon('?act=walk&rest=0').rest).toBe(0);
+    expect(parseDragon('?act=walk').rest).toBe(WALK.rest);
     expect(dragonScript('walk', leg + 1).anim).toBe(ANIM.Idle);
     expect(walkPath(leg + WALK.rest + 1)).toMatchObject({ back: true, moving: true });
     expect(walkPath(leg + WALK.rest + 1).along).toBeCloseTo(WALK.far - WALK.speed, 9);

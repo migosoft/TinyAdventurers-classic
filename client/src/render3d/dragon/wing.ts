@@ -30,15 +30,15 @@ export function newWing(rest: WingTarget = WING.rest): WingState {
 export function wingStep(w: WingState, target: WingTarget, dt: number): void {
   if (!(dt > 0)) return;
   if (dt > WING.maxDt) {
-    for (const k of KEYS) { w.arm[k] = w.hand[k] = w.tips[k] = w.aim[k] = target[k]; w.armV[k] = w.handV[k] = w.tipsV[k] = 0; }
+    for (let j = 0; j < 4; j++) { const k = KEYS[j]; w.arm[k] = w.hand[k] = w.tips[k] = w.aim[k] = target[k]; w.armV[k] = w.handV[k] = w.tipsV[k] = 0; }
     return;
   }
-  const n = Math.ceil(dt / WING.step - 1e-6), h = dt / n, [ra, rh, rt] = WING.rates;
-  for (let i = 1; i <= n; i++) for (const k of KEYS) {
-    const to = w.aim[k] + (target[k] - w.aim[k]) * (i / n);
+  const n = Math.ceil(dt / WING.step - 1e-6), h = dt / n, ra = WING.rates[0], rh = WING.rates[1], rt = WING.rates[2];
+  for (let i = 1; i <= n; i++) for (let j = 0; j < 4; j++) {
+    const k = KEYS[j], to = w.aim[k] + (target[k] - w.aim[k]) * (i / n);
     w.armV[k] += (ra * ra * (to - w.arm[k]) - 2 * ra * w.armV[k]) * h; w.arm[k] += w.armV[k] * h;
     w.handV[k] += (rh * rh * (w.arm[k] - w.hand[k]) - 2 * rh * w.handV[k]) * h; w.hand[k] += w.handV[k] * h;
     w.tipsV[k] += (rt * rt * (w.hand[k] - w.tips[k]) - 2 * WING.tipDamping * rt * w.tipsV[k]) * h; w.tips[k] += w.tipsV[k] * h;
   }
-  for (const k of KEYS) w.aim[k] = target[k];
+  for (let j = 0; j < 4; j++) w.aim[KEYS[j]] = target[KEYS[j]];
 }

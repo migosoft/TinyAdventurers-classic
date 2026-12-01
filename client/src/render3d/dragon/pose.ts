@@ -54,7 +54,9 @@ const DEG = Math.PI / 180, TAU = 2 * Math.PI;
  * Every tuning number of the ground poses (rad, units, seconds; first guesses judged on `?r3d=dragon`).
  * - `maxDt`: a longer frame (and the first one) shows the target at once; `step`: the longest step the chains take.
  * - `face`: the body's turn towards the aim: `rate` 1/s, at most `max` rad/s (what the feet can step round: `gait.most` cycles/s
- *   less the walk's own, never under `min`), its speed eased at `ease` 1/s.
+ *   less the walk's own, never under `min`), its speed eased at `ease` 1/s. `lag`: the most the drawn facing trails the aim (rad; the
+ *   server turns the body at about 3.2 rad/s and hits along its aim): from `soft` to `edge` rad left the body hurries, up to `fast`
+ *   rad/s more (its speed then eased at `easeFast`), so it stays inside `lag` while the aim swings no faster than `fast`.
  * - `follow`: 1/s the body follows its entity at (it eases into a walk and out of it).
  * - `stance`: `low` the hips' drop below the bind pose (bent legs, the belly near the floor); `wide`, `ahead`: the feet's places
  *   against the bind pose's (a factor on the side, units forward, fore and hind); `toeOut`: the feet's heading out, fore and hind;
@@ -65,7 +67,7 @@ const DEG = Math.PI / 180, TAU = 2 * Math.PI;
  *   the hips sink ([up at, down at, the lever's length]); `stir`: the tip's stirring with the breath ([rad, the joints from the tip, lag per joint]);
  *   `max`: the most a joint bends.
  * - `breath`: s per breath; what it lifts: the hips (units), the wings (rad).
- * - `gait`: `stride` units per cycle; `turn` rad of turning per cycle; `swing` the share of a cycle a foot is in the air; `lag` how
+ * - `gait`: `stride` units per cycle; `turn` rad of turning per cycle (`turnFast` in a hurried turn: longer steps round, the feet lifted only `shuffle` as high); `swing` the share of a cycle a foot is in the air; `lag` how
  *   much later the hind foot of a pair moves; `idle` cycles/s while a foot still has to be set right; `need` units (and rad) a planted
  *   foot may stand off its place before it is; `up` a swung foot's height and `peel` how far it is tipped up on its toes leaving the
  *   floor (fore, hind: the hind leg is folded and has little room); `reach`: the toes lifted before it lands; `far`: the furthest a
@@ -80,15 +82,15 @@ const DEG = Math.PI / 180, TAU = 2 * Math.PI;
  */
 export const DRAGON_POSE = {
   maxDt: 0.1, step: 1 / 120,
-  face: { rate: 3, max: 1.43, min: 0.5, ease: 12 },
+  face: { rate: 3, max: 1.43, min: 0.5, ease: 12, lag: 0.3, soft: 0.1, edge: 0.24, fast: 4, easeFast: 40 },
   follow: 9,
   stance: { low: 0.12, wide: 1.1, ahead: [0.05, -0.05], toeOut: [0.22, 0.12], pitch: 0, spine: [0.02, 0.03, -0.03, -0.04] },
   neck: [0.33, 0.2, -0.2, -0.09, -0.08, -0.08, -0.03, -0.04], head: 0.14,
-  tail: { curve: [0.1, 0.9, 0.3], rates: [30, 11], damping: 0.5, drive: 1.6, floor: [1, 8, 2.4], stir: [0.05, 6, 0.5], max: 0.6 },
+  tail: { curve: [0.1, 0.9, 0.3], rates: [30, 11], damping: 0.62, drive: 1.6, floor: [1, 8, 2.4], stir: [0.05, 6, 0.5], max: 0.6 },
   breath: { every: 3.8, hips: 0.008, wings: 0.05 },
-  gait: { stride: 2.6, turn: 1.1, swing: 0.42, lag: 0.04, idle: 0.9, need: 0.3, up: [0.22, 0.15], peel: [0.4, 0.25], reach: -0.18, lead: 0.5, far: 0.85, rate: 6, full: 0.6, most: 1.3 },
+  gait: { stride: 2.6, turn: 1.1, turnFast: 1.7, shuffle: 0.4, swing: 0.42, lag: 0.04, idle: 0.9, need: 0.3, up: [0.22, 0.15], peel: [0.4, 0.25], reach: -0.18, lead: 0.5, far: 0.85, rate: 6, full: 0.6, most: 1.3 },
   walk: { low: 0.04, hips: 0.07, shoulders: 0.09, late: 0.1, sway: 0.075, swayAt: 0.13, roll: 0.03, nod: 7, wings: 0.05, lean: 0.07, leanRate: 3 },
-  look: { max: 120 * DEG, head: 9, neck: 5.5, shares: [0.07, 0.09, 0.11, 0.12, 0.12, 0.11, 0.1, 0.09, 0.19], roll: 0.2, dip: 0.035, eyes: 0.5, eyeRate: 25, turn: 0.1 },
+  look: { max: 120 * DEG, head: 9, neck: 5.5, shares: [0.07, 0.09, 0.11, 0.12, 0.12, 0.11, 0.1, 0.09, 0.19], roll: 0.2, dip: 0.035, eyes: 0.5, eyeRate: 14, turn: 0.1, turnMost: 0.2 },
 } as const;
 const P = DRAGON_POSE;
 /** When each foot's cycle starts (its swing first): FL, FR, HL, HR. Diagonal pairs, the hind foot a little later. */
@@ -108,7 +110,7 @@ export interface DragonMem {
   kind: DragonKind; perTile: number; started: boolean; t: number;
   face: number; faceV: number; turn: number; bx: number; bz: number; bvx: number; bvz: number;
   walk: number; rate: number; need: boolean; plant: Float64Array; swung: Float64Array; air: Uint8Array;
-  head: number; headV: number; neckA: number; neckV: number; nod: number; speed: number;
+  head: number; headV: number; neckA: number; neckV: number; nod: number; speed: number; /** The head's lead into the body's turn. */ lead: number;
   tailH: Float32Array; tailV: Float32Array; wl: WingTarget; wr: WingTarget;
   anim: number; animAt: number;
   pose: DragonPose;
@@ -129,7 +131,7 @@ export function newDragonMem(kind: DragonKind, perTile: number): DragonMem {
   return {
     kind, perTile, started: false, t: 0, face: 0, faceV: 0, turn: 0, bx: 0, bz: 0, bvx: 0, bvz: 0,
     walk: REST_PHASE, rate: 0, need: false, plant: new Float64Array(12), swung: new Float64Array(4), air: new Uint8Array(4),
-    head: 0, headV: 0, neckA: 0, neckV: 0, nod: 0, speed: 0,
+    head: 0, headV: 0, neckA: 0, neckV: 0, nod: 0, speed: 0, lead: 0,
     tailH: new Float32Array(TAIL_N * 2), tailV: new Float32Array(TAIL_N * 2), wl: { ...WING.rest }, wr: { ...WING.rest },
     anim: ANIM.Idle, animAt: 0, pose: restPose(kind),
   };
@@ -156,7 +158,7 @@ function spring(x: number, v: number, rate: number, dt: number): void {
  */
 export function chainStep(links: Float32Array, vel: Float32Array, rootYaw: number, rootPitch: number, dt: number): void {
   if (!(dt > 0)) return;
-  const count = links.length, n = Math.ceil(dt / P.step - 1e-6), h = dt / n, damp = 2 * P.tail.damping, [r0, r1] = P.tail.rates;
+  const count = links.length, n = Math.ceil(dt / P.step - 1e-6), h = dt / n, damp = 2 * P.tail.damping, r0 = P.tail.rates[0], r1 = P.tail.rates[1];
   for (let s = 0; s < n; s++) for (let i = 0; i < count; i++) {
     const r = r0 + ((r1 - r0) * (i >> 1)) / (count / 2 - 1), to = i < 2 ? (i === 0 ? rootYaw : rootPitch) : links[i - 2];
     vel[i] += (r * r * (to - links[i]) - damp * r * vel[i]) * h;
@@ -211,16 +213,21 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   } else if (dt > 0) {
     // the turn: its speed eases towards what the angle left asks for, never above what the feet can step round, never past the aim
     // (a walking dragon turns slower: its feet already step for the walk)
-    const most = clamp((G.most - Math.hypot(m.bvx, m.bvz) / G.stride) * G.turn, P.face.min, P.face.max);
-    const err = wrap(s.aim - m.face), want = clamp(err * P.face.rate, -most, most);
-    m.faceV += (want - m.faceV) * (1 - Math.exp(-dt * P.face.ease));
+    const F = P.face, most = clamp((G.most - Math.hypot(m.bvx, m.bvz) / G.stride) * G.turn, F.min, F.max);
+    // but the body never trails the aim by more than `lag` (the hits go along the aim): as the angle left nears it, the body hurries
+    // after the aim, up to `fast`, on longer, quicker steps
+    const err = wrap(s.aim - m.face), off = Math.abs(err), hurry = S(F.soft, F.edge, off);
+    const want = Math.sign(err) * Math.min(F.fast, Math.min(off * F.rate, most) + F.fast * hurry);
+    m.faceV += (want - m.faceV) * (1 - Math.exp(-dt * (F.ease + (F.easeFast - F.ease) * hurry)));
     let turned = m.faceV * dt;
-    if (turned * err < 0 || Math.abs(turned) > Math.abs(err)) { turned = turned * err < 0 ? 0 : err; m.faceV = 0; }
+    if (turned * err < 0 || Math.abs(turned) > off) { turned = turned * err < 0 ? 0 : err; m.faceV = 0; }
     m.face = wrap(m.face + turned); m.turn += turned;
+    // the unwrapped angle is kept small: a whole turn is taken off it and off the tail's headings, which lie against it
+    if (Math.abs(m.turn) > Math.PI) { const whole = Math.sign(m.turn) * TAU; m.turn -= whole; for (let i = 0; i < TAIL_N; i++) m.tailH[i * 2] += whole; }
     const ox = m.bx, oz = m.bz;
     spring(ox - ex, m.bvx, P.follow, dt); m.bx = ex + SX; m.bvx = SV;
     spring(oz - ez, m.bvz, P.follow, dt); m.bz = ez + SX; m.bvz = SV;
-    dPhase = Math.hypot(m.bx - ox, m.bz - oz) / G.stride + Math.abs(turned) / G.turn;
+    dPhase = Math.hypot(m.bx - ox, m.bz - oz) / G.stride + Math.abs(turned) / (G.turn + (G.turnFast - G.turn) * S(F.max, F.fast, Math.abs(m.faceV)));
     if (m.need) dPhase = Math.max(dPhase, dt * G.idle);
     m.walk += dPhase;
     now = dPhase / dt;
@@ -229,6 +236,8 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
     spring(m.neckA - look, m.neckV, P.look.neck, dt); m.neckA = look + SX; m.neckV = SV;
   }
   const cf = Math.cos(m.face), sf = Math.sin(m.face), ph = m.walk, g = clamp(m.rate / G.full, 0, 1);
+  // hurrying round, the feet shuffle: they barely leave the floor
+  const shuffle = 1 - (1 - G.shuffle) * S(P.face.max, P.face.fast * 0.75, Math.abs(m.faceV));
   // the body's speed ahead, and how far it is above the slowly eased one (the neck is left behind by a start and nods into a stop)
   const ahead = m.bvx * cf + m.bvz * sf;
   if (!jump) m.speed += (ahead - m.speed) * (1 - Math.exp(-dt * W.leanRate));
@@ -249,8 +258,8 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
       m.swung[i] = e;
       m.plant[q] += (AT[0] - m.plant[q]) * part; m.plant[q + 1] += (AT[1] - m.plant[q + 1]) * part; m.plant[q + 2] += wrap(AT[2] - m.plant[q + 2]) * part;
       // up quickly and down late: the foot is carried, then set down
-      y = G.up[i >> 1] * Math.sin(Math.PI * Math.pow(w, 0.8));
-      tip = G.peel[i >> 1] * S(0, 0.4, w) * (1 - S(0.4, 0.8, w)) + G.reach * S(0.6, 0.85, w) * (1 - S(0.85, 1, w));
+      y = shuffle * G.up[i >> 1] * Math.sin(Math.PI * Math.pow(w, 0.8));
+      tip = shuffle * (G.peel[i >> 1] * S(0, 0.4, w) * (1 - S(0.4, 0.8, w)) + G.reach * S(0.6, 0.85, w) * (1 - S(0.85, 1, w)));
       need = true;
     } else {
       if (m.air[i]) { m.air[i] = 0; landing(m, i, lx, lz, lf); m.plant.set(AT, q); }
@@ -281,7 +290,10 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   if (jump) m.nod = pitch; else m.nod += (pitch - m.nod) * (1 - Math.exp(-dt * W.nod));
 
   // ---------------------------------------------------------------- the neck and the head: the S, and the look shared over the joints
-  const L = P.look, lateSway = Math.sin(TAU * (ph - W.swayAt - 0.08)) * W.sway * g, turnLead = clamp(-m.faceV * L.turn, -0.25, 0.25);
+  const L = P.look, lateSway = Math.sin(TAU * (ph - W.swayAt - 0.08)) * W.sway * g;
+  // the head leads into a turn of the body, eased: a hurried turn does not throw it
+  if (jump) m.lead = 0; else m.lead += (clamp(-m.faceV * L.turn, -L.turnMost, L.turnMost) - m.lead) * (1 - Math.exp(-dt * L.neck));
+  const turnLead = m.lead;
   for (let i = 0; i < NECK_N; i++) {
     const a = m.neckA + (m.head - m.neckA) * (i / (NECK_N - 1));
     pose.neck[i * 2] = -L.shares[i] * a + (i < 3 ? lateSway / 3 : 0) + turnLead / NECK_N;
