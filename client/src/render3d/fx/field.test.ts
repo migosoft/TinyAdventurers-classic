@@ -27,11 +27,20 @@ beforeEach(() => { clearFxRegistry(); registerField(); });
 describe('force field fx', () => {
   it('glitter burst on appear', () => {
     const T = new FxTris(1000);
-    fieldBurst(T, ax, cells, 0.05, 7);
+    fieldBurst(T, ax, cells, 0.05, 7, 2);
     expect(T.n).toBe(FIELD_BURST * 2);
     T.clear();
-    fieldBurst(T, ax, cells, 1, 7);
+    fieldBurst(T, ax, cells, 1, 7, 2);
     expect(T.n).toBe(0);
+  });
+
+  it('burst motes start at or below the top they are given (#450)', () => {
+    const T = new FxTris(1000);
+    fieldBurst(T, ax, cells, 0, 7, 4);
+    const pos = (T as unknown as { pos: Float32Array }).pos;
+    const ys = Array.from({ length: T.n * 3 }, (_, i) => pos[i * 3 + 1]);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(4.1);
+    expect(Math.max(...ys)).toBeGreaterThan(2.5); // not capped at the old 2
   });
 
   it('old fields do not fade in', () => {

@@ -1,4 +1,4 @@
-import { WALL_H, heightAt } from './heights';
+import { heightAt, topIn } from './heights';
 import type { TileMap } from '../sim/map';
 import { GROUND_TILES } from '../game/woodland/ground';
 import { inDipMesh } from './dips/shape';
@@ -117,6 +117,6 @@ export function buildChunk(m: TileMap, painted: boolean, cx: number, cz: number,
       count,
     },
     min: [x0, -GRATE_DEPTH, z0], // floors lie at or below 0, a grate's shaft deepest
-    max: [x1, WALL_H, z1],
+    max: [x1, topIn(m, x0, z0, x1, z1), z1],
   };
 }

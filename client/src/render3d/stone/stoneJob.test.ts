@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
-import { FACE_H, FACE_W, PAGE } from './format';
+import { FACE_W, PAGE } from './format';
 import { ROCK, stoneField } from './field';
 import { noMarks } from './place';
 import { planSheets } from './plan';
 import { paintFace, paintGroundRows } from './paint';
 import { STONE_BUDGET_MS, stoneJob, type StoneJob } from './stoneJob';
+
+const FACE_H = 64; // the 2-tile test map
 
 /** 48 by 16: three chunks in a row, a wall cell in each. */
 function level() {

@@ -1,12 +1,13 @@
 // The run session: everything of a run that is not a picture. It owns the map,
 // the light field, the predictor, the interpolator, the HUD and net traffic;
 // a view (the 3D view) draws what the session hands it. The
-// session never imports a view; it asks the view one question (pointerWorld).
-import { ABILITIES, ABILITY_RUNES, ANIM, CLASSES, CONST, EFFECT, FLAG, KIND, TILE_ID } from '../generated/defs';
+// session never imports a view; it asks the view two questions (pointerWorld, pointerPick).
+import { ABILITIES, ABILITY_RUNES, ANIM, CLASSES, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import { has } from '../game/effectBits';
 import { lookOf } from '../game/looks';
-import { pickUseHint } from '../game/useHint';
+import { pickUseHint, talkable, type UseHeights } from '../game/useHint';
 import { FIGURES } from '../game/anim/defs';
+import { reviveTarget } from '../game/revive';
 import { meleeFoe } from '../game/shotTargets';
 import type { ClassId } from '../generated/ClassId';
 import type { Ev } from '../generated/Ev';
@@ -15,11 +16,13 @@ import type { ServerMsg } from '../generated/ServerMsg';
 import type { Snapshot } from '../generated/Snapshot';
 import { nextDarkvision } from '../game/darkvisionSteps';
 import { LightField } from '../game/light';
-import { abilityChoice, cosmeticCount, Interpolator, mayAct, Predictor, slotReady, slotUsable, volleyAngles, volleyShotIds, type EntState } from '../game/world';
+import { abilityChoice, cosmeticCount, Interpolator, mayAct, mayUse, Predictor, slotReady, slotUsable, volleyAngles, volleyShotIds, type EntState } from '../game/world';
 import { TileMap } from '../sim/map';
+import { onDeepWater } from '../sim/water';
 import type { Net } from '../net';
 import { hurtDirOf } from '../wire';
 import type { Disabled, Hud } from '../ui/hud';
+import type { TalkBox } from '../ui/talkBox';
 import { aimAt } from './aim';
 import { NO_INPUT, type StepInput } from './input';
 import { Shots } from './shots';
@@ -38,14 +41,19 @@ export type HudLike = Pick<
   | 'addCoins'
   | 'needs'
   | 'tooClose'
+  | 'refuseRevive'
   | 'frame'
   | 'setAsleep'
   | 'toggleDebug'
   | 'toggleMenu'
   | 'statsOn'
   | 'menuOpen'
+  | 'toggleWindow'
+  | 'windowOpen'
+  | 'window'
   | 'setTurnHelp'
->;
+  | 'send'
+> & { talk: Pick<TalkBox, 'show' | 'key'> };
 /** The host's frame timer, as far as the session uses it. `FrameTimer` fits. */
 export interface FrameClock {
   on: boolean;
@@ -115,12 +123,15 @@ export class RunSession {
   private lastAim = 0;
   /** The last step's input (the own animation's "moving" and the drawn aim). */
   private lastInput: StepInput = NO_INPUT;
+  /** The secondary was down at the previous fixed step (the edge of a new press). */
+  private heldSecondary = false;
   /** The latest predicted magical use, for the 3D runes (drawing only). */
   private ownCast: OwnCast | null = null;
+  private ownChannel: { len: number; start: number } | null = null;
   /** The own hero's last action animation (the frame's `own`). */
   private localAnim: { anim: number; start: number; arc?: number } = { anim: ANIM.Idle as number, start: 0 };
   /** The own hero as drawn this frame, rebuilt each frame (`ownHero`). */
-  private readonly own: OwnHero = { x: 0, y: 0, alive: true, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, aimsAtPointer: false, aimFromX: 0, aimFromY: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false };
+  private readonly own: OwnHero = { x: 0, y: 0, alive: true, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, aimsAtPointer: false, aimFromX: 0, aimFromY: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false, mode: MOVE_MODE.Ground };
   /** `frame`'s own duration, ms, averaged; the HUD shows it. */
   private frameMs = 0;
 
@@ -134,16 +145,18 @@ export class RunSession {
     this.now = deps.now ?? (() => performance.now() / 1000);
     const info = deps.info;
     const tiles = info.tiles instanceof Uint8Array ? info.tiles : Uint8Array.from(info.tiles as ArrayLike<number>);
-    this.map = new TileMap(info.width, info.height, new Uint8Array(tiles));
+    const wallTop = info.wall_top instanceof Uint8Array ? info.wall_top : Uint8Array.from(info.wall_top as ArrayLike<number>);
+    this.map = new TileMap(info.width, info.height, new Uint8Array(tiles), new Uint8Array(wallTop));
     for (const t of tiles) if (t === TILE_ID.DoorClosed) this.sealedCells++;
     this.myKind = CLASSES[deps.myClass].kind;
-    this.pred = new Predictor(this.map, info.speed, info.abilities, info.fallback, info.spawn_x, info.spawn_y);
+    this.pred = new Predictor(this.map, info.speed, info.abilities, info.fallback, info.spawn_x, info.spawn_y, info.traits);
     this.light = new LightField(this.map);
     this.light.daylight = info.daylight;
     this.light.load(info.lights);
     // A debug run: the server puts every hero in debug mode, so the badge and F4/F7/F8/F9 work from the first frame.
     this.debug = { on: info.debug, path: [], ogre: [], cove: [], notice: [], dodges: [] };
     this.unsub = this.net.on((m) => this.onMessage(m));
+    this.hud.send = (m) => this.net.send(m);
     this.hud.startRun(info);
     if (info.debug) this.hud.setDebug(true, true, true);
   }
@@ -154,6 +167,28 @@ export class RunSession {
 
   get alive(): boolean {
     return this.isAlive;
+  }
+
+  /** Creatures that refused to talk (the server's `Unwilling`): no key cap over them. */
+  private readonly unwilling = new Set<number>();
+  /** The last frame's key cap label (null: none or a bare cap), for the e2e. */
+  hintLabel: 'Wake' | 'Talk' | null = null;
+
+  /** Space and 1 to 4 while a conversation box is open: true when the box took the key (#161). */
+  talkKey(code: string, repeat: boolean): boolean {
+    return this.hud.talk.key(code, repeat);
+  }
+
+  /** For the e2e: px from the own predicted hero to the nearest neutral creature that would talk, or null. */
+  talkTarget(): [number, number] | null {
+    let best: [number, number] | null = null;
+    let bestD = Infinity;
+    for (const e of this.ents.values()) {
+      if (!talkable(e) || this.unwilling.has(e.id)) continue;
+      const d = Math.hypot(e.x - this.pred.state.x, e.y - this.pred.state.y);
+      if (d < bestD) (bestD = d), (best = [e.x - this.pred.state.x, e.y - this.pred.state.y]);
+    }
+    return best;
   }
 
   viewInit(): RunViewInit {
@@ -174,8 +209,14 @@ export class RunSession {
     this.hud.toggleDebug();
   }
 
+  /** Esc: closes the run window when it is open, else the menu. */
   toggleMenu(): void {
-    this.hud.toggleMenu();
+    if (this.hud.windowOpen) this.hud.toggleWindow();
+    else this.hud.toggleMenu();
+  }
+
+  toggleWindow(): void {
+    this.hud.toggleWindow();
   }
 
   /** Cycles your own hero's darkvision 0 -> 50% -> 100% -> 0 (the server announces it to the party). */
@@ -262,7 +303,8 @@ export class RunSession {
     const hiddenShots = this.shots.hidden(this.ents, this.interp.latest(), this.runInfo.you);
     this.shots.update(dt, now, { map: this.map, ents: this.ents, rtt: this.net.rtt, interpDelay: this.interp.delay }, (s, how) => this.view?.shotEnded(s, how));
     const own = this.ownHero(px, py, now);
-    const useHint = this.isAlive && !this.pred.charmed && !this.pred.noAct && !this.pred.sinking ? pickUseHint(this.ents.values(), this.runInfo.you, this.pred.state.x, this.pred.state.y) : null;
+    const useHint = this.isAlive && !this.pred.charmed && mayUse(this.pred) ? pickUseHint(this.ents.values(), this.runInfo.you, this.pred.state.x, this.pred.state.y, this.unwilling, this.useHeights()) : null;
+    this.hintLabel = useHint?.label ?? null;
     this.hud.setAsleep(this.isAlive && has(this.myEffects(), EFFECT.Sleep));
     // Dodge lines fade over 0.6 s; none while debug is off or the hero is dead. The session owns the array, so it prunes it.
     const dodges = this.debug.dodges;
@@ -285,6 +327,8 @@ export class RunSession {
           hiddenShots,
           useHint,
           ownCast: this.ownCast,
+          ownChannel: this.ownChannel,
+          reviveSide: this.isAlive && this.runInfo.abilities.some((a) => ABILITIES[a.id].shape === 'FallenAlly') ? this.ents.get(this.runInfo.you)?.side ?? SIDE.Friendly : undefined,
           dark: this.interp.drawnDark,
           debug: this.debug,
           cones: this.cones,
@@ -304,6 +348,8 @@ export class RunSession {
       cd1: this.pred.cd1,
       cd2: this.pred.cd2,
       ents: this.ents.size,
+      breathT: this.isAlive ? this.pred.state.breathT : 0,
+      breath: this.lastSnap?.me.breath,
       darkvision,
       wolf: this.runInfo.abilities[1].id === 'SummonWolf' ? this.hasOwnWolf() : null,
     });
@@ -325,16 +371,20 @@ export class RunSession {
     o.effects = this.myEffects();
     o.entangled = lookOf(this.lastSnap?.looks ?? [], this.runInfo.you, EFFECT.Entangled);
     o.dashing = this.pred.state.dashT > 0;
-    o.sinking = this.pred.sinking;
-    o.aimsAtPointer = this.isAlive && !this.pred.charmed && !this.pred.noTurn;
+    o.sinking = this.pred.falling;
+    o.waterT = this.pred.state.waterT;
+    o.mode = this.pred.mode;
+    const still = this.pred.noTurn || this.hud.windowOpen;
+    o.aimsAtPointer = this.isAlive && !this.pred.charmed && !still;
     o.aimFromX = this.pred.state.x;
     o.aimFromY = this.pred.state.y;
     if (this.isAlive && !this.pred.charmed) {
       // Petrified or asleep: the weapon keeps the facing from before the effect.
-      o.aim = this.pred.noTurn ? this.lastAim : this.aimInfo(this.lastInput.mx, this.lastInput.my).aim;
+      o.aim = still ? this.lastAim : this.aimInfo(this.lastInput.mx, this.lastInput.my).aim;
       const tLocal = now - this.localAnim.start;
       let anim = this.localAnim.anim;
-      const actionOver = anim === ANIM.Dash ? this.pred.state.dashT <= 0 : tLocal > 0.25;
+      // The ritual's channel lasts as long as the ritual runs.
+      const actionOver = anim === ANIM.Dash ? this.pred.state.dashT <= 0 : tLocal > 0.25 && !(anim === ANIM.Channel && this.pred.ritual);
       if (actionOver) anim = this.pred.speedMul > 0 && this.lastInput.held ? ANIM.Move : ANIM.Idle;
       o.anim = anim;
       o.animT = tLocal;
@@ -360,7 +410,17 @@ export class RunSession {
    * The aim at the pointer, and its distance (0 without one). Without a pointer the aim follows the movement
    * (`mx`, `my`), else it stays. Used by the step and by the drawn weapon.
    */
-  private aimInfo(mx: number, my: number, ground = false): { aim: number; dist: number } {
+  private aimInfo(mx: number, my: number, ground = false, slot: number | null = null): { aim: number; dist: number } {
+    // Shots and blasts aim at the axis of the creature under the pointer (#323); an arcing shot lands past its far edge.
+    const a = slot === null ? null : this.runInfo.abilities[slot];
+    const shape = a && ABILITIES[a.id].shape;
+    const fallen = shape === 'FallenAlly';
+    // The ritual aims at the axis of the fallen ally under the pointer (the server picks the body by the aim point).
+    const pick = shape === 'Projectile' || shape === 'Blast' || fallen ? this.view?.pointerPick(fallen ? (this.ents.get(this.runInfo.you)?.side ?? SIDE.Friendly) : undefined) ?? null : null;
+    if (a && pick) {
+      const r = aimAt(this.pred.state, pick);
+      return ABILITIES[a.id].arcs ? { aim: r.aim, dist: r.dist + pick.r + a.radius } : r;
+    }
     const wp = this.view?.pointerWorld(ground) ?? null;
     if (wp) return aimAt(this.pred.state, wp);
     return { aim: mx !== 0 || my !== 0 ? Math.atan2(my, mx) : this.lastAim, dist: 0 };
@@ -377,10 +437,14 @@ export class RunSession {
     const mx = charmed ? 0 : inp.mx;
     const my = charmed ? 0 : inp.my;
     // Falling, drowning or pushed heroes cannot attack (the server ignores it).
-    const free = !charmed && !this.hud.menuOpen && mayAct(this.pred);
-    const wantPrimary = inp.primary && free;
-    const wantSecondary = inp.secondary && free;
-    const act = inp.act && free;
+    const free = !charmed && !this.hud.menuOpen && !this.hud.windowOpen && mayAct(this.pred);
+    // A ritual runs: a primary press is ignored by the server, so it is neither predicted nor sent.
+    const wantPrimary = inp.primary && free && !this.pred.ritual;
+    // While the ritual runs only a new press counts: a held button must not break it (the server breaks on any secondary).
+    const newPress = inp.secondary && !this.heldSecondary;
+    this.heldSecondary = inp.secondary;
+    const wantSecondary = inp.secondary && free && (newPress || !this.pred.ritual);
+    const act = inp.act && !charmed && !this.hud.menuOpen && mayUse(this.pred);
 
     let primary: number | null = null;
     let secondary: number | null = null;
@@ -392,9 +456,9 @@ export class RunSession {
     const fires = [wantPrimary && slotReady(this.pred, 0) && usable[0], wantSecondary && slotReady(this.pred, 1) && usable[1]] as const;
     // The ability that fires decides the reading (the primary first): arcing shots read the true ground point, all else the shot height (#321).
     const slot = fires[0] ? 0 : fires[1] ? 1 : null;
-    const { aim: pointerAim, dist } = this.aimInfo(mx, my, slot !== null && ABILITIES[this.runInfo.abilities[slot].id].arcs);
+    const { aim: pointerAim, dist } = this.aimInfo(mx, my, slot !== null && ABILITIES[this.runInfo.abilities[slot].id].arcs, slot);
     // Petrified or asleep: the server keeps the old facing, so the client sends it too.
-    const aim = this.pred.noTurn ? this.lastAim : pointerAim;
+    const aim = this.pred.noTurn || this.hud.windowOpen ? this.lastAim : pointerAim;
     this.lastAim = aim;
     if (fires[0]) {
       const ids = this.reserveShots(0);
@@ -408,7 +472,8 @@ export class RunSession {
       if (used[1] === null) secondary = null;
       else if (ABILITIES[this.runInfo.abilities[1].id].shape === 'Dash') dash = [Math.cos(aim), Math.sin(aim)];
     }
-    const seq = this.pred.step(mx, my, dash, used);
+    const dive = inp.dive && !charmed && !this.pred.noAct;
+    const seq = this.pred.step(mx, my, dash, used, dive);
     const viewLag = this.net.rtt / 2 + this.interp.delay * 1000;
     this.net.send({
       t: 'Input',
@@ -422,7 +487,17 @@ export class RunSession {
       view_lag: Math.min(Math.round(viewLag), 65535),
       rtt: Math.min(Math.round(this.net.rtt), 65535),
       act,
+      dive,
     });
+  }
+
+  /** The heights the use reach measures with (#459): the hero's by its head, a sunken object's by its tile, a creature's by its movement mode (Under). */
+  private useHeights(): UseHeights {
+    const under = CONST.UNDER_DEPTH;
+    return {
+      me: this.pred.under ? under : 0,
+      of: (e) => ((FIGURES[e.kind] ? e.mode === MOVE_MODE.Under : onDeepWater(this.map, e.x, e.y)) ? under : 0),
+    };
   }
 
   /**
@@ -435,7 +510,8 @@ export class RunSession {
       // A closed chest is struck like the hidden mimic it may be. A flying dragon is out of reach,
       // and a calm animal is no melee foe (a grudging boar is sent Hostile).
       if (e.kind === KIND.Chest) {
-        if (e.anim === 0 && Math.hypot(e.x - x, e.y - y) - CONST.CHEST_RADIUS <= reach) return true;
+        // A sunken chest cannot be struck (#459).
+        if (e.anim === 0 && !onDeepWater(this.map, e.x, e.y) && Math.hypot(e.x - x, e.y - y) - CONST.CHEST_RADIUS <= reach) return true;
       } else if (e.id !== this.runInfo.you && meleeFoe(e) && Math.hypot(e.x - x, e.y - y) - (FIGURES[e.kind]?.baseR ?? 6) <= reach) return true;
     }
     return false;
@@ -499,6 +575,18 @@ export class RunSession {
       case 'Dash':
         anim = ANIM.Dash;
         break;
+      case 'FallenAlly': {
+        // A press during the ritual breaks it (the server does too).
+        if (this.pred.ritual) return this.pred.pressRitual(slot, a.windup);
+        const t = reviveTarget(this.ents.values(), x + Math.cos(aim) * dist, y + Math.sin(aim) * dist, this.ents.get(this.runInfo.you)?.side ?? SIDE.Friendly, a.radius, { x, y });
+        if (typeof t === 'string') {
+          this.hud.refuseRevive(slot, t);
+          return null;
+        }
+        this.localAnim = { anim: ANIM.Channel, start: now };
+        this.ownChannel = { len: a.windup, start: now };
+        return this.pred.pressRitual(slot, a.windup);
+      }
       case 'Ring':
       case 'SelfArea':
       case 'GroundArea':
@@ -563,8 +651,16 @@ export class RunSession {
       this.disabled = m.disabled;
       this.pred.setNumbers(m.speed, m.abilities, m.fallback);
       this.hud.setAbilities(m.abilities, m.disabled);
-    } else if (m.t === 'RunEnded') {
+    } else if (m.t === 'LiveSheet') this.hud.window.setInfo(m);
+    else if (m.t === 'Error') this.hud.window.error(m.msg);
+    else if (m.t === 'HeroWeapons') {
+      this.runInfo = { ...this.runInfo, players: this.runInfo.players.map((p) => (p.ent === m.ent ? { ...p, melee: m.melee, ranged: m.ranged } : p)) };
+      this.view?.heroWeapons(m.ent, m.melee, m.ranged);
+    } else if (m.t === 'Talk') this.hud.talk.show(m.view);
+    else if (m.t === 'Unwilling') this.unwilling.add(m.id);
+    else if (m.t === 'RunEnded') {
       this.ended = true;
+      this.hud.talk.show(null);
       this.hud.showEnd(m);
     }
   }
@@ -575,6 +671,11 @@ export class RunSession {
     this.pred.solids = predictedSolids(s);
     // The figure is drawn from the interpolated entity while charmed; when the charm ends the prediction blends in from there.
     const drawn = this.ents.get(this.runInfo.you);
+    // Revived: the inputs sent while dead were never applied, so the predictor starts again from the server's hero.
+    if (!this.isAlive && s.me.alive) {
+      this.pred.resetTo(s.me);
+      this.hud.message('You are back.');
+    }
     if (s.me.alive) this.pred.reconcile(s, drawn ? [drawn.x, drawn.y] : undefined);
     if (this.isAlive && !s.me.alive) this.hud.message('You have fallen. Q / E to watch your party.');
     this.isAlive = s.me.alive;
@@ -634,6 +735,9 @@ export class RunSession {
         break;
       case 'Msg':
         this.hud.message(ev.text, 'game');
+        break;
+      case 'Notice':
+        this.hud.message(ev.text, 'notice');
         break;
       case 'Coins':
         this.view?.event(ev, this.pred.state, this.serverOwn, dark);

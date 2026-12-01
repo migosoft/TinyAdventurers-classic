@@ -1,6 +1,7 @@
 pub mod cove;
 pub mod generate;
 pub mod stone;
+pub mod water;
 pub mod water_shapes;
 pub mod woodland;
 
@@ -9,14 +10,43 @@ use crate::math::Vec2;
 
 pub const TILE: f64 = 16.0;
 /// Speed multipliers on terrain (tuned in the balancing pass).
-pub const SHALLOW_SPEED: f64 = 0.7;
+pub const WADE_SPEED: f64 = 0.7;
 pub const LAVA_SPEED: f64 = 0.4;
 /// Lava burns heroes for this much every `LAVA_TICK` seconds (20/s).
 pub const LAVA_DAMAGE: f64 = 10.0;
 pub const LAVA_TICK: f64 = 0.5;
 /// Seconds from stepping into a chasm (or ending a dash over deep water) to death.
 pub const FALL_TIME: f64 = 0.7;
+/// Barrels only: how long a barrel takes to sink in deep water. A hero or monster drowns by breath (`BREATH`).
 pub const DROWN_TIME: f64 = 0.9;
+/// Seconds in deep water until the head is under (balancing pass).
+pub const HEAD_UNDER: f64 = 1.2;
+/// The wall height of every level, in sixteenths of a tile (#450).
+pub const WALL_TOP: u8 = 32;
+/// The wall height of the boss hall's ring: 12 tiles (#454).
+pub const HALL_WALL_TOP: u8 = 192;
+/// Total seconds in deep water before drowning, at baseline CON (balancing pass).
+pub const BREATH: f64 = 2.2;
+/// Change of that breath per CON point, through `factor` (balancing pass).
+pub const BREATH_PCT: f64 = 0.10;
+/// Swimming speed with the head above water (balancing pass).
+pub const SWIM_SPEED: f64 = WADE_SPEED;
+/// Speed with the head under water (balancing pass).
+pub const UNDER_SPEED: f64 = WADE_SPEED * 0.5;
+
+/// Seconds in deep water before a creature of this CON drowns (infinite when breathless or water-breathing).
+pub fn breath(con: i32, tr: crate::defs::races::Traits) -> f64 {
+    if tr.breathless || tr.water_breathing {
+        f64::INFINITY
+    } else {
+        BREATH * crate::defs::attributes::factor(con, BREATH_PCT)
+    }
+}
+
+/// Does this tile start the water clock of a walker (`water_t`)? Deep water, and not mid-dash; every creature, swimmer or not (what the water does to it is `water::water_state`). Mirrored by `drowningTile` in `client/src/sim/map.ts`.
+pub fn drowning_tile(t: u8, dashing: bool) -> bool {
+    !dashing && t == Tile::DeepWater as u8
+}
 
 /// Water, chasm or lava.
 pub fn is_terrain(t: u8) -> bool {
@@ -66,6 +96,8 @@ pub enum Blocker {
 pub enum Mover {
     Hero,
     Enemy,
+    /// A walker that can enter deep water but must not stop in it (monsters that may swim for a while).
+    Breathless,
     /// Imps, chorts, summoners and the demon boss: lava does not stop them.
     Demon,
     /// A hero mid-dash: jumps deep water, chasms and lava.
@@ -73,6 +105,25 @@ pub enum Mover {
     /// Ghosts and shades (the phasing trait): drift through walls and solid objects and float over
     /// terrain. Only Void and the edge of the map stop them; they may not rest inside a wall (`can_stop`).
     Incorporeal,
+    /// A creature that swims (`swim` or `unhindered`): deep water is passable and a resting place; chasm and lava still block.
+    Swimmer,
+}
+
+impl Mover {
+    /// The mover of a monster: its traits decide (a phantom floats, a breathless one wades), then its lava-walking.
+    pub fn of_creature(traits: crate::defs::races::Traits, demon: bool) -> Mover {
+        if traits.phasing {
+            Mover::Incorporeal
+        } else if traits.swim || traits.unhindered {
+            Mover::Swimmer
+        } else if traits.breathless {
+            Mover::Breathless
+        } else if demon {
+            Mover::Demon
+        } else {
+            Mover::Enemy
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -82,11 +133,30 @@ pub struct Map {
     pub tiles: Vec<u8>,
     /// Counts the tiles changed by `set`: a cache of something derived from the tiles (a view, wall edges) is current while it matches.
     pub rev: u32,
+    /// The height of every cell's wall in sixteenths of a tile (#450): 0 = no wall. Set once at the level's build; the simulation never reads it.
+    pub wall_top: Vec<u8>,
 }
 
 impl Map {
     pub fn new(w: i32, h: i32) -> Self {
-        Map { w, h, tiles: vec![Tile::Void as u8; (w * h) as usize], rev: 0 }
+        Map { w, h, tiles: vec![Tile::Void as u8; (w * h) as usize], rev: 0, wall_top: vec![0; (w * h) as usize] }
+    }
+    /// Wall and Void cells get the level's wall height, every other cell 0.
+    pub fn fill_wall_tops(&mut self, top: u8) {
+        self.wall_top = self.tiles.iter().map(|&t| if t == Tile::Wall as u8 || t == Tile::Void as u8 { top } else { 0 }).collect();
+    }
+    /// Raises the walls within 1 cell of `hall`, and the void within 4, to `top` (#454).
+    pub fn raise_hall(&mut self, hall: &Rect, top: u8) {
+        for y in 0..self.h {
+            for x in 0..self.w {
+                let d = (hall.x - x).max(0).max(x - (hall.x + hall.w - 1)).max((hall.y - y).max(0).max(y - (hall.y + hall.h - 1)));
+                let i = (y * self.w + x) as usize;
+                let t = self.tiles[i];
+                if (t == Tile::Wall as u8 && d <= 1) || (t == Tile::Void as u8 && d <= 4) {
+                    self.wall_top[i] = top;
+                }
+            }
+        }
     }
     pub fn in_bounds(&self, x: i32, y: i32) -> bool {
         x >= 0 && y >= 0 && x < self.w && y < self.h
@@ -138,11 +208,12 @@ impl Map {
         }
         Map::terrain_blocks(self.get(x, y), mover)
     }
-    /// The movement rules for terrain: the terrain a walker of this kind cannot enter. A hero is blocked only by deep water (a chasm is deadly to it but not blocked); monsters are blocked by what would kill or hurt them.
+    /// The movement rules for terrain: the terrain a walker of this kind cannot enter. A hero is blocked by no terrain (a chasm or deep water is deadly to it but not blocked); monsters are blocked by what would kill or hurt them.
     pub fn terrain_blocks(t: u8, mover: Mover) -> bool {
         match mover {
             Mover::Dash | Mover::Incorporeal => false,
-            Mover::Hero => t == Tile::DeepWater as u8,
+            Mover::Hero => false,
+            Mover::Breathless | Mover::Swimmer => t == Tile::Chasm as u8 || t == Tile::Lava as u8,
             Mover::Demon => t == Tile::DeepWater as u8 || t == Tile::Chasm as u8,
             Mover::Enemy => t == Tile::DeepWater as u8 || t == Tile::Chasm as u8 || t == Tile::Lava as u8,
         }
@@ -155,6 +226,9 @@ impl Map {
             // Whatever a dash may cross is passable for a phaser too, so a solid tile added later
             // (columns) is passed but never a resting place.
             return !self.blocks(x, y, Mover::Dash) && self.get(x, y) != Tile::Void as u8;
+        }
+        if mover == Mover::Breathless && self.get(x, y) == Tile::DeepWater as u8 {
+            return false;
         }
         !self.blocks(x, y, mover)
     }
@@ -175,13 +249,11 @@ impl Map {
         let (x, y) = Map::tile_of(p);
         self.get(x, y)
     }
-    /// Walking speed multiplier on this tile (a dash and a phantom ignore terrain).
+    /// Walking speed multiplier of the ground itself: lava only (a dash and a phantom ignore terrain). The water's is `water::water_speed`, by the creature's traits.
     pub fn speed_factor(&self, p: Vec2, mover: Mover) -> f64 {
         let t = self.tile_at(p);
         if mover == Mover::Dash || mover == Mover::Incorporeal {
             1.0
-        } else if t == Tile::ShallowWater as u8 {
-            SHALLOW_SPEED
         } else if t == Tile::Lava as u8 && mover != Mover::Demon {
             LAVA_SPEED
         } else {
@@ -397,6 +469,47 @@ impl Dungeon {
 mod tests {
     use super::*;
 
+    #[test]
+    fn fill_wall_tops_follows_the_tiles() {
+        let mut m = Map::new(3, 1);
+        m.tiles = vec![Tile::Wall as u8, Tile::Floor as u8, Tile::Void as u8];
+        m.fill_wall_tops(48);
+        assert_eq!(m.wall_top, [48, 0, 48]);
+    }
+
+    #[test]
+    fn raise_hall_lifts_the_ring_and_the_filler() {
+        // A 5x5 hall at (10,10); a corridor leaving east at y=12 through a door at x=15; one wall inside the hall.
+        let mut m = Map::new(40, 30);
+        for y in 0..30 {
+            for x in 0..40 {
+                let near = x >= 9 && x <= 15 && y >= 9 && y <= 15;
+                m.set(x, y, if near { Tile::Wall } else { Tile::Void });
+            }
+        }
+        for y in 10..15 {
+            for x in 10..15 {
+                m.set(x, y, Tile::Floor);
+            }
+        }
+        m.set(12, 12, Tile::Wall);
+        m.set(15, 12, Tile::DoorOpen);
+        for x in 16..30 {
+            m.set(x, 12, Tile::Floor);
+            m.set(x, 11, Tile::Wall);
+            m.set(x, 13, Tile::Wall);
+        }
+        m.fill_wall_tops(WALL_TOP);
+        m.raise_hall(&Rect { x: 10, y: 10, w: 5, h: 5 }, HALL_WALL_TOP);
+        let top = |x: i32, y: i32| m.wall_top[(y * m.w + x) as usize];
+        assert_eq!((top(9, 9), top(9, 12), top(14, 15), top(12, 12)), (192, 192, 192, 192));
+        assert_eq!((top(15, 12), top(12, 11), top(16, 12)), (0, 0, 0));
+        // Void at distance 2..4 is raised, at 5 it is not.
+        assert_eq!((top(8, 12), top(6, 12), top(10, 6), top(5, 12), top(10, 5)), (192, 192, 192, 32, 32));
+        // The corridor's walls at distance 2..4 stay low.
+        assert_eq!((top(17, 11), top(18, 13), top(19, 11)), (32, 32, 32));
+    }
+
     /// Every `Tile`. `Tile` has no list of its own: the match stops compiling when a variant is added, and the
     /// array must then get it too, so no test using this list can skip the new tile.
     fn all_tiles() -> [Tile; 13] {
@@ -436,6 +549,37 @@ mod tests {
         assert!(!m.can_stop(1, 1, Mover::Incorporeal), "a ghost may not rest in the trunk");
         assert!(!m.safe(1, 1));
         assert!(!is_terrain(Tile::Trunk as u8));
+    }
+
+    #[test]
+    fn swimmer_may_rest_in_deep_water() {
+        let mut m = Map::new(4, 1);
+        for (x, t) in [Tile::Floor, Tile::DeepWater, Tile::Chasm, Tile::Lava].into_iter().enumerate() {
+            m.set(x as i32, 0, t);
+        }
+        assert!(!m.blocks(1, 0, Mover::Swimmer) && m.can_stop(1, 0, Mover::Swimmer));
+        assert!(m.blocks(2, 0, Mover::Swimmer) && m.blocks(3, 0, Mover::Swimmer));
+        let tr = |swim, unhindered| crate::defs::races::Traits { swim, unhindered, ..Default::default() };
+        assert_eq!(Mover::of_creature(tr(true, false), false), Mover::Swimmer);
+        assert_eq!(Mover::of_creature(tr(false, true), false), Mover::Swimmer);
+        assert_eq!(Mover::of_creature(tr(false, false), false), Mover::Enemy);
+    }
+
+    #[test]
+    fn breathless_swims_through_deep_water_but_never_rests_in_it() {
+        let mut m = Map::new(5, 1);
+        for (x, t) in [Tile::Floor, Tile::DeepWater, Tile::Chasm, Tile::Lava, Tile::ShallowWater].into_iter().enumerate() {
+            m.set(x as i32, 0, t);
+        }
+        assert!(!m.blocks(1, 0, Mover::Breathless) && !m.can_stop(1, 0, Mover::Breathless));
+        assert!(m.blocks(2, 0, Mover::Breathless) && m.blocks(3, 0, Mover::Breathless));
+        assert!(m.can_stop(4, 0, Mover::Breathless));
+        for mover in [Mover::Breathless, Mover::Hero, Mover::Enemy, Mover::Demon] {
+            assert_eq!(m.speed_factor(Map::center_of(1, 0), mover), 1.0, "the water's speed is `water_speed`'s: {mover:?}");
+        }
+        for t in 0..=Tile::Lava as u8 {
+            assert!(!Map::terrain_blocks(t, Mover::Hero), "a hero is blocked by no terrain: {t}");
+        }
     }
 
     #[test]

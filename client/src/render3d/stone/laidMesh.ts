@@ -7,13 +7,13 @@
 // that plane in tiles: a floor's height is y (never above 0), a wall's is how far it stands out of the cell's edge (never above 0 either).
 import type { TileMap } from '../../sim/map';
 import { inDipMesh } from '../dips/shape';
-import { WALL_H, heightAt } from '../heights';
-import { COURSES, LEVEL_STEP, floorBlockAt, slabOf, wallBlockAt, type Block } from './blocks';
-import { FACE_H, FACE_W } from './format';
+import { heightAt } from '../heights';
+import { coursesOf, LEVEL_STEP, floorBlockAt, slabOf, wallBlockAt, type Block } from './blocks';
+import { FACE_W } from './format';
 import { CHUNK, KIND, SIDE_STEP } from './grid';
 import { STONE_PX, rockWall, type StoneField } from './field';
 import { onPiece, piecesOf, type Marks } from './place';
-import type { Face, SheetPlan } from './plan';
+import { columnPx, slotZ, type Face, type SheetPlan } from './plan';
 
 export type Vec3 = [number, number, number];
 /** A vertex: position, the three sheet coordinates, and the offset to where light and sight are read. */
@@ -332,12 +332,13 @@ export function faceOf(c: Laid, x: number, z: number, s: number): FaceShape | nu
   const h = heightAt(c.map, x, z), hn = heightAt(c.map, x + SIDE_STEP[s][0], z + SIDE_STEP[s][1]);
   fs = null;
   if (h > 0 && hn < h) {
-    const face: Face = { x, z, side: s as 0 | 1 | 2 | 3 }, U0 = (s < 2 ? x : z) * STONE_PX, V0 = (WALL_H - h) * STONE_PX, V1 = (WALL_H - hn) * STONE_PX;
+    const face: Face = { x, z, side: s as 0 | 1 | 2 | 3 }, U0 = (s < 2 ? x : z) * STONE_PX, V0 = 0, V1 = (h - hn) * STONE_PX;
     fs = { face, h, hn, rock: rockWall(c.f, c.map, x, z), surfs: [] };
-    courses: for (let k = 0; !fs.rock && k + 1 < COURSES.length; k++) {
-      if (COURSES[k + 1] <= V0 || COURSES[k] >= V1) continue;
+    const cs = coursesOf(columnPx(c.map, face));
+    courses: for (let k = 0; !fs.rock && k + 1 < cs.length; k++) {
+      if (cs[k + 1] <= V0 || cs[k] >= V1) continue;
       for (let u = U0; u < U0 + STONE_PX;) {
-        const b = wallBlockAt(c.f, c.map, face, u, COURSES[k]);
+        const b = wallBlockAt(c.f, c.map, face, u, cs[k]);
         if (!b) { fs.rock = true; fs.surfs = []; break courses; }
         fs.surfs.push({ u0: Math.max(b.u0, U0), v0: Math.max(b.v0, V0), u1: Math.min(b.u1, U0 + STONE_PX), v1: Math.min(b.v1, V1), p: wallPlane(c, face, b) });
         u = b.u1;
@@ -356,7 +357,7 @@ const surfAt = (fs: FaceShape, u: number, v: number): Surf | null => fs.surfs.fi
  */
 export function laidFace(c: Laid, fs: FaceShape, out: Out): void {
   const { x, z, side: s } = fs.face, [dx, dz] = SIDE_STEP[s], U0 = (s < 2 ? x : z) * STONE_PX, U1 = U0 + STONE_PX;
-  const V0 = (WALL_H - fs.h) * STONE_PX, V1 = (WALL_H - fs.hn) * STONE_PX, slot = c.plan.slotOf(fs.face);
+  const V0 = 0, V1 = (fs.h - fs.hn) * STONE_PX, slot = c.plan.slotOf(fs.face);
   /** The plane of the cell's edge the face looks out of. */
   const edge = (s < 2 ? z : x) + (s === 0 || s === 2 ? 1 : 0);
   const sp: Space = {
@@ -366,18 +367,18 @@ export function laidFace(c: Laid, fs: FaceShape, out: Out): void {
       if (v >= V1) return OUT;
       if (u >= U0 && u < U1) return surfAt(fs, u, v);
       const d = u < U0 ? -1 : 1, bx = s < 2 ? x + d : x, bz = s < 2 ? z : z + d, g = faceOf(c, bx, bz, s);
-      if (g) return g.rock ? OUT : surfAt(g, u, v) ?? OUT;
+      if (g) return g.rock || g.h !== fs.h ? OUT : surfAt(g, u, v) ?? OUT;
       return heightAt(c.map, bx, bz) < fs.h ? null : OUT; // an outer corner (its stones lie in the edge), or the wall goes on without a face
     },
     corner(u, v, h, su, sv, skirt) {
-      const y = WALL_H - v / STONE_PX, pos: Vec3 = s < 2 ? [u / STONE_PX, y, edge + dz * h] : [edge + dx * h, y, u / STONE_PX];
+      const y = fs.h - v / STONE_PX, pos: Vec3 = s < 2 ? [u / STONE_PX, y, edge + dz * h] : [edge + dx * h, y, u / STONE_PX];
       const reach = -h + (skirt ? SKIRT_PUSH : 0), push: [number, number] = [dx * reach, dz * reach];
       if (skirt) {
         // both wall planes read the block's own px, whichever way the skirt faces
-        const own: Vec3 = [slot.u + Math.min(FACE_W, Math.max(0, su - U0)), slot.v + Math.min(FACE_H, Math.max(0, sv)), slot.layer];
+        const own: Vec3 = [slot.u + Math.min(FACE_W, Math.max(0, su - U0)), slot.v + Math.min(slot.h, Math.max(0, sv)), slotZ(slot)];
         return { p: pos, sheet: NONE, a: own, b: own, push };
       }
-      const own: Vec3 = [slot.u + u - U0, slot.v + v, slot.layer];
+      const own: Vec3 = [slot.u + u - U0, slot.v + v, slotZ(slot)];
       return { p: pos, sheet: [(pos[0] - c.x0) * STONE_PX, (pos[2] - c.z0) * STONE_PX, c.layer], a: s < 2 ? own : NONE, b: s < 2 ? NONE : own, push };
     },
     dir: (du, dv, dh) => (s < 2 ? [du + dx * dh, -dv, dz * dh] : [dx * dh, -dv, du + dz * dh]),

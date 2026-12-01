@@ -5,7 +5,9 @@
 import { LIGHT_KIND } from '../../generated/defs';
 import type { LightField, StaticLight } from '../../game/light';
 import { HEIGHT_RANGE, beamShape, cloudAt, hash01, lookFor, rayGlow, rayShapes, sunLook, type SunLook } from '../../game/sunmath';
+import type { TileMap } from '../../sim/map';
 import { CHASM_BED } from '../dips/shape';
+import { heightAt } from '../heights';
 import { lightRgb } from '../lights';
 import type { Footprint } from '../lights';
 import { PITCH_MIN } from '../params';
@@ -34,7 +36,7 @@ export interface Crack {
   /** The patch centre on the floor (the light's tile centre), tiles. */
   fx: number;
   fz: number;
-  /** The ceiling height: look.height (5..7). */
+  /** The ceiling height: max(look.height (5..7), the crack's own cell height + 1). */
   ceil: number;
   /** Unit vector toward the sun: normalize(look.dir * look.slant / look.height, 1, CRACK_Z_TILT). */
   dir: [number, number, number];
@@ -59,8 +61,8 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** The crack of static light `l` at time `t` (s), with `base` as the sun look (slant, direction, cloud gap). */
-export function crackOf(l: StaticLight, base: SunLook, t: number): Crack {
+/** The crack of static light `l` at time `t` (s), with `base` as the sun look (slant, direction, cloud gap). `top` is the height (tiles) of the crack's own cell: the ceiling stays above it, the sun's direction does not change (#450). */
+export function crackOf(l: StaticLight, base: SunLook, t: number, top: number): Crack {
   const look = lookFor(l.id, base);
   const cloud = cloudAt(l.id, t, look);
   const len = Math.hypot((look.dir * look.slant) / look.height, 1, CRACK_Z_TILT);
@@ -78,7 +80,7 @@ export function crackOf(l: StaticLight, base: SunLook, t: number): Crack {
     id: l.id,
     fx: l.x + 0.5,
     fz: l.y + 0.5,
-    ceil: look.height,
+    ceil: Math.max(look.height, top + 1),
     dir: [(look.dir * look.slant) / look.height / len, 1 / len, CRACK_Z_TILT / len],
     rx,
     rz: rx * RZ_SHARE,
@@ -89,6 +91,11 @@ export function crackOf(l: StaticLight, base: SunLook, t: number): Crack {
     rays,
     wave: hash01(l.id, 0, 31) * 2 * Math.PI,
   };
+}
+
+/** The cracks of the selected lights, each with the height of its own cell (#454): a camera-dependent top would make the ceilings pop as the view pans. */
+export function cracksOf(map: TileMap, lights: readonly StaticLight[], base: SunLook, t: number): Crack[] {
+  return lights.map((l) => crackOf(l, base, t, heightAt(map, l.x, l.y)));
 }
 
 /**
@@ -129,14 +136,16 @@ export function crackMask(c: Crack, x: number, y: number, z: number): number {
  * tallest shaft's reach along the flattest view (`HEIGHT_RANGE[1] / tan(PITCH_MIN)`: the march from a bottom-edge pixel meets a shaft that far
  * beyond the footprint) plus a tile, so no shaft pops in at the screen edge. `base` is the page's own look (default the run's).
  */
-export function selectCracks(field: LightField, fp: Footprint, mask: SightMask | null, cap: number, base: SunLook = sunLook): StaticLight[] {
-  const reach = HEIGHT_RANGE[1] / Math.tan((PITCH_MIN * Math.PI) / 180);
+export function selectCracks(field: LightField, fp: Footprint, mask: SightMask | null, cap: number, base: SunLook = sunLook, top: number):StaticLight[] {
+  // the crack's ceiling is at most max(look.height, top + 1) (`crackOf`, with its own cell's height; `top` bounds it): the shaft and its slant reach that high
+  const reach = Math.max(HEIGHT_RANGE[1], top + 1) / Math.tan((PITCH_MIN * Math.PI) / 180);
   const mx = (fp.x0 + fp.x1) / 2;
   const mz = (fp.z0 + fp.z1) / 2;
   const scored: { l: StaticLight; d: number }[] = [];
   for (const l of field.lights.values()) {
     if (l.kind !== LIGHT_KIND.Daylight || !l.on) continue;
-    const m = Math.abs(lookFor(l.id, base).slant) + reach + 1;
+    const look = lookFor(l.id, base);
+    const m = (Math.abs(look.slant) * Math.max(look.height, top + 1)) / look.height + reach + 1;
     const cx = l.x + 0.5, cz = l.y + 0.5;
     if (cx < fp.x0 - m || cx > fp.x1 + m || cz < fp.z0 - m || cz > fp.z1 + m) continue;
     if (mask && hiddenAt(mask, cx, cz)) continue;

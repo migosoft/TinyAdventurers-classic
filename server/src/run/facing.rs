@@ -13,7 +13,7 @@ use crate::sheet::ResolvedAbility;
 use crate::defs::races::{BODY_TURN, HEAD_TURN, OFF_FACING_FULL, OFF_FACING_MIN, STARTLE};
 use crate::dungeon::{Mover, TILE};
 use crate::math::{angle_diff, Vec2};
-use rand::Rng;
+use rand::RngExt;
 use std::f64::consts::{PI, TAU};
 
 /// Seconds between idle looks and how long one lasts (min, max; `run.rng`), and how far of the neck they reach.
@@ -277,7 +277,7 @@ fn glance_wishes(m: &mut Monster, dt: f64) -> bool {
 /// ability that needs no facing, half the arc for a wide swing, else `ATTACK_FACING`.
 pub fn gate(a: &ResolvedAbility) -> Option<f64> {
     match ab::def(a.id).shape {
-        Shape::Ring | Shape::SelfArea | Shape::Buff | Shape::Summon => None,
+        Shape::Ring | Shape::SelfArea | Shape::Buff | Shape::Summon | Shape::FallenAlly => None,
         Shape::Swing => Some(ATTACK_FACING.max(a.arc / 2.0)),
         Shape::Projectile | Shape::Blast | Shape::Dash | Shape::GroundArea | Shape::Breath | Shape::Gaze => Some(ATTACK_FACING),
     }
@@ -349,8 +349,8 @@ pub fn idle_look(run: &mut Run, mi: usize, dt: f64) {
     }
     ai.idle_look_t -= dt;
     if ai.idle_look_t <= 0.0 {
-        let rel = run.rng.gen_range(-IDLE_LOOK_SPAN..IDLE_LOOK_SPAN) * neck;
-        let (every, long) = (run.rng.gen_range(IDLE_LOOK_EVERY.0..IDLE_LOOK_EVERY.1), run.rng.gen_range(IDLE_LOOK_FOR.0..IDLE_LOOK_FOR.1));
+        let rel = run.rng.random_range(-IDLE_LOOK_SPAN..IDLE_LOOK_SPAN) * neck;
+        let (every, long) = (run.rng.random_range(IDLE_LOOK_EVERY.0..IDLE_LOOK_EVERY.1), run.rng.random_range(IDLE_LOOK_FOR.0..IDLE_LOOK_FOR.1));
         let ai = &mut run.monsters[mi].ai;
         ai.idle_look = Some((rel, long));
         ai.idle_look_t = every;
@@ -378,7 +378,7 @@ pub fn spawn_facing(run: &Run, pos: Vec2, pick: f64) -> f64 {
 /// Faces creature `id`, just placed by the level, along its longest free line; that is its home facing too.
 pub fn place(run: &mut Run, id: u32) {
     let Some(mi) = run.monster_idx(id) else { return };
-    let pick = run.rng.gen::<f64>();
+    let pick = run.rng.random::<f64>();
     let a = spawn_facing(run, run.monsters[mi].pos, pick);
     run.monsters[mi].aim = a;
     run.monsters[mi].ai.home_aim = a;
@@ -1030,7 +1030,7 @@ mod tests {
 
     #[test]
     fn a_melee_hit_points_away_from_the_attacker() {
-        let (mut run, mi) = duel(14.0);
+        let (mut run, _mi) = duel(14.0);
         let hp = run.players[0].hp;
         for _ in 0..90 {
             run.step();
@@ -1049,7 +1049,8 @@ mod tests {
         let (mut run, mi) = arena(EnemyType::OrcArcher);
         run.monsters[mi].ai.cd = 0.0;
         let hp = run.players[0].hp;
-        for _ in 0..(5.0 / DT) as usize {
+        // Long enough for several shots: each lands scattered by the run's rng, so one may miss.
+        for _ in 0..(20.0 / DT) as usize {
             run.step();
             if run.players[0].hp < hp {
                 break;

@@ -5,7 +5,7 @@
 // its switches (dust, smoke, embers, haze, drips, stir, draft) and `respawn` are the params, the panel shows Stir and Draft.
 // The pool's water (#345) is the run's too (`Water3d`, ripples only: the drips that land ring it); `window.__r3d.ripples` is the live count.
 // WASD pans a free camera.
-import { ANIM, CONST, KIND, LIGHT_KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, KIND, LIGHT_KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import type { MovingLight } from '../generated/MovingLight';
 import { LightField } from '../game/light';
 import { DEFAULT_HAZE } from '../game/sightField';
@@ -26,7 +26,7 @@ import { galleryFrame, galleryInit } from './galleryStage';
 import { MOVE_KEYS, type Host, type Stage, type StageCtx } from './host';
 import { parseLights } from './lightsStage';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient, stoneClear } from './light';
-import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, movingCands, selectCasters, selectLights, staticCands, torchOf } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, viewTop, movingCands, selectCasters, selectLights, staticCands, torchOf } from './lights';
 import { MIST } from './mist';
 import { seenOpeners } from './openers';
 import { reflects, shimmers, type R3dParams } from './params';
@@ -65,7 +65,7 @@ const STILL_KIND: Record<string, number | undefined> = {
 
 const ent = (id: number, kind: number, x: number, y: number, o: Partial<EntState> = {}): EntState => ({
   id, kind, x, y, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0,
-  side: kind === KIND.Knight || kind === KIND.ElvenRanger || kind === KIND.Wizard ? SIDE.Friendly : SIDE.Neutral, entangled: 0, ...o,
+  side: kind === KIND.Knight || kind === KIND.ElvenRanger || kind === KIND.Wizard ? SIDE.Friendly : SIDE.Neutral, entangled: 0, mode: MOVE_MODE.Ground, ...o,
 });
 
 /** True when the knight faces west: its last horizontal heading (the straights going north and south keep it). */
@@ -150,9 +150,9 @@ export function createMoodStage(assets: Assets, p: R3dParams, search: string, ho
     movers.length = 0;
     tracker.begin(dt);
     const add = (m: AirMover | null): void => { if (m) movers.push(m); };
-    add(tracker.track(1, st.walker.x, st.walker.y - KNIGHT_LIFT, KNIGHT_R, false, 0));
-    if (st.arrow) add(tracker.track(2, st.arrow.x, st.arrow.y, arrowAir.r, true, arrowAir.heat));
-    if (st.fireball) add(tracker.track(3, st.fireball.x, st.fireball.y, fireAir.r, true, fireAir.heat));
+    add(tracker.track(1, st.walker.x, st.walker.y - KNIGHT_LIFT, KNIGHT_R, false, 0, 0, MOVE_MODE.Ground));
+    if (st.arrow) add(tracker.track(2, st.arrow.x, st.arrow.y, arrowAir.r, true, arrowAir.heat, 0, MOVE_MODE.Float));
+    if (st.fireball) add(tracker.track(3, st.fireball.x, st.fireball.y, fireAir.r, true, fireAir.heat, 0, MOVE_MODE.Float));
     return movers;
   };
   world.taken = { lights: [...field.lights.values()], spawn: { x: map.w / 2, z: map.h / 2 } };
@@ -196,7 +196,7 @@ export function createMoodStage(assets: Assets, p: R3dParams, search: string, ho
       let inView = 0;
       if (game) {
         const cands = [...staticCands(field, t), ...movingCands(moving, [], () => null, t)];
-        const sel = selectLights(cands, lightView(fp, cam), viewer, Math.min(LIGHT_CAP, c.params.lcap));
+        const sel = selectLights(cands, lightView(fp, cam, viewTop(map, fp, cam)), viewer, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
       }

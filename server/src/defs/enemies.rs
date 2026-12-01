@@ -38,7 +38,7 @@ pub enum EnemyType {
     Shade,
     /// A soldier who can join the party (#149): never placed by level generation, only by the start room.
     Knight,
-    /// Wildlife (#227): runs from whoever hit it. Spawned in the nymph's cove.
+    /// Wildlife (#227): runs from whoever hit it. Lives in the woodland.
     Bunny,
     /// Wildlife (#227): runs from whoever hit it; the spotted deer.
     Deer,
@@ -443,7 +443,7 @@ pub fn haunt_for(boss: BossId) -> Option<EnemyType> {
     }
 }
 
-/// Demon types walk through lava unharmed (the demon boss too, see `levels::boss::spawn`).
+/// Demon types walk through lava unharmed (the demon boss too, see `levels::boss::appear`).
 pub fn is_demon(t: EnemyType) -> bool {
     matches!(t, EnemyType::Imp | EnemyType::Chort | EnemyType::Summoner | EnemyType::SummonedImp)
 }
@@ -465,8 +465,6 @@ pub const MIMIC_HOP_CYCLE: f64 = 0.6;
 pub const MIMIC_HOP_AIR: (f64, f64) = (0.2, 0.7);
 /// After the reveal the mimic does nothing for this long (the lid flies open).
 pub const MIMIC_WAKE_T: f64 = 0.6;
-/// A player this close (center distance, px) opens a chest or wakes a mimic.
-pub const CHEST_TOUCH: f64 = 12.0;
 
 /// HP at CON 10: `hp` minus `CON_HP` per point of the kind's own CON modifier.
 pub fn base_hp(t: EnemyType) -> f64 {

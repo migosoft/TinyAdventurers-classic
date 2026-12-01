@@ -52,6 +52,8 @@ pub struct Progress {
     pub equipment: Equipment,
     pub inventory: Vec<ItemId>,
     pub loadout: Loadout,
+    /// The key of the last run banked on this character (0: none): a retried bank of the same run is a no-op (#464).
+    pub last_run: u64,
 }
 
 /// One change to a character, as the server applies it.
@@ -74,6 +76,37 @@ impl Change {
     pub fn is_debug(&self) -> bool {
         matches!(self, Change::GrantItem(_) | Change::FreeAttr(_) | Change::FreeNode(_) | Change::FreeRespec)
     }
+}
+
+/// Moves an item from `inventory` into `slot` of `build` (the slot's old item goes back), or, with
+/// `None`, the slot's item into `inventory`. Shared by the sheet (`Progress::equip`) and a run's backpack.
+pub fn move_item(class: ClassId, build: &mut Build, inventory: &mut Vec<ItemId>, slot: EquipSlot, item: Option<ItemId>) -> Result<(), &'static str> {
+    if let Some(item) = item {
+        let Some(at) = inventory.iter().position(|&i| i == item) else {
+            return Err("That item is not in your inventory.");
+        };
+        // The requirement counts the other usable items, not the one this replaces (#196).
+        let mut others = build.clone();
+        others.equipment.set(slot, None);
+        check_equip(class, &profs(class, &build.nodes), slot, item, &sources_with_items(class, &others).total()).map_err(equip_message)?;
+        inventory.remove(at);
+    }
+    if let Some(old) = build.equipment.get(slot) {
+        inventory.push(old);
+    }
+    build.equipment.set(slot, item);
+    Ok(())
+}
+
+/// A hero's items at the end of a run: what is worn, the backpack, and what the run found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunItems {
+    /// What the hero wore and carried when the run began.
+    pub start_equipment: Equipment,
+    pub start_inventory: Vec<ItemId>,
+    pub equipment: Equipment,
+    pub inventory: Vec<ItemId>,
+    pub found: Vec<ItemId>,
 }
 
 pub fn equip_message(e: EquipError) -> &'static str {
@@ -164,6 +197,7 @@ impl Progress {
             equipment: Equipment::starter(class),
             inventory: Vec::new(),
             loadout: Loadout::start(class),
+            last_run: 0,
         }
     }
 
@@ -182,7 +216,8 @@ impl Progress {
             tracing::error!("unreadable progress document: a number field is not a number");
             return Progress::new(class);
         };
-        let mut p = Progress { rev, xp, total_xp, coins, ..Progress::new(class) };
+        let last_run = uint::<u64>(obj, "last_run").unwrap_or(0);
+        let mut p = Progress { rev, xp, total_xp, coins, last_run, ..Progress::new(class) };
         if version < 2 {
             p.xp = p.xp.saturating_add(v1_refund(&value));
             return p;
@@ -309,21 +344,45 @@ impl Progress {
     /// Moves an item from the inventory into `slot` (the slot's old item goes back), or,
     /// with `None`, the slot's item into the inventory.
     pub fn equip(&mut self, class: ClassId, slot: EquipSlot, item: Option<ItemId>) -> Result<(), &'static str> {
-        if let Some(item) = item {
-            let Some(at) = self.inventory.iter().position(|&i| i == item) else {
-                return Err("That item is not in your inventory.");
-            };
-            // The requirement counts the other usable items, not the one this replaces (#196).
-            let mut others = self.build(class);
-            others.equipment.set(slot, None);
-            check_equip(class, &profs(class, &self.nodes), slot, item, &sources_with_items(class, &others).total()).map_err(equip_message)?;
-            self.inventory.remove(at);
-        }
-        if let Some(old) = self.equipment.get(slot) {
-            self.inventory.push(old);
-        }
-        self.equipment.set(slot, item);
+        let mut build = self.build(class);
+        move_item(class, &mut build, &mut self.inventory, slot, item)?;
+        self.equipment = build.equipment;
         Ok(())
+    }
+
+    /// Banks a run's items, in this order: (a) the saved items already equal the run's final ones (a
+    /// retried bank): nothing changes; (b) the saved items still equal the run's start and the final
+    /// ones hold exactly start + finds: the run's equipment and backpack replace them; (c) otherwise
+    /// (the lobby changed them after the run began, or a debug override) only the finds are appended.
+    /// Returns false only for (c).
+    pub fn bank_items(&mut self, items: &RunItems) -> bool {
+        let multiset = |eq: &Equipment, inv: &[ItemId]| {
+            let mut v: Vec<ItemId> = EquipSlot::ALL.iter().filter_map(|&s| eq.get(s)).chain(inv.iter().copied()).collect();
+            v.sort();
+            v
+        };
+        // Exact, not as multisets: moving an item between a slot and the backpack keeps the multiset.
+        if self.equipment == items.equipment && self.inventory == items.inventory {
+            return true;
+        }
+        let fin = multiset(&items.equipment, &items.inventory);
+        let mut expected = multiset(&items.start_equipment, &items.start_inventory);
+        expected.extend(&items.found);
+        expected.sort();
+        let unchanged = self.equipment == items.start_equipment && self.inventory == items.start_inventory;
+        if unchanged && expected == fin {
+            self.equipment = items.equipment;
+            self.inventory = items.inventory.clone();
+            true
+        } else {
+            self.inventory.extend(&items.found);
+            false
+        }
+    }
+
+    /// Whether the saved items still equal what the run started with.
+    pub fn items_are_at(&self, items: &RunItems) -> bool {
+        self.equipment == items.start_equipment && self.inventory == items.start_inventory
     }
 
     /// Stores any pick whose ability fits its slot; the rest is checked by the sheet.
@@ -622,6 +681,83 @@ mod tests {
         assert_eq!((p.equipment.get(EquipSlot::Armor), p.inventory.clone()), (None, vec![ItemId::PlateArmor]));
         assert_eq!(p.equipment.get(EquipSlot::Melee), Some(ItemId::GreatAxe), "the proper weapon stays");
         assert!(hero_sheet(c, &p.build(c)).is_ok());
+    }
+
+    #[test]
+    fn equip_takes_one_of_two_copies() {
+        let mut p = Progress::new(W);
+        p.grant_item(W, ItemId::Knife).unwrap();
+        p.grant_item(W, ItemId::Knife).unwrap();
+        p.equip(W, EquipSlot::Melee, Some(ItemId::Knife)).unwrap();
+        let mut inv = p.inventory.clone();
+        inv.sort();
+        let mut want = vec![ItemId::Knife, ItemId::RedStaff];
+        want.sort();
+        assert_eq!(inv, want);
+        assert_eq!(p.equipment.get(EquipSlot::Melee), Some(ItemId::Knife));
+    }
+
+    /// A run's final state: Knife worn, the starter staff and a find in the backpack.
+    fn run_items(p: &Progress) -> (Progress, RunItems) {
+        let mut saved = p.clone();
+        saved.grant_item(W, ItemId::Knife).unwrap();
+        let mut equipment = saved.equipment;
+        equipment.set(EquipSlot::Melee, Some(ItemId::Knife));
+        let items = RunItems {
+            start_equipment: saved.equipment,
+            start_inventory: saved.inventory.clone(),
+            equipment,
+            inventory: vec![ItemId::RedStaff, ItemId::BandOfVigor],
+            found: vec![ItemId::BandOfVigor],
+        };
+        (saved, items)
+    }
+
+    #[test]
+    fn bank_items_replaces_when_the_counts_add_up() {
+        let (mut saved, items) = run_items(&Progress::new(W));
+        assert!(saved.bank_items(&items));
+        assert_eq!((saved.equipment, saved.inventory.clone()), (items.equipment, items.inventory.clone()));
+    }
+
+    #[test]
+    fn an_equip_without_finds_banks() {
+        let (mut saved, mut items) = run_items(&Progress::new(W));
+        items.inventory.retain(|&i| i != ItemId::BandOfVigor);
+        items.found.clear();
+        assert!(saved.bank_items(&items));
+        assert_eq!((saved.equipment.get(EquipSlot::Melee), saved.inventory.clone()), (Some(ItemId::Knife), vec![ItemId::RedStaff]));
+    }
+
+    #[test]
+    fn a_retried_bank_changes_nothing() {
+        let (mut saved, items) = run_items(&Progress::new(W));
+        assert!(saved.bank_items(&items));
+        let once = saved.clone();
+        assert!(saved.bank_items(&items));
+        assert_eq!((saved.equipment, saved.inventory), (once.equipment, once.inventory));
+    }
+
+    #[test]
+    fn a_lobby_change_after_leaving_wins() {
+        let (mut saved, items) = run_items(&Progress::new(W));
+        saved.equip(W, EquipSlot::Melee, Some(ItemId::Knife)).unwrap();
+        let before = saved.clone();
+        assert!(!saved.bank_items(&items));
+        let mut want = before.inventory.clone();
+        want.push(ItemId::BandOfVigor);
+        assert_eq!((saved.equipment, saved.inventory), (before.equipment, want));
+    }
+
+    #[test]
+    fn bank_items_appends_finds_on_a_mismatch() {
+        let (mut saved, mut items) = run_items(&Progress::new(W));
+        items.inventory.push(ItemId::PlateArmor);
+        let before = saved.clone();
+        assert!(!saved.bank_items(&items));
+        let mut want = before.inventory.clone();
+        want.push(ItemId::BandOfVigor);
+        assert_eq!((saved.equipment, saved.inventory), (before.equipment, want));
     }
 
     #[test]

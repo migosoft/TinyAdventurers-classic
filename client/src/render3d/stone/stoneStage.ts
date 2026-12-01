@@ -1,13 +1,15 @@
 // The stage of the ?r3d=stone page (#380): the stonework's own level on the real code, no server. A knight walks with WASD.
 // `&stone=laid|rock|zones` (default: the map's own kinds), `&at=cave|border|hall|circle|mosaic|cave2|door|grate|torch|rocktorch|puddle` (puddle: just west of the puddle nearest the cave, #401), `&lamp=0` (the light that walks with the knight off),
 // `&break=1` (every crystal broken: its light is off and its cluster is stumps), `&t=<s>` shifts the clock of the lights' flicker and the puddles' drops; `&refl=0` turns the puddles' reflections off.
+import { hallhParam, wallhParam, withHall, withHeight } from '../heights';
+import type { RockLean } from './shape';
 import { LIGHT, LIGHT_KIND } from '../../generated/defs';
 import { LightField } from '../../game/light';
 import { closeCam, keysToWorld } from '../camera';
 import { buildDynamic } from '../cards';
 import { MOVE_KEYS, type Stage, type StageCtx } from '../host';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient } from '../light';
-import { footprint, lightView, movingCands, selectLights, staticCands } from '../lights';
+import { footprint, lightView, viewTop, movingCands, selectLights, staticCands } from '../lights';
 import { reflects, type R3dParams } from '../params';
 import { blooms } from '../params';
 import { newScene, stepScene } from '../scene';
@@ -17,17 +19,18 @@ import { tilesSeed } from '../cover/moss';
 import { marksOf, type Assets, type View, type WorldInput } from '../view';
 import { Water3d } from '../water/water';
 import { ROCK, stoneField } from './field';
-import { CRYSTAL_TILES, PLACES, STONE_SEED, STONE_SPAWN, STONE_TORCHES, stoneMap, zoneKinds } from './stoneMap';
+import { CRYSTAL_TILES, PLACES, STONE_HALL, STONE_SEED, STONE_SPAWN, STONE_TORCHES, stoneMap, zoneKinds } from './stoneMap';
 import { makeStoneRun } from './stoneRun';
 
 const TILE = 16;
 
 export function createStoneStage(assets: Assets, p: R3dParams, search: string): Stage {
   const q = new URLSearchParams(search);
-  const map = stoneMap();
+  const map = withHall(withHeight(stoneMap(), wallhParam(q)), hallhParam(q), STONE_HALL);
+  const lean: RockLean = q.get('rocklean') === 'foot' ? 'foot' : 'spread';
   const mode = q.get('stone');
   const kinds = mode === 'rock' ? new Uint8Array(map.w * map.h).fill(ROCK) : mode === 'laid' ? null : zoneKinds(map);
-  const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map, kinds, STONE_SEED) };
+  const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map, kinds, STONE_SEED, lean) };
   const [px, pz]: readonly [number, number] = PLACES[(q.get('at') ?? 'cave') as keyof typeof PLACES] ?? PLACES.cave;
   const stoneRun = makeStoneRun(world, { x: px, z: pz });
 
@@ -88,8 +91,9 @@ export function createStoneStage(assets: Assets, p: R3dParams, search: string): 
       c.timer.lap('cards');
       const game = c.params.light === 'game';
       const ambient = game ? dungeonAmbient(c.params.amb) : WORK_AMBIENT;
+      const fpv = footprint(cam, c.plan.halfW, c.plan.halfH);
       const lights = game
-        ? selectLights([...staticCands(field, t), ...movingCands(lamp ? [[scene.player.x * TILE, scene.player.z * TILE, LIGHT_KIND.Torch, LIGHT[LIGHT_KIND.Torch].colour]] : [], [], () => null, t)], lightView(footprint(cam, c.plan.halfW, c.plan.halfH), cam), cam, Math.min(LIGHT_CAP, c.params.lcap)).list
+        ? selectLights([...staticCands(field, t), ...movingCands(lamp ? [[scene.player.x * TILE, scene.player.z * TILE, LIGHT_KIND.Torch, LIGHT[LIGHT_KIND.Torch].colour]] : [], [], () => null, t)], lightView(fpv, cam, viewTop(map, fpv, cam)), cam, Math.min(LIGHT_CAP, c.params.lcap)).list
         : [];
       c.timer.lap('lights');
       // The puddles' drops and the knight's feet in them, on the page's clock `t`.

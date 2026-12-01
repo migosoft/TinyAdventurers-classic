@@ -15,6 +15,7 @@ import {
   NoToneMapping,
   NodeMaterial,
   OrthographicCamera,
+  PerspectiveCamera,
   QuadMesh,
   RedFormat,
   RGBAFormat,
@@ -29,12 +30,13 @@ import {
   WebGPURenderer,
   DepthTexture,
 } from 'three/webgpu';
+import { CONST } from '../generated/defs';
 import type { StoneField } from './stone/field';
 import { sharpCopyNode } from './sharpCopy';
 import { bloomPresent } from './bloom';
 import { texture } from 'three/tsl';
 import { snapGround, viewRay, type Cam } from './camera';
-import { WALL_H, cellHeight, heightBytes } from './heights';
+import { floorAt as cutFloorAt, heightBytes, maxHeight, topIn } from './heights';
 import type { TileMap } from '../sim/map';
 import type { Dynamic, Quads } from './cards';
 import type { SightMask } from './sightmask';
@@ -59,6 +61,8 @@ import type { AirParts } from './air/airParts';
 import { cardMaterial, fxLitMaterial, fxMaterial, glowMaterial, maskMaterial, shadowMaterial, SMOKE_ORDER, smokeMaterial, sunCasterMaterial, viewTowardUniform, worldMaterial } from './materials';
 import type { SunFit, Vec3 } from './sun';
 import { sunCamera, sunDepthTexture } from './sunNodes';
+import { castingPlants, PLANT_FAR, PLANT_NEAR, TABLE_LEN, atlasLayout, faceTile, packTable, planTiles, tileRect, type PlantBound } from './plantShadow';
+import { setHidden } from './trees/treeNodes';
 import type { TreeFrame } from './trees/forest';
 import { TreeLayer } from './trees/treeLayer';
 import { treeMaterials } from './trees/treeNodes';
@@ -112,6 +116,8 @@ export interface WorldInput {
   taken?: Taken;
   /** A dev page's switch (`?r3d=pond&dry=1`, #360): no water surface is built, so the beds show dry. */
   dry?: boolean;
+  /** The level has a cove (#333): the shaders look up the plants' shadow tiles. Without it they carry nothing of it. */
+  cove?: boolean;
 }
 /** The marks of a world (the same for the same world every time): what the view places, and what a stage's moss keeps clear of. */
 export const marksOf = (world: WorldInput): Marks => (world.stone && world.taken ? placeMarks(world.map, world.stone, world.taken) : noMarks());
@@ -144,6 +150,8 @@ export interface FrameInput {
   shadows: boolean; smooth: boolean; t: number;
   /** What opens the walls this frame (the seen openers) and how; none given = no openers (the mode still applies). */
   see?: { openers: readonly Opener[]; look: SeeLook };
+  /** The followed hero's ground point (tiles), where the wall cut's line and floor are taken (#347); absent: `cam` (stages whose camera target is the player). */
+  ground?: { x: number; z: number };
   /**
    * The lava lights as one rgba texel per tile (`map.w * map.h * 4`); null: no lava, the texture is cleared.
    * Uploaded only when the array object or `lavaVersion` changes: a caller that refills one array in place must bump `lavaVersion`.
@@ -177,6 +185,14 @@ export interface FrameInput {
   cover?: CoverFrame;
   /** The cracks of the Daylight lights near the view (#307; `selectCracks` + `crackOf`); absent = none. */
   cracks?: readonly Crack[];
+  /** The tallest wall in view in tiles (`viewTop`): the height the sun march (the cracks' shadows) walks up to; absent: the map's tallest wall. */
+  top?: number;
+  /**
+   * The cove's plant shadows (#333); absent or null: no pass, no cost. `plants`: the bounds of the plants that can cast (tiles); `hidden`: the feet of
+   * the unseen ones (they cast nothing; at most `HIDDEN_CAP`); `tile`: a tile's side in px; `cap`: the most tiles drawn. `lights` and `cracks` above are
+   * the lists the lighting packs its uniforms from: the plan reads them in the same order.
+   */
+  plantShadows?: { plants: readonly PlantBound[]; hidden: readonly { x: number; z: number }[]; tile: number; cap: number } | null;
   /** The light shafts through the cracks (#307); absent = off. The pass also needs at least one crack. */
   shafts?: boolean;
   /** The air (#307): the simulation's parts for this frame and the haze (`on`, `t` seconds for its drift); absent or null = none. */
@@ -269,6 +285,9 @@ class DynMesh {
     this.mesh.geometry.dispose();
   }
 }
+/** Whether the frame draws the plant shadow tiles: asked for, with the Wall shadows switch on. */
+const plantShadowsOn = (f: FrameInput): boolean => !!f.plantShadows && f.shadows;
+
 export interface View {
   readonly backend: 'WebGPU' | 'WebGL2 fallback';
   /** Device px. */
@@ -303,6 +322,8 @@ export interface View {
   readonly figuresDrawn?: Readonly<{ figures: number; draws: number }>;
   /** Built figures (the lich, the demon) the last frame drew (for `window.__r3d.builtDrawn`). */
   readonly builtDrawn?: number;
+  /** The plant shadow tiles the last frame drew (#333; 0 without the pass), for measuring. */
+  readonly plantTiles?: number;
 }
 
 /** The renderer could not be created or initialised: neither WebGPU nor WebGL2 is available. Any other error from `createView` is something else. */
@@ -411,7 +432,8 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const groundStart = new DataTexture(new Uint8Array(4), 1, 1, RGBAFormat, UnsignedByteType);
   pixelTexture(groundStart);
   const aw = assets.image.naturalWidth, ah = assets.image.naturalHeight;
-  const lighting = makeLighting(heights, map, atlas, { sun: world.painted });
+  // The sun march's top starts at the map's tallest wall; every frame sets it to the tallest wall in view (`FrameInput.top`), as the light range's.
+  const lighting = makeLighting(heights, { w: map.w, h: map.h, top: maxHeight(map) }, atlas, { sun: world.painted, plants: !!world.cove });
   // The see-through mask: a quarter of the scene's size, half floats (red: opening strength, green: depth, alpha: coverage), linear so the
   // discs' soft edges stay soft; resized in place (`setSize` keeps the texture object the wall shader holds).
   const mask = new RenderTarget(1, 1, { depthBuffer: false, type: HalfFloatType, format: RGBAFormat, magFilter: LinearFilter, minFilter: LinearFilter, generateMipmaps: false });
@@ -463,8 +485,8 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   /** The crystal lights that are off: their clusters are built broken. */
   const crystalsOff = new Set<number>();
   // The wall torches (#391): the holder lit by the room, the flame by itself.
-  const holder = holderMaterial(lighting, sight);
-  const flame = flameMaterial(sight, toward);
+  const holder = holderMaterial(lighting, sight, wm.cut, wm.see);
+  const flame = flameMaterial(sight, toward, wm.cut, wm.see);
   /** The torch lights that are off: their torches are built without a flame. */
   const torchesOff = new Set<number>();
   const shimmer = shimmerMaterial(sight, lighting.lavaTexture, map, toward);
@@ -574,10 +596,10 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
     crystalChunks[i] = wallMesh(a, [['normal', 3], ['gem', 3]], crystal.material, 0);
   };
   /** The mesh of a chunk's crystals or torches: its `position`, `foot` and index, and the attributes named. `grow`: the box is this much wider on every side (tiles), for what its material moves. */
-  const wallMesh = <A extends { position: Float32Array; foot: Float32Array; index: Uint32Array }>(a: A, attrs: [keyof A & string, number][], mat: NodeMaterial, grow: number): ChunkMesh => {
+  const wallMesh = <A extends { position: Float32Array; foot: Float32Array; index: Uint32Array }>(a: A, attrs: [keyof A & string, number][], mat: NodeMaterial, grow: number, footSize = 2): ChunkMesh => {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(a.position, 3));
-    g.setAttribute('foot', new BufferAttribute(a.foot, 2));
+    g.setAttribute('foot', new BufferAttribute(a.foot, footSize));
     for (const [name, size] of attrs) g.setAttribute(name, new BufferAttribute(a[name] as Float32Array, size));
     g.setIndex(new BufferAttribute(a.index, 1));
     g.computeBoundingBox();
@@ -593,9 +615,9 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
     dropChunk(torchChunks, i);
     dropChunk(flameChunks, i);
     const a = buildTorchChunk(kit.marks.torches, (id) => torchesOff.has(id), cx, cz);
-    if (a.holder) torchChunks[i] = wallMesh(a.holder, [['normal', 3], ['colour', 3], ['warm', 1]], holder, 0);
+    if (a.holder) torchChunks[i] = wallMesh(a.holder, [['normal', 3], ['colour', 3], ['warm', 1]], holder, 0, 4);
     if (!a.flame) return;
-    const fm = (flameChunks[i] = wallMesh(a.flame, [['flame', 4], ['reach', 2]], flame.material, FLAME_REACH)).mesh;
+    const fm = (flameChunks[i] = wallMesh(a.flame, [['flame', 4], ['reach', 2]], flame.material, FLAME_REACH, 4)).mesh;
     skipInAirPrepass(fm).renderOrder = FLAME_ORDER;
     fm.layers.enable(FLAME_MIRROR_LAYER);
   };
@@ -625,7 +647,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
     const i = cz * nx + cx;
     dropChunk(worldChunks, i);
     const c = buildChunk(map, world.painted, cx, cz, kit);
-    if (c.world.count > 0) worldChunks[i] = makeChunkMesh(c.world, cx, cz, WALL_H);
+    if (c.world.count > 0) worldChunks[i] = makeChunkMesh(c.world, cx, cz, topIn(map, cx * CHUNK, cz * CHUNK, cx * CHUNK + CHUNK, cz * CHUNK + CHUNK));
     dropChunk(dipChunks, i);
     const d = buildDipChunk(map, world.painted, cx, cz, kit.plan);
     if (d) dipChunks[i] = makeDipMesh(d);
@@ -672,19 +694,25 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   };
   const boxesOfWater = (): GroundBox[] => (waterBoxes ??= boxesOf(waterChunks));
   const boxesOfLava = (): GroundBox[] => (lavaBoxes ??= boxesOf(lavaChunks));
-  // The ceiling only the mirror pass draws (#345): one quad over the map at the walls' height, facing down. A painted map has none: its water (#360) mirrors the sky where the mirror pass drew nothing.
-  const ceilingMat = world.painted ? null : ceilingMaterial(lighting, sight);
+  // The ceiling only the mirror pass draws (#345): one quad per chunk at its tallest wall (at least the ordinary 2 tiles, so a chunk of open water has one), facing down. A painted map has none: its water (#360) mirrors the sky where the mirror pass drew nothing.
+  const ceilingMat = world.painted || maxHeight(map) === 0 ? null : ceilingMaterial(lighting, sight);
   let ceiling: Mesh | null = null;
   if (ceilingMat) {
-    const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(new Float32Array([0, WALL_H, 0, map.w, WALL_H, 0, map.w, WALL_H, map.h, 0, WALL_H, 0, map.w, WALL_H, map.h, 0, WALL_H, map.h]), 3));
+    const g = new BufferGeometry(), quads: number[] = [];
+    for (let cz = 0; cz < nz; cz++) {
+      for (let cx = 0; cx < nx; cx++) {
+        const x0 = cx * CHUNK, z0 = cz * CHUNK, x1 = Math.min(map.w, x0 + CHUNK), z1 = Math.min(map.h, z0 + CHUNK), top = Math.max(CONST.WALL_TOP / 16, topIn(map, x0, z0, x1, z1));
+        quads.push(x0, top, z0, x1, top, z0, x1, top, z1, x0, top, z0, x1, top, z1, x0, top, z1);
+      }
+    }
+    g.setAttribute('position', new BufferAttribute(new Float32Array(quads), 3));
     ceiling = new Mesh(g, ceilingMat);
     ceiling.frustumCulled = false;
     ceiling.layers.set(CEILING_LAYER);
     scene.add(ceiling);
   }
   const chunks = { total: chunkTotal(), drawn: 0 };
-  // The warm-up (#434) draws every mesh of the scene and the sun's scene though off screen (frustum culling off), then puts it back:
+  // The warm-up (#434) draws every mesh of the scene, the sun's scene and the plant shadows' scene though off screen (frustum culling off), then puts it back:
   // each material compiles and each geometry uploads under the loading screen; a geometry's first upload in a run frame stalled WebGL2 (#437).
   let chunksWarm = false;
   let warmDraws = 0;
@@ -692,7 +720,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const setChunksWarm = (on: boolean): void => {
     for (const m of warmChunks) m.frustumCulled = true;
     warmChunks = [];
-    if (on) for (const s of [scene, sunScene]) s.traverse((o) => { if ((o as Mesh).isMesh && o.frustumCulled) warmChunks.push(o as Mesh); });
+    if (on) for (const s of [scene, sunScene, castScene]) s?.traverse((o) => { if ((o as Mesh).isMesh && o.frustumCulled) warmChunks.push(o as Mesh); });
     for (const m of warmChunks) m.frustumCulled = false;
     chunksWarm = on;
   };
@@ -753,7 +781,25 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   // The grown trees (#329): the layer holds the meshes of the forest's chunks in the scene and the sun's scene.
   // The brushers (#331): one set of uniforms for the bushes and the bushels, written every frame.
   const brush = makeBrushUniforms();
-  const trees = new TreeLayer(scene, hasSun ? sunScene : null, (palette, shared) => treeMaterials({ lighting, sight, see: wm.see, mask: mask.texture, palette, shared, hasSun, cover, brush }));
+  // The cove's plant shadows (#333): the tiles of one depth atlas, drawn from the casters' own scene. The depth is read with a texel load (no compare function).
+  const castScene = world.cove ? new Scene() : null;
+  let plantTarget: RenderTarget | null = null;
+  let plantDepth: DepthTexture | null = null;
+  let plantTable: Float32Array | null = null;
+  let plantTiles = 0;
+  let plantLive = false;
+  const plantPersp = new PerspectiveCamera(90, 1, PLANT_NEAR, PLANT_FAR);
+  let plantOrtho: OrthographicCamera | null = null;
+  const plantTargetFor = (size: number): DepthTexture => {
+    if (!plantTarget || plantTarget.width !== size) {
+      plantTarget?.dispose();
+      plantDepth?.dispose();
+      plantDepth = new DepthTexture(size, size);
+      plantTarget = new RenderTarget(size, size, { depthBuffer: true, depthTexture: plantDepth, format: RedFormat, generateMipmaps: false });
+    }
+    return plantDepth!;
+  };
+  const trees = new TreeLayer(scene, hasSun ? sunScene : null, castScene, (palette, shared) => treeMaterials({ lighting, sight, see: wm.see, mask: mask.texture, palette, shared, hasSun, cover, brush, cast: !!castScene }));
   // The pond's wooden bridges (#360): one static mesh a deck in the opaque scene (layer 0, so the water's mirror shows it), and the
   // same geometry in the sun's pass. A map without a pond's field builds nothing, not even the materials.
   const bridges = bridgesOf(pondFieldOf(map)).map((a) => {
@@ -1039,6 +1085,9 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
     get figuresDrawn() {
       return figures.drawn;
     },
+    get plantTiles() {
+      return plantTiles;
+    },
     get builtDrawn() {
       let n = 0;
       for (const e of builtLayers.values()) n += e.layer.drawn;
@@ -1048,14 +1097,12 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       if (disposed || lost || x < 0 || z < 0 || x >= map.w || z >= map.h) return;
       const cell = z * map.w + x, was = builtTiles[cell];
       // The sheets' layout first (#380): a move (a face appeared or went; a door opening or closing is none) re-plans, and a StoneTooLargeError leaves the view as it was.
-      const moved = world.stone !== null && layoutMoved(map, x, z, was, keys);
+      const moved = world.stone !== null && layoutMoved(map, x, z, keys);
       const hadPuddles = kit.marks.puddles.length > 0;
       if (moved) {
         replan();
         coverLayer.rebuild(); // the cover stands on the new marks' floor
       }
-      (heights.image.data as Uint8Array)[cell] = Math.round(cellHeight(map.tiles[cell]) * 100);
-      heights.needsUpdate = true;
       builtTiles[cell] = map.tiles[cell];
       const dips = dipClassChanged(was, map.tiles[cell]);
       // The water's field around the cell (the rows `refreshWaterField` can change), only when the dip class changed (its kind, height
@@ -1270,6 +1317,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       if (!!f.warm !== chunksWarm) setChunksWarm(!!f.warm);
       timer?.lap('models');
       lighting.setLights(f.lights);
+      if (f.top !== undefined) lighting.setTop(f.top);
       lighting.cracks.set(f.cracks ?? []);
       lighting.setShadows(f.shadows);
       lighting.setLava(f.lava, f.lavaVersion);
@@ -1291,6 +1339,16 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       wm.see.ray.value.set(toward2.x, 0, toward2.z); // horizontal: height does not make a wall nearer
       wm.see.mode.value = look.mode === 'off' ? 0 : 1;
       wm.see.keep.value = look.keep;
+      // The wall cut (#347) stays on in the mirror pass: it draws the same material and the same uniforms.
+      wm.cut.on.value = look.cut.on ? 1 : 0;
+      wm.cut.stub.value = look.cut.stub;
+      wm.cut.line.value = look.cut.line;
+      wm.cut.ramp.value = look.cut.ramp;
+      wm.cut.edge.value = look.cut.edge;
+      wm.cut.slope.value = 1 / Math.tan(f.cam.pitch);
+      const cg = f.ground ?? f.cam;
+      wm.cut.target.value.set(cg.x, 0, cg.z);
+      wm.cut.floor.value = cutFloorAt(map, cg.x, cg.z);
       mm.edge.value = look.edge;
       if (look.mode !== 'off') {
         const dq = discQuads(f.see?.openers ?? [], f.cam, look);
@@ -1311,6 +1369,67 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         sunCam = sunCamera(sf2.fit, sunCam ?? undefined);
         renderer.render(sunScene, sunCam);
         timer?.lap('sun');
+      }
+      // The plant shadow tiles (#333). `f.lights` and `f.cracks` are what the lighting packed above, so the tiles' slots are the shader's.
+      plantTiles = 0;
+      if (castScene && plantShadowsOn(f)) {
+        const ps = f.plantShadows!;
+        const plan = planTiles(f.lights, f.cracks ?? [], castingPlants(ps.plants, ps.hidden), ps.cap);
+        const { perRow, size } = atlasLayout(ps.tile, ps.cap);
+        plantTable ??= new Float32Array(TABLE_LEN * 4);
+        // A warm frame (#434) draws one tile even when none is wanted, so the cast pipeline compiles under the loading screen, not at the first light near a plant.
+        const drawn = plan.tiles.length > 0 ? plan.tiles : f.warm ? [{ kind: 'face' as const, slot: 0, face: 0, cam: faceTile([0, 1, 0], 0) }] : plan.tiles;
+        if (drawn.length > 0) {
+          const depth = plantTargetFor(size);
+          setHidden(trees.shared, ps.hidden);
+          const rt = plantTarget!;
+          const autoClear = renderer.autoClear;
+          // Three reads a render target's own viewport and scissor, in px from the top left. One clear for the whole atlas: WebGPU would clear the
+          // attachment again on every render with autoClear on, wiping the tiles drawn before.
+          renderer.setRenderTarget(rt);
+          rt.scissorTest = false;
+          renderer.clearDepth();
+          renderer.autoClear = false;
+          rt.scissorTest = true;
+          for (let i = 0; i < drawn.length; i++) {
+            const t = drawn[i];
+            const r = tileRect(i, perRow, ps.tile);
+            rt.viewport.set(r.x, r.y, r.w, r.h);
+            rt.scissor.set(r.x, r.y, r.w, r.h);
+            let cam: PerspectiveCamera | OrthographicCamera;
+            if (t.cam.persp) {
+              plantPersp.position.set(...t.cam.C);
+              plantPersp.up.set(...t.cam.U);
+              plantPersp.lookAt(t.cam.C[0] + t.cam.F[0], t.cam.C[1] + t.cam.F[1], t.cam.C[2] + t.cam.F[2]);
+              plantPersp.updateMatrixWorld(true);
+              cam = plantPersp;
+            } else cam = plantOrtho = sunCamera({ ...t.cam, size: 0, texel: 0 }, plantOrtho ?? undefined);
+            renderer.render(castScene, cam);
+          }
+          rt.scissorTest = false;
+          rt.viewport.set(0, 0, size, size);
+          rt.scissor.set(0, 0, size, size);
+          renderer.autoClear = autoClear;
+          if (plan.tiles.length > 0) {
+            packTable(plan, perRow, SUN_FLIP_V, plantTable);
+            lighting.plants?.set(plantTable, depth, size);
+            plantTiles = plan.tiles.length;
+            plantLive = true;
+          } else {
+            plantTable.fill(0); // the warm tile only: no tiles, every lookup is lit
+            lighting.plants?.set(plantTable, depth, size);
+            plantLive = false;
+          }
+        } else {
+          plantTable.fill(0); // tile count 0: every lookup is lit
+          if (plantDepth) lighting.plants?.set(plantTable, plantDepth, plantTarget!.width);
+          plantLive = false;
+        }
+        timer?.lap('plantShadows');
+      } else if (plantTable && plantDepth && plantLive) {
+        plantTable.fill(0); // the pass went off: the table says no tiles, every lookup is lit
+        lighting.plants?.set(plantTable, plantDepth, plantTarget!.width);
+        plantLive = false;
       }
       // The light shafts (#307): the depth of the opaque scene at the art size, then the march into the shaft target. The composite comes after the picture.
       const sp = shaftPlan(f);
@@ -1489,6 +1608,9 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         mask.dispose();
         sunTarget?.dispose();
         sunDepth?.dispose();
+        plantTarget?.dispose();
+        plantDepth?.dispose();
+        lighting.plants?.dispose();
         sunStandIn.dispose();
         casterMaterial?.dispose();
         trees.dispose();

@@ -45,11 +45,12 @@ fn nearest_foe(run: &Run, pi: usize) -> Option<Creature> {
     let (from, sight, dir) = (p.pos(), p.sight_now(), p.aim);
     let sight = crate::defs::races::Sight { cone: (sight.cone + 2.0 * sight.neck).min(360.0), ..sight };
     let me = targets::stance(run, Creature::Player(pi));
-    let heroes = (0..run.players.len()).filter(|&i| i != pi && run.players[i].alive && run.players[i].sinking.is_none()).map(Creature::Player);
+    // A creature in the drowning state (`water_t > 0`) is out of reach.
+    let heroes = (0..run.players.len()).filter(|&i| i != pi && run.players[i].alive && run.players[i].sinking.is_none() && run.players[i].water_total() <= 0.0).map(Creature::Player);
     let monsters = (0..run.monsters.len())
         .filter(|&i| {
             let m = &run.monsters[i];
-            m.alive && !m.dormant && !m.hiding && !m.airborne && m.sinking.is_none()
+            m.alive && !m.dormant && !m.hiding && !m.airborne && m.sinking.is_none() && m.water_t <= 0.0
         })
         .map(Creature::Monster);
     heroes
@@ -82,9 +83,9 @@ fn quantize_path(d: Vec2) -> (i8, i8) {
 
 /// The step toward `goal`: the monsters' pathfinding (`ai::plan_step`, for an enemy mover, an 8-direction
 /// walker) says where to go next, and this turns it into one of 8 directions. No way: stand still.
-fn steer(run: &mut Run, pi: usize, goal: Vec2) -> (i8, i8) {
+fn steer(run: &mut Run, pi: usize, goal: Vec2, mover: Mover) -> (i8, i8) {
     let pos = run.players[pi].pos();
-    let walker = Walker { pos, mover: Mover::Enemy, radius: PLAYER_RADIUS, boss: false, eight: true };
+    let walker = Walker { pos, mover, radius: PLAYER_RADIUS, boss: false, eight: true };
     let Some(c) = run.players[pi].charm.as_mut() else { return (0, 0) };
     let (mut path, mut repath_t) = (std::mem::take(&mut c.brain.path), c.brain.repath_t);
     let step = plan_step(run, &walker, &mut path, &mut repath_t, goal, DT);
@@ -135,7 +136,7 @@ fn shots_of(a: &ResolvedAbility) -> u16 {
     let d = ab::def(a.id);
     match d.shape {
         Shape::Projectile => d.own.count.max(1) as u16,
-        Shape::Blast | Shape::Swing | Shape::Ring | Shape::Dash | Shape::SelfArea | Shape::GroundArea | Shape::Buff | Shape::Summon | Shape::Breath | Shape::Gaze => 1,
+        Shape::Blast | Shape::Swing | Shape::Ring | Shape::Dash | Shape::SelfArea | Shape::GroundArea | Shape::Buff | Shape::Summon | Shape::Breath | Shape::Gaze | Shape::FallenAlly => 1,
     }
 }
 
@@ -143,11 +144,29 @@ fn shots_of(a: &ResolvedAbility) -> u16 {
 /// unchanged by it.
 pub fn input(run: &mut Run, pi: usize) -> InputMsg {
     let me = Creature::Player(pi);
-    let foe = nearest_foe(run, pi);
     let pos = run.players[pi].pos();
+    if run.players[pi].water_total() > 0.0 {
+        // In deep water: swim back to the last safe ground, nothing else. A walker that may cross deep water but not
+        // chasm or lava finds the way round a wall; a path kept for another goal is dropped first.
+        let goal = run.players[pi].last_safe;
+        if let Some(c) = run.players[pi].charm.as_mut().filter(|c| c.brain.path.last() != Some(&goal)) {
+            c.brain.path.clear();
+        }
+        let (mx, my) = steer(run, pi, goal, Mover::Breathless);
+        let p = &run.players[pi];
+        let (view_lag, rtt) = ((p.view_lag * 1000.0).round() as u16, (p.rtt * 1000.0).round() as u16);
+        return InputMsg { seq: p.ack, mx, my, aim: p.aim as f32, aim_dist: p.aim_dist as f32, view_lag, rtt, ..Default::default() };
+    }
+    if run.players[pi].cast.is_some() {
+        // A ritual runs: any move or press would break it, so it stands still until it ends.
+        let p = &run.players[pi];
+        let (view_lag, rtt) = ((p.view_lag * 1000.0).round() as u16, (p.rtt * 1000.0).round() as u16);
+        return InputMsg { seq: p.ack, aim: p.aim as f32, aim_dist: p.aim_dist as f32, view_lag, rtt, ..Default::default() };
+    }
+    let foe = nearest_foe(run, pi);
     let goal = goal_of(run, pi, foe);
     let (mx, my) = match goal {
-        Some((at, stop)) if pos.dist(at) > stop => steer(run, pi, at),
+        Some((at, stop)) if pos.dist(at) > stop => steer(run, pi, at, Mover::Enemy),
         _ => (0, 0),
     };
     let p = &run.players[pi];
@@ -179,7 +198,17 @@ pub fn input(run: &mut Run, pi: usize) -> InputMsg {
     let turned = super::facing::turn_toward(run.players[pi].aim, aim, crate::defs::races::BODY_TURN.get(&run.players[pi].sheet.attrs) * DT);
     let faces = |a: &ResolvedAbility| super::facing::gate(a).map_or(true, |g| crate::math::angle_diff(aim, turned).abs() <= g);
     let (use_primary, use_secondary) = (use_primary && faces(&run.players[pi].sheet.primary), use_secondary && faces(&run.players[pi].sheet.secondary));
-    let aim = turned;
+    // Revive goes to the nearest fallen of its side, not the foe: it needs no facing, aims at the body, and nothing
+    // else is used in the same input.
+    let is_revive = |a: &ResolvedAbility| ab::def(a.id).shape == Shape::FallenAlly;
+    let revive_at = [(use_primary, &run.players[pi].sheet.primary), (use_secondary, &run.players[pi].sheet.secondary)]
+        .into_iter()
+        .find(|(used, a)| *used && is_revive(a))
+        .and_then(|(_, a)| super::revive::nearest_body(run, me, a.radius));
+    let (use_primary, use_secondary, aim, aim_dist) = match revive_at {
+        Some(at) => (use_primary && is_revive(&run.players[pi].sheet.primary), use_secondary && is_revive(&run.players[pi].sheet.secondary), pos.angle_to(at), pos.dist(at)),
+        None => (use_primary, use_secondary, turned, aim_dist),
+    };
     if let Some(c) = run.players[pi].charm.as_mut() {
         let b = &mut c.brain;
         if use_primary {
@@ -191,7 +220,7 @@ pub fn input(run: &mut Run, pi: usize) -> InputMsg {
             b.shot = b.shot.wrapping_add(n2);
         }
     }
-    InputMsg { seq, mx, my, aim: aim as f32, aim_dist: aim_dist as f32, primary, secondary, view_lag, rtt, act: false }
+    InputMsg { seq, mx, my, aim: aim as f32, aim_dist: aim_dist as f32, primary, secondary, view_lag, rtt, act: false, dive: false }
 }
 
 #[cfg(test)]
@@ -283,6 +312,47 @@ mod tests {
         }
         assert!(run.players[1].pos().x < x0 - 3.0, "{} -> {}", x0, run.players[1].pos().x);
         assert_eq!(run.players[0].side, Side::Friendly);
+    }
+
+    #[test]
+    fn a_bot_hero_pushed_into_deep_water_swims_out() {
+        let mut run = arena(&[ClassId::Paladin]);
+        let orc = held_orc(&mut run, -40.0);
+        let (tx, ty) = Map::tile_of(run.players[0].pos());
+        run.layout.map.set(tx + 1, ty, Tile::DeepWater);
+        run.players[0].last_safe = Map::center_of(tx, ty);
+        charm_hero(&mut run, 0, orc, 30.0);
+        put(&mut run, 0, Map::center_of(tx + 1, ty));
+        for _ in 0..90 {
+            run.step();
+        }
+        let p = &run.players[0];
+        assert!(p.alive, "swam out in time");
+        assert_eq!(p.mv.water_t, 0.0);
+        assert_ne!(Map::tile_of(p.pos()), (tx + 1, ty), "out of the water");
+    }
+
+    #[test]
+    fn a_bot_hero_swims_round_a_wall_between_it_and_safe_ground() {
+        let mut run = arena(&[ClassId::Paladin]);
+        let orc = held_orc(&mut run, -80.0);
+        let (tx, ty) = Map::tile_of(run.players[0].pos());
+        // A pool east of the last safe tile, a wall three tiles tall in the straight line out.
+        for dy in -2..=2 {
+            for dx in 0..=3 {
+                run.layout.map.set(tx + dx, ty + dy, Tile::DeepWater);
+            }
+        }
+        for dy in -1..=1 {
+            run.layout.map.set(tx, ty + dy, Tile::Wall);
+        }
+        run.players[0].last_safe = Map::center_of(tx - 1, ty);
+        charm_hero(&mut run, 0, orc, 30.0);
+        put(&mut run, 0, Map::center_of(tx + 2, ty));
+        steps(&mut run, 600);
+        let p = &run.players[0];
+        assert!(p.alive, "swam round the wall in time");
+        assert_eq!(p.water_total(), 0.0, "out of the deep water");
     }
 
     #[test]
@@ -708,16 +778,25 @@ mod tests {
             Shape::GroundArea if a.range > 0.0 => 120.0f64.min(a.range * 0.8),
             Shape::GroundArea | Shape::Ring => a.radius * 0.5,
             Shape::Dash => 40.0,
-            Shape::SelfArea | Shape::Buff | Shape::Summon => 60.0,
+            Shape::SelfArea | Shape::Buff | Shape::Summon | Shape::FallenAlly => 60.0,
             Shape::Breath | Shape::Gaze => panic!("no hero holds {id:?}"),
         };
         let at = run.players[0].pos();
         put(&mut run, 1, at + Vec2::new(dist, 0.0));
+        if ab::def(id).shape == Shape::FallenAlly {
+            // A body of the charmed hero's future side (Hostile, the orc's): a goblin that fell 30 px from it.
+            let goblin = run.spawn_enemy(EnemyType::GoblinArcher, at + Vec2::new(0.0, 30.0), None);
+            let gi = run.monster_idx(goblin).unwrap();
+            run.hurt_monster(gi, Damage::physical(1e6), false, None);
+            run.step();
+            assert_eq!(run.bodies.len(), 1);
+        }
         tough(&mut run, 0);
         tough(&mut run, 1);
         let orc = held_orc(&mut run, -60.0);
         charm_hero(&mut run, 0, orc, 60.0);
-        for _ in 0..300 {
+        // The ritual's cooldown starts at its end, 5 s after the press.
+        for _ in 0..450 {
             run.step();
             let cd = if primary { run.players[0].cd1 } else { run.players[0].cd2 };
             if cd > a.cooldown * 0.5 {
@@ -964,5 +1043,146 @@ mod tests {
         assert_eq!(nearest_foe(&inside, 0), Some(Creature::Player(1)));
         let outside = charmed_with_a_hero_at(half + 0.1, 60.0);
         assert_eq!(nearest_foe(&outside, 0), None);
+    }
+
+    fn msgs(run: &Run) -> Vec<String> {
+        run.events.iter().filter_map(|(e, _)| if let Ev::Msg { text } = e { Some(text.clone()) } else { None }).collect()
+    }
+
+    fn log_heads(run: &mut Run) -> Vec<String> {
+        crate::run::rules_log::take(run).into_iter().map(|r| r.head).collect()
+    }
+
+    fn blow(by: u32) -> Damage {
+        Damage { why: Why { by: Some(by), what: What::Unknown, ..Why::NONE }, ..Damage::physical(1e9) }
+    }
+
+    #[test]
+    fn the_wolf_of_a_charmed_ranger_kills_for_the_caster() {
+        let mut run = arena(&[ClassId::ElvenRanger, ClassId::Paladin]);
+        run.log.forced = true;
+        let wolf = crate::run::wolf::spawn_wolf(&mut run, 0);
+        let orc = held_orc(&mut run, -40.0);
+        charm_hero(&mut run, 0, orc, 30.0);
+        run.step();
+        let wi = run.monster_idx(wolf).unwrap();
+        assert_eq!(run.monsters[wi].side, Side::Hostile, "the wolf follows its ranger");
+        let _ = log_heads(&mut run);
+        crate::run::abilities::hurt(&mut run, Creature::Player(1), blow(wolf), false, Creature::Monster(wi));
+        assert!(!run.players[1].alive);
+        assert!(said(&run, "p1 has fallen to the Orc Warrior's charm"), "{:?}", msgs(&run));
+        let heads = log_heads(&mut run);
+        assert!(heads.iter().any(|h| h.starts_with("p1 fell (killed by Orc Warrior ")), "{heads:?}");
+    }
+
+    #[test]
+    fn a_charmed_hero_who_falls_or_drowns_is_the_casters_kill() {
+        for tile in [Tile::Chasm, Tile::DeepWater] {
+            let mut run = arena(&[ClassId::Paladin, ClassId::Paladin]);
+            run.log.forced = true;
+            let at = run.players[0].pos();
+            put(&mut run, 1, at + Vec2::new(160.0, 0.0));
+            let orc = held_orc(&mut run, -40.0);
+            charm_hero(&mut run, 1, orc, 120.0);
+            run.step();
+            let (tx, ty) = Map::tile_of(run.players[1].pos());
+            for dx in -4..=4 {
+                for dy in -4..=4 {
+                    run.layout.map.set(tx + dx, ty + dy, tile);
+                }
+            }
+            let mut heads = Vec::new();
+            for _ in 0..6000 {
+                run.step();
+                heads.extend(log_heads(&mut run));
+                if !run.players[1].alive {
+                    break;
+                }
+            }
+            assert!(!run.players[1].alive, "{tile:?}: the charmed hero is lost");
+            assert!(said(&run, "p1 has fallen to the Orc Warrior's charm"), "{tile:?}: {:?}", msgs(&run));
+            assert!(heads.iter().any(|h| h.starts_with("p1 fell (killed by Orc Warrior ")), "{tile:?}: {heads:?}");
+        }
+    }
+
+    /// Hero 1 (a Wizard) charmed by an orc charms another orc, which turns against the party; `free`: hero 1
+    /// comes back to their senses before that orc strikes. Returns the run and the turned orc's id.
+    fn turned_by_a_teammate(free: bool) -> (Run, u32) {
+        let mut run = arena(&[ClassId::Paladin, ClassId::Wizard]);
+        run.log.forced = true;
+        tough(&mut run, 0);
+        let orc = held_orc(&mut run, -40.0);
+        charm_hero(&mut run, 1, orc, if free { 0.3 } else { 30.0 });
+        run.step();
+        let hero1 = run.players[1].id;
+        let other = held_orc(&mut run, 60.0);
+        let oi = run.monster_idx(other).unwrap();
+        let src = Some((hero1, run.players[1].pos()));
+        assert!(run.apply(Creature::Monster(oi), Apply { power: None, magical: true, source: src, ..Apply::plain(EffectKind::Charmed, Some(60.0)) }));
+        run.step();
+        assert_eq!(run.monsters[oi].side, Side::Hostile);
+        if free {
+            steps(&mut run, 60);
+            assert!(!is_hero_charmed(&run.players[1]));
+        }
+        run.players[0].hp = 1.0;
+        let _ = log_heads(&mut run);
+        (run, other)
+    }
+
+    #[test]
+    fn a_charm_cast_by_a_charmed_teammate_names_the_enemy_behind_it() {
+        let (mut run, other) = turned_by_a_teammate(false);
+        run.hurt_player(0, blow(other));
+        assert!(said(&run, "p0 has fallen to the Orc Warrior's charm"), "{:?}", msgs(&run));
+        let heads = log_heads(&mut run);
+        assert!(heads.iter().any(|h| h.starts_with("p0 fell (killed by Orc Warrior ")), "{heads:?}");
+        // The teammate is themselves again: the line does not make them the killer.
+        let (mut run, other) = turned_by_a_teammate(true);
+        run.hurt_player(0, blow(other));
+        assert!(said(&run, "p0 has fallen to a charm p1 cast"), "{:?}", msgs(&run));
+    }
+
+    #[test]
+    fn a_companion_an_enemy_turned_earns_its_hero_no_kill() {
+        // The wolf of a charmed ranger, and a wolf an orc charmed.
+        for charm_the_wolf in [false, true] {
+            let mut run = arena(&[ClassId::ElvenRanger]);
+            let wolf = crate::run::wolf::spawn_wolf(&mut run, 0);
+            let wi = run.monster_idx(wolf).unwrap();
+            let orc = held_orc(&mut run, -40.0);
+            if charm_the_wolf {
+                let at = run.monsters[run.monster_idx(orc).unwrap()].pos;
+                assert!(run.apply(Creature::Monster(wi), Apply { power: None, magical: true, source: Some((orc, at)), ..Apply::plain(EffectKind::Charmed, Some(30.0)) }));
+            } else {
+                charm_hero(&mut run, 0, orc, 30.0);
+            }
+            run.step();
+            assert_eq!(run.monsters[wi].side, Side::Hostile);
+            let prey = held_orc(&mut run, 80.0);
+            let vi = run.monster_idx(prey).unwrap();
+            let kills = run.players[0].kills;
+            crate::run::abilities::hurt(&mut run, Creature::Monster(vi), blow(wolf), false, Creature::Monster(wi));
+            assert!(!run.monsters[vi].alive);
+            assert_eq!(run.players[0].kills, kills, "charm_the_wolf {charm_the_wolf}: no kill for the ranger");
+        }
+    }
+
+    #[test]
+    fn a_hero_turned_after_a_hit_gets_no_kill_for_a_fall() {
+        let mut run = arena(&[ClassId::Paladin]);
+        let orc = held_orc(&mut run, -40.0);
+        let prey = held_orc(&mut run, 80.0);
+        let vi = run.monster_idx(prey).unwrap();
+        run.hurt_monster(vi, Damage::physical(1.0), false, Some(0));
+        assert_eq!(run.monsters[vi].last_hit_by, Some(0));
+        charm_hero(&mut run, 0, orc, 60.0);
+        run.step();
+        assert_eq!(run.players[0].side, Side::Hostile);
+        let (tx, ty) = Map::tile_of(run.monsters[vi].pos);
+        run.layout.map.set(tx, ty, Tile::Chasm);
+        steps(&mut run, 200);
+        assert!(run.monster_idx(prey).map_or(true, |i| !run.monsters[i].alive), "it fell");
+        assert_eq!(run.players[0].kills, 0, "a hero an enemy turned earns nothing from the fall");
     }
 }

@@ -105,6 +105,8 @@ super::enum_list::listed_enum! {
         FrostBall = 44,
         /// The ice demon's ring of frost orbs.
         RingOfFrost = 45,
+        /// The Paladin's secondary: brings a fallen ally back to life (#221).
+        Revivification = 46,
     }
 }
 
@@ -149,6 +151,8 @@ pub enum Shape {
     Breath,
     /// An effect on the target the user has locked, if it still sees it.
     Gaze,
+    /// Brings back the fallen ally of the user's side under the aim point (`run/revive.rs`).
+    FallenAlly,
 }
 
 /// The effect an ability applies by itself (to the user, the allies around, or the enemies a
@@ -302,6 +306,11 @@ pub const COAT_SHARE: f64 = 0.3;
 pub const COAT_POISON_SECS: f64 = 3.0;
 /// How long (s) Smite's holy flash lasts.
 pub const SMITE_FLASH: f64 = 0.3;
+/// Revive: how long (s) after the fall a body can be revived, and the share of max HP it comes back with (balancing).
+pub const REVIVE_WINDOW: f64 = 45.0;
+pub const REVIVE_HP_SHARE: f64 = 0.3;
+/// Revive: how far (px) beyond a body's hit radius the aim point may lie and still pick it.
+pub const REVIVE_PICK_SLACK: f64 = 4.0;
 /// Ground Slam: the wind-up (s) before it lands, and the push (px) it gives at least.
 pub const SLAM_WINDUP: f64 = 0.5;
 pub const SLAM_PUSH: f64 = 24.0;
@@ -382,7 +391,7 @@ pub fn text(id: AbilityId) -> &'static str {
         AbilityId::Fireball => "Explodes where it lands, hurting everything nearby and pushing the light ones back.",
         AbilityId::Strike => "A sweeping blow with your melee weapon.",
         AbilityId::Cleave => "A wide, slow blow with a sword.",
-        AbilityId::HolyLight => "Heals you and the allies close to you.",
+        AbilityId::HolyLight => "Heals every living creature close to you, enemies too. Undead and Demons take holy damage instead.",
         AbilityId::Charge => "Dash toward the cursor, hitting everything in the way.",
         AbilityId::Shoot => "Shoot your ranged weapon. In melee you strike with your melee weapon instead.",
         AbilityId::SummonWolf => "Calls your Dire Wolf, or heals it while it lives.",
@@ -424,13 +433,14 @@ pub fn text(id: AbilityId) -> &'static str {
         AbilityId::SummonImps => "Summons imps that fight for the caster.",
         AbilityId::Charm => "Charms a foe: it fights for your side for a while, then turns back.",
         AbilityId::StoneGaze => "A stare that turns the target to stone, if it still sees it when the gaze lands.",
+        AbilityId::Revivification => "A 5 s ritual over a fallen ally close to you: it comes back to life where it fell, with part of its health.",
     }
 }
 
 /// Does using it count as an attack (it ends Invisible)? Damage, a weapon, or a harmful own effect.
-/// A self area's `damage` is the amount it heals (Holy Light), so that is no attack.
+/// A self area with `damage` (Holy Light) is an attack too: it burns Undead and Demons.
 pub fn is_attack(d: &AbilityDef) -> bool {
-    (d.own.damage > 0.0 && d.shape != Shape::SelfArea) || d.uses != Uses::Nothing || d.own.effects.iter().any(|e| !super::effects::def(e.kind).positive)
+    d.own.damage > 0.0 || d.uses != Uses::Nothing || d.own.effects.iter().any(|e| !super::effects::def(e.kind).positive)
 }
 
 pub fn def(id: AbilityId) -> AbilityDef {
@@ -463,7 +473,7 @@ pub fn def(id: AbilityId) -> AbilityDef {
         MagicMissile => base("Magic Missile", Primary, C::Spell, Uses::Nothing, true, Shape::Projectile, own(12.0, 0.35, 220.0, 230.0, 3.0, 0.0, Some(EntityKind::Missile), 15), &[K::Wizard]),
         Fireball => base("Fireball", Secondary, C::Spell, Uses::Nothing, true, Shape::Blast, OwnStats { push: FIREBALL_PUSH, ..own(45.0, 6.0, 260.0, 140.0, 38.0, 0.0, Some(EntityKind::Fireball), 15) }, &[K::Wizard]),
         Strike => base("Strike", Primary, C::WeaponAttack, Uses::Melee, false, Shape::Swing, NO_OWN, &[K::Paladin, K::Barbarian]),
-        HolyLight => base("Holy Light", Secondary, C::Innate, Uses::Nothing, false, Shape::SelfArea, own(35.0, 10.0, 64.0, 0.0, 64.0, 0.0, None, 14), &[K::Paladin]),
+        HolyLight => base("Holy Light", Secondary, C::Innate, Uses::Nothing, false, Shape::SelfArea, OwnStats { split: Some(DamageSplit::pure(DamageType::Holy)), ..own(35.0, 10.0, 64.0, 0.0, 64.0, 0.0, None, 14) }, &[K::Paladin]),
         Charge => AbilityDef {
             weapon_mult: WeaponMult { damage: 0.8, ..WeaponMult::ONE },
             ..base("Charge", Secondary, C::Technique, Uses::Melee, false, Shape::Dash, own(0.0, 5.0, 0.0, DASH_SPEED, 4.0, 0.18, None, 0), &[K::Barbarian])
@@ -641,6 +651,11 @@ pub fn def(id: AbilityId) -> AbilityDef {
                 ..base(if id == RaiseDead { "Raise Dead" } else { "Summon Imps" }, Secondary, C::Spell, Uses::Nothing, false, Shape::Summon, NO_OWN, &[])
             }
         }
+        Revivification => AbilityDef {
+            req: &[Requirement::Attr(Attr::Cha, 16)],
+            own: OwnStats { windup: 5.0, ..own(0.0, 60.0, 0.0, 0.0, 64.0, 0.0, None, 0) },
+            ..base("Revivification Ritual", Secondary, C::Innate, Uses::Nothing, false, Shape::FallenAlly, NO_OWN, &[K::Paladin])
+        },
         SummonWolf => base("Summon Wolf", Secondary, C::Innate, Uses::Nothing, false, Shape::Summon, own(0.0, 8.0, 0.0, 0.0, 0.0, 0.0, None, 13), &[K::ElvenRanger]),
     }
 }
@@ -672,6 +687,11 @@ mod tests {
     use super::*;
 
     #[test]
+    fn holy_light_is_holy() {
+        assert_eq!(def(AbilityId::HolyLight).own.split, Some(DamageSplit::pure(DamageType::Holy)));
+    }
+
+    #[test]
     fn windup_anim_is_summon_for_summonings_only() {
         assert_eq!(windup_anim(AbilityId::RaiseDead), Anim::Summon);
         assert_eq!(windup_anim(AbilityId::SummonImps), Anim::Summon);
@@ -697,6 +717,16 @@ mod tests {
     fn each_category_has_a_cooldown_attribute() {
         use AbilityCategory::*;
         assert_eq!([Spell, Innate, Technique, WeaponAttack].map(cooldown_attr), [Attr::Int, Attr::Cha, Attr::Dex, Attr::Dex]);
+    }
+
+    #[test]
+    fn revive_matches_the_spec() {
+        let d = def(AbilityId::Revivification);
+        assert_eq!((d.slot, d.category, d.uses, d.shape, d.ranged), (AbilitySlot::Secondary, AbilityCategory::Innate, Uses::Nothing, Shape::FallenAlly, false));
+        assert_eq!(d.classes, &[ClassId::Paladin]);
+        assert_eq!(d.req, &[Requirement::Attr(Attr::Cha, 16)]);
+        assert_eq!((d.own.cooldown, d.own.windup, d.own.radius), (60.0, 5.0, 64.0));
+        assert!(!is_attack(&d), "reviving ends nothing");
     }
 
     #[test]

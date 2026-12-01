@@ -1,10 +1,13 @@
 // The boundary between the run session and the view (the 3D view). Types only, except NO_STATS.
-// The session never imports the view; it asks the view one question (pointerWorld), everything else flows to it.
+// The session never imports the view; it asks the view two questions (pointerWorld, pointerPick), everything else flows to it.
+import type { MoveMode } from '../generated/defs';
+import type { ItemId } from '../generated/ItemId';
 import type { Ev } from '../generated/Ev';
 import type { RunStartInfo } from '../generated/RunStartInfo';
 import type { Snapshot } from '../generated/Snapshot';
 import type { LightField } from '../game/light';
 import type { UseHint } from '../game/useHint';
+import type { FallenView } from '../game/revive';
 import type { RendererStats } from '../ui/hud';
 import type { EntState } from '../game/world';
 import type { TileMap } from '../sim/map';
@@ -56,6 +59,10 @@ export interface OwnHero {
   entangled: number;
   dashing: boolean;
   sinking: boolean;
+  /** Seconds the predicted hero has been in deep water (the drowning state when > 0); absent: 0. Never read from the own snapshot byte (#448). */
+  waterT?: number;
+  /** How the predicted hero moves (`World.mode`): what the drawing keys on instead of the water time. */
+  mode: MoveMode;
 }
 
 export interface DebugDraw {
@@ -86,6 +93,12 @@ export interface RunFrame {
   useHint: UseHint | null;
   /** The own hero's latest predicted magical use (null before the first); a new `seq` is a new cast. */
   ownCast: OwnCast | null;
+  /** The own hero's predicted ritual Channel (its length in s and the clock it began), so the pose has its length before the server's `Ev::Cast`. */
+  ownChannel?: { len: number; start: number } | null;
+  /** Set when the own hero has an ability that targets a fallen ally (the Paladin's ritual): the side whose bodies it may revive, so the body under the pointer is highlighted. */
+  reviveSide?: number;
+  /** The revivable fallen of this frame (id to what the view shows of them), filled by the 3D view before it draws; empty on dev pages. */
+  fallen?: ReadonlyMap<number, FallenView>;
   /**
    * The ids marked as in the dark (`Snapshot.dark`) by the snapshot `ents` are drawn from: sent, but nothing is
    * drawn over them. The set belongs to that snapshot and is valid only during `frame()`: copy it to keep it.
@@ -137,5 +150,10 @@ export interface RunView {
    *  the screen, then onto the ground; with `ground` the true ground point under the pointer (arcing shots, #321).
    *  Null: no pointer (outside the canvas, before the first frame, during a middle-mouse drag). */
   pointerWorld(ground?: boolean): { x: number; y: number } | null;
+  /** The hostile creature's hit cylinder under the pointer (#323): its foot and hit radius, simulation px. Null: no pointer or none under it.
+   *  With `fallenOfSide`, instead the revivable fallen of that side under it (#221). */
+  pointerPick(fallenOfSide?: number): { x: number; y: number; r: number } | null;
+  /** A hero's equipped weapons changed (`HeroWeapons`): its figure draws the new ones (#461). */
+  heroWeapons(ent: number, melee: ItemId, ranged: ItemId | null): void;
   destroy(): void;
 }

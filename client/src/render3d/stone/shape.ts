@@ -25,6 +25,9 @@ const REACH_THIN = 0.38;
  * The even share is small, so the floor runs into the foot almost without a bend and no lit line follows the cell's edge.
  */
 const FOOT_RISE = 0.05, STEEP = 2.2;
+/** How a rock wall's slope leans when the wall is taller than 2 tiles (#450): `spread` stretches the profile over the whole height; `foot` keeps today's foot in the lower 2 tiles and rises steeply above, within the last `UPRIGHT` share of the reach. */
+export type RockLean = 'spread' | 'foot';
+const UPRIGHT = 0.15;
 /** The rock stands back from a big crystal: no slope within `NICHE_IN` tiles of its foot, the full one from `NICHE_OUT`. */
 const NICHE_IN = 0.16, NICHE_OUT = 0.5;
 /** A rock floor's corners lie up to this far below 0 (tiles), a puddle's basin this deep at its middle. */
@@ -89,7 +92,7 @@ function shapeFor(f: StoneField, map: TileMap, marks: Marks, skip?: Skip): Shape
 }
 
 /**
- * The stone's height at a point (tiles): 0 or below on open ground (unevenness, basins, crevices), up to WALL_H inside a wall cell. Blended
+ * The stone's height at a point (tiles): 0 or below on open ground (unevenness, basins, crevices), up to the wall's height inside a wall cell. Blended
  * with the upright laid face by `rockAmount`. `skip`: the cells another mesh draws, as `buildStoneChunk` is given them (the woodland's ground).
  */
 export function stoneHeight(f: StoneField, map: TileMap, marks: Marks, x: number, z: number, skip?: Skip): number {
@@ -114,6 +117,8 @@ export function heightIn(s: Shape, x: number, z: number): number {
 /** A wall cell: which sides (the order of `SIDE_STEP`: south, north, east, west) border a lower cell, and which corners (east: +1, south: +2) touch one only there. */
 export interface Wall {
   x: number; z: number; h: number; open: boolean[]; diag: boolean[];
+  /** The height of the lower cell beside each side and corner (0: open ground): where the rock's slope starts, so it never dives below a lower wall. */
+  base: number[]; dbase: number[];
   /** How far a slope reaches into the wall from a foot at each of the cell's nine points half a tile apart, row by row; between them evenly. */
   reach: number[];
   /** How much of the rock's lean the cell's middle has (`cornerLean`). */
@@ -133,7 +138,8 @@ export function wallOf(s: Shape, x: number, z: number): Wall | null {
       const c = [cornerLean(s, x, z), cornerLean(s, x + 1, z), cornerLean(s, x, z + 1), cornerLean(s, x + 1, z + 1)];
       const reach = Array.from({ length: 9 }, (_, i) => mix2(c[0], c[1], c[2], c[3], (i % 3) / 2, Math.floor(i / 3) / 2) * reachAt(s, x * 2 + (i % 3), z * 2 + Math.floor(i / 3)));
       // with no reach anywhere (masonry at every corner) the cell is an upright block: a level top and flat faces
-      if (open.every(Boolean) || reach.some((r) => r > 0)) w = { x, z, h, open, diag, reach, lean: (c[0] + c[1] + c[2] + c[3]) / 4 };
+      const base = SIDE_STEP.map(([dx, dz]) => heightAt(map, x + dx, z + dz)), dbase = [0, 1, 2, 3].map((i) => heightAt(map, x + (i & 1 ? 1 : -1), z + (i & 2 ? 1 : -1)));
+      if (open.every(Boolean) || reach.some((r) => r > 0)) w = { x, z, h, open, diag, base, dbase, reach, lean: (c[0] + c[1] + c[2] + c[3]) / 4 };
     }
   }
   s.walls.set(k, w);
@@ -205,8 +211,20 @@ export function wallY(s: Shape, w: Wall, p: readonly number[], c: readonly numbe
     const k = Math.min(1, Math.max(0, (Math.hypot(px - b.x, pz - b.z) - NICHE_IN) / (NICHE_OUT - NICHE_IN)));
     t *= k * k * (3 - 2 * k);
   }
-  return w.h * (FOOT_RISE * t + (1 - FOOT_RISE) * t ** STEEP);
+  const profile = FOOT_RISE * t + (1 - FOOT_RISE) * t ** STEEP;
+  // the slope starts at the height of the lower wall beside the nearest foot (0 beside open ground)
+  let m = 1, base = 0;
+  p.forEach((q, i) => { if (q < m || (q === m && w.base[i] < base)) { m = q; base = w.base[i]; } });
+  c.forEach((q, i) => { if (q < m || (q === m && w.dbase[i] < base)) { m = q; base = w.dbase[i]; } });
+  const rise = w.h - base;
+  if (s.f.lean === 'spread') return base + rise * profile;
+  // foot: today's foot in the lower 2 tiles, a steep continuous face above (equal to `spread` at 2 tiles)
+  const k = Math.min(1, Math.max(0, (t - (1 - UPRIGHT)) / UPRIGHT));
+  return base + Math.min(rise, 2) * profile + Math.max(0, rise - 2) * k * k * (3 - 2 * k);
 }
+
+/** Where a column's foot starts toward the angle `ang`: the lower wall beside that side of the cell (0 beside open ground). */
+export const columnBase = (w: Wall, ang: number): number => w.base[Math.abs(Math.cos(ang)) >= Math.abs(Math.sin(ang)) ? (Math.cos(ang) > 0 ? 2 : 3) : Math.sin(ang) > 0 ? 0 : 1];
 
 /** A column's radius at ring `k` toward the angle `ang`: the cell's square at the foot; above it round, the squarer the less rock there is. */
 export function columnRadius(s: Shape, w: Wall, k: number, ang: number): number {
@@ -218,12 +236,13 @@ export function columnRadius(s: Shape, w: Wall, k: number, ang: number): number 
 /** A column seen from above: its top, and round that its foot down to the waist's width (the waist itself lies under the top). */
 function columnY(s: Shape, w: Wall, x: number, z: number): number {
   const dx = x - w.x - 0.5, dz = z - w.z - 0.5, r = Math.hypot(dx, dz), ang = Math.atan2(dz, dx);
+  const b = columnBase(w, ang);
   if (r <= columnRadius(s, w, COLUMN.length - 1, ang)) return w.h;
   for (let k = WAIST; k > 0; k--) {
     const r0 = columnRadius(s, w, k, ang), r1 = columnRadius(s, w, k - 1, ang);
-    if (r <= r1) return w.h * (r1 > r0 ? COLUMN[k][0] + ((COLUMN[k - 1][0] - COLUMN[k][0]) * (Math.max(r, r0) - r0)) / (r1 - r0) : COLUMN[k][0]);
+    if (r <= r1) return b + (w.h - b) * (r1 > r0 ? COLUMN[k][0] + ((COLUMN[k - 1][0] - COLUMN[k][0]) * (Math.max(r, r0) - r0)) / (r1 - r0) : COLUMN[k][0]);
   }
-  return 0;
+  return b;
 }
 
 // ---- floors

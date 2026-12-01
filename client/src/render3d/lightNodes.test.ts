@@ -1,18 +1,33 @@
 // The lighting's shader code as three generates it (GLSL for the WebGL2 fallback, WGSL for WebGPU), built without a GPU (#304).
 import { describe, expect, it } from 'vitest';
 import { DataTexture, FloatType, GLSLNodeBuilder, MeshBasicNodeMaterial, RGBAFormat, WGSLNodeBuilder } from 'three/webgpu';
-import { float, positionWorld, vec2, vec3, vec4 } from 'three/tsl';
+import { float, int, positionWorld, vec2, vec3, vec4 } from 'three/tsl';
 import { GLINT, makeLighting } from './lightNodes';
 import { fragment, type Builder } from './shaderCode.testutil';
 
 /** The fragment shader of a material lit by `lightAt` (a card's options: its own slot, the dark flag). */
-function lightFragment(B: Builder, withSun = false, compare = false, foot = false): string {
+function lightFragment(B: Builder, withSun = false, compare = false, plants = false, top = 2): string {
   const tex = (): DataTexture => new DataTexture(new Float32Array(4 * 4 * 4), 4, 4, RGBAFormat, FloatType);
-  const lighting = makeLighting(tex(), { w: 4, h: 4 }, tex(), { sun: withSun });
+  const lighting = makeLighting(tex(), { w: 4, h: 4, top }, tex(), { sun: withSun, plants });
   const m = new MeshBasicNodeMaterial();
-  m.colorNode = vec4(lighting.lightAt(positionWorld, vec3(0, 1, 0), float(0.5), { self: float(0), darkOnly: float(0), ...(foot ? { selfFoot: vec2(1, 2) } : {}), ...(withSun ? { sun: { Ps: positionWorld, ndl: float(1) } } : {}) }).rgb, 1);
+  m.colorNode = vec4(lighting.lightAt(positionWorld, vec3(0, 1, 0), float(0.5), { self: float(0), darkOnly: float(0), ...(withSun ? { sun: { Ps: positionWorld, ndl: float(1) } } : {}) }).rgb, 1);
   return fragment(B, m, { compare });
 }
+
+describe('the sun march top', () => {
+  it('is a uniform the frame sets, not the map\'s constant (a tall hall must not lengthen every crack\'s march)', () => {
+    const tex = (): DataTexture => new DataTexture(new Float32Array(64), 4, 4, RGBAFormat, FloatType);
+    const lighting = makeLighting(tex(), { w: 4, h: 4, top: 12 }, tex(), { sun: true });
+    const m = new MeshBasicNodeMaterial();
+    m.colorNode = vec4(lighting.sunRayVis(positionWorld, vec3(0, 1, 0), float(0), int(0)), 0, 0, 1);
+    lighting.setTop(2);
+    for (const B of [GLSLNodeBuilder, WGSLNodeBuilder]) {
+      const code = fragment(B, m);
+      expect(code).toContain('sunTop');
+      expect(code).not.toContain('12.1');
+    }
+  });
+});
 
 /** Each `for` loop's index name and the names of the loops around it (by brace depth). */
 function loops(code: string): { name: string; outer: string[] }[] {
@@ -57,13 +72,26 @@ describe('the lighting shader', () => {
       expect(inCs).toEqual(expect.arrayContaining(['cr', 'ws', 'ci']));
     });
 
-    it(`${B.name}: the own-foot comparison is built only for a material that gives a selfFoot`, () => {
-      const without = lightFragment(B);
-      const withFoot = lightFragment(B, false, false, true);
-      // The foot test is `length(caster.xy - foot) > 0.02`: it adds a length() of a difference to the card loop.
-      const lengths = (code: string): number => (code.match(/\blength\(/g) ?? []).length;
-      expect(lengths(withFoot)).toBeGreaterThan(lengths(without));
-      expect(withFoot.length).toBeGreaterThan(without.length);
+    it(`${B.name}: lightAt takes no selfFoot: a plant's own shadow falls on it`, () => {
+      const lighting = makeLighting(new DataTexture(new Float32Array(64), 4, 4, RGBAFormat, FloatType), { w: 4, h: 4, top: 2 }, new DataTexture(new Float32Array(64), 4, 4, RGBAFormat, FloatType));
+      // @ts-expect-error selfFoot is gone from the options (the compile is the check)
+      lighting.lightAt(positionWorld, vec3(0, 1, 0), 0.5, { selfFoot: vec2(1, 2) });
+    });
+
+    it(`${B.name}: with plants the light and crack loops hold the plant lookup, built from texel loads and no compare sample; without it there is none`, () => {
+      const on = lightFragment(B, false, true, true);
+      const off = lightFragment(B, false, true, false);
+      expect(on).toContain('plantAtlas');
+      expect(off).not.toContain('plantAtlas');
+      expect(on.length).toBeGreaterThan(off.length);
+      expect(on).not.toMatch(B === WGSLNodeBuilder ? /textureSampleCompare/ : /\btexture\( \w+, vec3\(/);
+      // The table is read inside both loops: after the opening of 'li' and of 'cs'.
+      const at = (name: string): number => on.search(new RegExp(`for \\( (?:var|int) ${name}\\b`));
+      const uses = [...on.matchAll(/plantAtlas/g)].map((m) => m.index!);
+      for (const loop of ['li', 'cs']) expect(at(loop), loop).toBeGreaterThan(-1);
+      expect(uses.some((u) => u > at('li') && u < at('cs'))).toBe(true);
+      expect(uses.some((u) => u > at('cs'))).toBe(true);
+      for (const l of loops(on)) expect(l.outer, `loop ${l.name} inside ${l.outer.join(', ')}`).not.toContain(l.name);
     });
 
     it(`${B.name}: darkvision leaves out the top of a block that rises above the eye`, () => {
@@ -92,10 +120,18 @@ describe('the lighting shader', () => {
   }
 });
 
+describe('the sun march reaches the tallest wall in view (#450, #454)', () => {
+  for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
+    it(`${B.name}: a map without walls builds, and the march height is the sunTop uniform (set per frame, #454)`, () => {
+      expect(lightFragment(B, true, false, false, 0)).toContain('sunTop');
+    });
+  }
+});
+
 describe('the lava light', () => {
   const tex = (): DataTexture => new DataTexture(new Float32Array(4 * 4 * 4), 4, 4, RGBAFormat, FloatType);
   const code = (B: Builder): string => {
-    const lighting = makeLighting(tex(), { w: 4, h: 4 }, tex());
+    const lighting = makeLighting(tex(), { w: 4, h: 4, top: 2 }, tex());
     const m = new MeshBasicNodeMaterial();
     // An upward face: the surface the lava cell's own glow used to be added on.
     m.colorNode = vec4(lighting.lightAt(positionWorld, vec3(0, 1, 0), float(0.5)).rgb, 1);
@@ -118,7 +154,7 @@ describe('the lava light', () => {
 describe('finish', () => {
   const finished = (B: Builder, grey?: unknown): string => {
     const tex = (): DataTexture => new DataTexture(new Float32Array(4 * 4 * 4), 4, 4, RGBAFormat, FloatType);
-    const lighting = makeLighting(tex(), { w: 4, h: 4 }, tex());
+    const lighting = makeLighting(tex(), { w: 4, h: 4, top: 2 }, tex());
     const m = new MeshBasicNodeMaterial();
     const lit = { rgb: vec3(positionWorld), dv: float(0.5) };
     m.colorNode = vec4(lighting.finish(vec3(0.25, 0.5, 0.75), lit, grey), 1);
@@ -139,7 +175,7 @@ describe('finish', () => {
 describe('glintAt', () => {
   const tex = (): DataTexture => new DataTexture(new Float32Array(4 * 4 * 4), 4, 4, RGBAFormat, FloatType);
   const glintCode = (B: Builder): string => {
-    const lighting = makeLighting(tex(), { w: 4, h: 4 }, tex());
+    const lighting = makeLighting(tex(), { w: 4, h: 4, top: 2 }, tex());
     const m = new MeshBasicNodeMaterial();
     m.colorNode = vec4(lighting.glintAt(positionWorld, vec3(0, 1, 0), vec3(0, 0.6, 0.8)), 1);
     return fragment(B, m);

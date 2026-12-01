@@ -35,6 +35,7 @@ pub enum BossId {
 }
 
 impl BossId {
+    #[cfg(test)]
     pub const ALL: [BossId; 4] = [BossId::FireDemon, BossId::Lich, BossId::Dragon, BossId::IceDemon];
 }
 
@@ -78,6 +79,9 @@ pub struct InputMsg {
     /// Use the nearest object in hand reach (E): push a barrel.
     #[serde(default)]
     pub act: bool,
+    /// Toggle diving (Q): true on the one input after a press. Needs the `swim` and `dive` traits and deep water.
+    #[serde(default)]
+    pub dive: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
@@ -100,6 +104,10 @@ pub enum ClientMsg {
     Input(InputMsg),
     /// The client has built the level and can show it: the run waits for every client's `Loaded` (#322).
     Loaded,
+    /// A conversation box (#161): the voter is done reading box `id`'s current line.
+    TalkNext { id: u32 },
+    /// A conversation box: the voter's answer (0-based).
+    TalkVote { id: u32, answer: u8 },
     Ping { time: f64 },
     Spectate { dir: i8 },
     /// Lobby or waiting room, not while ready: buy the next point of an Attribute with XP.
@@ -174,6 +182,8 @@ pub struct PlayerInfo {
     /// The worn melee weapon (the class starter when the slot is empty) and the worn ranged one.
     pub melee: ItemId,
     pub ranged: Option<ItemId>,
+    /// The hero's primary or secondary is the Revivification Ritual: the client shows it its fallen allies' seconds.
+    pub revives: bool,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -192,6 +202,10 @@ pub struct RunStartInfo {
     #[serde(with = "serde_bytes")]
     #[ts(type = "Uint8Array")]
     pub stone: Vec<u8>,
+    /// The wall height of every tile (#450): one byte per tile, row-major, sixteenths of a tile, 0 = no wall.
+    #[serde(with = "serde_bytes")]
+    #[ts(type = "Uint8Array")]
+    pub wall_top: Vec<u8>,
     pub tile_size: u16,
     /// Entity id of the receiving player.
     pub you: u32,
@@ -204,6 +218,8 @@ pub struct RunStartInfo {
     pub abilities: [crate::sheet::ResolvedAbility; 2],
     /// Strike with the melee weapon: what a ranged primary does in melee.
     pub fallback: crate::sheet::ResolvedAbility,
+    /// The receiving hero's traits (race, class, later gear): prediction needs the water ones.
+    pub traits: crate::defs::races::Traits,
     /// Every static light (torches, lava) and its state.
     pub lights: Vec<LightInfo>,
     /// A debug run: every hero is in debug mode (badge, F4/F7/F8/F9).
@@ -336,14 +352,18 @@ pub struct LightInfo(pub u32, pub u8, pub u32, pub u16, pub u16, pub bool, pub u
 pub struct MovingLight(pub f32, pub f32, pub u8, pub Option<u32>);
 
 /// Compact entity state, serialized as an array:
-/// `[id, kind, x, y, hp(0-255), anim, aim, anim_ms, flags, extra, effects, side, hurt_dir, head]`.
+/// `[id, kind, x, y, hp(0-255), anim, aim, anim_ms, flags, extra, effects, side, hurt_dir, head, drown, mode]`.
+/// `drown`: the drowning stage, `wire::drown_byte` (0 = not drowning). `mode`: a `MoveMode` id (0 Ground, 1 Swim, 2 Under, 3 Float; 0 for everything but creatures).
 /// `extra` for projectiles is `(owner_id << 16) | shot_id`.
+/// `extra` of a living companion is its leader's id; of a `DEAD` one, the packed revive value below.
+/// `extra` of a `DEAD` creature is `window_ms | (ritual_ms << 16)`: the low 16 bits the ms left of its revive window
+/// (at most 45000; 0 = not revivable), the high 16 the ms left of a hero's ritual over it (0 = none; the window waits meanwhile).
 /// `effects`: bitmask of `EffectKind` ids (creatures only).
 /// `side`: a `Side` (0 Neutral, 1 Hostile, 2 Friendly) for creatures, 0 for everything else.
 /// `hurt_dir`: the direction of the last blow, `wire::hurt_byte` (0 = none); `head`: the head's angle, `wire::head_byte` (128 = ahead).
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
-pub struct EntSnap(pub u32, pub u8, pub f32, pub f32, pub u8, pub u8, pub f32, pub u16, pub u8, pub u32, pub u32, pub u8, pub u8, pub u8);
+pub struct EntSnap(pub u32, pub u8, pub f32, pub f32, pub u8, pub u8, pub f32, pub u16, pub u8, pub u32, pub u32, pub u8, pub u8, pub u8, pub u8, pub u8);
 
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
@@ -360,6 +380,14 @@ pub struct SelfState {
     /// Knockback velocity (px/s), zero when not pushed.
     pub knock_vx: f64,
     pub knock_vy: f64,
+    /// Seconds in deep water (0 outside it); prediction counts on from it.
+    pub water_t: f64,
+    /// Seconds the hero can stay in deep water before drowning, from its current CON (drains included); the breath bar's length.
+    pub breath: f64,
+    /// Seconds of that breath spent (0 on land and in the shallows); a swimmer's counts down again at the surface.
+    pub breath_t: f64,
+    /// The hero's head is under on purpose (Q).
+    pub diving: bool,
     /// Remaining cooldowns (s).
     pub cd1: f32,
     pub cd2: f32,
@@ -386,6 +414,32 @@ pub struct SelfState {
     pub cd_rate: f32,
     /// Who charmed the own hero (their name), `Some` only while an unpaused Charmed is on it.
     pub charmed_by: Option<String>,
+    /// Seconds left of the own hero's Revivification Ritual (0 = none), so the client can end a predicted one the server broke.
+    pub ritual: f32,
+}
+
+/// The open conversation box as every player sees it (#161). Player ids are entity ids. Never holds a correct answer.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct TalkView {
+    pub id: u32,
+    pub speaker: String,
+    /// The speaker's `EntityKind as u8`, if it has a figure.
+    pub kind: Option<u8>,
+    /// The current line; during the question and after the lock, the last one.
+    pub line: String,
+    pub index: u8,
+    pub count: u8,
+    /// Empty until the question shows.
+    pub answers: Vec<String>,
+    /// Seconds left of the current line, question or chosen pause, and its whole time.
+    pub left: f32,
+    pub total: f32,
+    pub voters: Vec<u32>,
+    pub pressed: Vec<u32>,
+    pub votes: Vec<(u32, u8)>,
+    pub tied: bool,
+    pub chosen: Option<u8>,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -416,6 +470,8 @@ pub enum Ev {
     Immune { x: f32, y: f32 },
     Tile { x: u16, y: u16, v: u8 },
     Msg { text: String },
+    /// A small notice (the HUD's `notice` line), not the big story message of `Msg`.
+    Notice { text: String },
     /// Coins found at a spot (chest or kill); every living party member gets `v`.
     Coins { x: f32, y: f32, v: u32 },
     /// A hero is lost to the terrain. how: 0 falls into a chasm, 1 drowns,
@@ -509,6 +565,8 @@ pub enum ServerMsg {
     Room { run_id: u32, name: String, host: u32, players: Vec<RoomPlayer>, level: LevelId, boss: Option<BossId> },
     /// The receiving player's selected character and its progress.
     Character(CharacterInfo),
+    /// The own hero's sheet during a run (#205): build, backpack and numbers with its effects.
+    LiveSheet(CharacterInfo),
     RunStarted(RunStartInfo),
     /// While the run waits for the clients to load the level: how many of the `total` heroes have reported `Loaded`.
     Loading { ready: u8, total: u8 },
@@ -521,9 +579,15 @@ pub enum ServerMsg {
     /// `boss`: the level's end boss, if it has one.
     RunEnded { victory: bool, level: LevelId, boss: Option<BossId>, time: f32, stats: Vec<PlayerStats> },
     Pong { time: f64 },
+    /// The run's conversation box changed (#161); `None`: it closed. A struct variant because the `t` tag cannot wrap a bare `Option`.
+    Talk { view: Option<TalkView> },
+    /// This creature will not talk any more (#161): the client drops its key cap.
+    Unwilling { id: u32 },
     /// The hero's speed or abilities changed (an Attribute effect started or ended): the numbers the client
-    /// predicts with, as in `RunStartInfo`. `disabled`: the pick's requirement fails, so it does nothing; it names the Attribute requirement that fails.
-    HeroChanged { speed: f64, abilities: [crate::sheet::ResolvedAbility; 2], fallback: crate::sheet::ResolvedAbility, disabled: [Option<(Attr, i32)>; 2] },
+    /// predicts with, as in `RunStartInfo`. `disabled`: the pick's requirement fails, so it does nothing; it says why in words.
+    HeroChanged { speed: f64, abilities: [crate::sheet::ResolvedAbility; 2], fallback: crate::sheet::ResolvedAbility, disabled: [Option<String>; 2] },
+    /// A hero's worn weapons changed in the run (#461): the figures draw them; `melee` falls back to the class starter.
+    HeroWeapons { ent: u32, melee: ItemId, ranged: Option<ItemId> },
     /// `refused`: what kind of refusal this is, when the client must react to it (never matched on `msg`).
     Error { msg: String, refused: Option<Refusal> },
     /// Debug mode: shortest walkable path from the player to the boss (pixel waypoints).

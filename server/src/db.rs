@@ -7,6 +7,8 @@ use crate::progress::{Change, Progress, CURRENT_VERSION};
 use crate::protocol::{CharacterInfo, ClassId};
 use crate::run::{Award, RunRecord};
 use sqlx::postgres::{PgConnection, PgPoolOptions};
+// Every dynamic SQL string here and in stats.rs is built from constants and fixed match arms only, never from input.
+use sqlx::AssertSqlSafe;
 use sqlx::{PgPool, Row};
 use std::time::Duration;
 
@@ -99,13 +101,13 @@ fn account_from(r: &sqlx::postgres::PgRow) -> Account {
 
 #[tracing::instrument(skip_all)]
 pub async fn find_account(db: &Db, name: &str) -> Result<Option<Account>, sqlx::Error> {
-    let row = sqlx::query(&format!("{ACCOUNT_SELECT} WHERE lower(name) = lower($1)")).bind(name).fetch_optional(db).await?;
+    let row = sqlx::query(AssertSqlSafe(format!("{ACCOUNT_SELECT} WHERE lower(name) = lower($1)"))).bind(name).fetch_optional(db).await?;
     Ok(row.as_ref().map(account_from))
 }
 
 #[tracing::instrument(skip_all)]
 pub async fn account(db: &Db, id: i32) -> Result<Option<Account>, sqlx::Error> {
-    let row = sqlx::query(&format!("{ACCOUNT_SELECT} WHERE id = $1")).bind(id).fetch_optional(db).await?;
+    let row = sqlx::query(AssertSqlSafe(format!("{ACCOUNT_SELECT} WHERE id = $1"))).bind(id).fetch_optional(db).await?;
     Ok(row.as_ref().map(account_from))
 }
 
@@ -193,14 +195,14 @@ const CHARACTER_SELECT: &str = "SELECT c.id, c.account_id, c.name, c.class, c.pr
 
 #[tracing::instrument(skip_all)]
 pub async fn list_characters(db: &Db, account_id: i32) -> Result<Vec<Character>, sqlx::Error> {
-    let rows = sqlx::query(&format!("{CHARACTER_SELECT} WHERE c.account_id = $1 ORDER BY c.id")).bind(account_id).fetch_all(db).await?;
+    let rows = sqlx::query(AssertSqlSafe(format!("{CHARACTER_SELECT} WHERE c.account_id = $1 ORDER BY c.id"))).bind(account_id).fetch_all(db).await?;
     Ok(rows.iter().map(character_from).collect())
 }
 
 /// One of the account's characters (`None` if it belongs to someone else).
 #[tracing::instrument(skip_all)]
 pub async fn load_character(db: &Db, account_id: i32, id: i32) -> Result<Option<Character>, sqlx::Error> {
-    let row = sqlx::query(&format!("{CHARACTER_SELECT} WHERE c.id = $1 AND c.account_id = $2")).bind(id).bind(account_id).fetch_optional(db).await?;
+    let row = sqlx::query(AssertSqlSafe(format!("{CHARACTER_SELECT} WHERE c.id = $1 AND c.account_id = $2"))).bind(id).bind(account_id).fetch_optional(db).await?;
     Ok(row.as_ref().map(character_from))
 }
 
@@ -306,9 +308,10 @@ pub async fn update_progress(db: &Db, id: i32, change: Change, class: ClassId) -
 
 /// Banks a finished run for all its characters in one transaction. Returns
 /// the new progress of each character that still exists and whose account is
-/// of the run's kind (`debug_run`); the others are skipped.
+/// of the run's kind (`debug_run`); the others are skipped. `run_key` (not 0) names the run: a character
+/// that already banked it gets nothing again, so a retry after a commit whose reply was lost is safe.
 #[tracing::instrument(skip_all)]
-pub async fn bank_awards(db: &Db, awards: &[Award], debug_run: bool) -> Result<Vec<(i32, Progress)>, sqlx::Error> {
+pub async fn bank_awards(db: &Db, run_key: u64, awards: &[Award], debug_run: bool) -> Result<Vec<(i32, Progress)>, sqlx::Error> {
     let mut tx = db.begin().await?;
     let mut out = Vec::new();
     // A fixed lock order keeps two parallel bankings from deadlocking: the
@@ -322,7 +325,24 @@ pub async fn bank_awards(db: &Db, awards: &[Award], debug_run: bool) -> Result<V
         .await?;
     for a in &awards {
         match modify(&mut tx, a.character, Some(debug_run), |p| -> Result<(), ()> {
+            if p.last_run == run_key {
+                tracing::info!(character = a.character, "run already banked; nothing added again");
+                return Ok(());
+            }
+            p.last_run = run_key;
             p.bank(a.xp, a.coins);
+            if let Some(items) = &a.items {
+                let at_start = p.items_are_at(items);
+                if !p.bank_items(items) {
+                    if !at_start {
+                        tracing::info!(character = a.character, "run items: the lobby changed them meanwhile; only the finds were appended");
+                    } else if debug_run {
+                        tracing::warn!(character = a.character, debug_run, "run items: counts differ (debug run); only the finds were appended");
+                    } else {
+                        tracing::error!(character = a.character, debug_run, "run items: counts differ; only the finds were appended");
+                    }
+                }
+            }
             Ok(())
         })
         .await?
@@ -437,7 +457,7 @@ pub mod tests {
         let url = std::env::var("DATABASE_URL").ok()?;
         let admin = PgPoolOptions::new().max_connections(1).connect(&url).await.expect("test database server");
         let name = format!("ta_test_{:016x}", rand::random::<u64>());
-        admin.execute(format!("CREATE DATABASE {name}").as_str()).await.expect("create test database");
+        admin.execute(sqlx::AssertSqlSafe(format!("CREATE DATABASE {name}"))).await.expect("create test database");
         let base = url.rsplit_once('/').map_or(url.as_str(), |(b, _)| b);
         Some(connect(&format!("{base}/{name}")).await)
     }
@@ -512,7 +532,7 @@ pub mod tests {
         let after = load_character(&db, a, c.id).await.unwrap().unwrap().progress;
         assert_eq!((after.rev, after.inventory.clone()), (before.rev, before.inventory.clone()), "nothing written");
 
-        bank_awards(&db, &[Award { character: c.id, xp: 10_000, coins: 0 }], false).await.unwrap();
+        bank_awards(&db, rand::random(), &[Award { character: c.id, xp: 10_000, coins: 0, items: None }], false).await.unwrap();
         done(update_progress(&db, c.id, Change::BuyAttr(Attr::Wil), w).await.unwrap());
 
         assert_eq!(set_account_debug(&db, a, true).await.unwrap(), Some(DebugChange { was: false, wiped: 0 }));
@@ -533,16 +553,31 @@ pub mod tests {
         let cn = create_character(&db, n, "Plain", ClassId::Paladin).await.unwrap();
         let cd = create_character(&db, d, "Tester", ClassId::Paladin).await.unwrap();
         assert!(!cn.debug && cd.debug, "create_character fills the flag");
-        let awards = [Award { character: cn.id, xp: 10, coins: 1 }, Award { character: cd.id, xp: 20, coins: 2 }];
+        let awards = [Award { character: cn.id, xp: 10, coins: 1, items: None }, Award { character: cd.id, xp: 20, coins: 2, items: None }];
 
-        let out = bank_awards(&db, &awards, true).await.unwrap();
+        let out = bank_awards(&db, rand::random(), &awards, true).await.unwrap();
         assert_eq!(out.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![cd.id]);
         let (pn, pd) = (load_character(&db, n, cn.id).await.unwrap().unwrap().progress, load_character(&db, d, cd.id).await.unwrap().unwrap().progress);
         assert_eq!((pn.xp, pd.xp, pd.coins), (0, 20, 2));
 
-        let out = bank_awards(&db, &awards, false).await.unwrap();
+        let out = bank_awards(&db, rand::random(), &awards, false).await.unwrap();
         assert_eq!(out.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![cn.id]);
         assert_eq!(load_character(&db, n, cn.id).await.unwrap().unwrap().progress.xp, 10);
+    }
+
+    #[tokio::test]
+    async fn a_retried_bank_of_the_same_run_adds_nothing() {
+        let Some(db) = test_db().await else { return };
+        let a = create_account(&db, "Retry", "h").await.unwrap();
+        let c = create_character(&db, a, "Twice", ClassId::Wizard).await.unwrap();
+        let awards = [Award { character: c.id, xp: 30, coins: 4, items: None }];
+        bank_awards(&db, 7, &awards, false).await.unwrap();
+        let again = bank_awards(&db, 7, &awards, false).await.unwrap();
+        assert_eq!(again.len(), 1, "the lobby still gets the progress");
+        assert_eq!((again[0].1.xp, again[0].1.coins, again[0].1.last_run), (30, 4, 7));
+        bank_awards(&db, 8, &awards, false).await.unwrap();
+        let p = load_character(&db, a, c.id).await.unwrap().unwrap().progress;
+        assert_eq!((p.xp, p.total_xp, p.coins), (60, 60, 8), "another run banks");
     }
 
     #[tokio::test]
@@ -554,7 +589,7 @@ pub mod tests {
         assert_eq!(set_account_debug(&db, a, true).await.unwrap(), Some(DebugChange { was: false, wiped: 0 }));
         assert!(account(&db, a).await.unwrap().unwrap().debug);
         for c in [&c1, &c2] {
-            bank_awards(&db, &[Award { character: c.id, xp: 50, coins: 5 }], true).await.unwrap();
+            bank_awards(&db, rand::random(), &[Award { character: c.id, xp: 50, coins: 5, items: None }], true).await.unwrap();
             done(update_progress(&db, c.id, Change::GrantItem(ItemId::Knife), c.class).await.unwrap());
         }
         let before: Vec<Progress> = list_characters(&db, a).await.unwrap().into_iter().map(|c| c.progress).collect();
@@ -594,13 +629,13 @@ pub mod tests {
         let a = create_account(&db, "Racer", "h").await.unwrap();
         let c = create_character(&db, a, "Speedy", ClassId::ElvenRanger).await.unwrap();
         let other = create_character(&db, a, "Bystander", ClassId::Paladin).await.unwrap();
-        bank_awards(&db, &[Award { character: c.id, xp: 10_000, coins: 0 }], false).await.unwrap();
+        bank_awards(&db, rand::random(), &[Award { character: c.id, xp: 10_000, coins: 0, items: None }], false).await.unwrap();
 
         // 20 bankings and 10 purchases at the same time.
         let mut tasks = Vec::new();
         for _ in 0..20 {
             let db = db.clone();
-            tasks.push(tokio::spawn(async move { bank_awards(&db, &[Award { character: c.id, xp: 1, coins: 2 }], false).await.unwrap(); }));
+            tasks.push(tokio::spawn(async move { bank_awards(&db, rand::random(), &[Award { character: c.id, xp: 1, coins: 2, items: None }], false).await.unwrap(); }));
         }
         for i in 0..10 {
             let db = db.clone();
@@ -625,7 +660,7 @@ pub mod tests {
         assert_eq!(load_character(&db, a, other.id).await.unwrap().unwrap().progress.rev, 0);
         // Banking to a deleted character is skipped.
         delete_character(&db, a, other.id).await.unwrap();
-        assert!(bank_awards(&db, &[Award { character: other.id, xp: 5, coins: 0 }], false).await.unwrap().is_empty());
+        assert!(bank_awards(&db, rand::random(), &[Award { character: other.id, xp: 5, coins: 0, items: None }], false).await.unwrap().is_empty());
     }
 
     #[tokio::test]

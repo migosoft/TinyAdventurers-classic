@@ -26,7 +26,7 @@ describe('barOf', () => {
 });
 
 const names = new Map([[1, 'Ayla'], [2, 'Bo']]);
-const ent = (kind: number, extra = 0) => ({ kind, extra });
+const ent = (kind: number, extra = 0) => ({ kind, extra, flags: 0 });
 
 describe('barName', () => {
   it("the knight reads 'Knight', the wolf \"{leader}'s wolf\", a hero nothing", () => {
@@ -45,7 +45,7 @@ describe('showsBar', () => {
   it('a calm animal shows its bar only when hurt, and has no name', () => {
     expect(showsBar(e(KIND.Bunny, SIDE.Neutral, FLAG.WILD, 1))).toBe(false);
     expect(showsBar(e(KIND.Bunny, SIDE.Neutral, FLAG.WILD, 0.5))).toBe(true);
-    expect(barName({ kind: KIND.Bunny, extra: 0 }, names)).toBeUndefined();
+    expect(barName({ kind: KIND.Bunny, extra: 0, flags: 0 }, names)).toBeUndefined();
   });
   it('the WILD flag alone keeps a Neutral creature to the hurt-only bar', () => {
     expect(showsBar(e(KIND.Knight, SIDE.Neutral, 0, 1))).toBe(true);

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
 import {
-  CHASM_BED, DEEP_BED, DIP, LAVA_BED, LAVA_LEVEL, LIP, ROUGH, SHALLOW_BED, WATER_LEVEL,
-  NOTHING_HIDDEN, bedAt, depthFade, dipOf, hidingHeightAt, inDipMesh, kindOf, maskAt, nearAt, isChasm, isLava, isWater, surfaceAt, walkBedAt, type DipKind,
+  BREAK_DEPTH, CHASM_BED, DEEP_BED, OUTLINE_EDGE, DIP, LAVA_BED, LAVA_LEVEL, LIP, ROUGH, SHALLOW_BED, WATER_LEVEL,
+  NOTHING_HIDDEN, bedAt, deepDistAt, growAt, depthFade, dipOf, hidingHeightAt, inDipMesh, kindOf, maskAt, nearAt, isChasm, isLava, isWater, surfaceAt, walkBedAt, type DipKind,
 } from './shape';
 
 const CH: Record<string, number> = {
@@ -30,6 +30,43 @@ function pool(c: string, n: number): TileMap {
 const mid = 5.5, edgeX = 3, cornerX = 3, cornerZ = 3;
 
 describe('dip shape', () => {
+  it('a dungeon pool slopes gently down into the deep, as the woodland pond does (#448)', () => {
+    // deep tiles are the middle 5 of a 13 pool, so their left edge is at x = 3 + 4 = 7 (border 1 + margin 2 + 4 shallow)
+    const rows = Array.from({ length: 13 }, (_, j) => Array.from({ length: 13 }, (_, i) =>
+      (i >= 4 && i < 9 && j >= 4 && j < 9 ? 'W' : i >= 2 && i < 11 && j >= 2 && j < 11 ? '~' : '.')).join(''));
+    const m = room(...rows), edge = 1 + 4, z = 7.5;
+    expect(deepDistAt(m, edge + 0.5, z)).toBeCloseTo(0.5, 9);
+    expect(deepDistAt(m, edge - 0.5, z)).toBeCloseTo(-0.5, 9);
+    expect(deepDistAt(m, edge + 2.5, z)).toBeCloseTo(2, 9);
+    let prev = -Infinity;
+    for (let x = 3.5; x <= edge + 2.5; x += 0.05) {
+      const d = -bedAt(m, x, z);
+      expect(d).toBeGreaterThan(prev - ROUGH);
+      prev = d;
+    }
+    expect(-bedAt(m, 3.5, z)).toBeLessThan(SHALLOW_BED + ROUGH);
+    // The pond's profile (DEEP_OUT 0.9, DEEP_INSIDE 0.8, wobble 0.3): 0.5 tiles outside the edge the slope has started (it takes
+    // 0.25 tiles of depth at best, 0.02 at worst, so the test only asks it to be below the shelf's flat part); on the edge the bed is
+    // at least 0.47 below it, 0.8 inside it is deep.
+    // (the mean over z along the edge, so the +-ROUGH noise cancels)
+    const mean = (x: number) => { let s = 0, n = 0; for (let zz = 6.5; zz <= 8.5; zz += 0.1) { s -= bedAt(m, x, zz); n++; } return s / n; };
+    expect(mean(edge - 0.5) - mean(3.5)).toBeGreaterThan(0.1);
+    expect(-bedAt(m, edge, z)).toBeGreaterThan(SHALLOW_BED + 0.3);
+    expect(-bedAt(m, edge + 0.8, z)).toBeGreaterThan(DEEP_BED - ROUGH - 0.2);
+    expect(-bedAt(m, edge + 2, z)).toBeGreaterThan(DEEP_BED - ROUGH);
+  });
+
+  it('dry floor beside a DeepWater tile with no shallows between stays at floor level (#448)', () => {
+    const m = room('.....', '.WWW.', '.WWW.', '.WWW.', '.....');
+    // the floor ring is the cells 1 and 5 (the room's wall border is cell 0)
+    // (beyond 0.5 tiles of the deep tiles: the grown outline of #444 reaches that far and is water)
+    const ring = [1.1, 1.4, 5.6, 5.9];
+    for (let t = 1.1; t < 5.95; t += 0.25) for (const r of ring) {
+      expect(Math.abs(bedAt(m, t, r))).toBeLessThanOrEqual(ROUGH + LIP);
+      expect(Math.abs(bedAt(m, r, t))).toBeLessThanOrEqual(ROUGH + LIP);
+    }
+  });
+
   it('is flat floor away from terrain', () => expect(Math.abs(bedAt(room('...', '...', '...'), 1.5, 1.5))).toBe(0));
 
   it('reaches the full depth in the middle of a wide pool', () => {
@@ -40,8 +77,42 @@ describe('dip shape', () => {
     expect(bedAt(pool('L', 5), mid, mid)).toBeLessThan(-LAVA_BED + ROUGH);
   });
 
-  it('meets the floor on a straight cell edge', () => expect(Math.abs(bedAt(pool('C', 5), edgeX, mid))).toBeLessThan(1e-9));
+  it('meets the floor on a straight cell edge, or a broken-off piece of the rim a step lower (#444)', () => {
+    const b = bedAt(pool('C', 5), edgeX, mid);
+    expect(Math.min(Math.abs(b), Math.abs(b + BREAK_DEPTH))).toBeLessThan(1e-9);
+  });
+
+  it('breaks the rim of a chasm into pieces a step lower, outside the outline only, where a foot still stands on the floor (#444)', () => {
+    const m = pool('C', 9);
+    let broken = 0, whole = 0;
+    for (let z = 3.5; z <= 11.5; z += 0.05) {
+      const out = bedAt(m, edgeX - 0.08, z);   // on the floor, just outside the outline
+      if (out <= -BREAK_DEPTH + 1e-9) broken++; else whole++;
+      expect(walkBedAt(m, edgeX - 0.08, z)).toBeGreaterThan(-ROUGH);
+      expect(bedAt(m, edgeX - 0.3, z)).toBeGreaterThanOrEqual(0);   // never further out than the chip
+    }
+    expect(broken).toBeGreaterThan(10);
+    expect(whole).toBeGreaterThan(10);
+  });
   it('is exactly 0 half a tile outside the outline', () => expect(Math.abs(bedAt(pool('C', 5), edgeX - 0.5, mid))).toBe(0));
+
+  it('bends the outline of water and lava outward off a straight tile edge, flat again a tile out, and keeps a chasm on its edge (#444)', () => {
+    for (const c of ['~', 'L']) {
+      const m = pool(c, 9), member = c === '~' ? isWater : isLava;
+      let far = 0;
+      for (let z = 3.5; z <= 11.5; z += 0.05) {
+        // the outline's crossing along the pool's left side (x 3), from a tile out (x 2, where the dip mesh ends) into the pool
+        let x = 2;
+        while (maskAt(m, x, z, member) < OUTLINE_EDGE) x += 0.005;
+        far = Math.max(far, 3 - x);
+        expect(x, `${c} at z ${z}`).toBeGreaterThan(2.05);
+        expect(x, `${c} at z ${z}: never inside the tiles`).toBeLessThanOrEqual(3.005);
+        expect(bedAt(m, 2, z), `${c} a tile out`).toBe(0);
+      }
+      expect(far, c).toBeGreaterThan(0.3);
+    }
+    expect(maskAt(pool('C', 5), 3, 4.3, isChasm)).toBeCloseTo(0.5, 9);
+  });
 
   it('never rises above the lip and is finite everywhere', () => {
     const maps = [
@@ -69,7 +140,11 @@ describe('dip shape', () => {
     for (const c of ['C', '~', 'L']) {
       const m = pool(c, 5);
       let top = -Infinity;
-      for (let z = 4.5; z < 6.5; z += 0.05) for (const x of [edgeX - 0.15, edgeX - 0.1, edgeX - 0.07]) top = Math.max(top, bedAt(m, x, z));
+      // water and lava: outside the outline grown by `growAt` (#444), which varies slowly enough to read at the tile edge
+      for (let z = 4.5; z < 6.5; z += 0.05) for (const d of [0.15, 0.1, 0.07]) {
+        const x = edgeX - (c === 'C' ? 0 : growAt(edgeX, z)) - d;
+        top = Math.max(top, bedAt(m, x, z));
+      }
       expect(top, c).toBeGreaterThan(0.005);
       expect(top, c).toBeLessThanOrEqual(LIP);
     }
@@ -85,7 +160,10 @@ describe('dip shape', () => {
       m.set(2, 3, TILE_ID.Floor); m.set(3, 3, TILE_ID.Floor);
       return m;
     };
-    const a = make(TILE_ID.Floor), b = make(TILE_ID.Lava), c = make(TILE_ID.DeepWater);
+    // the deep water's slope reads a 5 by 5 window (cells 0..4 or 1..5 in z, 1..5 in x here): a DeepWater column and row outside it change nothing
+    const far = make(TILE_ID.Floor);
+    for (let i = 0; i < 7; i++) { far.set(6, i, TILE_ID.DeepWater); far.set(i, 6, TILE_ID.DeepWater); }
+    const a = make(TILE_ID.Floor), b = make(TILE_ID.Lava), c = far;
     let seen = 0;
     for (let z = 2.5; z < 3.5; z += 0.05) {
       // the window of (3, z): cells 2..3 in x, floor(z - 0.5) .. +1 in z: rows 2 and 3 for z in [2.5, 3.5): all set the same in the copies
@@ -110,14 +188,19 @@ describe('dip shape', () => {
       const m = room(...Array.from({ length: 9 }, (_, j) => Array.from({ length: 9 }, (_, i) => (i === 4 && j === 4 ? c : '.')).join('')));
       for (const [px, pz] of pts) {
         const o = at(m, px, pz);
-        expect(o[1 + slot], `${ch} at ${px}, ${pz}`).toBeCloseTo(near(cell, px, pz), 9);
+        // lava's marks start at its grown shore (#444): 1 up to growAt, then falling to 0 a tile out
+        const d = 1 - near(cell, px, pz), g = d < 1 ? growAt(px, pz) : 0;
+        const want = slot === 1 ? 1 - d : d <= g ? 1 : 1 - (d - g) / (1 - g);
+        expect(o[1 + slot], `${ch} at ${px}, ${pz}`).toBeCloseTo(want, 9);
         expect(o[1 + 1 - slot], `other kind at ${px}, ${pz}`).toBe(0);
         expect([o[0], o[3]], 'outside the written slots').toEqual([9, 9]);
       }
     }
     const two = room('~.L');
     const o = at(two, 2.5, 1.5);
-    expect([o[1], o[2]]).toEqual([0.5, 0]);                            // lava is one cell and half a tile away; the chasm is none
+    const g = growAt(2.5, 1.5);
+    expect(o[1]).toBeCloseTo(1 - (0.5 - g) / (1 - g), 9);              // lava is one cell and half a tile away, less its grown shore
+    expect(o[2]).toBe(0);                                              // the chasm is none
   });
   it('picks the kind from three masks', () => {
     expect(kindOf(0.1, 0.14, 0.149)).toBe(DIP.none);                   // none below 0.15

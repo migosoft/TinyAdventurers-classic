@@ -27,4 +27,8 @@ rtt: number,
 /**
  * Use the nearest object in hand reach (E): push a barrel.
  */
-act: boolean, };
+act: boolean, 
+/**
+ * Toggle diving (Q): true on the one input after a press. Needs the `swim` and `dive` traits and deep water.
+ */
+dive: boolean, };

@@ -4,6 +4,7 @@ import type { LevelId } from "./LevelId";
 import type { LightInfo } from "./LightInfo";
 import type { PlayerInfo } from "./PlayerInfo";
 import type { ResolvedAbility } from "./ResolvedAbility";
+import type { Traits } from "./Traits";
 import type { WoodlandInfo } from "./WoodlandInfo";
 
 export type RunStartInfo = { 
@@ -19,7 +20,11 @@ tiles: Uint8Array,
  * The stone kind of every tile (#380): one byte per tile, row-major, 0 laid, 1 rock.
  * Empty when the level has no stonework (the woodland).
  */
-stone: Uint8Array, tile_size: number, 
+stone: Uint8Array, 
+/**
+ * The wall height of every tile (#450): one byte per tile, row-major, sixteenths of a tile, 0 = no wall.
+ */
+wall_top: Uint8Array, tile_size: number, 
 /**
  * Entity id of the receiving player.
  */
@@ -36,6 +41,10 @@ abilities: [ResolvedAbility, ResolvedAbility],
  * Strike with the melee weapon: what a ranged primary does in melee.
  */
 fallback: ResolvedAbility, 
+/**
+ * The receiving hero's traits (race, class, later gear): prediction needs the water ones.
+ */
+traits: Traits, 
 /**
  * Every static light (torches, lava) and its state.
  */

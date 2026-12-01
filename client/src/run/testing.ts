@@ -1,7 +1,8 @@
 // Fakes for the run session's tests (and for a 3D view's tests): a net that
 // records what is sent, a HUD that records its calls, a view that records its
 // frames, and builders for a small run.
-import { TILE_ID } from '../generated/defs';
+import { CONST, TILE_ID } from '../generated/defs';
+import { wallTopsOf } from '../sim/map';
 import type { ClientMsg } from '../generated/ClientMsg';
 import type { ResolvedAbility } from '../generated/ResolvedAbility';
 import type { RunStartInfo } from '../generated/RunStartInfo';
@@ -56,9 +57,11 @@ export function startInfo(rows: string[], over: Partial<RunStartInfo> = {}): Run
     height,
     tiles,
     stone: new Uint8Array(0),
+    wall_top: wallTopsOf(tiles, CONST.WALL_TOP / 16),
     tile_size: 16,
     you: 1,
-    players: [{ ent: 1, name: 'Hero', class: 'Wizard', melee: 'KnightSword', ranged: null }],
+    traits: { phasing: false, invisibility: false, knock_immune: false, bodiless: false, breathless: false, swim: false, dive: false, water_breathing: false, unhindered: false },
+    players: [{ ent: 1, name: 'Hero', class: 'Wizard', melee: 'KnightSword', ranged: null, revives: false }],
     spawn_x: sx * 16 + 8,
     spawn_y: sy * 16 + 8,
     speed: 60,
@@ -93,17 +96,34 @@ export function fakeNet(): NetLike & { sent: ClientMsg[]; emit(m: ServerMsg): vo
   };
 }
 
-export function fakeHud(): HudLike & Pick<Hud, 'setToggles' | 'setChoices'> & { calls: [name: string, ...args: unknown[]][]; statsOn: boolean; menuOpen: boolean } {
+export function fakeHud(): HudLike & Pick<Hud, 'setToggles' | 'setChoices'> & { calls: [name: string, ...args: unknown[]][]; talk: { open: boolean; show(v: unknown): void; key(code: string, repeat: boolean): boolean }; statsOn: boolean; menuOpen: boolean; windowOpen: boolean } {
   const calls: [string, ...unknown[]][] = [];
   const rec =
     (name: string) =>
     (...args: unknown[]) => {
       calls.push([name, ...args]);
     };
+  const talk = {
+    open: false,
+    show(v: unknown) {
+      this.open = !!v;
+    },
+    key(_code: string, _repeat: boolean) {
+      return this.open;
+    },
+  };
   return {
     calls,
+    talk,
+    send: rec('send') as (m: ClientMsg) => void,
     statsOn: false,
     menuOpen: false,
+    windowOpen: false,
+    window: { setInfo: rec('setInfo'), error: rec('windowError') } as unknown as HudLike['window'],
+    toggleWindow() {
+      this.windowOpen = !this.windowOpen;
+      calls.push(['toggleWindow']);
+    },
     startRun: rec('startRun'),
     setDebug: rec('setDebug'),
     snapshot: rec('snapshot'),
@@ -113,6 +133,7 @@ export function fakeHud(): HudLike & Pick<Hud, 'setToggles' | 'setChoices'> & { 
     addCoins: rec('addCoins'),
     needs: rec('needs'),
     tooClose: rec('tooClose'),
+    refuseRevive: rec('refuseRevive'),
     setTurnHelp: rec('setTurnHelp'),
     setToggles: rec('setToggles'),
     setChoices: rec('setChoices'),
@@ -138,9 +159,11 @@ export function fakeView(
   tiles: [number, number, number][];
   ended: [ShotView, string][];
   stats: ViewStats;
+  pick: { x: number; y: number; r: number } | null;
   onTile?: (x: number, y: number, v: number) => void;
 } {
   const v = {
+    pick: null as { x: number; y: number; r: number } | null,
     stats: NO_STATS as ViewStats,
     frames: [] as RunFrame[],
     events: [] as PictureEv[],
@@ -148,6 +171,7 @@ export function fakeView(
     tiles: [] as [number, number, number][],
     ended: [] as [ShotView, string][],
     onTile: undefined as ((x: number, y: number, v: number) => void) | undefined,
+    heroWeapons(_ent: number, _melee: unknown, _ranged: unknown) {},
     frame(f: RunFrame) {
       // A copy: the session reuses `own`, the live shots and the hidden set, so older entries stay stable.
       v.frames.push({ ...f, own: { ...f.own }, shots: f.shots.map((s) => ({ ...s })), hiddenShots: new Set(f.hiddenShots), dark: new Set(f.dark) });
@@ -165,6 +189,7 @@ export function fakeView(
       v.ended.push([s, how]);
     },
     pointerWorld: () => pointer,
+    pointerPick: () => v.pick,
     destroy() {},
   };
   return v;
@@ -188,6 +213,8 @@ export function snap(over: Partial<Snapshot> = {}): Extract<ServerMsg, { t: 'Sna
       dash_dy: 0,
       knock_vx: 0,
       knock_vy: 0,
+      water_t: 0,
+      breath: 2.2,
       cd1: 0,
       cd2: 0,
       spectating: null,
@@ -201,6 +228,9 @@ export function snap(over: Partial<Snapshot> = {}): Extract<ServerMsg, { t: 'Sna
       cd_mul: 1,
       cd_rate: 1,
       charmed_by: null,
+      ritual: 0,
+      breath_t: 0,
+      diving: false,
     },
     boss: null,
     ev: [],

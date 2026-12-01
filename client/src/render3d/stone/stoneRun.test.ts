@@ -19,7 +19,7 @@ function fakeView(map: TileMap, plan: SheetPlan = planSheets(map)): View & { she
   const sheets = makeSheets(plan, { size: 4096, layers: 256 });
   return {
     stone: { plan, sheets, marks: noMarks() }, sheets,
-    setStonePages(this: { stone: { sheets: Sheets } }, r: { pages: { layer: number; px: Uint8Array }[]; faces: { slot: { layer: number; u: number; v: number }; px: Uint8Array }[] }) {
+    setStonePages(this: { stone: { sheets: Sheets } }, r: { pages: { layer: number; px: Uint8Array }[]; faces: { slot: { layer: number; u: number; v: number; h: number }; px: Uint8Array }[] }) {
       // the view's current sheets (a replan swaps them)
       for (const p of r.pages) this.stone.sheets.setPage('ground', p.layer, p.px);
       for (const f of r.faces) this.stone.sheets.setFace(f.slot, f.px);

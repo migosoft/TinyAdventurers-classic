@@ -16,7 +16,7 @@ use super::effects::{Apply, Creature};
 use crate::math::{angle_diff, Vec2};
 use crate::protocol::Ev;
 use crate::sheet::ResolvedAbility;
-use rand::Rng;
+use rand::RngExt;
 
 /// Cooldowns tick per processed input on both client and server; a small
 /// tolerance absorbs rounding differences.
@@ -135,19 +135,19 @@ pub fn melee_targets(run: &Run, pi: usize, split: &DamageSplit) -> Vec<MeleeTarg
         .monsters
         .iter()
         .enumerate()
-        .filter(|&(i, m)| m.alive && !m.airborne && targets::fights(&me, &targets::stance(run, Creature::Monster(i))) && !run.passes_through(Creature::Monster(i), split))
+        .filter(|&(i, m)| m.alive && !m.airborne && !run.under(Creature::Monster(i)) && targets::fights(&me, &targets::stance(run, Creature::Monster(i))) && !run.passes_through(Creature::Monster(i), split))
         .map(|(i, m)| (MeleeTarget::Monster(i), m.pos_ago(rw).dist(pos) - m.radius));
     let heroes = run
         .players
         .iter()
         .enumerate()
-        .filter(|&(i, p)| i != pi && p.alive && targets::fights(&me, &targets::stance(run, Creature::Player(i))))
+        .filter(|&(i, p)| i != pi && p.alive && !run.under(Creature::Player(i)) && targets::fights(&me, &targets::stance(run, Creature::Player(i))))
         .map(|(i, p)| (MeleeTarget::Player(i), p.pos_ago(rw).dist(pos) - PLAYER_RADIUS));
     let chests = run
         .objects
         .iter()
         .enumerate()
-        .filter(|(_, o)| !o.gone && matches!(o.state, crate::run::objects::ObjState::Chest { opened: None }))
+        .filter(|&(i, o)| !o.gone && matches!(o.state, crate::run::objects::ObjState::Chest { opened: None }) && !run.object_under_water(i))
         .map(|(i, o)| (MeleeTarget::Object(i), o.pos.dist(pos) - o.radius));
     let mut near: Vec<(MeleeTarget, f64)> = monsters.chain(heroes).chain(chests).filter(|&(_, d)| d <= reach).collect();
     near.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -274,17 +274,27 @@ pub fn try_use(run: &mut Run, pi: usize, primary: bool, shot: u16) {
     if run.players[pi].sheet.disabled[if primary { 0 } else { 1 }].is_some() {
         return;
     }
+    // With no one to revive under the pointer, or one beyond reach, nothing starts and no cooldown is spent.
+    if ab::def(def.id).shape == Shape::FallenAlly && super::revive::target(run, Creature::Player(pi), aim_point_of(run, Creature::Player(pi)), def.radius).is_err() {
+        return;
+    }
     let anim = use_ability(run, Creature::Player(pi), &def, shot);
     let p = &mut run.players[pi];
-    let cooldown = super::keystones::cooldown(p, cooldown);
-    if primary {
-        p.cd1 = cooldown;
-    } else {
-        p.cd2 = cooldown;
+    // A ritual that started sets its cooldown when it ends (`revive::land`, `revive::break_ritual`).
+    let cooldown = if p.cast.is_some() { 0.0 } else { super::keystones::cooldown(p, cooldown) };
+    if cooldown > 0.0 {
+        if primary {
+            p.cd1 = cooldown;
+        } else {
+            p.cd2 = cooldown;
+        }
     }
     p.anim = anim;
     p.anim_start = run.time;
-    super::rules_log::cast(run, pi, &def, cooldown);
+    // A ritual that started is logged when it ends, with the cooldown it then sets (`revive::end`).
+    if run.players[pi].cast.is_none() {
+        super::rules_log::cast(run, pi, &def, cooldown);
+    }
 }
 
 /// The cooldowns running on one monster, per ability: two monsters of one ability never share one.
@@ -316,6 +326,10 @@ impl Cooldowns {
 /// nothing is passed in.
 pub fn monster_use(run: &mut Run, mi: usize, id: AbilityId, at: Vec2) -> bool {
     let Some(a) = run.monsters[mi].kit.get(id).cloned() else { return false };
+    // Nothing is released from deep water (the one gate every blow, bolt and cast passes).
+    if run.monsters[mi].water_t > 0.0 {
+        return false;
+    }
     if id == AbilityId::Vanish {
         // Its cooldown is `invis_cd`, which pauses while Invisible, not the ability cooldowns.
         return run.go_invisible(mi, &a.effect, a.cooldown);
@@ -330,8 +344,14 @@ pub fn monster_use(run: &mut Run, mi: usize, id: AbilityId, at: Vec2) -> bool {
     // Every release goes at most the ability's gate off the body's facing; an ungated shape does not turn the body.
     let gate = super::facing::gate(&a);
     let at = super::facing::release_point(run, mi, at, gate);
+    // Revive with no one under the point, or one beyond reach, is no use and spends nothing (as a minion cast with no room).
+    let aimed = ab::def(id).shape == Shape::FallenAlly;
+    if aimed && super::revive::target(run, Creature::Monster(mi), at, a.radius).is_err() {
+        return false;
+    }
     let m = &mut run.monsters[mi];
-    if gate.is_some() {
+    // An ungated shape does not turn the body, but an aimed one needs its aim point to be the target's.
+    if gate.is_some() || aimed {
         m.aim = m.pos.angle_to(at);
     }
     m.aim_dist = m.pos.dist(at);
@@ -374,7 +394,9 @@ fn use_ability(run: &mut Run, c: Creature, a: &ResolvedAbility, shot: u16) -> An
         Creature::Player(_) => None,
     };
     if announced != Some(a.id) {
-        announce_cast(run, c, a.id, 0.0, aim_of(run, c));
+        // A hero's Revive winds up in the use itself (`count_cast`, per input); a monster's wind-up is the AI's, announced already.
+        let windup = if matches!(c, Creature::Player(_)) && ab::def(a.id).shape == Shape::FallenAlly { a.windup } else { 0.0 };
+        announce_cast(run, c, a.id, windup, aim_of(run, c));
     }
     match ab::def(a.id).shape {
         Shape::Projectile => use_projectile(run, c, a, shot),
@@ -388,6 +410,49 @@ fn use_ability(run: &mut Run, c: Creature, a: &ResolvedAbility, shot: u16) -> An
         Shape::Summon => use_summon(run, c, a, shot),
         Shape::Breath => use_breath(run, c, a, shot),
         Shape::Gaze => use_gaze(run, c, a, shot),
+        Shape::FallenAlly => use_fallen_ally(run, c, a, shot),
+    }
+}
+
+/// Where creature `c` aims an aimed ability: a hero's cursor point, a monster's `monster_use` target.
+fn aim_point_of(run: &Run, c: Creature) -> Vec2 {
+    run.creature_pos(c) + Vec2::from_angle(aim_of(run, c)) * aim_dist_of(run, c)
+}
+
+/// Revive: the fallen ally under the aim point comes back (a monster's at once, its wind-up was the AI's). A hero
+/// locks it now and `count_cast` brings it back when the wind-up ends. The refusals (`try_use`, `monster_use`) came first.
+fn use_fallen_ally(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim {
+    debug_assert!(ab::def(a.id).shape == Shape::FallenAlly);
+    if let Ok(who) = super::revive::target(run, c, aim_point_of(run, c), a.radius) {
+        match c {
+            Creature::Player(pi) if a.windup > 0.0 => {
+                super::revive::begin(run, pi, a.id, a.windup, who);
+                return Anim::Channel;
+            }
+            _ => super::revive::bring_back(run, c, who),
+        }
+    }
+    Anim::Cast
+}
+
+/// Breaks a hero's ritual (Revivification) once per step: a hero who died (`step_player` clears it) loses it; one who sinks, is
+/// pushed, dashes, or is frozen, asleep, afraid, charmed or turned to stone breaks it, as a slam is lost. The countdown and the
+/// landing are per input (`Run::apply_input`), like the client's.
+pub fn tick_cast(run: &mut Run, pi: usize) {
+    let p = &run.players[pi];
+    if p.cast.is_some() && (p.sinking.is_some() || p.mv.knocked() || p.mv.dash_t > 0.0 || p.effects.no_act()) {
+        super::revive::break_ritual(run, pi);
+    }
+}
+
+/// One input of the ritual's clock: counts it down, and lands it when it runs out (the client's order, `Predictor.step`).
+pub fn count_cast(run: &mut Run, pi: usize) {
+    let Some((id, left, who)) = run.players[pi].cast else { return };
+    let left = left - super::DT;
+    if left > 1e-9 {
+        run.players[pi].cast = Some((id, left, who));
+    } else {
+        super::revive::land(run, pi);
     }
 }
 
@@ -445,7 +510,7 @@ fn use_projectile(run: &mut Run, c: Creature, a: &ResolvedAbility, shot: u16) ->
             let look = looks::look(figure_of(run, c), a.id);
             run.event(Ev::Boom { x: pos.x as f32, y: pos.y as f32, r: RING_BURST_RADIUS as f32, k: look.boom }, Some(pos));
         }
-        AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::SummonWolf | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::Nova | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBreath | AbilityId::FrostBall => {
+        AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::SummonWolf | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::Nova | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::Revivification => {
             unreachable!("{:?} is not a projectile", a.id)
         }
     }
@@ -462,7 +527,7 @@ fn use_blast(run: &mut Run, c: Creature, a: &ResolvedAbility, shot: u16) -> Anim
             let target = pos + dir * aim_dist.max(24.0).min(a.range);
             spawn_shot(run, c, a, kind_of(a.projectile), shot, dir, Some(target), a.radius, None);
         }
-        AbilityId::MagicMissile | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBreath | AbilityId::RingOfFrost => {
+        AbilityId::MagicMissile | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBreath | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a blast", a.id)
         }
     }
@@ -486,7 +551,7 @@ fn use_swing(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Ani
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps => {
             unreachable!("{:?} is not a swing", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a swing", a.id)
         }
     }
@@ -577,7 +642,7 @@ fn use_ring(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave => {
             unreachable!("{:?} is not a ring", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a ring", a.id)
         }
     }
@@ -594,7 +659,7 @@ fn use_breath(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> An
             // The first pulse comes with the first tick.
             run.monsters[mi].channel = Some((a.id, a.duration, 0.0));
         }
-        AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBall | AbilityId::RingOfFrost => {
+        AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a breath", a.id)
         }
     }
@@ -632,8 +697,8 @@ pub fn tick_channel(run: &mut Run, mi: usize, dt: f64) {
             crate::run::objects::hurt_object(run, oi, dmg.clone(), None);
         }
     }
-    if run.rng.gen_bool(ab::BREATH_PATCH_CHANCE) {
-        let at = pos + Vec2::from_angle(aim + run.rng.gen_range(-half..half)) * run.rng.gen_range(ab::BREATH_PATCH_NEAREST..a.range);
+    if run.rng.random_bool(ab::BREATH_PATCH_CHANCE) {
+        let at = pos + Vec2::from_angle(aim + run.rng.random_range(-half..half)) * run.rng.random_range(ab::BREATH_PATCH_NEAREST..a.range);
         if !run.layout.map.opaque_at(at) {
             let owner = hero_of(c).map(|pi| run.players[pi].id);
             let kind = if id == AbilityId::FrostBreath { EntityKind::FrostPatch } else { EntityKind::FirePatch };
@@ -762,7 +827,7 @@ fn use_dash(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave => {
             unreachable!("{:?} is not a dash", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a dash", a.id)
         }
     }
@@ -791,7 +856,17 @@ fn use_gaze(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim
     Anim::Gaze
 }
 
-/// An effect or a heal on the user and the allies around: Holy Light, Haste, Purify.
+/// Undead and Demons: what Holy Light burns instead of healing.
+fn unholy(run: &Run, t: Creature) -> bool {
+    use crate::defs::races::Race;
+    let races = match t {
+        Creature::Player(i) => crate::defs::classes::races(run.players[i].class),
+        Creature::Monster(i) => run.monsters[i].races,
+    };
+    races.iter().any(|r| matches!(r, Race::Undead | Race::Demon))
+}
+
+/// An effect or a heal on the user and the allies around (Haste, Purify), or Holy Light, which heals or burns by race.
 fn use_self_area(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim {
     debug_assert!(ab::def(a.id).shape == Shape::SelfArea);
     let pos = run.creature_pos(c);
@@ -803,16 +878,22 @@ fn use_self_area(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) ->
             let mut total = 0.0;
             let by = Some((run.creature_id(c), What::Ability(a.id)));
             let user_side = side(run, c);
-            for qi in 0..run.players.len() {
-                let q = &run.players[qi];
-                if q.side == user_side && q.alive && q.pos().dist(pos) <= a.radius {
-                    total += run.heal_player(qi, a.damage, by);
-                }
-            }
-            for mi in 0..run.monsters.len() {
-                let m = &run.monsters[mi];
-                if m.side == user_side && m.alive && m.pos.dist(pos) <= a.radius {
-                    total += run.heal_monster(mi, a.damage, by);
+            let dmg = damage_of(run.creature_id(c), a);
+            let near = |p: Vec2| p.dist(pos) <= a.radius;
+            let heroes = run.players.iter().enumerate().filter(|(_, q)| q.alive && near(q.pos())).map(|(qi, _)| Creature::Player(qi));
+            let monsters = run.monsters.iter().enumerate().filter(|(_, m)| m.alive && near(m.pos)).map(|(mi, _)| Creature::Monster(mi));
+            let targets: Vec<Creature> = heroes.chain(monsters).collect();
+            for t in targets {
+                if unholy(run, t) {
+                    hurt(run, t, dmg.clone(), false, c);
+                } else {
+                    let healed = match t {
+                        Creature::Player(qi) => run.heal_player(qi, a.damage, by),
+                        Creature::Monster(mi) => run.heal_monster(mi, a.damage, by),
+                    };
+                    if side(run, t) == user_side {
+                        total += healed;
+                    }
                 }
             }
             // A hero on the enemy side keeps no healing statistics, as it keeps no damage or kills.
@@ -853,7 +934,7 @@ fn use_self_area(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) ->
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave => {
             unreachable!("{:?} is not a self area", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a self area", a.id)
         }
     }
@@ -887,7 +968,7 @@ fn use_ground_area(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) 
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave => {
             unreachable!("{:?} is not a ground area", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a ground area", a.id)
         }
     }
@@ -908,7 +989,7 @@ fn use_buff(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> Anim
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::SummonWolf | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::RaiseDead | AbilityId::SummonImps | AbilityId::Cleave => {
             unreachable!("{:?} is not a buff", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a buff", a.id)
         }
     }
@@ -930,7 +1011,7 @@ fn use_summon(run: &mut Run, c: Creature, a: &ResolvedAbility, _shot: u16) -> An
         AbilityId::MagicMissile | AbilityId::Fireball | AbilityId::Strike | AbilityId::HolyLight | AbilityId::Charge | AbilityId::Shoot | AbilityId::FrostShard | AbilityId::ChainSpark | AbilityId::Judgement | AbilityId::Hurl | AbilityId::Volley | AbilityId::Smite | AbilityId::Whirl | AbilityId::FlankingThrust | AbilityId::PoisonCoat | AbilityId::FrostNova | AbilityId::WarCry | AbilityId::GroundSlam | AbilityId::Haste | AbilityId::Purify | AbilityId::Consecrate | AbilityId::Entangle | AbilityId::Bite | AbilityId::ShadowBolt | AbilityId::FireBolt | AbilityId::Pounce | AbilityId::TailWhip | AbilityId::FireBreath | AbilityId::Smash | AbilityId::Swoop | AbilityId::RingOfFire | AbilityId::Nova | AbilityId::GloomBolts | AbilityId::BlindingCurse | AbilityId::SleepMist | AbilityId::Charm | AbilityId::StoneGaze | AbilityId::Touch | AbilityId::Vanish | AbilityId::Cleave => {
             unreachable!("{:?} is not a summon", a.id)
         }
-        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost => {
+        AbilityId::FrostBreath | AbilityId::FrostBall | AbilityId::RingOfFrost | AbilityId::Revivification => {
             unreachable!("{:?} is not a summon", a.id)
         }
     }
@@ -966,7 +1047,7 @@ fn melee_arc(run: &mut Run, c: Creature, a: &ResolvedAbility, crit: bool) -> Opt
         .filter(|&i| {
             let o = &run.objects[i];
             let d = o.pos.dist(pos);
-            if o.gone || d > range + o.radius {
+            if o.gone || d > range + o.radius || run.object_under_water(i) {
                 return false;
             }
             let in_arc = angle_diff(pos.angle_to(o.pos), aim).abs() <= arc / 2.0 || d < o.radius + run.creature_radius(c);
@@ -1020,7 +1101,7 @@ pub fn dash_contact(run: &mut Run, c: Creature) {
         .objects
         .iter()
         .enumerate()
-        .filter(|(_, o)| !o.gone && !run.players[pi].dash_hit.contains(&o.id) && o.pos.dist(pos) < PLAYER_RADIUS + o.radius + ab.radius)
+        .filter(|&(i, o)| !o.gone && !run.object_under_water(i) && !run.players[pi].dash_hit.contains(&o.id) && o.pos.dist(pos) < PLAYER_RADIUS + o.radius + ab.radius)
         .map(|(i, o)| (i, o.id))
         .collect();
     let by = run.players[pi].id;
@@ -1160,13 +1241,14 @@ pub(crate) fn aim_reached(pr: &Projectile, p: Vec2) -> bool {
 
 /// The object a shot of radius `r` at `p` runs into, if one stops shots there.
 pub(crate) fn stopping_object(run: &Run, p: Vec2, r: f64) -> Option<usize> {
-    run.objects.iter().position(|o| o.stops_shots() && o.pos.dist(p) < o.radius + r)
+    run.objects.iter().enumerate().position(|(i, o)| o.stops_shots() && o.pos.dist(p) < o.radius + r && !run.object_under_water(i))
 }
 
 /// Whether shot `pr` hits creature `c` when it is close enough: everything but the distance (side, alive, not
 /// already hit, not flown through, not sinking). The real flight and the dodge's replay both ask this.
 pub(crate) fn shot_takes(run: &Run, pr: &Projectile, c: Creature) -> bool {
-    if !targets::may_hit(run, pr.side, c) {
+    // Head under water: shots fly over it (#448).
+    if !targets::may_hit(run, pr.side, c) || run.under(c) {
         return false;
     }
     match c {
@@ -1246,14 +1328,14 @@ fn advance_projectile(run: &mut Run, i: usize, dt: f64) {
         }
         let pr = &run.projectiles[i];
         let z = pr.z();
-        // An arcing shot hits what its height meets; a flat one the capsule up to the body's top.
+        // An arcing shot hits what its height meets; a flat one the whole hit cylinder.
         let monster = || {
             run.monsters
                 .iter()
                 .enumerate()
                 .position(|(mi, m)| {
                     shot_takes(run, pr, Creature::Monster(mi))
-                        && super::arc::shot_touches(pr.arc.is_some().then_some(z), m.pos, m.radius, m.shot_top(), pos, pr.radius, m.shot_dist(pos))
+                        && super::arc::shot_touches(pr.arc.is_some().then_some(z), m.pos, m.hit_radius(), m.shot_top(), pos, pr.radius)
                 })
                 .map(Creature::Monster)
         };
@@ -1263,7 +1345,7 @@ fn advance_projectile(run: &mut Run, i: usize, dt: f64) {
                 .enumerate()
                 .position(|(pi, p)| {
                     shot_takes(run, pr, Creature::Player(pi))
-                        && super::arc::shot_touches(pr.arc.is_some().then_some(z), p.pos(), PLAYER_RADIUS, p.kind().body_height(), pos, pr.radius, p.pos().dist(pos))
+                        && super::arc::shot_touches(pr.arc.is_some().then_some(z), p.pos(), super::entities::hit_radius(PLAYER_RADIUS), p.kind().body_height(), pos, pr.radius)
                 })
                 .map(Creature::Player)
         };
@@ -1761,8 +1843,8 @@ mod tests {
             assert_eq!(user_kit.get(id).unwrap().radius, radius, "{id:?}");
             for (gap, hits) in [(radius, true), (radius + 1.0, false)] {
                 let mut run = test_run(&[ClassId::Paladin], BossId::FireDemon);
+                crate::run::levels::boss::start(&mut run);
                 let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
-                run.monsters[bi].dormant = false;
                 run.monsters[bi].kit = user_kit.clone();
                 run.players[0].debug = false;
                 let (pos, r) = (run.monsters[bi].pos, run.monsters[bi].radius);
@@ -1858,6 +1940,7 @@ mod tests {
     #[test]
     fn a_breath_patch_belongs_to_the_side_of_the_one_who_breathed() {
         let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         run.monsters[bi].side = Side::Friendly;
         run.monsters[bi].channel = Some((AbilityId::FireBreath, 1000.0, 0.0));
@@ -1900,6 +1983,7 @@ mod tests {
         use crate::defs::attributes::push_dist;
         // The dragon's Fireball pushes with the dragon's STR (24), not the 30 a scripted boss push once had.
         let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         run.monsters.retain(|m| m.is_boss);
         run.objects.clear();
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
@@ -1990,11 +2074,11 @@ mod tests {
     #[test]
     fn a_fireball_never_pushes_a_boss_or_a_hiding_mimic() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         let at = run.players[0].pos() + Vec2::new(60.0, 0.0);
         run.monsters.retain(|m| m.is_boss);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         run.monsters[bi].pos = at;
-        run.monsters[bi].dormant = false;
         let id = run.spawn_enemy(EnemyType::Mimic, at + Vec2::new(10.0, 0.0), None);
         let mi = run.monster_idx(id).unwrap();
         // So light that only the "hiding" rule keeps it still.
@@ -2069,30 +2153,46 @@ mod tests {
     }
 
     #[test]
-    fn shots_hit_the_upper_body_of_tall_figures() {
+    fn shots_hit_the_cylinder_not_the_capsule() {
         let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
         let pos = run.players[0].pos() + Vec2::new(40.0, 0.0);
         run.monsters.retain(|m| m.is_boss || m.owner.is_some());
         run.spawn_enemy(EnemyType::Ogre, pos, None);
         let mi = run.monsters.len() - 1;
         let hp = run.monsters[mi].hp;
-        // The ogre is drawn 26 px tall; a shot at its chest (drawn 8 px above its ground point) hits.
+        // The ogre's cylinder has radius 10 (+ the shot's 3): 12 px off the centre hits.
+        missile_past(&mut run, mi, 12.0);
+        assert!(run.monsters[mi].hp < hp, "inside the cylinder");
+        // 18 px north was a hit with the old capsule.
+        let hp = run.monsters[mi].hp;
         missile_past(&mut run, mi, 18.0);
-        assert!(run.monsters[mi].hp < hp, "chest hit");
-        // Above its head: a miss.
-        let hp = run.monsters[mi].hp;
-        missile_past(&mut run, mi, 32.0);
-        assert_eq!(run.monsters[mi].hp, hp, "over its head");
-        // The demon (58 px) is hit up to its horns.
-        let demon = run.monsters.iter().find(|m| m.kind == EntityKind::FireDemon).unwrap();
-        assert!(demon.shot_dist(demon.pos - Vec2::new(0.0, 45.0)) < demon.radius);
-        assert!(demon.shot_dist(demon.pos - Vec2::new(0.0, 70.0)) > demon.radius + 3.0);
-        // Small figures keep their round hitbox.
+        assert_eq!(run.monsters[mi].hp, hp, "outside the cylinder");
+        // A thin body (radius 4) has the minimum radius 6: 8 px off hits.
         let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
-        let mi = put_monster_near(&mut run, 0, 40.0);
-        let hp = run.monsters[mi].hp;
-        missile_past(&mut run, mi, 16.0);
-        assert_eq!(run.monsters[mi].hp, hp, "over the orc's head");
+        run.monsters.retain(|m| m.is_boss || m.owner.is_some());
+        let mi = put_enemy(&mut run, 0, EnemyType::GoblinArcher, 40.0, 100.0);
+        missile_past(&mut run, mi, 8.0);
+        assert!(run.monsters[mi].hp < 100.0, "the minimum radius");
+    }
+
+    #[test]
+    fn an_enemy_shot_hits_a_hero_through_the_minimum_radius() {
+        let reach = super::super::entities::hit_radius(PLAYER_RADIUS) + 3.0;
+        for (off, hit) in [(reach - 0.1, true), (reach + 0.1, false)] {
+            let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
+            run.monsters.retain(|m| m.is_boss || m.owner.is_some());
+            let mi = put_enemy(&mut run, 0, EnemyType::GoblinArcher, 100.0, 100.0);
+            let hp = run.players[0].hp;
+            let a = ResolvedAbility { damage: 5.0, speed: 230.0, range: 230.0, radius: 3.0, pierce: 0, pierce_through: 0, split: kind_split(EntityKind::Missile), ..run.players[0].sheet.primary.clone() };
+            spawn_shot(&mut run, Creature::Monster(mi), &a, EntityKind::Missile, 1, Vec2::new(1.0, 0.0), None, 0.0, None);
+            // Standing still right beside the hero, so the one test is at the exact distance.
+            run.projectiles[0].pos = run.players[0].pos() + Vec2::new(0.0, -off);
+            run.projectiles[0].vel = Vec2::new(0.0, 0.0);
+            for _ in 0..3 {
+                tick_projectiles(&mut run, 1.0 / TICK_HZ);
+            }
+            assert_eq!(run.players[0].hp < hp, hit, "off {off}");
+        }
     }
 
     #[test]
@@ -2184,6 +2284,60 @@ mod tests {
             tick_projectiles(&mut run, 1.0 / TICK_HZ);
         }
         mis.iter().zip(hps).map(|(&mi, &hp)| (run.monsters[mi].alive, hp - run.monsters[mi].hp.max(0.0))).collect()
+    }
+
+    /// An orc 30 px east with its head under, a second one 60 px east: the fired shot (burst or not) flies over
+    /// the first and hits the second (#448).
+    #[test]
+    fn a_shot_flies_over_a_creature_whose_head_is_under() {
+        for burst in [false, true] {
+            let mut run = test_run(&[ClassId::ElvenRanger], BossId::FireDemon);
+            run.monsters.retain(|m| m.is_boss || m.owner.is_some());
+            run.players[0].aim = 0.0;
+            run.players[0].aim_dist = 60.0;
+            let near = put_enemy(&mut run, 0, EnemyType::OrcWarrior, 30.0, 1000.0);
+            let far = put_enemy(&mut run, 0, EnemyType::OrcWarrior, 60.0, 1000.0);
+            run.monsters[near].water_t = 1.3;
+            try_use(&mut run, 0, true, 1);
+            if burst {
+                run.projectiles[0].explode_r = 8.0;
+            }
+            for _ in 0..30 {
+                tick_projectiles(&mut run, 1.0 / TICK_HZ);
+            }
+            assert_eq!(run.monsters[near].hp, 1000.0, "burst={burst}: untouched");
+            assert!(run.monsters[far].hp < 1000.0, "burst={burst}: the one behind it is hit");
+        }
+    }
+
+    #[test]
+    fn melee_targets_skip_a_creature_whose_head_is_under() {
+        let mut run = test_run(&[ClassId::ElvenRanger], BossId::FireDemon);
+        let mi = put_monster_near(&mut run, 0, 10.0);
+        let split = run.players[0].sheet.fallback.split;
+        run.monsters[mi].water_t = 0.5;
+        assert!(melee_targets(&run, 0, &split).contains(&MeleeTarget::Monster(mi)));
+        run.monsters[mi].water_t = 1.3;
+        assert!(melee_targets(&run, 0, &split).is_empty());
+    }
+
+    #[test]
+    fn a_heal_does_not_reach_a_creature_whose_head_is_under() {
+        let mut run = test_run(&[ClassId::ElvenRanger], BossId::FireDemon);
+        let mi = put_monster_near(&mut run, 0, 100.0);
+        run.monsters[mi].hp = 1.0;
+        run.players[0].hp = 1.0;
+        run.monsters[mi].water_t = 0.5;
+        run.players[0].mv.water_t = 0.5;
+        assert!(run.heal_monster(mi, 5.0, None) > 0.0 && run.heal_player(0, 5.0, None) > 0.0, "before the head goes under");
+        run.monsters[mi].hp = 1.0;
+        run.players[0].hp = 1.0;
+        run.monsters[mi].water_t = 1.3;
+        run.players[0].mv.water_t = 1.3;
+        run.players[0].mv.diving = true; // a Ranger's head goes under only by diving
+        assert_eq!(run.heal_monster(mi, 5.0, None), 0.0);
+        assert_eq!(run.heal_player(0, 5.0, None), 0.0);
+        assert!(run.monsters[mi].hp == 1.0 && run.players[0].hp == 1.0);
     }
 
     #[test]
@@ -3039,17 +3193,17 @@ mod tests {
     }
 
     #[test]
-    fn judgement_is_holy_and_magical() {
+    fn judgement_is_holy() {
         use crate::defs::lights::LightKind;
         let mut run = run_with_ability(ClassId::Paladin, AbilitySlot::Primary, AbilityId::Judgement, Attributes::new(0, 0, 0, 0, 0, 6), Equipment::starter(ClassId::Paladin));
         let a = run.players[0].sheet.primary.clone();
         assert_eq!(a.id, AbilityId::Judgement);
-        assert_eq!(a.split, DamageSplit::pure(DamageType::Magical));
+        assert_eq!(a.split, DamageSplit::pure(DamageType::Holy));
         put_enemy(&mut run, 0, EnemyType::GoblinArcher, 80.0, 1000.0);
         try_use(&mut run, 0, true, 1);
         assert_eq!(run.projectiles.len(), 1);
         assert_eq!(run.projectiles[0].kind, EntityKind::Judgement);
-        assert_eq!(run.projectiles[0].damage.split, DamageSplit::pure(DamageType::Magical));
+        assert_eq!(run.projectiles[0].damage.split, DamageSplit::pure(DamageType::Holy));
         assert!(run.moving_lights().iter().any(|l| l.kind == LightKind::Holy), "a Holy light is attached");
     }
 
@@ -3372,6 +3526,7 @@ mod tests {
     #[test]
     fn a_gaze_applies_every_own_effect() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         crate::run::ai::tests::open_floor(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).expect("the lich");
         let mut gaze = run.monsters[bi].kit.get(AbilityId::StoneGaze).cloned().expect("the lich gazes");
@@ -3751,10 +3906,10 @@ mod tests {
 
     #[test]
     fn is_attack_by_def() {
-        for id in [AbilityId::Strike, AbilityId::MagicMissile, AbilityId::WarCry] {
+        for id in [AbilityId::Strike, AbilityId::MagicMissile, AbilityId::WarCry, AbilityId::HolyLight] {
             assert!(ab::is_attack(&ab::def(id)), "{id:?}");
         }
-        for id in [AbilityId::Haste, AbilityId::Purify, AbilityId::HolyLight, AbilityId::SummonWolf, AbilityId::PoisonCoat] {
+        for id in [AbilityId::Haste, AbilityId::Purify, AbilityId::SummonWolf, AbilityId::PoisonCoat] {
             assert!(!ab::is_attack(&ab::def(id)), "{id:?}");
         }
     }
@@ -3870,7 +4025,7 @@ mod tests {
         let mut run = consecrate_run();
         let a = run.players[0].sheet.secondary.clone();
         assert_eq!(a.id, AbilityId::Consecrate);
-        assert_eq!(a.split, DamageSplit::pure(DamageType::Magical));
+        assert_eq!(a.split, DamageSplit::pure(DamageType::Holy));
         let g = put_enemy(&mut run, 0, EnemyType::GoblinArcher, 20.0, 1000.0);
         let doomed = put_enemy(&mut run, 0, EnemyType::GoblinArcher, 25.0, 1.0);
         let wolf = crate::run::wolf::spawn_wolf(&mut run, 0);
@@ -4405,7 +4560,7 @@ mod tests {
         run.monsters.retain(|m| m.is_boss || m.owner.is_some());
         let gi = put_enemy(&mut run, 0, EnemyType::GoblinArcher, 70.0, 1000.0);
         // Its edge is 0.5 px out of the arrow's reach at the landing point.
-        run.monsters[gi].pos.x += run.monsters[gi].radius + run.players[0].sheet.primary.radius + 0.5;
+        run.monsters[gi].pos.x += run.monsters[gi].hit_radius() + run.players[0].sheet.primary.radius + 0.5;
         run.players[0].aim = 0.0;
         run.players[0].aim_dist = 70.0;
         try_use(&mut run, 0, true, 1);
@@ -4727,6 +4882,7 @@ mod monster_uses {
         // The Wizard's Fireball and the dragon's, the dragon given the Wizard's Attributes: the same
         // damage, push and push STR, only the projectile drawn (the look) differs.
         let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         open_floor(&mut run);
         run.monsters.retain(|m| m.is_boss);
         let at = run.players[0].pos();
@@ -4931,21 +5087,96 @@ mod hero_sides {
     }
 
     #[test]
-    fn holy_light_heals_only_the_users_side() {
+    fn holy_light_heals_the_living_of_either_side() {
         for hostile in [false, true] {
             let mut run = crowd(&[ClassId::Wizard, ClassId::Paladin]);
             let orc = put_enemy(&mut run, 0, EnemyType::OrcWarrior, 20.0, 50.0);
             run.monsters[orc].max_hp = 100.0;
             run.players[0].hp = run.players[0].max_hp - 20.0;
+            let skel = put_enemy(&mut run, 0, EnemyType::SkeletonWarrior, 20.0, 200.0);
+            let a = run.players[1].sheet.secondary.damage;
             let (hero, orc_hp) = (run.players[0].hp, run.monsters[orc].hp);
             if hostile {
                 run.players[1].side = Side::Hostile;
             }
             assert_eq!(run.players[1].sheet.secondary.id, AbilityId::HolyLight);
             try_use(&mut run, 1, false, 1);
-            assert_eq!(run.players[0].hp > hero, !hostile, "hero 0 heals with the heroes' side only");
-            assert_eq!(run.monsters[orc].hp > orc_hp, hostile, "the orc heals with the enemies' side only");
+            // A hostile hero earns no credit (credit_of), so the same-side guard does not spare its side's skeletons.
+            assert!(((200.0 - run.monsters[skel].hp) - a * 1.4).abs() < 1e-9, "the skeleton is burned (hostile {hostile})");
+            assert!(run.players[0].hp > hero, "the hero is healed (hostile {hostile})");
+            assert!(run.monsters[orc].hp > orc_hp, "the orc is healed (hostile {hostile})");
+            if hostile {
+                assert_eq!(run.players[1].healing, 0.0, "a hero on the enemy side keeps no statistics");
+            } else {
+                assert!((run.players[1].healing - (run.players[0].hp - hero)).abs() < 1e-9, "only the hero's heal counts");
+            }
         }
+    }
+
+    /// Hero 1, a Paladin, with an enemy of type `t` (hp 200) at 20 px; returns the run, the monster and Holy Light's amount.
+    fn holy_light_on(t: EnemyType) -> (Run, usize, f64) {
+        let mut run = crowd(&[ClassId::Wizard, ClassId::Paladin]);
+        let mi = put_enemy(&mut run, 0, t, 20.0, 200.0);
+        let a = run.players[1].sheet.secondary.damage;
+        (run, mi, a)
+    }
+
+    #[test]
+    fn holy_light_burns_undead_and_demons() {
+        for t in [EnemyType::SkeletonWarrior, EnemyType::Imp] {
+            let (mut run, mi, a) = holy_light_on(t);
+            run.players[0].hp = run.players[0].max_hp - 20.0;
+            let hero = run.players[0].hp;
+            try_use(&mut run, 1, false, 1);
+            assert!(((200.0 - run.monsters[mi].hp) - a * 1.4).abs() < 1e-9, "{t:?} lost {}", (200.0 - run.monsters[mi].hp));
+            assert_eq!(run.last_hit.as_ref().unwrap().split, DamageSplit::pure(DamageType::Holy));
+            assert!(run.players[0].hp > hero, "the hero is still healed");
+        }
+    }
+
+    #[test]
+    fn radiant_does_not_lift_holy_lights_heal() {
+        use crate::defs::loadout::Build;
+        use crate::defs::trees::NodeId;
+        let build = Build { nodes: vec![NodeId::PU5], extra: Attributes::new(0, 0, 0, 16, 16, 0), ..Build::start(ClassId::Paladin) };
+        let mut run = super::super::tests::test_run_with(&[(ClassId::Wizard, Build::start(ClassId::Wizard)), (ClassId::Paladin, build)], BossId::FireDemon);
+        open_floor(&mut run);
+        run.monsters.retain(|m| m.is_boss || m.owner.is_some());
+        stand(&mut run, 1, 40.0);
+        assert!(run.players[1].sheet.keystones.has(crate::defs::trees::Keystone::Radiant));
+        run.players[0].hp = run.players[0].max_hp - 100.0;
+        let (hero, a) = (run.players[0].hp, run.players[1].sheet.secondary.damage);
+        try_use(&mut run, 1, false, 1);
+        assert!((run.players[0].hp - hero - a).abs() < 1e-9, "healed {} of {a}", run.players[0].hp - hero);
+    }
+
+    #[test]
+    fn holy_light_reaches_a_ghost() {
+        let (mut run, mi, a) = holy_light_on(EnemyType::Ghost);
+        run.monsters[mi].effects.add(EffectKind::Invisible, 30.0);
+        try_use(&mut run, 1, false, 1);
+        assert!(!run.has_effect(Creature::Monster(mi), EffectKind::Invisible), "the hit reveals it");
+        assert!(((200.0 - run.monsters[mi].hp) - a * 1.4).abs() < 1e-9, "lost {}", (200.0 - run.monsters[mi].hp));
+    }
+
+    #[test]
+    fn holy_light_kill_is_the_paladins() {
+        let mut run = crowd(&[ClassId::Wizard, ClassId::Paladin]);
+        let mi = put_enemy(&mut run, 0, EnemyType::SkeletonWarrior, 20.0, 1.0);
+        let kills = run.players[1].kills;
+        try_use(&mut run, 1, false, 1);
+        assert!(!run.monsters[mi].alive);
+        assert_eq!(run.players[1].kills, kills + 1);
+    }
+
+    #[test]
+    fn holy_light_spares_a_friendly_skeleton() {
+        let mut run = crowd(&[ClassId::Wizard, ClassId::Paladin]);
+        let mi = put_enemy(&mut run, 0, EnemyType::SkeletonWarrior, 20.0, 50.0);
+        run.monsters[mi].max_hp = 100.0;
+        run.monsters[mi].side = Side::Friendly;
+        try_use(&mut run, 1, false, 1);
+        assert_eq!(run.monsters[mi].hp, 50.0, "neither hurt nor healed");
     }
 
     #[test]
@@ -5003,6 +5234,7 @@ mod hero_sides {
         for (name, attack) in attacks {
             for (side, hurt) in [(Side::Friendly, true), (Side::Hostile, false)] {
                 let mut run = test_run(&[ClassId::Paladin, ClassId::Paladin], BossId::Dragon);
+                crate::run::levels::boss::start(&mut run);
                 open_floor(&mut run);
                 run.monsters.retain(|m| m.is_boss);
                 stand(&mut run, 1, 60.0);

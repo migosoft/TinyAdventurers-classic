@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
-import { FACE_H, FACE_W, FLAT_A, FLAT_RGB, PAGE } from './format';
+import { FACE_W, FLAT_A, FLAT_RGB, PAGE } from './format';
 import { planSheets, unplanned } from './plan';
 import { StoneTooLargeError, makeSheets } from './sheets';
 
+const FACE_H = 64; // the 2-tile test map
 const LIMITS = { size: 4096, layers: 256 };
 const PAGE_BYTES = PAGE * PAGE * 4;
 
@@ -72,6 +73,18 @@ describe('Sheets.setPage', () => {
     expect(at(slot.u + FACE_W, slot.v)).toBe(FLAT_RGB[0]);
     expect(at(slot.u, slot.v + FACE_H)).toBe(FLAT_RGB[0]);
     expect(Array.from(s.wall.layerUpdates)).toEqual([slot.layer]);
+  });
+
+  it('setFace writes slot.h rows and refuses a buffer of another size (#454)', () => {
+    const t = new Uint8Array(16 * 16).fill(TILE_ID.Floor), top = new Uint8Array(16 * 16);
+    t[5 * 16 + 5] = TILE_ID.Wall;
+    top[5 * 16 + 5] = 192;
+    const p = planSheets(new TileMap(16, 16, t, top)), s = makeSheets(p, LIMITS), slot = p.slotOf(p.facesOf(0, 0)[0]);
+    expect(slot.h).toBe(384);
+    expect(() => s.setFace(slot, new Uint8Array(FACE_W * 64 * 4))).toThrow();
+    s.setFace(slot, new Uint8Array(FACE_W * slot.h * 4).fill(6));
+    const w = s.wall.image.data as Uint8Array;
+    expect(w[((slot.layer * PAGE + slot.v + slot.h - 1) * PAGE + slot.u) * 4]).toBe(6);
   });
 
   it('refuses a page of the wrong size or a layer out of range', () => {

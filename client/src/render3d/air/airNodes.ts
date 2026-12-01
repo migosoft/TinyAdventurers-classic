@@ -116,7 +116,8 @@ export function airMaterials(lighting: Lighting, sight: Sight, opts: { sun: bool
       const pattern = smoothstep(HAZE_LO, HAZE_HI, n.mul(0.5).add(0.5));
       const hl: N = lighting.lightAt(P, vec3(0, 1, 0), HAZE_WRAP, { shadow: 'walls' });
       const colour = sight.apply(vec3(...HAZE_RGB).mul(hl.rgb), P, hu);
-      return vec4(colour, sheet.x.mul(pattern).mul(sight.shown(hu.x, 0)));
+      // None inside a wall: over a lowered stub (#347) the sheet would show, lit as if from inside the full wall (#453).
+      return vec4(colour, sheet.x.mul(pattern).mul(sight.shown(hu.x, 0)).mul(lighting.inAir(P)));
     })();
     haze.transparent = true;
     haze.depthWrite = false;

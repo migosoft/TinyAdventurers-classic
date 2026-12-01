@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LIGHT_KIND, TILE_ID } from '../../generated/defs';
-import { TileMap } from '../../sim/map';
-import { CIRCLE_STONES, RUNE_RING, floorBlockAt, wallBlockAt } from './blocks';
-import { ROCK, stoneField } from './field';
-import { FACE_H, FACE_W, FLAG, FLAT_A, PAGE, decodeRelief } from './format';
+import { TileMap, wallTopsOf } from '../../sim/map';
+import { CIRCLE_STONES, RUNE_RING, coursesOf, floorBlockAt, wallBlockAt } from './blocks';
+import { LAID, ROCK, stoneField } from './field';
+import { FACE_W, FLAG, FLAT_A, PAGE, decodeRelief } from './format';
 import { paintFace, paintGroundRows } from './paint';
 import { CRACK, MEAN_TOLERANCE, OLD_FLOOR, RUNES, touchesDip } from './paintLaid';
 import { VEIN } from './paintRock';
 import { noMarks, placeMarks } from './place';
-import { planSheets } from './plan';
+import { faceRows, planSheets, type Face } from './plan';
 import { STONE_SEED, STONE_SPAWN, TORCH_TILES, stoneMap, zoneKinds } from './stoneMap';
 
+/** The face height of the 2-tile test maps. */
+const FACE_H = 64;
 // Heavy painting and meshing: well over vitest's 5 s default on a loaded machine (#402).
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -93,6 +95,22 @@ describe('the painter of laid stone', () => {
     const face = new Uint8Array(FACE_W * FACE_H * 4);
     paintFace(stoneField(wall, null, SEED), wall, marks, { x: 5, z: 5, side: 0 }, face);
     for (const v of [0, 10, 21, 29, 41, 52]) for (let u = 0; u < FACE_W; u++) expect(decodeRelief(face[(v * FACE_W + u) * 4 + 3]).flag).toBe(FLAG.groove);
+  });
+
+  it('paints a face at the wall\'s height: 4 tiles fill 32 by 128 px, with more courses than 2 tiles (#450)', () => {
+    const joints = (h: number): number => {
+      const t = new Uint8Array(16 * 16).fill(TILE_ID.Floor);
+      t[5 * 16 + 5] = TILE_ID.Wall;
+      const wall = new TileMap(16, 16, t, wallTopsOf(t, h)), H = h * 32;
+      const face = new Uint8Array(FACE_W * H * 4);
+      paintFace(stoneField(wall, null, SEED), wall, noMarks(), { x: 5, z: 5, side: 0 }, face);
+      expect(face.length).toBe(32 * h * 32 * 4);
+      let n = 0;
+      for (let v = 0; v < H; v++) if (Array.from({ length: FACE_W }, (_, u) => decodeRelief(face[(v * FACE_W + u) * 4 + 3]).flag).every((g) => g === FLAG.groove)) n++; // a joint runs the whole row
+      return n;
+    };
+    expect(joints(2)).toBe(6); // twice the face: twice the joints (a course is still about 10 px)
+    expect(joints(4)).toBe(12);
   });
 
   it('gives no px alpha 0, on floors, tops, rims, rock and faces', () => {
@@ -311,5 +329,38 @@ describe('the painter of natural rock', () => {
       }
     }
     expect(veins).toBeGreaterThan(30);
+  });
+});
+
+describe('faces measured from their own top (#454)', () => {
+  // a 24 by 16 floor with a 2-tile wall at (5, 5), another at (6, 5) (12 tiles in the mixed map), and a 12-tile block far off
+  const mapOf = (tall: boolean): TileMap => {
+    const t = new Uint8Array(24 * 16).fill(TILE_ID.Floor), tops = new Uint8Array(24 * 16);
+    const wall = (x: number, z: number, top: number): void => { t[z * 24 + x] = TILE_ID.Wall; tops[z * 24 + x] = top; };
+    wall(5, 5, 32); wall(6, 5, tall ? 192 : 32);
+    for (let z = 10; z < 13; z++) for (let x = 15; x < 19; x++) wall(x, z, tall ? 192 : 32);
+    return new TileMap(24, 16, t, tops);
+  };
+  const paint = (map: TileMap, kind: number, face: Face): Uint8Array => {
+    const out = new Uint8Array(FACE_W * faceRows(map, face) * 4);
+    paintFace(stoneField(map, new Uint8Array(24 * 16).fill(kind), SEED), map, noMarks(), face, out);
+    return out;
+  };
+  const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.findIndex((x, i) => x !== b[i]) === -1;
+
+  it('a 2-tile face paints the same in a mixed map, laid and rock, beside a tall wall too', () => {
+    for (const kind of [LAID, ROCK]) for (const face of [{ x: 5, z: 5, side: 0 as const }, { x: 5, z: 5, side: 1 as const }, { x: 5, z: 5, side: 3 as const }]) {
+      expect(same(paint(mapOf(false), kind, face), paint(mapOf(true), kind, face)), `kind ${kind} side ${face.side}`).toBe(true);
+    }
+  });
+
+  it('a tall face keeps its frieze at its own top', () => {
+    const map = mapOf(true), face: Face = { x: 6, z: 5, side: 0 }, cs = coursesOf(384);
+    expect(faceRows(map, face)).toBe(384);
+    const out = paint(map, LAID, face);
+    expect(out.length).toBe(FACE_W * 384 * 4);
+    for (const v of [cs[1], cs[3], cs[cs.length - 2]]) for (let u = 0; u < FACE_W; u++) expect(decodeRelief(out[(v * FACE_W + u) * 4 + 3]).flag).toBe(FLAG.groove);
+    expect(wallBlockAt(stoneField(map, null, SEED), map, face, 6 * 32 + 5, 25)!.frieze).toBe(true);
+    expect(wallBlockAt(stoneField(map, null, SEED), map, face, 6 * 32 + 5, 25 + 64)!.frieze).toBe(false);
   });
 });

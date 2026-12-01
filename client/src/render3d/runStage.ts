@@ -41,6 +41,8 @@ export interface RunInputState {
   secondary: () => boolean;
   /** E pressed since the last step: the stage sets it, `stepInput` clears it. */
   act: boolean;
+  /** Q pressed since the last step (alive): the stage sets it, `stepInput` clears it. */
+  dive?: boolean;
 }
 
 /** One fixed step's input: the keys turned by the yaw and the buttons; nothing while the free camera is on. */
@@ -49,11 +51,13 @@ export function stepInput(s: RunInputState): StepInput {
   const primary = s.primary();
   const secondary = s.secondary();
   const act = s.act;
+  const dive = s.dive ?? false;
   s.act = false;
-  if (s.free) return { mx: 0, my: 0, primary: false, secondary: false, act: false, held: false };
+  s.dive = false;
+  if (s.free) return { mx: 0, my: 0, primary: false, secondary: false, act: false, dive: false, held: false };
   let any = false;
   for (const k of s.held) if (k in MOVE_KEYS) any = true;
-  return { ...moveInput(s.held, s.yaw), primary, secondary, act, held: any };
+  return { ...moveInput(s.held, s.yaw), primary, secondary, act, dive, held: any };
 }
 
 /** The session's frame clock, forwarded to the host's timer of the moment (none before the host's first frame). */
@@ -128,7 +132,7 @@ export function createRunStage(
   session.setView(runView);
   const spawn = { x: info.spawn_x / TILE, z: info.spawn_y / TILE };
   const world: WorldInput = {
-    map: viewMap, painted: !!info.woodland, clear: info.woodland ? WOODLAND_CLEAR : 'stone', stone: info.woodland ? null : stoneField(session.map, info.stone),
+    map: viewMap, painted: !!info.woodland, clear: info.woodland ? WOODLAND_CLEAR : 'stone', stone: info.woodland ? null : stoneField(session.map, info.stone), cove: !!info.cove,
     taken: { lights: info.lights.map(([id, kind, , x, y, , wall]) => ({ id, kind, x, y, wall })), spawn },
   };
   // The cover of every level (the woodland's grass; a dungeon's moss and the cove's grass), built once and kept for the rebuilds after a lost device.
@@ -226,6 +230,7 @@ export function createRunStage(
         mouse.takePrimary();
         mouse.takeSecondary();
         run.input.act = false;
+        run.input.dive = false;
       }
       if (!job.done && job.step(loadingNow ? LOAD_SLICE_MS : COVER_BUDGET_MS)) {
         if (c.view) upload(c.view);
@@ -267,6 +272,8 @@ export function createRunStage(
         r.lights = ls ? { list: ls.list, inView: ls.inView } : undefined;
         r.casters = ls?.casters;
         r.yaw = whole;
+        r.useHint = session.hintLabel;
+        r.talkTarget = session.talkTarget();
         if (c.view) r.chunks = c.view.chunks;
         const cr = job.result();
         if (cr) r.cover = { sheets: cr.sheets, bushels: cr.bushels.length };
@@ -282,12 +289,18 @@ export function createRunStage(
         case 'Escape':
           if (!e.repeat) session.toggleMenu();
           return true;
+        case 'KeyI':
+          if (e.ctrlKey || e.metaKey || e.altKey) return false;
+          if (!e.repeat) session.toggleWindow();
+          return true;
         case 'KeyE':
         case 'KeyQ':
           if (session.alive) {
-            // E uses (once per press); Q has no use while alive
-            if (e.code !== 'KeyE') return false;
-            if (!e.repeat) run.input.act = true;
+            // E uses and Q dives (once per press)
+            if (!e.repeat) {
+              if (e.code === 'KeyE') run.input.act = true;
+              else run.input.dive = true;
+            }
             return true;
           }
           if (!e.repeat) session.spectate(e.code === 'KeyQ' ? -1 : 1);
@@ -329,6 +342,12 @@ export function createRunStage(
         case 'F9':
           if (!e.repeat) session.debugImmortal();
           return true;
+        case 'Space':
+        case 'Digit1':
+        case 'Digit2':
+        case 'Digit3':
+        case 'Digit4':
+          return session.talkKey(e.code, e.repeat); // false (the browser's own) while no box takes it
         default:
           return false;
       }
@@ -341,6 +360,7 @@ export function createRunStage(
       live = false;
       run.hud.setChoices([]);
       run.hud.setTurnHelp(null);
+      run.hud.talk.show(null);
       window.removeEventListener('keydown', onMod);
       window.removeEventListener('keyup', onMod);
       window.removeEventListener('blur', onBlur);

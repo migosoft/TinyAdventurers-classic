@@ -1,9 +1,11 @@
 import { decode, encode } from '@msgpack/msgpack';
 import { describe, expect, it } from 'vitest';
-import { ANIM, CONST, EFFECT, KIND, RUNE_LOOK, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, KIND, RUNE_LOOK, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
+import type { EntSnap } from '../generated/EntSnap';
 import type { ClientMsg } from '../generated/ClientMsg';
 import type { Ev } from '../generated/Ev';
 import type { RunStartInfo } from '../generated/RunStartInfo';
+import type { Snapshot } from '../generated/Snapshot';
 import { NO_INPUT, type StepInput } from './input';
 import { RunSession } from './session';
 import { ability, fakeHud, fakeNet, fakeView, snap, startInfo } from './testing';
@@ -38,6 +40,15 @@ describe('RunStarted stone kinds (#380)', () => {
     const back = decode(encode(old)) as RunStartInfo;
     expect(back.stone ?? new Uint8Array(0)).toHaveLength(0);
     expect(() => make({ stone: back.stone })).not.toThrow();
+  });
+});
+
+describe('RunStarted wall_top (#450)', () => {
+  it('the map keeps the server bytes; a wrong length throws', () => {
+    const { session } = make({ wall_top: Uint8Array.from([48, 0, 0, 0, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) });
+    expect(session.map.wallTop[0]).toBe(48);
+    expect(session.map.maxTop).toBe(48);
+    expect(() => make({ wall_top: new Uint8Array(0) })).toThrow(/wall_top/);
   });
 });
 
@@ -182,7 +193,7 @@ describe('RunSession messages', () => {
     const { net, session } = make();
     // The session's entity map is filled by the frame; put the drawn own figure there as that step will.
     const ents = session['ents'];
-    ents.set(1, { id: 1, kind: 0, x: 100, y: 90, hp: 10, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 2, entangled: 0 });
+    ents.set(1, { id: 1, kind: 0, x: 100, y: 90, hp: 10, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 2, entangled: 0, mode: MOVE_MODE.Ground });
     const charmed = snap();
     charmed.me.charmed_by = 'Lich';
     net.emit(charmed);
@@ -246,7 +257,7 @@ describe('RunSession messages', () => {
 });
 
 const STEP_MS = 1000 * CONST.DT;
-const idle: StepInput = { mx: 0, my: 0, primary: false, secondary: false, act: false, held: false };
+const idle: StepInput = { mx: 0, my: 0, primary: false, secondary: false, act: false, dive: false, held: false };
 
 describe('RunSession fixed step', () => {
   it("a fixed step sends one Input with the host's movement", () => {
@@ -285,6 +296,36 @@ describe('RunSession fixed step', () => {
     hud.menuOpen = true;
     session.frame(STEP_MS);
     expect(inputs(net)[0].primary).toBeNull();
+  });
+
+  it('an open run window blocks abilities and turning, but not movement (#461)', () => {
+    const { net, hud, session } = make({}, () => ({ ...idle, primary: true, mx: 1 }));
+    const view = fakeView({ x: 0, y: 500 });
+    session.setView(view);
+    hud.windowOpen = true;
+    session.frame(STEP_MS);
+    const sent = inputs(net)[0];
+    expect(sent.primary).toBeNull();
+    expect(sent.aim).toBe(0);
+    expect(sent.mx).toBe(1);
+    expect(view.frames[view.frames.length - 1].own.aimsAtPointer).toBe(false);
+  });
+
+  it('LiveSheet, HeroWeapons and a disabled slot press are wired (#461)', () => {
+    const { hud, info, session } = make({}, () => ({ ...idle, primary: true }));
+    const view = fakeView(null);
+    const seen: unknown[] = [];
+    view.heroWeapons = (...a: unknown[]) => void seen.push(a);
+    session.setView(view);
+    const sheet = { t: 'LiveSheet' } as never;
+    session.receive(sheet);
+    expect(hud.calls).toContainEqual(['setInfo', sheet]);
+    session.receive({ t: 'HeroWeapons', ent: info.you, melee: 'WarHammer', ranged: null });
+    expect(session.info.players.find((p) => p.ent === info.you)!.melee).toBe('WarHammer');
+    expect(seen).toEqual([[info.you, 'WarHammer', null]]);
+    session.receive({ t: 'HeroChanged', speed: 60, abilities: info.abilities, fallback: info.fallback, disabled: ['Needs its item', null] });
+    session.frame(STEP_MS);
+    expect(hud.calls).toContainEqual(['needs', 0, 'Needs its item']);
   });
 
   it('without a pointer the aim follows the movement', () => {
@@ -346,7 +387,7 @@ describe('RunSession fixed step', () => {
 });
 
 describe('RunSession frame', () => {
-  const entity = (id: number, x: number, y: number): [number, number, number, number, number, number, number, number, number, number, number, number, number, number] => [id, KIND.Wizard, x, y, 255, 0, 0, 0, 0, 0, 0, 1, 0, 128];
+  const entity = (id: number, x: number, y: number): [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number] => [id, KIND.Wizard, x, y, 255, 0, 0, 0, 0, 0, 0, 1, 0, 128, 0, MOVE_MODE.Ground];
 
   /** A session on a fake clock, with a view; `at(s)` moves the clock. */
   function running(input: () => StepInput = () => NO_INPUT, over: Partial<RunStartInfo> = {}) {
@@ -496,6 +537,41 @@ describe('RunSession frame', () => {
     });
   });
 
+  describe('the aim at the picked creature (#323)', () => {
+    const shoot = ability('Shoot', { projectile: KIND.Arrow, speed: 200, range: 150, ranged: true, cooldown: 0.5 });
+    const magic = ability('MagicMissile', { projectile: KIND.Missile, speed: 200, range: 150, ranged: true, cooldown: 0.5 });
+    const fire = (a: ReturnType<typeof ability>, pick: (h: { x: number; y: number }) => { x: number; y: number; r: number } | null) => {
+      const r = running(() => ({ ...idle, primary: true }), { abilities: [a, ability('SummonWolf')] });
+      const hero = r.session['pred'].state;
+      r.view.pointerWorld = () => ({ x: hero.x + 100, y: hero.y });
+      r.view.pick = pick(hero);
+      r.session.frame(STEP_MS);
+      return { r, hero, sent: inputs(r.net)[0] };
+    };
+    it("a flat shot aims at the picked creature's foot", () => {
+      const { sent } = fire(magic, (h) => ({ x: h.x + 60, y: h.y + 30, r: 6 }));
+      expect(sent.aim).toBeCloseTo(Math.atan2(30, 60));
+      expect(sent.aim_dist).toBeCloseTo(Math.hypot(60, 30));
+    });
+    it("a Blast aims at the picked creature's foot", () => {
+      const { sent } = fire(ability('Fireball', { range: 150, speed: 200, ranged: true, cooldown: 0.5 }), (h) => ({ x: h.x + 60, y: h.y + 30, r: 6 }));
+      expect(sent.aim).toBeCloseTo(Math.atan2(30, 60));
+      expect(sent.aim_dist).toBeCloseTo(Math.hypot(60, 30));
+    });
+    it("an arcing shot lands past the picked creature's far edge", () => {
+      const { r, hero } = fire(shoot, (h) => ({ x: h.x + 80, y: h.y, r: 6 }));
+      expect(r.session['shots'].live[0].land![0]).toBeCloseTo(hero.x + 80 + 6 + shoot.radius, 6);
+    });
+    it('an arcing shot at the range edge lands at the range', () => {
+      const { r, hero } = fire(shoot, (h) => ({ x: h.x + 147, y: h.y, r: 6 }));
+      expect(r.session['shots'].live[0].land![0]).toBeCloseTo(hero.x + shoot.range, 6);
+    });
+    it('a ground-aimed ability ignores the pick', () => {
+      const { sent } = fire(ability('Entangle', { range: 150, ranged: true, cooldown: 0.5 }), (h) => ({ x: h.x + 60, y: h.y + 30, r: 6 }));
+      expect(sent.aim_dist).toBe(100);
+    });
+  });
+
   it('the shots seen on the server end the predicted copy when they are gone', () => {
     const shoot = ability('Shoot', { projectile: KIND.Arrow, speed: 20, range: 150, ranged: true, cooldown: 5 });
     let fire = true;
@@ -506,7 +582,7 @@ describe('RunSession frame', () => {
     session.frame(STEP_MS);
     fire = false;
     const sent = net.sent.find((m) => m.t === 'Input' && m.primary !== null) as Extract<ClientMsg, { t: 'Input' }>;
-    const arrow = (extra: number) => [99, KIND.Arrow, 40, 24, 255, 0, 0, 0, 0, extra, 0, 2, 0, 128] as ReturnType<typeof entity>;
+    const arrow = (extra: number) => [99, KIND.Arrow, 40, 24, 255, 0, 0, 0, 0, extra, 0, 2, 0, 128, 0, MOVE_MODE.Ground] as ReturnType<typeof entity>;
     at(10.1);
     net.emit(snap({ tick: 1, ents: [arrow((1 << 16) | sent.primary!)] }));
     at(10.15);
@@ -588,3 +664,95 @@ describe('RunSession frame', () => {
   });
 });
 
+
+describe('the Revivification Ritual held on the button (#221)', () => {
+  const body: EntSnap = [2, KIND.Knight, 40, 24, 0, 0, 0, 0, FLAG.DEAD, 30000, 0, SIDE.Friendly, 0, 128, 0, MOVE_MODE.Ground];
+  function setup(held: { secondary: boolean }) {
+    const { net, session } = make({ abilities: [ability('MagicMissile'), ability('Revivification', { cooldown: 20, windup: 5, radius: 64 })] }, () => ({ ...NO_INPUT, secondary: held.secondary }));
+    session.setView(fakeView({ x: 40, y: 24 }));
+    net.emit(snap({ ents: [body] }));
+    session.frame(1);
+    return { net, session };
+  }
+  const steps = (session: RunSession, n: number) => { for (let i = 0; i < n; i++) session.frame(1000 * CONST.DT + 0.01); };
+
+  it('a held button starts the ritual once and does not break it', () => {
+    const held = { secondary: true };
+    const { net, session } = setup(held);
+    steps(session, 10);
+    expect(session['pred'].ritual).not.toBeNull();
+    expect(inputs(net).filter((i) => i.secondary !== null)).toHaveLength(1);
+  });
+
+  it('releasing and pressing again breaks it', () => {
+    const held = { secondary: true };
+    const { net, session } = setup(held);
+    steps(session, 5);
+    held.secondary = false;
+    steps(session, 2);
+    held.secondary = true;
+    steps(session, 1);
+    expect(session['pred'].ritual).toBeNull();
+    expect(inputs(net).filter((i) => i.secondary !== null)).toHaveLength(2);
+  });
+
+  it('the predicted ritual gives the frame its length at the press', () => {
+    const { session } = setup({ secondary: true });
+    steps(session, 2);
+    const v = session['view'] as unknown as { frames: { ownChannel?: { len: number; start: number } | null }[] };
+    expect(v.frames.at(-1)!.ownChannel).toMatchObject({ len: 5 });
+  });
+});
+
+describe('the talk box in the run (#161)', () => {
+  const tv = { id: 5, speaker: 'Knight', kind: null, line: 'Hi', index: 0, count: 1, answers: [], left: 5, total: 5, voters: [1], pressed: [], votes: [], tied: false, chosen: null };
+  const knight: Snapshot['ents'] = [[9, KIND.Knight, 30, 24, 255, 0, 0, 0, 0, 0, 0, SIDE.Neutral, 0, 128, 0, MOVE_MODE.Ground]];
+
+  function running() {
+    let t = 10;
+    const net = fakeNet();
+    const hud = fakeHud();
+    const session = new RunSession({ info: startInfo(ROWS), net, hud, myClass: 'Wizard', input: () => NO_INPUT, now: () => t });
+    session.receive({ t: 'RunBegins' });
+    const view = fakeView();
+    session.setView(view);
+    const feed = () => {
+      net.emit(snap({ tick: 1, ents: knight }));
+      t = 10.05;
+      net.emit(snap({ tick: 4, ents: knight }));
+      t = 10.2;
+      session.frame(16);
+    };
+    return { net, hud, session, view, feed };
+  }
+
+  it('routes_talk_messages', () => {
+    const { net, hud, session, view, feed } = running();
+    net.emit({ t: 'Talk', view: tv });
+    expect(hud.talk.open).toBe(true);
+    expect(session.talkKey('Space', false)).toBe(true);
+    net.emit({ t: 'Talk', view: null });
+    expect(hud.talk.open).toBe(false);
+    feed();
+    expect(view.frames.at(-1)!.useHint).toMatchObject({ label: 'Talk' });
+    expect(session.talkTarget()).toEqual([6, 0]);
+    net.emit({ t: 'Unwilling', id: 9 });
+    session.frame(16);
+    expect(view.frames.at(-1)!.useHint).toBeNull();
+    expect(session.talkTarget()).toBeNull();
+  });
+
+  it('closes_on_run_end_and_dispose', () => {
+    const { net, hud, session } = running();
+    net.emit({ t: 'Talk', view: tv });
+    net.emit({ t: 'RunEnded' } as never);
+    expect(hud.talk.open).toBe(false);
+    expect(session.talkKey('Space', false)).toBe(false);
+  });
+
+  it('the hud sends through the net', () => {
+    const { net, hud } = running();
+    hud.send({ t: 'TalkNext', id: 5 });
+    expect(net.sent).toContainEqual({ t: 'TalkNext', id: 5 });
+  });
+});

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { TILE_ID } from '../generated/defs';
+import { CONST, TILE_ID } from '../generated/defs';
 import { MAP_ROWS, parseMap } from './demoMap';
-import { WALL_H, heightAt, heightBytes } from './heights';
+import { heightAt, heightBytes } from './heights';
+
+/** The wall height every test map is built with (the server's default). */
+const WALL_H = CONST.WALL_TOP / 16;
 
 describe('demoMap', () => {
   const m = parseMap(MAP_ROWS);
@@ -45,7 +48,7 @@ describe('demoMap', () => {
   it('packs heights into bytes', () => {
     const b = heightBytes(m);
     expect(b.length).toBe(m.w * m.h);
-    expect(b[0]).toBe(200);
+    expect(b[0]).toBe(CONST.WALL_TOP);
     expect(b[2 * m.w + 2]).toBe(0);
   });
 });

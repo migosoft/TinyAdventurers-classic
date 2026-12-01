@@ -2,7 +2,7 @@
 // RGBA8 (colour and relief), linear filtered, no mipmaps. The CPU copy stays in `image.data` (the one copy of the painted pixels), so a
 // view rebuilt after a lost device takes it over with `copyFrom` instead of painting again.
 import { DataArrayTexture, LinearFilter, NoColorSpace, RGBAFormat, UnsignedByteType } from 'three/webgpu';
-import { FACE_H, FACE_W, FLAT_A, FLAT_RGB, PAGE } from './format';
+import { FACE_W, FLAT_A, FLAT_RGB, PAGE } from './format';
 import type { FaceSlot, SheetPlan } from './plan';
 
 /** The plan needs more layers, or a bigger page, than the device's textures allow. (Nothing catches it: the host shows it as a fatal error and the 3D view stops; `GroundTooLargeError` instead lets the run go on without the cover.) */
@@ -22,7 +22,7 @@ export interface Sheets {
   readonly painted: { ground: ReadonlySet<number>; wall: ReadonlySet<number> };
   /** Copies a whole page (PAGE by PAGE RGBA) into its layer and marks only that layer (`addLayerUpdate`). */
   setPage(which: SheetName, layer: number, px: Uint8Array): void;
-  /** Copies one face's FACE_W by FACE_H RGBA into its slot of the wall sheet and marks the slot's layer. */
+  /** Copies one face's FACE_W by `slot.h` RGBA into its slot of the wall sheet and marks the slot's layer. */
   setFace(slot: FaceSlot, px: Uint8Array): void;
   /** Marks every layer set so far for upload again (a texture that must reach the GPU anew). */
   reupload(): void;
@@ -77,9 +77,9 @@ export function makeSheets(plan: SheetPlan, limits: { size: number; layers: numb
     },
     setFace(slot, px) {
       check('wall', slot.layer);
-      if (px.length !== FACE_W * FACE_H * 4) throw new Error(`a face is ${FACE_W * FACE_H * 4} bytes, got ${px.length}`);
+      if (px.length !== FACE_W * slot.h * 4) throw new Error(`a face is ${FACE_W * slot.h * 4} bytes, got ${px.length}`);
       const data = wall.image.data as Uint8Array;
-      for (let r = 0; r < FACE_H; r++) data.set(px.subarray(r * FACE_W * 4, (r + 1) * FACE_W * 4), slot.layer * PAGE_BYTES + ((slot.v + r) * PAGE + slot.u) * 4);
+      for (let r = 0; r < slot.h; r++) data.set(px.subarray(r * FACE_W * 4, (r + 1) * FACE_W * 4), slot.layer * PAGE_BYTES + ((slot.v + r) * PAGE + slot.u) * 4);
       mark('wall', slot.layer);
     },
     reupload() {

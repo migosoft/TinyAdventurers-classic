@@ -2,7 +2,7 @@
 // north of it, the ground painted as in a run, a knight to walk with WASD, a few standing figures and a fireball circling, under the
 // sun and sky of the time of day (sun.ts): `?hour=` picks the hour, `?hourRate=` the pace (0 stops time),
 // `?wind=0` and `?clouds=0` switch those off. The daylight mist's sight mask runs around the knight as in a run.
-import { ANIM, CONST, KIND, LEAF_PALETTE, LIGHT_KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, KIND, LEAF_PALETTE, LIGHT_KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import { DEFAULT_HAZE } from '../game/sightField';
 import type { MovingLight } from '../generated/MovingLight';
 import type { EntState } from '../game/world';
@@ -19,7 +19,7 @@ import { CoverField } from './cover/coverField';
 import { coverJob, coverSources, type CoverJob } from './cover/coverJob';
 import { MOVE_KEYS, type Host, type Stage, type StageCtx } from './host';
 import { LIGHT_CAP, WOODLAND_CLEAR, WORK_AMBIENT } from './light';
-import { assignSkips,CASTER_CAP, footprint, lightView, movingCands, selectCasters, selectLights } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lightView, viewTop, movingCands, selectCasters, selectLights } from './lights';
 import { MIST } from './mist';
 import type { FigureKit } from './models/kit';
 import { createStageKit, modelsReadouter } from './stageKit';
@@ -52,7 +52,7 @@ const ALL_VISIBLE = { isVisible: (): boolean => true };
 
 const ent = (id: number, kind: number, x: number, z: number, o: Partial<EntState> = {}): EntState => ({
   id, kind, x: x * TILE, y: z * TILE, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0,
-  side: SIDE.Friendly, entangled: 0, ...o,
+  side: SIDE.Friendly, entangled: 0, mode: MOVE_MODE.Ground, ...o,
 });
 
 /** The figures that stand about: [kind, x, z] in tiles. */
@@ -225,7 +225,7 @@ export function createWoodlandStage(assets: Assets, p: R3dParams, search: string
       let lights: ReturnType<typeof selectLights>['list'] = [];
       let inView = 0;
       if (game) {
-        const sel = selectLights([...movingCands([fireballAt(seconds)], [], () => null, seconds), ...pixie.lights(seconds)], lightView(fp, cam), viewer, Math.min(LIGHT_CAP, params.lcap));
+        const sel = selectLights([...movingCands([fireballAt(seconds)], [], () => null, seconds), ...pixie.lights(seconds)], lightView(fp, cam, viewTop(map, fp, cam)), viewer, Math.min(LIGHT_CAP, params.lcap));
         lights = sel.list;
         inView = sel.inView;
       }

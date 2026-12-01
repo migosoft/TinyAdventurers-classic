@@ -157,8 +157,8 @@ impl EntityKind {
     ];
 
     /// How tall the figure is drawn above its feet (px, from the sprites; 0 for
-    /// everything that is not a monster). Player shots use it for a hitbox that
-    /// covers the whole body (`Monster::shot_dist`).
+    /// everything that is not a monster): the height of its shot hit cylinder
+    /// (`Monster::hit_radius` is the radius).
     pub fn body_height(self) -> f64 {
         use EntityKind::*;
         match self {
@@ -220,6 +220,21 @@ super::enum_list::listed_enum! {
         Summon = 16,
         /// The demons' scimitar blow (#442): the melee frames and swing with their own wind-up.
         Cleave = 17,
+    }
+}
+
+super::enum_list::listed_enum! {
+    /// How a creature moves through the world (#466), sent in `EntSnap.15`; the client picks its pose and effects by it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum MoveMode: u8 {
+        /// Walking or wading on the ground.
+        Ground = 0,
+        /// Swimming with the head above deep water.
+        Swim = 1,
+        /// Head under deep water (a diver, or a non-swimmer sinking).
+        Under = 2,
+        /// Not touching the ground or water: airborne, phasing or dashing.
+        Float = 3,
     }
 }
 

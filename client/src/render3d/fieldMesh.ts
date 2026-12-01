@@ -3,7 +3,7 @@ import { attribute, float, max, min, mix, positionWorld, sin, smoothstep, step, 
 import { TILE_ID } from '../generated/defs';
 import type { Sight } from './sightNodes';
 import type { TileMap } from '../sim/map';
-import { WALL_H, heightAt } from './heights';
+import { heightAt } from './heights';
 import { pushQuad, KIND } from './worldMesh';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -90,15 +90,21 @@ export function sealedCells(map: TileMap): [number, number][] {
   return out;
 }
 
+/** The height of the field over a sealed cell: the tallest of its four neighbours (a door in a hall's wall rises to the hall's, one in a corridor to the corridor's). */
+export function fieldTop(map: TileMap, x: number, z: number): number {
+  return Math.max(heightAt(map, x - 1, z), heightAt(map, x + 1, z), heightAt(map, x, z - 1), heightAt(map, x, z + 1));
+}
+
 /**
- * A box of WALL_H per DoorClosed cell: its top, and a side toward every neighbour that is lower than WALL_H and not DoorClosed.
+ * A box as tall as its cell's tallest neighbour (`fieldTop`) per DoorClosed cell: its top, and a side toward every neighbour that is lower and not DoorClosed.
  * 6 vertices per quad; a side is three quads (a rim band of 1 px at the floor, the middle, a rim band at the top) so that `edge`
- * (1 on a rim band, else 0) needs no interpolation. `y01` is the height over WALL_H.
+ * (1 on a rim band, else 0) needs no interpolation. `y01` is the height over that.
  */
 export function buildField(map: TileMap): { position: Float32Array; edge: Float32Array; y01: Float32Array; count: number } {
   const sink = { position: [] as number[], uv: [] as number[], normal: [] as number[], kind: [] as number[] };
-  const H = WALL_H;
+  const ends: [number, number][] = []; // per cell: the vertex count after it and its height
   for (const [x, z] of sealedCells(map)) {
+    const H = fieldTop(map, x, z);
     pushQuad(sink, [[x, H, z, 0, 0], [x + 1, H, z, 0, 0], [x + 1, H, z + 1, 0, 0], [x, H, z + 1, 0, 0]], [0, 1, 0], KIND.top);
     // dx, dz, then the edge ends (left and right seen from outside)
     const sides: [number, number, number, number, number, number][] = [
@@ -113,12 +119,15 @@ export function buildField(map: TileMap): { position: Float32Array; edge: Float3
         pushQuad(sink, [[x + ax, ys[b], z + az, rim, 0], [x + bx, ys[b], z + bz, rim, 0], [x + bx, ys[b + 1], z + bz, rim, 0], [x + ax, ys[b + 1], z + az, rim, 0]], [dx, 0, dz], KIND.face);
       }
     }
+    ends.push([sink.kind.length, H]);
   }
   const count = sink.kind.length, edge = new Float32Array(count), y01 = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
+  for (let i = 0, c = 0; i < count; i++) {
+    while (ends[c][0] <= i) c++;
+    const H = ends[c][1];
     // the top cap is no rim; a side's rim flag rode in the uv
     edge[i] = sink.normal[i * 3 + 1] === 1 ? 0 : sink.uv[i * 2];
-    y01[i] = sink.position[i * 3 + 1] / H;
+    y01[i] = H > 0 ? sink.position[i * 3 + 1] / H : 0;
   }
   return { position: new Float32Array(sink.position), edge, y01, count };
 }

@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { LIGHT, LIGHT_KIND, TILE_ID } from '../generated/defs';
+import { CONST, LIGHT, LIGHT_KIND, TILE_ID, MOVE_MODE } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { MovingLight } from '../generated/MovingLight';
 import { LightField } from '../game/light';
 import { sunLook } from '../game/sunmath';
 import { TileMap } from '../sim/map';
 import { project, type Cam } from './camera';
-import { WALL_H, wallOf } from './heights';
+import { wallOf } from './heights';
 import { flameMid } from './torch/torch';
-import { CARRY_PX, BOUNCE_GAIN, BOUNCE_Y, FLASH_Y, LIGHT_MARGIN, assignSkips, selectCasters, type ShadowCaster, footprint, lavaTexels, lightView, lightFlicker, lightRgb, movingCands, selectLights, staticCands, type Cand } from './lights';
+import { CARRY_PX, BOUNCE_GAIN, BOUNCE_Y, FLASH_Y, LIGHT_MARGIN, assignSkips, selectCasters, type ShadowCaster, footprint, lavaTexels, lightView, viewTop, lightFlicker, lightRgb, movingCands, selectLights, staticCands, type Cand } from './lights';
+
+/** The wall height every test map is built with (the server's default). */
+const WALL_H = CONST.WALL_TOP / 16;
 
 const mapOf = (rows: string[]): TileMap => {
   const w = rows[0].length;
@@ -143,7 +146,7 @@ describe('staticCands: the Daylight bounce fill', () => {
 });
 
 describe('movingCands', () => {
-  const ent = (id: number, px: number, py: number): EntSnap => [id, 2, px, py, 255, 0, 0, 0, 0, 0, 0, 0, 0, 128];
+  const ent = (id: number, px: number, py: number): EntSnap => [id, 2, px, py, 255, 0, 0, 0, 0, 0, 0, 0, 0, 128, 0, MOVE_MODE.Ground];
   it('moves a carried light with its entity', () => {
     const snap: MovingLight[] = [[100 + 1, 100, LIGHT_KIND.Magic, null]];
     const ents = [ent(9, 100, 100)];
@@ -199,7 +202,7 @@ describe('lightView', () => {
   it('grows the footprint toward the camera by the wall top on the bottom edge', () => {
     const cam: Cam = { x: 10, z: 10, pitch: Math.PI / 3, yaw: 0 };
     const fp = footprint(cam, 8, 4);
-    const lv = lightView(fp, cam);
+    const lv = lightView(fp, cam, WALL_H);
     expect(lv.x0).toBeCloseTo(fp.x0, 6);
     expect(lv.x1).toBeCloseTo(fp.x1, 6);
     expect(lv.z0).toBeCloseTo(fp.z0, 6);
@@ -208,10 +211,15 @@ describe('lightView', () => {
     const top = project(cam, 10, WALL_H, lv.z1);
     expect(top.sy).toBeCloseTo(-4, 6);
   });
+  it('does not grow for a map without walls (#450)', () => {
+    const cam: Cam = { x: 10, z: 10, pitch: Math.PI / 3, yaw: 0 };
+    const fp = footprint(cam, 8, 4);
+    expect(lightView(fp, cam, 0)).toEqual(fp);
+  });
   it('grows toward the camera at a turned view', () => {
     const cam: Cam = { x: 10, z: 10, pitch: Math.PI / 3, yaw: Math.PI / 2 };
     const fp = footprint(cam, 8, 4);
-    const lv = lightView(fp, cam);
+    const lv = lightView(fp, cam, WALL_H);
     expect(lv.x0).toBeCloseTo(fp.x0 - grow, 6);
     expect(lv.x1).toBeCloseTo(fp.x1, 6);
     expect(lv.z0).toBeCloseTo(fp.z0, 6);
@@ -222,7 +230,7 @@ describe('lightView', () => {
     const fp = footprint(cam, 8, 4);
     const torch: Cand = { id: 's1', kind: 0, carrier: -1, x: 10, y: 1, z: fp.z1 + 4, radius: 3, r: 1, g: 0, b: 0, shadow: true, skip: -1, base: 1 };
     expect(selectLights([torch], fp, { x: 10, z: 10 }, 16).list).toEqual([]);
-    expect(selectLights([torch], lightView(fp, cam), { x: 10, z: 10 }, 16).list.map((c) => c.id)).toEqual(['s1']);
+    expect(selectLights([torch], lightView(fp, cam, WALL_H), { x: 10, z: 10 }, 16).list.map((c) => c.id)).toEqual(['s1']);
   });
 });
 
@@ -338,5 +346,29 @@ describe('selectCasters and assignSkips', () => {
     const slots = [caster(4, 0, 0), caster(7, 0, 0), caster(9, 0, 0)];
     assignSkips(lights, slots);
     expect(lights.map((l) => l.skip)).toEqual([1, 2, -1, -1]);
+  });
+});
+
+describe('viewTop (#454)', () => {
+  // 60 x 10 floor with a 12-tile block at x 50..53
+  const tiles = new Uint8Array(600).fill(TILE_ID.Floor);
+  const wt = new Uint8Array(600);
+  for (let z = 0; z < 10; z++) for (let x = 50; x < 54; x++) { tiles[z * 60 + x] = TILE_ID.Wall; wt[z * 60 + x] = 192; }
+  tiles[5] = TILE_ID.Wall; wt[5] = 32;
+  const map = new TileMap(60, 10, tiles, wt);
+  it('is the local top: 2 far from the tall block, 12 once the raised footprint reaches it', () => {
+    const near = { x: 3, z: 5, pitch: Math.PI / 3, yaw: 0 }, far = { x: 46, z: 5, pitch: Math.PI / 3, yaw: 0 };
+    expect(viewTop(map, footprint(near, 8, 4), near)).toBe(2);
+    expect(viewTop(map, footprint(far, 8, 4), far)).toBe(12);
+  });
+  it('reaches a tall wall beside the view whose sun shadow can fall into it, not one further off', () => {
+    const cam = { x: 38, z: 5, pitch: Math.PI / 3, yaw: 0 };
+    // the block starts 4 tiles right of the footprint: a ray climbing to 12 tiles drifts about 7 sideways
+    expect(viewTop(map, { x0: 30, x1: 46, z0: 2, z1: 6 }, cam)).toBe(12);
+    expect(viewTop(map, { x0: 26, x1: 42, z0: 2, z1: 6 }, cam)).toBe(2);
+  });
+  it('is at least the ordinary 2 where no wall is in view', () => {
+    const open = new TileMap(60, 10, new Uint8Array(600).fill(TILE_ID.Floor), new Uint8Array(600)), cam = { x: 30, z: 5, pitch: Math.PI / 3, yaw: 0 };
+    expect(viewTop(open, footprint(cam, 8, 4), cam)).toBe(2);
   });
 });

@@ -5,6 +5,7 @@
 
 pub mod boss;
 pub mod dungeon;
+pub mod room;
 pub mod woodland;
 
 pub use boss::BossEncounter;
@@ -72,7 +73,7 @@ macro_rules! dispatch {
 
 impl Level {
     pub fn build(seed: u64, choice: &LevelChoice, rng: &mut ChaCha8Rng) -> (Layout, Level) {
-        match choice {
+        let (mut layout, level) = match choice {
             LevelChoice::Dungeon { boss } => {
                 let (layout, d) = DungeonLevel::build(seed, *boss, rng);
                 (layout, Level::Dungeon(d))
@@ -81,7 +82,12 @@ impl Level {
                 let (layout, w) = WoodlandLevel::build(seed);
                 (layout, Level::Woodland(w))
             }
+        };
+        layout.map.fill_wall_tops(crate::dungeon::WALL_TOP);
+        if let Some(boss) = level.boss() {
+            layout.map.raise_hall(&boss.arena, crate::dungeon::HALL_WALL_TOP);
         }
+        (layout, level)
     }
 
     pub fn id(&self) -> LevelId {
@@ -138,7 +144,46 @@ mod tests {
     use crate::protocol::{BossId, ClassId, ServerMsg};
     use crate::run::tests::test_run;
     use crate::run::Run;
-    use rand::{Rng, SeedableRng};
+    use rand::{RngExt, SeedableRng};
+
+    #[test]
+    fn every_level_sends_its_wall_tops() {
+        use crate::dungeon::{Tile, HALL_WALL_TOP, WALL_TOP};
+        for seed in 1..=5u64 {
+            for choice in [LevelChoice::Dungeon { boss: None }, LevelChoice::Woodland {}] {
+                let (layout, level) = Level::build(seed, &choice, &mut ChaCha8Rng::seed_from_u64(seed));
+                let m = &layout.map;
+                assert_eq!(m.wall_top.len(), (m.w * m.h) as usize);
+                for (i, &top) in m.wall_top.iter().enumerate() {
+                    let wall = m.tiles[i] == Tile::Wall as u8 || m.tiles[i] == Tile::Void as u8;
+                    assert_eq!(top != 0, wall);
+                    assert!(top == 0 || top == WALL_TOP || (top == HALL_WALL_TOP && level.boss().is_some()));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn boss_hall_walls_are_tall() {
+        use crate::dungeon::{Tile, HALL_WALL_TOP, WALL_TOP};
+        for seed in 1..=5u64 {
+            for boss in BossId::ALL {
+                let (layout, level) = Level::build(seed, &LevelChoice::Dungeon { boss: Some(boss) }, &mut ChaCha8Rng::seed_from_u64(seed));
+                let (m, a) = (&layout.map, level.boss().unwrap().arena);
+                for y in 0..m.h {
+                    for x in 0..m.w {
+                        let i = (y * m.w + x) as usize;
+                        let d = (a.x - x).max(0).max(x - (a.x + a.w - 1)).max((a.y - y).max(0).max(y - (a.y + a.h - 1)));
+                        if m.tiles[i] == Tile::Wall as u8 {
+                            assert_eq!(m.wall_top[i], if d <= 1 { HALL_WALL_TOP } else { WALL_TOP }, "seed {seed} {boss:?} ({x},{y})");
+                        } else if m.tiles[i] != Tile::Void as u8 {
+                            assert_eq!(m.wall_top[i], 0);
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn dungeon_build_matches_the_generator() {
@@ -216,8 +261,8 @@ mod tests {
         for seed in 0..12u64 {
             let mut rng = ChaCha8Rng::seed_from_u64(seed ^ 0x5eed);
             let mut same = ChaCha8Rng::seed_from_u64(seed ^ 0x5eed);
-            let want = match same.gen_range(0..3) {
-                0 => if same.gen_bool(0.5) { BossId::FireDemon } else { BossId::IceDemon },
+            let want = match same.random_range(0..3) {
+                0 => if same.random_bool(0.5) { BossId::FireDemon } else { BossId::IceDemon },
                 1 => BossId::Lich,
                 _ => BossId::Dragon,
             };

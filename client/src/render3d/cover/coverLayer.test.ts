@@ -26,7 +26,7 @@ const R = (): CoverResult => result([[5, 5, 2], [37 * 16, 18 * 16, 3]], [bushel(
 
 function make() {
   const scene = new Scene();
-  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: false });
+  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
   const shared = makeCoverShared(new DataTexture(new Uint8Array(4), 1, 1));
   const sight = makeSight();
   const materials = {

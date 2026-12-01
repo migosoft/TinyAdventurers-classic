@@ -2,7 +2,8 @@
 // objects and shots, and a corridor behind a full-height wall where things walk for the see-through check. It runs on the real
 // path of a run: a synthetic `RunFrame` goes through `Figures3d`, its openers through `seenOpeners` (all visible here), and the
 // result into `FrameInput.see`. No server, no login.
-import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND, LIGHT_KIND, SIDE } from '../generated/defs';
+import { wallhParam, withHeight } from './heights';
+import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND, LIGHT_KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import { LightField } from '../game/light';
 import type { PictureEv } from '../run/view';
 import type { RunStartInfo } from '../generated/RunStartInfo';
@@ -22,7 +23,7 @@ import type { DrawnFig } from './fx/types';
 import { CROWD_MAX, EFFECT_GROUPS, LINEUP_MAX, OBJECT_PLACES, SPECTRE_PLACES, VARIETY_COLS, GROUP_CELLS, MODEL_EFFECT_STRIDE, OBJECT_Z, SHOT_Z, TORCH_Z, layoutOf } from './galleryMap';
 import { MOVE_KEYS, type Stage, type StageCtx } from './host';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient } from './light';
-import { assignSkips,CASTER_CAP, footprint, lightView, selectCasters, selectLights, staticCands, torchOf } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lightView, viewTop, selectCasters, selectLights, staticCands, torchOf } from './lights';
 import type { FigureKit } from './models/kit';
 import { SMOKE_TONES } from './models/tubeDesc';
 import { MODEL_OF_KIND, OBJECT_MODEL, floats, objectModelOf, type ModelKey } from './models/table';
@@ -178,7 +179,7 @@ export function modelsOf(o: GalleryOpts): (e: EntState) => boolean {
 const ent = (id: number, kind: number, x: number, z: number, o: Partial<EntState> = {}): EntState => {
   const e: EntState = {
     id, kind, x: x * TILE, y: z * TILE, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0,
-    side: isPlayerKind(kind) ? SIDE.Friendly : SIDE.Hostile, entangled: 0, ...o,
+    side: isPlayerKind(kind) ? SIDE.Friendly : SIDE.Hostile, entangled: 0, mode: floats(kind) ? MOVE_MODE.Float : MOVE_MODE.Ground, ...o,
   };
   if (id >= ID.model && floats(kind)) e.flags |= FLAG.INCORPOREAL;
   return e;
@@ -436,7 +437,7 @@ export function galleryEnts(t: number, state: string | null, crowd = 0, aimPin: 
 export function galleryFrame(ents: readonly EntState[], now: number, dt: number): RunFrame {
   return {
     dt, now, ents: new Map(ents.map((e) => [e.id, e])), you: -1,
-    own: { x: 0, y: 0, alive: false, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, aimsAtPointer: false, aimFromX: 0, aimFromY: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false },
+    own: { x: 0, y: 0, alive: false, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, aimsAtPointer: false, aimFromX: 0, aimFromY: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false, mode: MOVE_MODE.Ground },
     watching: null, camera: { x: 0, y: 0 }, snap: undefined, shots: [], hiddenShots: new Set(), useHint: null, ownCast: null, dark: new Set(),
     debug: { on: false, path: [], ogre: [], cove: [], notice: [], dodges: [] }, cones: [], showCones: false,
   };
@@ -454,10 +455,10 @@ const NO_IDS: ReadonlySet<number> = new Set();
 /** `deps.kit` is for tests; a stage makes its own and ends it. */
 export function createGalleryStage(assets: Assets, initial: { pitch: number; yaw: number }, search: string, deps: { kit?: FigureKit } = {}): Stage {
   const opts = parseGallery(search);
-  const map = GALLERY.map;
+  const map = withHeight(GALLERY.map, wallhParam(new URLSearchParams(search)));
   const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map) };
   const stoneRun = makeStoneRun(world, { x: map.w / 2, z: map.h / 2 });
-  const figures = new Figures3d(galleryInit(), assets.frames, atlasBounds(assets.image, assets.frames));
+  const figures = new Figures3d({ ...galleryInit(), map }, assets.frames, atlasBounds(assets.image, assets.frames));
   const water = new Water3d(map);
   // One kit for the stage, kept across a rebuilt view (the new layer draws from its cached models).
   const kit = deps.kit ?? createStageKit(assets);
@@ -538,7 +539,7 @@ export function createGalleryStage(assets: Assets, initial: { pitch: number; yaw
       let inView = 0;
       if (torch) {
         const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
-        const sel = selectLights([...staticCands(field, t), ...pass.out.lights], lightView(fp, cam), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap));
+        const sel = selectLights([...staticCands(field, t), ...pass.out.lights], lightView(fp, cam, viewTop(map, fp, cam)), { x: cam.x, z: cam.z }, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
         casters = selectCasters(fo.casters, lights, Math.min(CASTER_CAP, c.params.ccap));

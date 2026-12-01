@@ -1,15 +1,15 @@
 // The game's own lights as the 3D view's per-frame light list (#304): static lights from the session's LightField (torches at
 // their flame), moving lights from the snapshot (tied to the entity that carries them), and the choice of the most important
 // ones for the shader's slots. Pure numbers; the shader side is in lightNodes.ts.
-import { LIGHT, LIGHT_KIND, TILE_ID } from '../generated/defs';
+import { CONST, LIGHT, LIGHT_KIND, TILE_ID } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { MovingLight } from '../generated/MovingLight';
 import type { LightField } from '../game/light';
-import { cloudAt, lookFor, sunLook, type SunLook } from '../game/sunmath';
+import { HEIGHT_RANGE, cloudAt, lookFor, sunLook, type SunLook } from '../game/sunmath';
 import type { EntState } from '../game/world';
 import type { TileMap } from '../sim/map';
 import { groundAt, type Cam } from './camera';
-import { WALL_H, wallOf } from './heights';
+import { maxHeight, topIn, wallOf } from './heights';
 import type { Light } from './light';
 import { flameMid } from './torch/torch';
 import { CRYSTAL_RATE, CRYSTAL_STAND, CRYSTAL_Y } from './stone/crystals';
@@ -175,8 +175,24 @@ export function raised(fp: Footprint, cam: Cam, top: number): Footprint {
  * The ground whose lights the screen can show (#326): the footprint raised to the wall tops, so a torch just below the bottom
  * edge stays in the list while a wall top it lights is on screen.
  */
-export function lightView(fp: Footprint, cam: Cam): Footprint {
-  return raised(fp, cam, WALL_H);
+export function lightView(fp: Footprint, cam: Cam, top: number): Footprint {
+  return raised(fp, cam, top);
+}
+
+/**
+ * How far a crack's sun ray drifts sideways per tile it climbs: the game's slant over the lowest sun height, plus `CRACK_Z_TILT`'s 0.2 (#454).
+ * shortcut: a dev page's own slant or height sliders can drift further; widen this if a shadow pops in there.
+ */
+const SUN_DRIFT = Math.abs(sunLook.slant) / HEIGHT_RANGE[0] + 0.2;
+
+/**
+ * The tallest wall in the ground the screen can show or whose shadow can fall on it: the footprint raised by the map's tallest wall,
+ * widened on every side by the sun march's drift up to that wall (#454), then the cells it covers; at least the ordinary 2 tiles.
+ * One value per frame for `lightView`, the cracks and the sun march's top.
+ */
+export function viewTop(map: TileMap, fp: Footprint, cam: Cam): number {
+  const top = maxHeight(map), r = raised(fp, cam, top), pad = top * SUN_DRIFT;
+  return Math.max(CONST.WALL_TOP / 16, topIn(map, Math.floor(r.x0 - pad), Math.floor(r.z0 - pad), Math.ceil(r.x1 + pad), Math.ceil(r.z1 + pad)));
 }
 
 /** The lights that reach the footprint (reach = radius + `LIGHT_MARGIN`), most important first, at most `cap`; `inView` counts all that reach. */

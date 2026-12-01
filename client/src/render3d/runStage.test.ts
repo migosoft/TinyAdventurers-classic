@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { TILE_ID } from '../generated/defs';
 import type { ClientMsg } from '../generated/ClientMsg';
 import type { Ev } from '../generated/Ev';
@@ -28,7 +28,7 @@ const WOODLAND = { seed: 1, road: [1, 1, 1, 1, 1], end: [0, 0, 1, 1], plants: []
 const tile = (x: number, y: number, v: number): Ev => ({ t: 'Tile', x, y, v });
 const inputs = (net: ReturnType<typeof fakeNet>) => net.sent.filter((m): m is Extract<ClientMsg, { t: 'Input' }> => m.t === 'Input');
 
-function fakeView(): View & { setGround: ReturnType<typeof vi.fn>; tileChanged: ReturnType<typeof vi.fn> } {
+function fakeView(): View & { setGround: Mock<View['setGround']>; tileChanged: Mock<View['tileChanged']> } {
   return {
     backend: 'WebGL2 fallback', setSize: vi.fn(), draw: vi.fn(() => 3), canForceLoss: true, maxTexture: 8192, forceLoss: vi.fn(() => true), readback: vi.fn(async () => null),
     dispose: vi.fn(), tileChanged: vi.fn(), setGround: vi.fn(), setCover: vi.fn(), stone: null, setStonePages: vi.fn(), chunks: { total: 4, drawn: 2 }, meshes: 7,
@@ -87,7 +87,10 @@ function setup(rows = ROWS, over: Partial<RunStartInfo> = {}, startYaw = 0, load
 }
 
 beforeEach(() => vi.stubGlobal('requestAnimationFrame', vi.fn(() => 1)));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear(); // the rules log keeps its switch there (jsdom 31 gives the tests a working localStorage)
+});
 
 const NO_BUTTONS = { primary: () => false, secondary: () => false, act: false };
 
@@ -104,14 +107,14 @@ describe('stepInput', () => {
     expect(s.act).toBe(false);
   });
   it('turns the held keys by the yaw, with no buttons, and says whether a key is down', () => {
-    expect(stepInput({ held: new Set(['KeyW']), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: -1, primary: false, secondary: false, act: false, held: true });
-    expect(stepInput({ held: new Set(), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, held: false });
+    expect(stepInput({ held: new Set(['KeyW']), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: -1, primary: false, secondary: false, act: false, dive: false, held: true });
+    expect(stepInput({ held: new Set(), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, dive: false, held: false });
   });
   it('held stays true when two keys cancel out', () => {
-    expect(stepInput({ held: new Set(['KeyA', 'KeyD']), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, held: true });
+    expect(stepInput({ held: new Set(['KeyA', 'KeyD']), yaw: 0, free: false, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, dive: false, held: true });
   });
   it('while the free camera is on, nothing moves and held is false', () => {
-    expect(stepInput({ held: new Set(['KeyD', 'KeyW']), yaw: 1, free: true, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, held: false });
+    expect(stepInput({ held: new Set(['KeyD', 'KeyW']), yaw: 1, free: true, ...NO_BUTTONS })).toEqual({ mx: 0, my: 0, primary: false, secondary: false, act: false, dive: false, held: false });
   });
 });
 
@@ -335,13 +338,19 @@ describe('the run stage', () => {
     expect(calls[2][0].lights).toHaveLength(1);
   });
 
-  it('keys: Esc opens the menu, F flips the free camera, Q and E watch only when dead', () => {
-    const { stage, hud, host, net } = setup();
+  it('keys: Esc opens the menu, F flips the free camera, Q dives while alive, Q and E watch when dead', () => {
+    const { stage, hud, host, net, run } = setup();
     expect(stage.key!({ code: 'Escape', repeat: false } as KeyboardEvent)).toBe(true);
     expect(hud.calls.some((c) => c[0] === 'toggleMenu')).toBe(true);
     expect(stage.key!({ code: 'KeyF', repeat: false } as KeyboardEvent)).toBe(true);
     expect(host.setParams).toHaveBeenCalledWith(expect.objectContaining({ free: true }));
-    expect(stage.key!({ code: 'KeyQ', repeat: false } as KeyboardEvent)).toBe(false);
+    expect(run.input.dive).toBeFalsy();
+    expect(stage.key!({ code: 'KeyQ', repeat: true } as KeyboardEvent)).toBe(true);
+    expect(run.input.dive).toBeFalsy();
+    expect(stage.key!({ code: 'KeyQ', repeat: false } as KeyboardEvent)).toBe(true);
+    expect(run.input.dive).toBe(true);
+    expect(stepInput(run.input).dive).toBe(true);
+    expect(run.input.dive).toBe(false);
     expect(net.sent.some((m) => m.t === 'Spectate')).toBe(false);
     net.emit(snap({ me: { ...snap().me, alive: false } }));
     expect(stage.key!({ code: 'KeyE', repeat: false } as KeyboardEvent)).toBe(true);

@@ -1,22 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { EFFECT, FLAG, KIND, SIDE } from '../generated/defs';
+import { EFFECT, FLAG, KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import type { EntState } from '../game/world';
 import type { UseHint } from '../game/useHint';
 import type { FigureAnchor } from './figures';
 import { SOUND_TEXT } from '../game/fxLooks';
 import { popScale, WORLD_TEXT } from '../game/worldText';
 import { BODY_RISE } from '../game/damage';
-import type { PictureEv } from '../run/view';
+import type { DebugDraw, PictureEv } from '../run/view';
+import { DEBUG_PATHS } from '../game/debugPaths';
 import { renderPlan } from './quality';
 import { toCanvas } from './screen';
-import { Floats, floatSpot, layoutBars, layoutCones, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
+import { Floats, floatSpot, layoutBars, layoutCones, layoutDebugPaths, layoutFallen, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
 
 const ZOOM = 3;
 const TILE = 16;
 /** A fixed linear map: 100 canvas px per tile, offset (7, 11). */
 const at = (x: number, z: number) => ({ px: 7 + x * 100, py: 11 + z * 100 });
 
-const ent = (id: number, kind: number, o: Partial<EntState> = {}): EntState => ({ id, kind, x: 5 * TILE, y: 5 * TILE, hp: 0.5, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, ...o });
+const ent = (id: number, kind: number, o: Partial<EntState> = {}): EntState => ({ id, kind, x: 5 * TILE, y: 5 * TILE, hp: 0.5, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, mode: MOVE_MODE.Ground, ...o });
 const anchor = (o: Partial<FigureAnchor> = {}): FigureAnchor => ({ x: 5, z: 5, height: 20, tag: 23, head: 18, cx: 0, alpha: 1, tagShown: true, descending: false, effects: 0, y: 0, ...o });
 
 function input(ents: EntState[], anchors: [number, FigureAnchor][], o: Partial<LayoutIn> = {}): LayoutIn {
@@ -158,7 +159,7 @@ describe('layoutBars', () => {
     const items = bars(input([ent(7, KIND.Knight, { side: SIDE.Friendly, hp: 0.4 })], [[7, anchor({ height: 19.5 })]], { at: odd, zoom: 2.5 }));
     expect(items.length).toBeGreaterThan(1);
     for (const i of items) {
-      if (i.t === 'poly') continue;
+      if (i.t === 'poly' || i.t === 'line') continue;
       expect(Number.isInteger(i.x), JSON.stringify(i)).toBe(true);
       expect(Number.isInteger(i.y), JSON.stringify(i)).toBe(true);
     }
@@ -540,5 +541,57 @@ describe('the mark: things in the dark (#309)', () => {
     const lit = new Floats(mid);
     lit.addPicture(dmg, { x: 0, y: 0 }, null, false);
     expect(floatItems(lit)).toHaveLength(1);
+  });
+});
+
+describe('layoutDebugPaths (#362)', () => {
+  const lines = (i: LayoutIn): Of<'line'>[] => {
+    const out: OverlayItem[] = [];
+    layoutDebugPaths(i, out);
+    return only(out, 'line');
+  };
+  const draw = (o: Partial<DebugDraw>): DebugDraw => ({ on: true, path: [], ogre: [], cove: [], notice: [], dodges: [], ...o });
+
+  it('draws each path in its badge colour on the ground and nothing for an empty one', () => {
+    const l = lines(input([], [], { debug: draw({ path: [[16, 32], [48, 32]], cove: [[0, 0], [16, 0]] }) }));
+    expect(l.map((x) => x.color)).toEqual([DEBUG_PATHS[0][0], DEBUG_PATHS[2][0]]);
+    expect(l[0].pts).toEqual([[107, 211], [307, 211]]);
+  });
+
+  it('draws nothing while debug is off', () => {
+    expect(lines(input([], [], { debug: draw({ on: false, path: [[0, 0], [16, 0]] }) }))).toEqual([]);
+  });
+
+  it('a notice circle round the creature, and dodge lines that fade out', () => {
+    const e = ent(7, KIND.SkeletonWarrior);
+    const l = lines(input([e], [], { now: 10.3, debug: draw({ notice: [[7, 32], [9, 32]], dodges: [{ x0: 0, y0: 0, x1: 16, y1: 0, at: 10 }, { x0: 0, y0: 0, x1: 16, y1: 0, at: 9 }] }) }));
+    expect(l).toHaveLength(2); // the unknown id and the faded dodge are skipped
+    expect(l[0].closed).toBe(true);
+    expect(l[0].pts).toHaveLength(24);
+    expect(l[1].alpha).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe('layoutFallen (#221)', () => {
+  const lay = (i: LayoutIn): OverlayItem[] => {
+    const out: OverlayItem[] = [];
+    layoutFallen(i, out);
+    return out;
+  };
+  const dead = ent(2, KIND.Paladin, { side: SIDE.Friendly, flags: FLAG.DEAD, hp: 0, extra: 32000 });
+  const fallen = new Map([[2, { ms: 32000, ritual: 0, lit: false }]]);
+  it('names a fallen hero in grey with the seconds, above the body, in the dark too', () => {
+    const t = only(lay(input([dead], [[2, anchor()]], { heroNames: new Map([[2, 'Bea']]), fallen, dark: new Set([2]) })), 'text');
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({ text: 'Bea 32 s', color: '#9a9a9a', stroke: '#000000' });
+    expect(t[0].y).toBe(Math.round(at(5, 5).py - 23 * ZOOM));
+  });
+  it('names a fallen companion by its figure label and turns white when picked', () => {
+    const c = ent(3, KIND.Knight, { side: SIDE.Friendly, flags: FLAG.DEAD, extra: 5000 });
+    const t = only(lay(input([c], [[3, anchor()]], { fallen: new Map([[3, { ms: 5000, ritual: 2000, lit: true }]]) })), 'text');
+    expect(t[0]).toMatchObject({ text: 'Knight being revived 2 s', color: '#ffffff' });
+  });
+  it('draws nothing for an entity that is not in the fallen map', () => {
+    expect(lay(input([dead], [[2, anchor()]], { heroNames: new Map([[2, 'Bea']]) }))).toEqual([]);
   });
 });

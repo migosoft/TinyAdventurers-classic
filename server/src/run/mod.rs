@@ -16,6 +16,7 @@ pub mod effects;
 pub mod entities;
 pub mod facing;
 pub mod hero_brain;
+pub mod items;
 pub mod keystones;
 pub mod levels;
 pub mod light;
@@ -24,8 +25,11 @@ pub mod magic;
 pub mod minions;
 pub mod modules;
 pub mod objects;
+pub mod parley;
 pub mod perception;
+pub mod revive;
 pub mod rules_log;
+pub mod talk;
 pub mod targets;
 pub mod visibility;
 pub mod wolf;
@@ -49,7 +53,7 @@ use levels::Level;
 use entities::*;
 use targets::Side;
 use effects::Apply;
-use rand::{Rng, SeedableRng};
+use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -75,6 +79,8 @@ pub struct Award {
     pub character: i32,
     pub xp: u32,
     pub coins: u32,
+    /// The run's items; `None` when the hero's items did not change.
+    pub items: Option<crate::progress::RunItems>,
 }
 
 pub struct Member {
@@ -87,6 +93,8 @@ pub struct Member {
     pub character: Option<i32>,
     /// Extra Attributes, nodes, equipment and loadout (validated in the lobby).
     pub build: Build,
+    /// The saved backpack (what is not worn).
+    pub inventory: Vec<crate::defs::items::ItemId>,
 }
 
 /// How a run ended, for the statistics.
@@ -154,6 +162,8 @@ pub struct Run {
     pub level: Level,
     pub players: Vec<Player>,
     pub monsters: Vec<Monster>,
+    /// Fallen monsters that left a body (run/revive.rs); a caster revives the bodies of its own side, and only the Friendly ones are sent to clients.
+    pub bodies: Vec<Monster>,
     pub projectiles: Vec<Projectile>,
     pub hazards: Vec<Hazard>,
     pub objects: Vec<objects::WorldObject>,
@@ -162,6 +172,8 @@ pub struct Run {
     pub events: Vec<(Ev, Option<Vec2>)>,
     /// Indices into `events` of events on a hero: sent wherever the hero is in sight, lit or not.
     pub on_hero: Vec<usize>,
+    /// Indices into `events` of events for one hero only (index, the hero's player id), e.g. its own chest find.
+    pub for_one: Vec<(usize, u32)>,
     pub next_id: u32,
     pub rng: ChaCha8Rng,
     pub ended: Option<(bool, f64)>,
@@ -173,17 +185,23 @@ pub struct Run {
     /// The run is held until every client has loaded the level (#322), see `loading.rs`.
     pub waiting: bool,
     pub log: rules_log::RulesLog,
+    /// The conversation box (#161).
+    pub talk: talk::Talks,
+    /// The start room's knight's riddle and who he has refused (#161).
+    pub parley: parley::Parley,
     /// Test-only capture of the last `Damage` that reached `hurt_monster` or `hurt_player`.
     #[cfg(test)]
     pub last_hit: Option<Damage>,
 }
 
 /// A patch of fire that hurts heroes and allies (the dragon's; the wolf's fire).
+#[cfg(test)]
 pub fn spawn_fire_patch(run: &mut Run, pos: Vec2, radius: f64, life: f64, damage: f64) {
     spawn_fire_patch_of(run, pos, radius, life, damage, Side::Hostile, None);
 }
 
 /// A fire patch of `side` (what the ground hurts follows it), made by the hero `owner` (an entity id) if any.
+#[cfg(test)]
 pub fn spawn_fire_patch_of(run: &mut Run, pos: Vec2, radius: f64, life: f64, damage: f64, side: Side, owner: Option<u32>) {
     spawn_patch_of(run, EntityKind::FirePatch, pos, radius, life, damage, side, owner);
 }
@@ -208,9 +226,11 @@ impl Run {
             projectiles: Vec::new(),
             hazards: Vec::new(),
             objects: Vec::new(),
+            bodies: Vec::new(),
             lights: light::Lights::new(w, h),
             events: Vec::new(),
             on_hero: Vec::new(),
+            for_one: Vec::new(),
             next_id: 1,
             rng,
             ended: None,
@@ -219,6 +239,8 @@ impl Run {
             srv_ms: 0.0,
             waiting: false,
             log: rules_log::RulesLog::default(),
+            talk: talk::Talks::default(),
+            parley: parley::Parley::new(seed),
             #[cfg(test)]
             last_hit: None,
             layout,
@@ -239,7 +261,7 @@ impl Run {
                 name: m.name,
                 class: m.class,
                 build: m.build.clone(),
-                weapons: (m.build.equipment.get(crate::defs::items::EquipSlot::Melee).unwrap_or(classes::def(m.class).starter.0), m.build.equipment.get(crate::defs::items::EquipSlot::Ranged)),
+                weapons: items::worn_weapons(m.class, &m.build),
                 kind: classes::def(m.class).kind,
                 mv: MoveState::at(p.x, p.y),
                 hp: max_hp,
@@ -275,14 +297,22 @@ impl Run {
                 mortal: false,
                 sinking: None,
                 last_safe: dungeon::Map::center_of(dungeon::Map::tile_of(p).0, dungeon::Map::tile_of(p).1),
+                stall_water_t: 0.0,
                 burn_t: dungeon::LAVA_TICK,
                 sight: sheet.sight,
                 darkvision: None,
                 effects: effects::Effects::default(),
                 wolf: None,
                 slam: None,
+                cast: None,
                 history: VecDeque::with_capacity(HISTORY_LEN),
                 charm: None,
+                fell_at: None,
+                start_items: (m.build.equipment, m.inventory.clone()),
+                inventory: m.inventory,
+                found: Vec::new(),
+                items_changed: false,
+                sheet_dirty: true,
                 sheet,
             });
             // An item's light goes with its wearer (light ids are separate from entity ids).
@@ -383,7 +413,9 @@ impl Run {
             is_boss: false,
             dormant: false,
             hiding: false,
-            mover: if prof.traits.phasing { Mover::Incorporeal } else if enemies::is_demon(t) { Mover::Demon } else { Mover::Enemy },
+            mover: Mover::of_creature(prof.traits, enemies::is_demon(t)),
+            water_t: 0.0,
+            breath_t: 0.0,
             airborne: false,
             knock: Vec2::ZERO,
             sinking: None,
@@ -401,6 +433,7 @@ impl Run {
             grudge: Default::default(),
             wild: d.wild.map(targets::Wild::new),
             charm: None,
+            fell_at: None,
         });
         rules_log::spawned(self, id, d.kind);
         id
@@ -413,14 +446,16 @@ impl Run {
             height: self.layout.map.h as u16,
             tiles: self.layout.map.tiles.clone(),
             stone: self.layout.stone.clone(),
+            wall_top: self.layout.map.wall_top.clone(),
             tile_size: crate::dungeon::TILE as u16,
             you: p.id,
-            players: self.players.iter().map(|q| PlayerInfo { ent: q.id, name: q.name.clone(), class: q.class, melee: q.weapons.0, ranged: q.weapons.1 }).collect(),
+            players: self.players.iter().map(|q| PlayerInfo { ent: q.id, name: q.name.clone(), class: q.class, melee: q.weapons.0, ranged: q.weapons.1, revives: revive::owns(q) }).collect(),
             spawn_x: p.mv.x,
             spawn_y: p.mv.y,
             speed: p.sheet.speed,
             abilities: [p.sheet.primary.clone(), p.sheet.secondary.clone()],
             fallback: p.sheet.fallback.clone(),
+            traits: p.sheet.traits,
             lights: self.light_infos(),
             debug: self.debug,
             daylight: self.layout.daylight,
@@ -446,6 +481,12 @@ impl Run {
         self.event(ev, Some(pos));
     }
 
+    /// An event only hero `pi` gets (its own find), wherever it is.
+    pub fn event_for(&mut self, pi: usize, ev: Ev) {
+        self.for_one.push((self.events.len(), self.players[pi].id));
+        self.event(ev, None);
+    }
+
     pub fn player_idx(&self, id: u32) -> Option<usize> {
         self.players.iter().position(|p| p.id == id)
     }
@@ -459,6 +500,7 @@ impl Run {
                 let Some(pi) = self.players.iter().position(|p| p.conn == conn) else { return };
                 match msg {
                     ClientMsg::Loaded => self.loaded(pi),
+                    ClientMsg::Equip { slot, item } => self.equip(pi, slot, item),
                     ClientMsg::Input(_) if self.players[pi].loading => {}
                     ClientMsg::Input(input) => {
                         let p = &mut self.players[pi];
@@ -477,6 +519,8 @@ impl Run {
                     ClientMsg::DebugAntiMagic => self.debug_anti_magic(pi),
                     ClientMsg::DebugDispel => self.debug_dispel(pi),
                     ClientMsg::DebugIncorporeal => self.debug_incorporeal(pi),
+                    ClientMsg::TalkNext { id } => talk::next(self, pi, id),
+                    ClientMsg::TalkVote { id, answer } => talk::vote(self, pi, id, answer),
                     ClientMsg::RulesLog { on, details } => rules_log::set_prefs(self, pi, on, details),
                     _ => {}
                 }
@@ -485,6 +529,7 @@ impl Run {
                 if let Some(pi) = self.players.iter().position(|p| p.conn == conn) {
                     let p = &mut self.players[pi];
                     p.tx = None;
+                    p.fell_at = None;
                     if p.alive {
                         p.alive = false;
                         p.left = true;
@@ -526,7 +571,7 @@ impl Run {
             self.step_player(pi);
         }
         companion::update_leaders(self);
-        self.touch_chests();
+        self.wake_mimics();
         self.refresh_lights(); // the AI perceives by the lights of this tick
 
         let player_pos: Vec<Vec2> = self.players.iter().filter(|p| p.alive).map(|p| p.pos()).collect();
@@ -574,6 +619,22 @@ impl Run {
                 continue;
             }
             let active = player_pos.iter().any(|pp| pp.dist2(m.pos) < ACTIVE_RANGE * ACTIVE_RANGE);
+            if m.water_t > 0.0 {
+                // Swimming: nothing winds up and no dodge starts; it only moves (a drowner out of the water first).
+                let m = &mut self.monsters[mi];
+                m.ai.windup = None;
+                m.ai.cast = None;
+                m.announced = None;
+                m.slam = None;
+                m.dodge = None;
+                m.channel = None;
+                if self.layout.map.blocks_at(m.pos, m.mover) {
+                    ai::escape_terrain(self, mi, DT);
+                } else {
+                    behaviour::tick(self, mi, DT, active);
+                }
+                continue;
+            }
             // A dodging tick skips the rest of the behaviour (regroup, escape_terrain, leave_wall) for that
             // fraction of a second; the attack cooldowns still count (dodge::tick).
             facing::notice_shots(self, mi);
@@ -583,6 +644,9 @@ impl Run {
             behaviour::tick(self, mi, DT, active);
         }
         Level::tick(self, DT);
+        talk::tick(self, DT);
+        parley::tick(self);
+        talk::flush(self);
         // Only what the creature walked itself turns it: knockback, separation and slides come after.
         for (mi, b) in before.into_iter().enumerate() {
             let moved = self.monsters[mi].pos - b;
@@ -594,8 +658,10 @@ impl Run {
         }
         ai::separate_monsters(self);
         for mi in 0..self.monsters.len() {
-            if self.monsters[mi].alive && (!self.monsters[mi].is_boss || charm::is_on(&self.monsters[mi])) {
-                self.slide_monster(mi);
+            if self.monsters[mi].alive {
+                if !self.monsters[mi].is_boss || charm::is_on(&self.monsters[mi]) {
+                    self.slide_monster(mi);
+                }
                 self.terrain_monster(mi);
             }
         }
@@ -619,7 +685,9 @@ impl Run {
             m.cds.tick(m.effects.cooldown_dt(DT));
             keystones::cool(m, DT);
         }
-        self.monsters.retain(|m| m.alive);
+        let (live, dead): (Vec<Monster>, Vec<Monster>) = std::mem::take(&mut self.monsters).into_iter().partition(|m| m.alive);
+        self.monsters = live;
+        self.bodies.extend(dead.into_iter().filter(|m| m.fell_at.is_some()));
         let done: Vec<(u32, u32, bool)> = self.projectiles.iter().filter(|p| p.dead).filter_map(|p| p.aimed.map(|a| (p.owner, a, p.struck))).collect();
         for (owner, aimed, struck) in done {
             aim::shot_done(self, owner, aimed, struck);
@@ -629,6 +697,7 @@ impl Run {
         self.objects.retain(|o| !o.gone);
         self.sweep_lights();
 
+        revive::sweep(self);
         Level::post_tick(self);
         self.check_end();
     }
@@ -638,6 +707,7 @@ impl Run {
         p.hurt_t = (p.hurt_t - DT).max(0.0);
         if !p.alive {
             p.slam = None;
+            p.cast = None;
             p.inputs.clear();
             let spec = p.spectating;
             if spec.map_or(true, |s| !self.players.iter().any(|q| q.id == s && q.alive)) {
@@ -647,6 +717,7 @@ impl Run {
             return;
         }
         abilities::tick_slam(self, pi);
+        abilities::tick_cast(self, pi);
         let p = &mut self.players[pi];
         // One input per step; catch up with two when the queue builds up, as far as the budget allows: a hitch's
         // silent ticks banked the budget its burst spends, so a flooding client never runs faster (#273).
@@ -655,6 +726,7 @@ impl Run {
         // A charmed hero's inputs are taken off the queue as usual but only acknowledged; the AI's input
         // below is the one that moves it (Decision 3).
         let charmed = charm::is_hero_charmed(p);
+        let mut applied = 0;
         for _ in 0..n {
             let p = &mut self.players[pi];
             if p.input_budget == 0 {
@@ -666,12 +738,12 @@ impl Run {
                 p.acknowledge(&input);
             } else {
                 self.apply_input(pi, input);
-                // Like the client's replay: an input that leaves the hero over a chasm or deep water is the last of
+                applied += 1;
+                // Like the client's replay: an input that leaves the hero over a chasm is the last of
                 // this tick; the next waits for `terrain_player` (#393).
                 let p = &self.players[pi];
                 let (tx, ty) = dungeon::Map::tile_of(p.pos());
-                let tile = self.layout.map.get(tx, ty);
-                if p.mv.dash_t <= 0.0 && (tile == Tile::Chasm as u8 || tile == Tile::DeepWater as u8) {
+                if p.mv.dash_t <= 0.0 && self.layout.map.get(tx, ty) == Tile::Chasm as u8 {
                     break;
                 }
             }
@@ -679,8 +751,9 @@ impl Run {
         if charmed {
             let input = hero_brain::input(self, pi);
             self.apply_input(pi, input);
+            applied += 1;
         }
-        self.terrain_player(pi);
+        self.terrain_player(pi, applied);
         if !self.players[pi].alive {
             return;
         }
@@ -698,6 +771,12 @@ impl Run {
     }
 
     fn apply_input(&mut self, pi: usize, input: InputMsg) {
+        // A ritual breaks on a move or a second press of the secondary (a primary press is ignored, below).
+        if self.players[pi].cast.is_some() && (input.mx != 0 || input.my != 0 || input.secondary.is_some()) {
+            revive::break_ritual(self, pi);
+        }
+        abilities::count_cast(self, pi);
+        let under = self.under(effects::Creature::Player(pi));
         let solids = self.solids(None);
         let map = &self.layout.map;
         let p = &mut self.players[pi];
@@ -714,6 +793,8 @@ impl Run {
             p.moving = false;
             return; // falling or drowning: no more moves or attacks (the client predicts this too)
         }
+        // Read before the step, like the client's `mayAct` (`inDeep`): the input that enters the water still acts.
+        let swimming = p.mv.water_t > 0.0;
         let dashing = p.mv.dash_t > 0.0;
         // Pushed: the slide carries the hero; moves and abilities are ignored until it ends.
         let knocked = !dashing && p.mv.knocked();
@@ -722,11 +803,13 @@ impl Run {
             &p.mv,
             if fx.0 == 0.0 { 0 } else { input.mx },
             if fx.0 == 0.0 { 0 } else { input.my },
+            input.dive && !fx.1, // no diving while unable to act (it would undo the crowd control)
             p.sheet.speed * fx.0,
             crate::defs::abilities::DASH_SPEED,
             classes::PLAYER_RADIUS,
             DT,
             &solids,
+            crate::collision::WaterBody { traits: p.water_traits(), breath: dungeon::breath(p.sheet.attrs.get(crate::defs::attributes::Attr::Con), p.sheet.traits) },
         );
         p.moving = !knocked && fx.0 > 0.0 && (input.mx != 0 || input.my != 0);
         if dashing {
@@ -736,12 +819,16 @@ impl Run {
             return;
         }
         if fx.1 {
-            return;
+            return; // stunned: no objects, no abilities
         }
-        if input.act {
+        // Swimming: only objects (a diver reaches the pool's floor), no abilities.
+        if input.act && (!swimming || under) {
             objects::use_object(self, pi);
         }
-        if let Some(shot) = input.primary {
+        if swimming {
+            return;
+        }
+        if let Some(shot) = input.primary.filter(|_| self.players[pi].cast.is_none()) {
             abilities::try_use(self, pi, true, shot);
         }
         if let Some(shot) = input.secondary {
@@ -792,46 +879,61 @@ impl Run {
     /// and a creature with its Leap ready dashes back to safe ground (`modules::on_danger`).
     fn terrain_monster(&mut self, mi: usize) {
         let m = &mut self.monsters[mi];
-        if !m.alive || m.is_boss || m.airborne || m.dash.is_some() || m.mover == Mover::Incorporeal {
+        if !m.alive || m.airborne || m.mover == Mover::Incorporeal {
             return; // a phantom floats over chasms, deep water and lava
+        }
+        if m.dash.is_some() {
+            m.water_t = 0.0; // in the air, like a hero's dash
+            m.breath_t = 0.0;
+            return;
         }
         if let Some((t, how)) = m.sinking {
             if t - DT > 0.0 {
                 m.sinking = Some((t - DT, how));
             } else {
                 m.sinking = None;
-                // Back to its old self first: a charmed calm animal is no kill either.
-                charm::revert(self, mi);
-                let m = &mut self.monsters[mi];
-                // The unrecruited knight and a calm wild animal are no kill; a boar with a grudge against the heroes is.
-                let by_hero = m.last_hit_by;
-                let counts = targets::kill_counts(m);
-                if let Some(pi) = by_hero.filter(|_| counts) {
-                    self.players[pi].kills += 1;
-                }
-                self.kill_monster_by(mi, by_hero.is_some());
+                self.kill_by_terrain(mi);
             }
             return;
         }
+        // A boss is the one creature that skips chasms and lava (its hall has no way in), but the water rules are everyone's.
+        let boss = m.is_boss;
         let pos = m.pos;
         let (tx, ty) = dungeon::Map::tile_of(pos);
         let tile = self.layout.map.get(tx, ty);
         if self.layout.map.safe(tx, ty) {
             m.last_safe = dungeon::Map::center_of(tx, ty);
         }
-        if modules::on_danger(self, mi, tile) {
+        if !boss && modules::on_danger(self, mi, tile) {
             return;
         }
         let m = &mut self.monsters[mi];
-        let how = if tile == Tile::Chasm as u8 {
-            Some((dungeon::FALL_TIME, Sink::Fall))
-        } else if tile == Tile::DeepWater as u8 {
-            Some((dungeon::DROWN_TIME, Sink::Drown))
-        } else {
-            None
-        };
-        if let Some((t, how)) = how {
-            m.sinking = Some((t, how));
+        if dungeon::drowning_tile(tile, false) {
+            if m.water_t == 0.0 {
+                // The drowning state: nothing winds up or channels (a knock carries on, as a hero's does).
+                m.channel = None;
+                m.ai.windup = None;
+                m.ai.cast = None;
+                m.announced = None;
+                m.slam = None;
+            }
+            m.water_t += DT;
+            // Not dashing: a dashing or airborne monster returned above, so this tile is walked on.
+            let tr = m.water_traits();
+            let state = dungeon::water::water_state(tile, false, m.water_t, false, tr);
+            m.breath_t = dungeon::water::breath_step(m.breath_t, state, tr, DT);
+            if m.breath_t >= dungeon::breath(m.attrs.get(crate::defs::attributes::Attr::Con), m.traits) {
+                self.kill_by_terrain(mi);
+            }
+            return;
+        }
+        m.water_t = 0.0;
+        m.breath_t = 0.0;
+        if boss {
+            return;
+        }
+        if tile == Tile::Chasm as u8 {
+            m.sinking = Some((dungeon::FALL_TIME, Sink::Fall));
             m.knock = Vec2::ZERO;
             m.ai.windup = None;
             m.ai.cast = None;
@@ -839,7 +941,7 @@ impl Run {
             m.anim = Anim::Idle;
             m.anim_start = self.time;
             let id = m.id;
-            self.event(Ev::Sink { id, x: pos.x as f32, y: pos.y as f32, how: how as u8 }, Some(pos));
+            self.event(Ev::Sink { id, x: pos.x as f32, y: pos.y as f32, how: Sink::Fall as u8 }, Some(pos));
             return;
         }
         if tile == Tile::Lava as u8 && m.mover != Mover::Demon {
@@ -853,41 +955,76 @@ impl Run {
         }
     }
 
-    /// The ground under a hero's centre: a chasm or (where a dash ended) deep
-    /// water takes them, lava burns them. Mid-dash heroes are in the air.
-    fn terrain_player(&mut self, pi: usize) {
+    /// A monster dies of the terrain (a fall or a drowning): the kill goes to the last hero who hurt it.
+    fn kill_by_terrain(&mut self, mi: usize) {
+        // Back to its old self first: a charmed calm animal is no kill either.
+        charm::revert(self, mi);
+        let m = &mut self.monsters[mi];
+        // The unrecruited knight and a calm wild animal are no kill; a boar with a grudge against the heroes is.
+        // A hero an enemy's Charm turned earns nothing (as in `hurt_monster`).
+        let by_hero = m.last_hit_by.filter(|&pi| self.players.get(pi).is_some_and(|p| p.side == Side::Friendly));
+        let counts = targets::kill_counts(m);
+        if let Some(pi) = by_hero.filter(|_| counts) {
+            self.players[pi].kills += 1;
+        }
+        self.kill_monster_by(mi, by_hero.is_some());
+        self.monsters[mi].fell_at = None; // a fall or a drowning leaves no body
+    }
+
+    /// The ground under a hero's centre: a chasm takes them, deep water drowns them when their breath (CON,
+    /// read now) runs out, lava burns them. Mid-dash heroes are in the air. `applied`: an input this tick
+    /// already counted the time in `step_move`; a stalled hero's clock runs here, in `stall_water_t` (`applied`
+    /// is how many inputs this tick took: each pays one tick of an earlier stall back).
+    fn terrain_player(&mut self, pi: usize, applied: u32) {
         let p = &mut self.players[pi];
         if let Some((t, how)) = p.sinking {
             let t = t - DT;
             if t > 0.0 {
                 p.sinking = Some((t, how));
             } else {
-                p.sinking = None;
+                // Still sinking while it dies: a charm it fell under names the caster (`charm::blame`).
                 self.kill_player(pi, how);
+                self.players[pi].sinking = None;
             }
             return;
         }
         if p.mv.dash_t > 0.0 {
+            p.stall_water_t = 0.0; // in the air, like `step_move`'s water_t
             return;
         }
         let pos = p.pos();
         let (tx, ty) = dungeon::Map::tile_of(pos);
         let tile = self.layout.map.get(tx, ty);
-        let how = if tile == Tile::Chasm as u8 {
-            Some((dungeon::FALL_TIME, Sink::Fall))
-        } else if tile == Tile::DeepWater as u8 {
-            Some((dungeon::DROWN_TIME, Sink::Drown))
-        } else {
-            None
-        };
-        if let Some((t, how)) = how {
-            p.sinking = Some((t, how));
+        if tile == Tile::Chasm as u8 {
+            p.sinking = Some((dungeon::FALL_TIME, Sink::Fall));
             p.mv = MoveState::at(p.mv.x, p.mv.y);
             p.anim = Anim::Idle;
             p.anim_start = self.time;
             let id = p.id;
-            self.event(Ev::Sink { id, x: pos.x as f32, y: pos.y as f32, how: how as u8 }, None);
+            self.event(Ev::Sink { id, x: pos.x as f32, y: pos.y as f32, how: Sink::Fall as u8 }, None);
             return;
+        }
+        if dungeon::drowning_tile(tile, false) {
+            let tr = p.water_traits();
+            let state = dungeon::water::water_state(tile, false, p.water_total(), p.mv.diving, tr);
+            // A tick with an input covers its own time; only the surplus of a burst pays an earlier stall back.
+            // Only a draining breath stalls: a surface swimmer stalls nothing.
+            p.stall_water_t = if dungeon::water::drains(state, tr) { (p.stall_water_t + DT - DT * applied as f64).max(0.0) } else { 0.0 };
+            if p.mv.breath_t + p.stall_water_t >= dungeon::breath(p.sheet.attrs.get(crate::defs::attributes::Attr::Con), tr) {
+                if !tr.swim {
+                    self.kill_player(pi, Sink::Drown);
+                    return;
+                }
+                // A diver whose breath ran out on a silent tick comes up instead (the next snapshot tells the client).
+                p.mv.diving = false;
+                p.mv.breath_t += p.stall_water_t;
+                p.stall_water_t = 0.0;
+            }
+        } else {
+            p.mv.water_t = 0.0;
+            p.mv.breath_t = 0.0;
+            p.mv.diving = false;
+            p.stall_water_t = 0.0;
         }
         if self.layout.map.safe(tx, ty) {
             // The tile centre: a hero always fits there, clear of its neighbours.
@@ -913,6 +1050,7 @@ impl Run {
         }
         if p.immortal() {
             p.mv = MoveState::at(p.last_safe.x, p.last_safe.y);
+            p.stall_water_t = 0.0;
             let (id, at) = (p.id, p.last_safe);
             self.event(Ev::Sink { id, x: at.x as f32, y: at.y as f32, how: 2 }, None);
             return;
@@ -937,32 +1075,24 @@ impl Run {
         }
     }
 
-    /// A living player close to a chest opens it (coins for the whole party);
-    /// close to a sleeping mimic, the mimic wakes up.
-    fn touch_chests(&mut self) {
-        let alive: Vec<Vec2> = self.players.iter().filter(|p| p.alive).map(|p| p.pos()).collect();
-        let toucher = |pos: Vec2| alive.iter().copied().filter(|p| p.dist(pos) < enemies::CHEST_TOUCH).min_by(|a, b| a.dist(pos).total_cmp(&b.dist(pos)));
-        let near = |pos: Vec2| toucher(pos).is_some();
-        for oi in 0..self.objects.len() {
-            let o = &self.objects[oi];
-            let objects::ObjState::Chest { opened: None } = o.state else { continue };
-            if o.gone || !near(o.pos) {
-                continue;
-            }
-            let pos = o.pos;
-            self.objects[oi].state = objects::ObjState::Chest { opened: Some(self.time) };
-            let coins = self.rng.gen_range(progression::CHEST_COINS);
-            self.give_coins(pos, coins);
-        }
+    /// A living hero within a chest's E reach wakes a hiding mimic (so a mimic never shows an E hint).
+    fn wake_mimics(&mut self) {
+        use crate::defs::{classes::PLAYER_RADIUS, objects::in_use_reach};
         for mi in 0..self.monsters.len() {
             let m = &self.monsters[mi];
             if !(m.alive && m.hiding && m.etype == Some(EnemyType::Mimic)) {
                 continue;
             }
-            let pos = m.pos;
-            if let Some(hero) = toucher(pos) {
+            let (pos, r) = (m.pos, m.radius);
+            let hero = (0..self.players.len())
+                .filter(|&i| self.players[i].alive)
+                .map(|i| (self.players[i].pos(), self.creature_height(effects::Creature::Player(i))))
+                .filter(|&(p, h)| in_use_reach(p.dist(pos) - r - PLAYER_RADIUS, -h))
+                .min_by(|a, b| a.0.dist(pos).total_cmp(&b.0.dist(pos)))
+                .map(|(p, _)| p);
+            if let Some(hero) = hero {
                 self.wake_mimic(mi);
-                // It turns to whoever touched it (after the wake: `notice` skips a hiding creature).
+                // It turns to whoever came near (after the wake: `notice` skips a hiding creature).
                 facing::notice(self, mi, (hero - pos).angle());
             }
         }
@@ -978,7 +1108,7 @@ impl Run {
     }
 
     /// Coins go to every living party member, like XP.
-    fn give_coins(&mut self, pos: Vec2, coins: u32) {
+    pub(crate) fn give_coins(&mut self, pos: Vec2, coins: u32) {
         if coins == 0 {
             return;
         }
@@ -1046,11 +1176,11 @@ impl Run {
         let sees = |p: Vec2| crate::collision::line_of_sight(&self.layout.map, at, p);
         let monsters = (0..self.monsters.len()).filter(|&mi| {
             let m = &self.monsters[mi];
-            m.alive && targets::may_hit(self, Side::Friendly, effects::Creature::Monster(mi)) && !m.hiding && !m.dormant && m.sinking.is_none() && m.pos.dist(at) < r + m.radius && sees(m.pos)
+            m.alive && targets::may_hit(self, Side::Friendly, effects::Creature::Monster(mi)) && !m.hiding && !m.dormant && m.sinking.is_none() && !self.under(effects::Creature::Monster(mi)) && m.pos.dist(at) < r + m.radius && sees(m.pos)
         });
         let heroes = (0..self.players.len()).filter(|&pi| {
             let p = &self.players[pi];
-            p.alive && targets::may_hit(self, Side::Friendly, effects::Creature::Player(pi)) && p.sinking.is_none() && p.pos().dist(at) < r + classes::PLAYER_RADIUS && sees(p.pos())
+            p.alive && targets::may_hit(self, Side::Friendly, effects::Creature::Player(pi)) && p.sinking.is_none() && !self.under(effects::Creature::Player(pi)) && p.pos().dist(at) < r + classes::PLAYER_RADIUS && sees(p.pos())
         });
         monsters.map(effects::Creature::Monster).chain(heroes.map(effects::Creature::Player)).collect()
     }
@@ -1067,7 +1197,7 @@ impl Run {
             self.last_hit = Some(dmg.clone());
         }
         // A hero still loading the level is safe from everything, not only from targeting (#322).
-        if !self.players[pi].alive || self.players[pi].loading {
+        if !self.players[pi].alive || self.players[pi].loading || self.under(effects::Creature::Player(pi)) {
             return;
         }
         if !dmg.from_effect {
@@ -1104,6 +1234,7 @@ impl Run {
             let p = &mut self.players[pi];
             p.hp = 0.0;
             p.alive = false;
+            p.fell_at = Some(self.time);
             p.mv = MoveState::at(p.mv.x, p.mv.y);
             let (id, kind, name) = (p.id, p.kind() as u8, p.name.clone());
             self.event(Ev::Died { id, x: pos.x as f32, y: pos.y as f32, kind }, None);
@@ -1142,6 +1273,9 @@ impl Run {
 
     /// Heals hero `pi` up to the maximum; returns what they gained. `by` is who heals them and with what.
     pub fn heal_player(&mut self, pi: usize, amount: f64, by: Option<(u32, What)>) -> f64 {
+        if self.under(effects::Creature::Player(pi)) {
+            return 0.0;
+        }
         let hp_before = self.players[pi].hp;
         let healed = self.mend_player(pi, amount);
         rules_log::heal(self, rules_log::HealFacts { target: effects::Creature::Player(pi), by, healed, hp_before });
@@ -1166,8 +1300,8 @@ impl Run {
     /// The enemies' foes: living heroes on another side than the enemies' within r + PLAYER_RADIUS and allies and wild animals within r + radius of `at`; with `los`, only those in line of sight.
     pub fn foes_touching(&self, at: Vec2, r: f64, los: bool) -> Vec<effects::Creature> {
         let reach = |p: Vec2, radius: f64| p.dist(at) < r + radius && (!los || crate::collision::line_of_sight(&self.layout.map, at, p));
-        let heroes = self.players.iter().enumerate().filter(|(_, p)| targets::foes(Side::Hostile, p.side) && p.alive && reach(p.pos(), classes::PLAYER_RADIUS)).map(|(i, _)| effects::Creature::Player(i));
-        let allies = self.monsters.iter().enumerate().filter(|(_, m)| targets::enemies_may_hit(m) && m.alive && m.sinking.is_none() && reach(m.pos, m.radius)).map(|(i, _)| effects::Creature::Monster(i));
+        let heroes = self.players.iter().enumerate().filter(|(_, p)| targets::foes(Side::Hostile, p.side) && p.alive && reach(p.pos(), classes::PLAYER_RADIUS)).map(|(i, _)| effects::Creature::Player(i)).filter(|&c| !self.under(c));
+        let allies = self.monsters.iter().enumerate().filter(|(i, m)| targets::enemies_may_hit(m) && m.alive && m.sinking.is_none() && !self.under(effects::Creature::Monster(*i)) && reach(m.pos, m.radius)).map(|(i, _)| effects::Creature::Monster(i));
         heroes.chain(allies).collect()
     }
 
@@ -1195,6 +1329,35 @@ impl Run {
             effects::Creature::Player(i) => self.players[i].alive,
             effects::Creature::Monster(i) => self.monsters[i].alive,
         }
+    }
+
+    /// Is `c`'s head under water? Then it is out of reach: not targeted, and no hit, damage or effect reaches
+    /// it (its own breath still runs out).
+    pub fn under(&self, c: effects::Creature) -> bool {
+        match c {
+            effects::Creature::Player(i) => {
+                let p = &self.players[i];
+                dungeon::water::head_under(p.water_total(), p.mv.diving, p.water_traits())
+            }
+            effects::Creature::Monster(i) => {
+                let m = &self.monsters[i];
+                dungeon::water::head_under(m.water_t, false, m.water_traits())
+            }
+        }
+    }
+
+    /// Height of `c` for the hand-reach sphere: 0 on the ground or at the surface, the pool's floor while Under.
+    pub fn creature_height(&self, c: effects::Creature) -> f64 {
+        if self.under(c) { crate::defs::objects::UNDER_DEPTH } else { 0.0 }
+    }
+
+    /// Does object `oi` lie on the bottom of deep water? (Derived from its tile: no state.)
+    pub fn object_under_water(&self, oi: usize) -> bool {
+        self.layout.map.tile_at(self.objects[oi].pos) == dungeon::Tile::DeepWater as u8
+    }
+
+    pub fn object_height(&self, oi: usize) -> f64 {
+        if self.object_under_water(oi) { crate::defs::objects::UNDER_DEPTH } else { 0.0 }
     }
 
     pub fn creature_pos(&self, c: effects::Creature) -> Vec2 {
@@ -1238,10 +1401,10 @@ impl Run {
 
     /// Heals monster `mi` up to its maximum; returns what it gained. Shown like a hero's heal for an ally.
     pub fn heal_monster(&mut self, mi: usize, amount: f64, by: Option<(u32, What)>) -> f64 {
-        let m = &mut self.monsters[mi];
-        if !m.alive || m.side == Side::Neutral {
+        if !self.monsters[mi].alive || self.monsters[mi].side == Side::Neutral || self.under(effects::Creature::Monster(mi)) {
             return 0.0;
         }
+        let m = &mut self.monsters[mi];
         let hp_before = m.hp;
         let healed = amount.min(m.max_hp - m.hp).max(0.0);
         m.hp += healed;
@@ -1296,6 +1459,9 @@ impl Run {
     pub fn hurt_monster(&mut self, mi: usize, dmg: Damage, crit: bool, src_player: Option<usize>) -> bool {
         // Nothing hurts a Neutral monster that is not wild, not even a hit that would pass through it.
         if self.monsters[mi].side == Side::Neutral && self.monsters[mi].wild.is_none() {
+            return false;
+        }
+        if self.under(effects::Creature::Monster(mi)) {
             return false;
         }
         // One central guard: a hit a bodiless monster fully resists is no hit at all (no keystone, reveal, number or effect).
@@ -1417,6 +1583,10 @@ impl Run {
         // A charmed monster dies as the enemy it is, not as a fallen companion.
         charm::revert(self, mi);
         let m = &mut self.monsters[mi];
+        // Bosses end their level; minions die with, and are raised by, their master.
+        if !m.is_boss && m.owner.is_none() {
+            m.fell_at = Some(self.time);
+        }
         if m.companion.as_ref().is_some_and(|c| c.summoned && self.players.iter().any(|p| p.wolf == Some(m.id))) {
             wolf::wolf_died(self, mi);
             return;
@@ -1520,8 +1690,11 @@ impl Run {
     pub fn awards(&self) -> Vec<Award> {
         self.players
             .iter()
-            .filter_map(|p| Some(Award { character: p.character?, xp: p.xp, coins: p.coins }))
-            .filter(|a| a.xp > 0 || a.coins > 0)
+            .filter_map(|p| {
+                let items = p.items_changed.then(|| crate::progress::RunItems { start_equipment: p.start_items.0, start_inventory: p.start_items.1.clone(), equipment: p.build.equipment, inventory: p.inventory.clone(), found: p.found.clone() });
+                Some(Award { character: p.character?, xp: p.xp, coins: p.coins, items })
+            })
+            .filter(|a| a.xp > 0 || a.coins > 0 || a.items.is_some())
             .collect()
     }
 }
@@ -1560,6 +1733,7 @@ pub async fn run_task(mut run: Run, mut rx: UnboundedReceiver<RunCmd>, lobby: Sh
         }
         let t0 = Instant::now();
         run.step();
+        run.send_live_sheets();
         if run.tick % debug::PATH_EVERY == 0 {
             debug::send_paths(&run);
         }
@@ -1644,7 +1818,7 @@ pub mod tests {
             .map(|(i, (c, build))| {
                 let (tx, _rx) = unbounded_channel();
                 std::mem::forget(_rx);
-                Member { conn: i as u32 + 1, name: format!("p{i}"), class: *c, tx, account: None, character: None, build: build.clone() }
+                Member { conn: i as u32 + 1, name: format!("p{i}"), class: *c, tx, account: None, character: None, build: build.clone(), inventory: Vec::new() }
             })
             .collect();
         Run::new(1, members, 7, LevelChoice::Dungeon { boss: Some(boss) })
@@ -1657,7 +1831,7 @@ pub mod tests {
             .map(|(i, c)| {
                 let (tx, _rx) = unbounded_channel();
                 std::mem::forget(_rx);
-                Member { conn: i as u32 + 1, name: format!("p{i}"), class: *c, tx, account: None, character: None, build: Build::start(*c) }
+                Member { conn: i as u32 + 1, name: format!("p{i}"), class: *c, tx, account: None, character: None, build: Build::start(*c), inventory: Vec::new() }
             })
             .collect();
         Run::new(1, members, seed, LevelChoice::Dungeon { boss: Some(boss) })
@@ -1667,7 +1841,9 @@ pub mod tests {
     fn players_carry_their_sheet() {
         use crate::defs::companions::{wolf_attr_sources, WOLF_WEIGHT};
         use crate::sheet::{boss_stats, enemy_stats, hero_sheet};
-        let run = test_run(&[ClassId::Barbarian], BossId::Lich);
+        let mut run = test_run(&[ClassId::Barbarian], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
+        assert!(run.monsters.iter().any(|m| m.is_boss), "the boss's stat block is checked");
         let want = hero_sheet(ClassId::Barbarian, &Build::start(ClassId::Barbarian)).unwrap();
         let s = &run.players[0].sheet;
         assert_eq!(s.max_hp, want.max_hp);
@@ -1762,7 +1938,7 @@ pub mod tests {
     fn random_boss_run(seed: u64) -> Run {
         let (tx, _rx) = unbounded_channel();
         std::mem::forget(_rx);
-        let members = vec![Member { conn: 1, name: "p0".into(), class: ClassId::Paladin, tx, account: None, character: None, build: Build::start(ClassId::Paladin) }];
+        let members = vec![Member { conn: 1, name: "p0".into(), class: ClassId::Paladin, tx, account: None, character: None, build: Build::start(ClassId::Paladin), inventory: Vec::new() }];
         Run::new(1, members, seed, LevelChoice::Dungeon { boss: None })
     }
 
@@ -1770,7 +1946,8 @@ pub mod tests {
     fn enemy_hp_ignores_party_size() {
         let four = [ClassId::Wizard, ClassId::Paladin, ClassId::Barbarian, ClassId::ElvenRanger];
         for b in BossId::ALL {
-            let run = test_run(&four, b);
+            let mut run = test_run(&four, b);
+            crate::run::levels::boss::start(&mut run);
             let boss = run.monsters.iter().find(|m| m.is_boss).unwrap();
             assert_eq!(boss.max_hp, crate::defs::bosses::def(b).hp, "{b:?} with four heroes");
             for m in run.monsters.iter().filter(|m| !m.is_boss) {
@@ -1787,6 +1964,14 @@ pub mod tests {
         let ServerMsg::RunStarted(info) = run.start_info(&run.players[0]) else { panic!() };
         assert_eq!((info.players[0].melee, info.players[0].ranged), (ItemId::WarHammer, None));
         assert_eq!((info.players[1].melee, info.players[1].ranged), (ItemId::Rapier, Some(ItemId::ElvenBow)));
+    }
+
+    #[test]
+    fn start_info_carries_the_wall_tops() {
+        let run = test_run(&[ClassId::Wizard], BossId::Lich);
+        let ServerMsg::RunStarted(info) = run.start_info(&run.players[0]) else { panic!() };
+        assert_eq!(info.wall_top, run.layout.map.wall_top);
+        assert_eq!(info.wall_top.len(), info.tiles.len());
     }
 
     #[test]
@@ -1829,7 +2014,12 @@ pub mod tests {
         // 2026-11-21, crystals (#380): in rock the server drops a torch of a sunlit room instead of keeping it unlit, and the cove's animal spots keep 16 px clear of every torch in `layout.torches`. Dragon dungeons are all rock and demon dungeons partly, so their cove animals stand elsewhere (seeds 0, 3 and 5; ids unchanged). Proved before re-recording: with the drop switched off, the old values come back. Re-recorded once, on purpose.
         // 2026-11-23, torch caves (#391): in rock a region is a crystal cave or a torch cave, and unlit rock torches stay; the cove's animal spots keep clear of every torch, so the wild animals in the hash stand elsewhere (seeds 0, 3 and 5, the demon's and dragon's dungeons). Proved before re-recording: with ROCK_TORCH_SHARE 0 and unlit rock torches dropped, the old values come back. Re-recorded once, on purpose.
         // 2026-11-27, the coin for fire or ice (#442): a random demon dungeon draws one more number from the run's rng, so seeds 0, 3, 4 and 5 differ. Re-recorded once, on purpose.
-        assert_eq!(got, vec![5680271024938382979, 9378562978013154725, 18111976853352986814, 6484346504937147637, 1727094064867014888, 242591783256590688]);
+        // 2026-11-28, rand 0.10 (#445): `random_range` and `random_bool` map random numbers differently than `gen_range` and `gen_bool` did, so every seeded dungeon differs. The game's rules are unchanged. Re-recorded once, on purpose (the same applies to the three pinned fights, the dragon's flight and the boss simulations below).
+        // 2026-11-28, wider shallows (#448): water pools have two rings of shallows and grow to 11x9, and the ogre stands on floor, so seed 4 (a water dungeon) differs, old 8850039180668434083, new 1948873238254605753. Re-recorded again, on purpose:
+        // 2026-11-28, deep cores (#448): a tile is deep where everything within two tiles is pool (before, the whole 5x5 square: almost no pool had deep water), so seed 4 differs again, 1948873238254605753 to 12159987013742696874.
+        // 2026-11-29, the party starts the hall (#162): the boss and its servants no longer exist at setup; they appear when the whole party is inside. So every seed's hash loses the boss row (and the lich's disciples) and the ids of everything set up after the boss shift (haunts' Ghosts, the cove's animals, the knight). Proof: `canon` (map tiles, monsters sorted without ids, objects sorted, players, the next rng value) of main without the boss and its extras equals the branch's for seeds 0 to 5: the same layouts, the same monsters at the same places, no random draw moved (neither `spawn` nor `spawn_extras` draws). Re-recorded once, on purpose.
+        // 2026-11-30, no animals in the cove (#471): every dungeon loses its 15 wild animals (spawned last, after the knight). Proof: main's fingerprint with the wild monsters left out of the hash and of `next_id` gives exactly the new values. Re-recorded once, on purpose.
+        assert_eq!(got, vec![5182400877524254442, 11711576181257511735, 2035973190178890477, 15534340971555733635, 15828312091625905317, 15598502870103204796]);
         assert_ne!(got[0], got[1]);
         // 2026-10-21, plan 3a: checked again, unchanged.
         // 2026-11-01, the Ghost (#169): seeds 1 and 2 (lich dungeons) changed, the others did not; the lich's
@@ -1842,15 +2032,11 @@ pub mod tests {
     }
 
     #[test]
-    fn the_cove_spawns_its_animals_after_the_knight() {
-        use EntityKind as E;
+    fn the_cove_holds_no_animals() {
+        // #471: the cove is no home to wildlife (the woodland keeps its animals).
         for seed in 0..6 {
             let run = random_boss_run(seed);
-            let kinds: Vec<EntityKind> = run.monsters.iter().filter(|m| m.wild.is_some()).map(|m| m.kind).collect();
-            let want: Vec<EntityKind> = [E::Boar, E::Stag, E::Deer, E::Deer, E::Deer].into_iter().chain([E::Bunny; 10]).collect();
-            assert_eq!(kinds, want, "seed {seed}");
-            let knight = run.monsters.iter().find(|m| m.kind == E::Knight).expect("a knight");
-            assert!(run.monsters.iter().filter(|m| m.wild.is_some()).all(|m| m.id > knight.id && m.side == Side::Neutral), "seed {seed}");
+            assert!(run.monsters.iter().all(|m| m.wild.is_none()), "seed {seed}");
         }
     }
 
@@ -1863,10 +2049,14 @@ pub mod tests {
                 fingerprint(&run)
             })
             .collect();
+        // 2026-11-29, the party starts the hall (#162): same as in `level_setup_is_unchanged`.
         // Same re-recording as `level_setup_is_unchanged` (crystals, #380).
         // 2026-11-23, torch caves (#391): in rock a region is a crystal cave or a torch cave, and unlit rock torches stay; the cove's animal spots keep clear of every torch, so the wild animals in the hash stand elsewhere (seeds 0, 3 and 5, the demon's and dragon's dungeons). Proved before re-recording: with ROCK_TORCH_SHARE 0 and unlit rock torches dropped, the old values come back. Re-recorded once, on purpose.
         // 2026-11-27, the coin for fire or ice (#442): same as in `level_setup_is_unchanged`.
-        assert_eq!(got, vec![5680271024938382979, 9378562978013154725, 18111976853352986814, 6484346504937147637, 1727094064867014888, 242591783256590688]);
+        // 2026-11-28, wider shallows and deep cores (#448): same as in `level_setup_is_unchanged`.
+        // 2026-11-29, the party starts the hall (#162): same as in `level_setup_is_unchanged`.
+        // 2026-11-30, no animals in the cove (#471): every dungeon loses its 15 wild animals (spawned last, after the knight). Proof: main's fingerprint with the wild monsters left out of the hash and of `next_id` gives exactly the new values. Re-recorded once, on purpose.
+        assert_eq!(got, vec![5182400877524254442, 11711576181257511735, 2035973190178890477, 15534340971555733635, 15828312091625905317, 15598502870103204796]);
     }
 
     // Unchanged after pushes by weight and durations by save (2026-10-19); the
@@ -1915,7 +2105,12 @@ pub mod tests {
         // 2026-11-27, the ice demon (#442): a fourth value (BossId::ALL has four); it moves again when its own kit comes.
         // 2026-11-27, the demon's second blow (#442): the scimitar (Cleave) joins the demon's kit and script, so the fire demon's (first) and, sharing its kit until its own comes, the ice demon's (fourth) values differ. Lich and dragon unchanged. Re-recorded once, on purpose.
         // 2026-11-27, the ice kit (#442): the ice demon has its own cold abilities, claws, scimitar and script roles, so only its (fourth) value differs. Re-recorded once, on purpose.
-        assert_eq!(got, vec![6249324793975283561, 6903614873764001335, 1838548789640004294, 10552459199862029827]);
+        // 2026-11-28, wider shallows (#448): the lich's (second) and dragon's (third) dungeons are water dungeons whose pools changed (old 9158270328425899040, 10680021631323931416). Re-recorded once, on purpose.
+        // 2026-11-28, deep cores (#448): the pools now keep a deep core; the lich's (second) and dragon's (third) values moved again (2516629471373438529 to 16255856733048739777, 16950142130191230015 to 12978903233366606015). Re-recorded once, on purpose.
+        // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and every entity id shifts. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 300 steps for the fire demon (first), the dragon (third) and the ice demon (fourth): only ids and the boss's place in `run.monsters` changed. The lich's (second) differs for one reason: at its start one disciple moves 8 px from (1040, 2032) to (1048, 2024), onto free ground (its ring spot straddled the wall column x = 64, a blocking tile under its box, and `appear` moves every servant to the nearest free spot), and the fight follows from there. Re-recorded once, on purpose.
+        // 2026-11-30, sunken chests (#459): the lich's (second) and dragon's (third) water dungeons now hold chests under water (old 7693247694990785212, 9994089297518625044). Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old values come back. Re-recorded once, on purpose.
+        // 2026-11-30, no animals in the cove (#471): the 15 wild animals no longer exist, so they leave the hash and no longer act (or draw from the run's rng) during the 300 steps. The setup without them is unchanged (proof in `level_setup_is_unchanged`). Re-recorded once, on purpose.
+        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 10532322631182469412, 3737999164574305236]);
     }
 
     #[test]
@@ -1940,7 +2135,12 @@ pub mod tests {
         // 2026-11-27, the ice demon (#442): a fourth value, as in the test without the log.
         // 2026-11-27, the demon's second blow (#442): the same re-recording as in the test without the log.
         // 2026-11-27, the ice kit (#442): only the ice demon's (fourth) value differs (its own abilities, weapons and script roles); the same re-recording as in the test without the log.
-        assert_eq!(got, vec![6249324793975283561, 6903614873764001335, 1838548789640004294, 10552459199862029827]);
+        // 2026-11-28, wider shallows (#448): the lich's (second) and dragon's (third) dungeons are water dungeons whose pools changed (old 9158270328425899040, 10680021631323931416). Re-recorded once, on purpose.
+        // 2026-11-28, deep cores (#448): the pools now keep a deep core; the lich's (second) and dragon's (third) values moved again (2516629471373438529 to 16255856733048739777, 16950142130191230015 to 12978903233366606015). Re-recorded once, on purpose.
+        // 2026-11-29, the party starts the hall (#162): same re-recording as in the test without the log.
+        // 2026-11-30, sunken chests (#459): same re-recording as in the test without the log.
+        // 2026-11-30, no animals in the cove (#471): the 15 wild animals no longer exist, so they leave the hash and no longer act (or draw from the run's rng) during the 300 steps. The setup without them is unchanged (proof in `level_setup_is_unchanged`). Re-recorded once, on purpose.
+        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 10532322631182469412, 3737999164574305236]);
     }
 
     /// The dragon's behaviour over a whole flight (#379): with today's timings the first flight starts at 10 s
@@ -1983,7 +2183,12 @@ pub mod tests {
         // 2026-11-21, crystals (#380): dragon dungeons are all rock, where the server drops a torch of a sunlit room; the cove's animals (in the fingerprint) stand elsewhere. The flight is unchanged (the asserts above). Proved before re-recording: with the drop switched off, the old value comes back. Re-recorded once, on purpose.
         // 2026-11-23, torch caves (#391): dragon dungeons are all rock; the cove's animals (in the fingerprint) stand elsewhere, the flight is unchanged. Proved before re-recording: with ROCK_TORCH_SHARE 0 and unlit rock torches dropped, the old value comes back. Re-recorded once, on purpose.
         // 2026-11-24, facing vision (#341): the dragon sees in a cone, turns its head and body at limited speeds and gates its attacks by facing, so the flight's hash differs. The flight itself still happens (the asserts above). Re-recorded once, on purpose.
-        assert_eq!(got, [12658122597790055329, 12658122597790055329]); // log off, log on: the same value
+        // 2026-11-28, wider shallows (#448): the dragon's dungeon has bigger pools; the flight is unchanged (the asserts above). Old 8766253933822080779. Re-recorded once, on purpose.
+        // 2026-11-28, deep cores (#448): the pools keep a deep core; the flight is unchanged. 2061272295453902320 to 8668000233150697117. Re-recorded once, on purpose.
+        // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and the entity ids shift. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 1100 steps, so only ids and the boss's later spawn (and its place in `run.monsters`) changed. The flight is unchanged (the asserts above). Re-recorded once, on purpose.
+        // 2026-11-30, sunken chests (#459): the dragon's water dungeon holds a chest under water; the flight is unchanged. Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old value comes back (old 17407654229986555964). Re-recorded once, on purpose.
+        // 2026-11-30, no animals in the cove (#471): the cove's 15 animals (in the fingerprint, acting during the flight) are gone; the flight is unchanged (the asserts above). Re-recorded once, on purpose.
+        assert_eq!(got, [9850339629638733737, 9850339629638733737]); // log off, log on: the same value
     }
 
     /// A short fight over `run.step()`: hero 0 aims east, holding its primary if `fire`, at enemies
@@ -2038,14 +2243,17 @@ pub mod tests {
         let wizard = fight(ClassId::Wizard, E::OrcWarrior, &[12.0], &[60.0], true);
         let paladin = fight(ClassId::Paladin, E::GoblinArcher, &[12.0], &[24.0], false);
         // 2026-11-07, dodging (#220): goblin archers (INT 10) step aside from shots they see coming, so the third goblin survives hurt.
-        assert!(matches!(enemies(&ranger)[..], [(true, hp)] if hp < 24.0), "the two weak goblins fall, the third is hurt");
+        // 2026-11-27, one hit cylinder per creature (#323): the goblin archers' hit radius is 6 (was 4), so the third no longer steps clear in time and all three fall.
+        assert!(enemies(&ranger).is_empty(), "all three goblins fall");
         assert!(matches!(enemies(&wizard)[..], [(true, hp)] if hp < 60.0) && wizard.projectiles.is_empty(), "the staff, not missiles");
         assert!(paladin.players[0].hp < paladin.players[0].max_hp, "the archer punches");
         let got = [fingerprint(&ranger), fingerprint(&wizard), fingerprint(&paladin)];
         // 2026-11-21, crystals (#380): `fight` runs in a demon dungeon, partly rock, where the server drops a torch of a sunlit room; the cove's animal spots keep clear of torches, so the wild animals in the hash stand elsewhere. The fights themselves are unchanged (the asserts above). Proved before re-recording: with the drop switched off, the old values come back. Re-recorded once, on purpose.
         // 2026-11-23, torch caves (#391): `fight` runs in a demon dungeon, partly rock; the cove's animals in the hash stand elsewhere, the fights themselves are unchanged (the asserts above). Proved before re-recording: with ROCK_TORCH_SHARE 0 and unlit rock torches dropped, the old values come back. Re-recorded once, on purpose.
         // 2026-11-24, facing vision (#341): values unchanged. `fight` now turns its enemies to face the hero (they would otherwise face east, away from it and unable to see it); with that the fights play out as before.
-        assert_eq!(got, [17891591712672026376, 3820251856311624491, 858296736700943210]);
+        // 2026-11-27, one hit cylinder per creature (#323): the ranger's fight (the first value) differs, the goblin archers' hit radius being 6 (was 4) so all three fall; the wizard's and the paladin's are unchanged. Re-recorded once, on purpose.
+        // 2026-11-29, the party starts the hall (#162): the boss and its servants no longer exist at setup (`fight` keeps no boss now: `retain(|m| m.is_boss)` leaves nothing), so the hash loses the dormant demon's row and the ids of everything set up after the boss shift. The outcomes (the asserts above) hold. Proof: the setup without the boss rows is equal for seeds 0 to 5 (same layouts, monsters, objects and rng state). Re-recorded once, on purpose.
+        assert_eq!(got, [2557593321344493515, 11721522012645557496, 10994744409953950639]);
     }
 
     #[test]
@@ -2057,7 +2265,9 @@ pub mod tests {
         let got = [fingerprint(&ranger), fingerprint(&wizard), fingerprint(&paladin)];
         // Same re-recording as in the test without the log (crystals, #380).
         // 2026-11-23, torch caves (#391): `fight` runs in a demon dungeon, partly rock; the cove's animals in the hash stand elsewhere, the fights themselves are unchanged (the asserts above). Proved before re-recording: with ROCK_TORCH_SHARE 0 and unlit rock torches dropped, the old values come back. Re-recorded once, on purpose.
-        assert_eq!(got, [17891591712672026376, 3820251856311624491, 858296736700943210]);
+        // 2026-11-27, one hit cylinder per creature (#323): the ranger's fight (the first value) differs, the goblin archers' hit radius being 6 (was 4) so all three fall; the wizard's and the paladin's are unchanged. Re-recorded once, on purpose.
+        // 2026-11-29, the party starts the hall (#162): same re-recording as in the test without the log.
+        assert_eq!(got, [2557593321344493515, 11721522012645557496, 10994744409953950639]);
     }
 
     #[test]
@@ -2069,7 +2279,7 @@ pub mod tests {
             run.players[0].xp = 40;
             run.players[0].coins = 12;
             run.players[1].xp = 10; // no character
-            assert_eq!(run.awards(), vec![Award { character: 5, xp: 40, coins: 12 }]);
+            assert_eq!(run.awards(), vec![Award { character: 5, xp: 40, coins: 12, items: None }]);
             assert_eq!(run.record(Some(true)).debug, debug);
         }
     }
@@ -2136,21 +2346,50 @@ pub mod tests {
         run.step();
     }
 
+    /// Player `pi` presses E for one step.
+    fn press_e(run: &mut Run, pi: usize) {
+        let seq = run.players[pi].ack + 1;
+        run.players[pi].inputs.push_back(InputMsg { seq, act: true, ..Default::default() });
+        run.step();
+    }
+
+    fn chest_open(run: &Run, id: u32) -> bool {
+        matches!(run.objects.iter().find(|o| o.id == id).unwrap().state, objects::ObjState::Chest { opened: Some(_) })
+    }
+
     #[test]
-    fn touching_a_chest_opens_it_once_and_pays_the_party() {
+    fn e_opens_a_closed_chest_and_pays_everyone() {
         let mut run = test_run(&[ClassId::Wizard, ClassId::Paladin], BossId::FireDemon);
         run.monsters.clear(); // keep the test about the chest
-        let pos = run.layout.player_spawns[0] + Vec2::new(40.0, 0.0);
+        let at = run.players[0].pos();
+        let gap = crate::defs::objects::USE_REACH - 1.0;
+        let pos = at + Vec2::new(crate::defs::classes::PLAYER_RADIUS + crate::defs::objects::CHEST_RADIUS + gap, 0.0);
         let id = run.spawn_object(EntityKind::Chest, pos, objects::ObjState::Chest { opened: None });
-        stand_at(&mut run, pos);
-        let o = run.objects.iter().find(|o| o.id == id).unwrap();
-        assert!(matches!(o.state, objects::ObjState::Chest { opened: Some(_) }));
+        run.events.clear();
+        press_e(&mut run, 0);
+        assert!(chest_open(&run, id));
         let coins = run.players[0].coins;
         assert!(progression::CHEST_COINS.contains(&coins));
         assert_eq!(run.players[1].coins, coins, "the whole party gets the coins");
         assert!(run.events.iter().any(|(e, _)| matches!(e, Ev::Coins { .. })));
-        stand_at(&mut run, pos);
+        let msgs: Vec<_> = run.events.iter().filter_map(|(e, to)| match e { Ev::Notice { text } if !text.starts_with("+ ") => Some((text.clone(), *to)), _ => None }).collect();
+        assert_eq!(msgs.len(), 1, "one party notice (item finds are each hero's own)");
+        assert!(msgs[0].0.starts_with(&run.players[0].name) && msgs[0].0.contains("found a chest") && msgs[0].1.is_none(), "{msgs:?}");
+        press_e(&mut run, 0);
         assert_eq!(run.players[0].coins, coins, "a chest pays only once");
+    }
+
+    #[test]
+    fn walking_into_a_chest_no_longer_opens_it() {
+        let mut run = test_run(&[ClassId::Wizard, ClassId::Paladin], BossId::FireDemon);
+        run.monsters.clear();
+        let pos = run.layout.player_spawns[0] + Vec2::new(40.0, 0.0);
+        let id = run.spawn_object(EntityKind::Chest, pos, objects::ObjState::Chest { opened: None });
+        for _ in 0..(1.0 / DT) as usize {
+            stand_at(&mut run, pos);
+        }
+        assert!(!chest_open(&run, id));
+        assert_eq!(run.players[0].coins, 0);
     }
 
     #[test]
@@ -2161,15 +2400,17 @@ pub mod tests {
     }
 
     #[test]
-    fn a_mimic_is_hiding_not_dormant_and_the_boss_is_dormant_not_hiding() {
-        let run = (1..200)
+    fn a_mimic_is_hiding_not_dormant_and_the_boss_is_neither_and_comes_only_at_the_start() {
+        let mut run = (1..200)
             .map(|seed| test_run_seed(&[ClassId::Paladin], BossId::FireDemon, seed))
             .find(|r| r.monsters.iter().any(|m| m.etype == Some(EnemyType::Mimic)))
             .expect("some seed has a mimic");
         let mimics: Vec<&Monster> = run.monsters.iter().filter(|m| m.etype == Some(EnemyType::Mimic)).collect();
         assert!(mimics.iter().all(|m| m.hiding && !m.dormant));
+        assert!(!run.monsters.iter().any(|m| m.is_boss), "no boss before the start");
+        crate::run::levels::boss::start(&mut run);
         let boss = run.monsters.iter().find(|m| m.is_boss).unwrap();
-        assert!(boss.dormant && !boss.hiding);
+        assert!(!boss.dormant && !boss.hiding, "the boss appears awake and in the open");
     }
 
     #[test]
@@ -2196,7 +2437,7 @@ pub mod tests {
         let hall = run.level.boss().unwrap().arena.center_px();
         stand_at(&mut run, hall);
         let m2 = run.monster_idx(id2).unwrap();
-        assert!(run.level.boss().unwrap().awake);
+        assert!(run.level.boss().unwrap().started);
         assert!(run.monsters[m2].hiding);
     }
 
@@ -2276,16 +2517,298 @@ pub mod tests {
         assert_eq!(run.players[0].xp, xp, "XP only once");
     }
 
-    #[test]
-    fn an_enemy_blown_into_deep_water_drowns() {
-        let (mut run, id, _) = orc_by(Tile::DeepWater);
+    /// A pool `w` tiles wide, a row of floor west of it (where player 0 stands), and a creature `kind` on the
+    /// centre of its `at`-th tile (0 = the first). Returns the run and the creature's id.
+    fn creature_in_pool(kind: EnemyType, w: i32, at: i32) -> (Run, u32) {
+        let (mut run, _) = terrain_run(Tile::Floor);
+        run.lights.fill();
+        let (tx, ty) = dungeon::Map::tile_of(run.players[0].pos());
+        for y in ty - 12..=ty + 12 {
+            for x in tx - 2..tx + 2 + w + 8 {
+                run.layout.map.set(x, y, if (tx + 2..tx + 2 + w).contains(&x) { Tile::DeepWater } else { Tile::Floor });
+            }
+        }
+        let id = run.spawn_enemy(kind, dungeon::Map::center_of(tx + 2 + at, ty), None);
+        run.monster_idx(id).unwrap();
+        (run, id)
+    }
+
+    /// Hero 0 hits the creature (the kill credit) and the game's own push drives it east, into the pool.
+    fn push_in(run: &mut Run, id: u32) {
         let mi = run.monster_idx(id).unwrap();
         let from = run.monsters[mi].pos - Vec2::new(10.0, 0.0);
+        run.hurt_monster(mi, Damage::new(1.0, DamageSplit::pure(DamageType::Physical)), false, Some(0));
         run.knock_monster(mi, from, 40.0, PUSH_STR);
-        for _ in 0..30 + (dungeon::DROWN_TIME / DT) as usize {
+    }
+
+    #[test]
+    fn a_channelling_monster_put_into_deep_water_stops_channelling() {
+        let (mut run, id) = creature_in_pool(EnemyType::SkeletonWarrior, 7, 3);
+        let mi = run.monster_idx(id).unwrap();
+        let (m, d) = (&run.monsters[mi], enemies::def(EnemyType::SkeletonWarrior));
+        let abilities = [d.abilities, &[crate::defs::abilities::AbilityId::FireBreath]].concat();
+        run.monsters[mi].kit = crate::sheet::monster_kit(&abilities, &m.attrs, d.weapons, crate::sheet::Body { radius: m.radius }, &[]);
+        run.monsters[mi].channel = Some((crate::defs::abilities::AbilityId::FireBreath, 100.0, 0.0));
+        run.events.clear();
+        for _ in 0..30 {
+            run.step();
+            let m = &run.monsters[run.monster_idx(id).unwrap()];
+            assert!(m.channel.is_none(), "no channel from the water");
+        }
+        // Already swimming (the clear of the step loop), a fresh channel is dropped at once too.
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].channel = Some((crate::defs::abilities::AbilityId::FireBreath, 100.0, 0.0));
+        run.step();
+        assert!(run.monsters[run.monster_idx(id).unwrap()].channel.is_none());
+    }
+
+    #[test]
+    fn a_pushed_orc_swims_out_or_drowns() {
+        // One tile into a strip three wide: it walks out and lives.
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 3, 0);
+        let breath = dungeon::breath(run.monsters[run.monster_idx(id).unwrap()].attrs.get(crate::defs::attributes::Attr::Con), Default::default());
+        for _ in 0..(breath / DT) as usize + 60 {
             run.step();
         }
-        assert!(run.monster_idx(id).is_none());
+        let mi = run.monster_idx(id).expect("it lived");
+        assert!(!run.layout.map.blocks_at(run.monsters[mi].pos, Mover::Enemy), "out of the water");
+        assert_eq!(run.monsters[mi].water_t, 0.0);
+        // The real push: the hero hits an orc on the shore and knocks it into the strip.
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 3, -1);
+        push_in(&mut run, id);
+        for _ in 0..(breath / DT) as usize + 60 {
+            run.step();
+        }
+        assert!(run.monster_idx(id).is_some_and(|mi| run.monsters[mi].water_t == 0.0), "pushed into the strip, it swam out");
+        // Pushed into a pool fifteen wide it cannot get out in time: it drowns, the pusher's kill.
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 15, -1);
+        push_in(&mut run, id);
+        for _ in 0..30 {
+            run.step();
+        }
+        let mi = run.monster_idx(id).unwrap();
+        assert!(run.monsters[mi].last_hit_by == Some(0), "the hero's hit is remembered");
+        run.monsters[mi].pos = dungeon::Map::center_of(dungeon::Map::tile_of(run.players[0].pos()).0 + 9, dungeon::Map::tile_of(run.players[0].pos()).1); // out in the middle
+        run.monsters[mi].water_t = 0.0;
+        run.monsters[mi].breath_t = 0.0;
+        let breath = dungeon::breath(run.monsters[mi].attrs.get(crate::defs::attributes::Attr::Con), Default::default());
+        let mut steps = 0;
+        while run.monster_idx(id).is_some() && steps < 600 {
+            run.step();
+            steps += 1;
+        }
+        assert!(run.monster_idx(id).is_none(), "drowned");
+        assert!(((steps as f64 * DT) - breath).abs() < 0.1, "after its breath: {} s vs {breath} s", steps as f64 * DT);
+        assert_eq!(run.players[0].kills, 1, "the pusher's kill");
+    }
+
+    #[test]
+    fn a_monster_in_deep_water_does_not_attack() {
+        // A skeleton (breathless: it wades on) beside the hero, who stands on the shore; no blow lands while it is in the water.
+        let (mut run, id) = creature_in_pool(EnemyType::SkeletonWarrior, 4, 0);
+        let hp = run.players[0].hp;
+        let mi = run.monster_idx(id).unwrap();
+        let (tx, ty) = dungeon::Map::tile_of(run.monsters[mi].pos);
+        run.players[0].mv = MoveState::at(dungeon::Map::center_of(tx - 1, ty).x, dungeon::Map::center_of(tx - 1, ty).y);
+        // The wind-up, cast and slam of the entry tick are cleared.
+        run.monsters[mi].ai.windup = Some(entities::Windup { t: 0.3, aim: 0.0, alt: false, at: None, id: None });
+        run.monsters[mi].ai.cast = Some((crate::defs::abilities::AbilityId::RaiseDead, 5.0));
+        run.monsters[mi].ai.cd = 0.0;
+        let mut swum = 0;
+        for _ in 0..90 {
+            run.step();
+            let m = &run.monsters[run.monster_idx(id).unwrap()];
+            if m.water_t > 0.0 {
+                swum += 1;
+                assert!(m.ai.windup.is_none() && m.ai.cast.is_none() && m.slam.is_none() && m.announced.is_none(), "nothing winds up in the water");
+                assert_eq!(run.players[0].hp, hp, "no blow lands from the water");
+            }
+        }
+        assert!(swum > 10, "it was in the water: {swum} ticks");
+    }
+
+    #[test]
+    fn a_skeleton_wades_through_deep_water_and_never_drowns() {
+        let (mut run, id) = creature_in_pool(EnemyType::SkeletonWarrior, 7, 3);
+        let mi = run.monster_idx(id).unwrap();
+        assert!(run.monsters[mi].traits.breathless && run.monsters[mi].mover == Mover::Breathless);
+        for _ in 0..400 {
+            run.step();
+        }
+        assert!(run.monster_idx(id).is_some(), "never drowns");
+    }
+
+    /// The lich pinned on one tile of `tile` for three breaths with a hero in sight: did it cast, and how it ended.
+    fn lich_pinned_on(tile: Tile) -> (bool, f64, bool) {
+        let mut run = test_run(&[ClassId::Paladin], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
+        let bi = bosses::boss_idx(&run).unwrap();
+        assert_eq!(run.monsters[bi].mover, Mover::Breathless);
+        let (tx, ty) = dungeon::Map::tile_of(run.monsters[bi].pos);
+        run.layout.map.set(tx, ty, tile);
+        run.monsters[bi].pos = dungeon::Map::center_of(tx, ty);
+        // A hero in plain sight, where the lich would cast at once.
+        let at = run.monsters[bi].pos + Vec2::new(100.0, 0.0);
+        run.players[0].mv = MoveState::at(at.x, at.y);
+        let hp = run.monsters[bi].hp;
+        if tile == Tile::DeepWater {
+            run.monsters[bi].water_t = DT; // already swimming
+        }
+        let mut cast = false;
+        for _ in 0..(dungeon::BREATH / DT) as usize * 3 {
+            let bi = bosses::boss_idx(&run).unwrap();
+            run.monsters[bi].pos = dungeon::Map::center_of(tx, ty);
+            run.step();
+            let m = &run.monsters[bosses::boss_idx(&run).unwrap()];
+            cast |= m.kit.iter().any(|a| !m.cds.ready(a.id));
+        }
+        let m = &run.monsters[bosses::boss_idx(&run).unwrap()];
+        assert!(m.alive && m.hp == hp && m.sinking.is_none(), "never dies");
+        (cast, m.water_t, m.alive)
+    }
+
+    #[test]
+    fn a_silent_tick_does_not_move_the_predicted_water_clock() {
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        run.players[0].mv.x = at.x;
+        run.players[0].mv.y = at.y;
+        run.step(); // silent: no input queued
+        assert_eq!((run.players[0].mv.water_t, run.players[0].stall_water_t), (0.0, DT), "the stall is kept apart");
+        for seq in 1..=4 {
+            send_input(&mut run, seq, (0, 0));
+        }
+        run.step(); // a burst of two: one covers the tick, the surplus pays the stall back
+        assert!((run.players[0].mv.water_t - 2.0 * DT).abs() < 1e-9, "two inputs, two dt: what the client predicts");
+        assert_eq!(run.players[0].stall_water_t, 0.0, "the surplus input paid the stall back");
+        run.players[0].mv = MoveState::at(at.x - 3.0 * dungeon::TILE, at.y);
+        run.step();
+        assert_eq!(run.players[0].stall_water_t, 0.0);
+    }
+
+    #[test]
+    fn an_input_every_other_tick_drowns_at_the_same_time_as_one_per_tick() {
+        let ticks_to_drown = |every: usize| {
+            let (mut run, at) = terrain_run(Tile::DeepWater);
+            run.players[0].mv.x = at.x;
+            run.players[0].mv.y = at.y;
+            let (mut n, mut seq) = (0, 0);
+            while run.players[0].alive && n < 600 {
+                if n % every == 0 {
+                    seq += 1;
+                    send_input(&mut run, seq, (0, 0));
+                }
+                run.step();
+                n += 1;
+            }
+            n as i64
+        };
+        let (full, throttled) = (ticks_to_drown(1), ticks_to_drown(2));
+        assert!((full - throttled).abs() <= 1, "{full} vs {throttled} ticks");
+    }
+
+    #[test]
+    fn a_breathless_skeleton_one_tile_into_deep_water_walks_out() {
+        let (mut run, id) = creature_in_pool(EnemyType::SkeletonWarrior, 1, 0);
+        for _ in 0..120 {
+            run.step();
+        }
+        let m = &run.monsters[run.monster_idx(id).unwrap()];
+        assert!(run.layout.map.can_stop_at(m.pos, Mover::Breathless), "it rests on dry ground, not in the water");
+        assert_eq!(m.water_t, 0.0);
+    }
+
+    /// How far one `move_toward` step takes the creature (a clear way east).
+    fn step_len(run: &mut Run, mi: usize) -> f64 {
+        let (from, aim) = (run.monsters[mi].pos, run.monsters[mi].aim);
+        ai::move_toward(run, mi, from + Vec2::new(500.0, 0.0), 100.0, DT);
+        let d = run.monsters[mi].pos.dist(from);
+        run.monsters[mi].pos = from;
+        run.monsters[mi].aim = aim;
+        d
+    }
+
+    #[test]
+    fn a_phantom_and_a_flier_ignore_the_water_under_them() {
+        for flier in [false, true] {
+            let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
+            let mi = run.monster_idx(id).unwrap();
+            let (tx, ty) = dungeon::Map::tile_of(run.monsters[mi].pos);
+            if flier {
+                run.monsters[mi].airborne = true;
+            } else {
+                run.monsters[mi].traits.phasing = true;
+                run.monsters[mi].mover = Mover::Incorporeal;
+            }
+            run.layout.map.set(tx, ty, Tile::Floor);
+            let floor = step_len(&mut run, mi);
+            for tile in [Tile::ShallowWater, Tile::DeepWater] {
+                run.layout.map.set(tx, ty, tile);
+                run.monsters[mi].water_t = DT;
+                assert!((step_len(&mut run, mi) - floor).abs() < 1e-9, "flier {flier} on {tile:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_monster_wades_slower_in_shallow_water() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
+        let mi = run.monster_idx(id).unwrap();
+        let (tx, ty) = dungeon::Map::tile_of(run.monsters[mi].pos);
+        run.layout.map.set(tx, ty, Tile::Floor);
+        let floor = step_len(&mut run, mi);
+        run.layout.map.set(tx, ty, Tile::ShallowWater);
+        let wading = step_len(&mut run, mi);
+        assert!((wading - floor * dungeon::WADE_SPEED).abs() < 1e-9, "{wading} vs {floor}");
+    }
+
+    #[test]
+    fn a_monster_in_deep_water_is_at_under_speed_at_once() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 0);
+        let mi = run.monster_idx(id).unwrap();
+        let (tx, ty) = dungeon::Map::tile_of(run.monsters[mi].pos);
+        run.layout.map.set(tx, ty, Tile::Floor);
+        let floor = step_len(&mut run, mi);
+        run.layout.map.set(tx, ty, Tile::DeepWater);
+        run.monsters[mi].mover = Mover::Breathless; // so the step is not undone by the terrain; traits stay the orc's
+        run.monsters[mi].water_t = DT; // the first tick in the water
+        let under = step_len(&mut run, mi);
+        assert!((under - floor * dungeon::UNDER_SPEED).abs() < 1e-9, "{under} vs {floor}");
+    }
+
+    #[test]
+    fn a_swimming_monster_never_drowns() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 40, 3);
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].traits.swim = true;
+        run.monsters[mi].mover = Mover::of_creature(run.monsters[mi].traits, false);
+        let mut swum = 0;
+        for _ in 0..(10.0 / DT) as usize {
+            run.step();
+            let m = &run.monsters[run.monster_idx(id).expect("alive")];
+            swum += (m.water_t > 0.0) as usize;
+            assert_eq!(m.breath_t, 0.0, "a surface swimmer's breath never drains");
+        }
+        assert!(swum > 60, "it swam for a while: {swum} ticks");
+    }
+
+    #[test]
+    fn a_leaping_monster_zeroes_its_water_clock_like_a_dashing_hero() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].water_t = 0.5;
+        run.monsters[mi].dash = Some(entities::MonsterDash { id: crate::defs::abilities::AbilityId::Pounce, dir: Vec2::new(1.0, 0.0), left: 50.0, hit: Vec::new(), attack: false });
+        run.terrain_monster(mi);
+        assert_eq!(run.monsters[mi].water_t, 0.0);
+    }
+
+    #[test]
+    fn the_lich_in_deep_water_casts_nothing_and_never_drowns() {
+        let (cast, water_t, _) = lich_pinned_on(Tile::DeepWater);
+        assert!(!cast, "casts nothing while it swims");
+        assert!(water_t > dungeon::BREATH, "the clock runs: {water_t}");
+        let (cast, water_t, _) = lich_pinned_on(Tile::Floor);
+        assert!(cast, "control: on dry floor the same lich casts within the same time");
+        assert_eq!(water_t, 0.0);
     }
 
     #[test]
@@ -2323,6 +2846,7 @@ pub mod tests {
     #[test]
     fn bosses_are_never_pushed() {
         let mut run = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         let from = run.monsters[bi].pos - Vec2::new(10.0, 0.0);
         run.knock_monster(bi, from, 40.0, PUSH_STR);
@@ -2364,26 +2888,423 @@ pub mod tests {
         assert!(run.events.iter().any(|e| matches!(e.0, Ev::Sink { how: 2, .. })));
     }
 
+    /// Hero 0's CON, as the breath reads it.
+    fn con0(run: &Run) -> i32 {
+        run.players[0].sheet.attrs.get(crate::defs::attributes::Attr::Con)
+    }
+
     #[test]
-    fn a_dash_ending_in_deep_water_drowns() {
+    fn a_dash_ending_in_deep_water_starts_the_drowning_state() {
         let (mut run, at) = terrain_run(Tile::DeepWater);
-        // Deep water stops walking...
-        let before = run.players[0].pos();
-        for _ in 0..60 {
-            let seq = run.players[0].ack + 1;
-            run.players[0].inputs.push_back(InputMsg { seq, mx: 1, ..Default::default() });
-            run.step();
-        }
-        assert!(run.players[0].pos().x < at.x - 8.0, "walked into deep water from {before:?}");
-        assert!(run.players[0].sinking.is_none());
-        // ...but not a dash, and where the dash ends counts.
+        run.players[0].mv.dash_t = 0.5; // mid-dash: in the air, no clock
         stand_at(&mut run, at);
-        assert!(matches!(run.players[0].sinking, Some((_, Sink::Drown))));
-        for _ in 0..=(dungeon::DROWN_TIME / DT) as usize {
+        assert_eq!(run.players[0].mv.water_t, 0.0);
+        run.players[0].mv.dash_t = 0.0;
+        stand_at(&mut run, at);
+        assert!(run.players[0].sinking.is_none(), "no instant sinking any more");
+        assert!(run.players[0].stall_water_t > 0.0, "a stalled hero's clock runs apart from the predicted one");
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        for _ in 0..(breath / DT) as usize + 2 {
             run.step();
         }
         assert!(!run.players[0].alive);
         assert!(said(&run, "drowned"));
+        assert!(!run.events.iter().any(|e| matches!(e.0, Ev::Sink { how: 1, .. })), "no sink event for water");
+    }
+
+    #[test]
+    fn a_push_into_deep_water_starts_the_drowning_state() {
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        stand_at(&mut run, at - Vec2::new(32.0, 0.0));
+        let start = run.players[0].pos();
+        run.knock_player(0, start - Vec2::new(10.0, 0.0), 0.0, 36.0, PUSH_STR);
+        for _ in 0..30 {
+            walk(&mut run, 0, None);
+            if run.players[0].mv.water_t > 0.0 {
+                break;
+            }
+        }
+        assert!(run.players[0].mv.water_t > 0.0, "pushed into the water");
+        assert!(run.players[0].sinking.is_none() && run.players[0].alive);
+    }
+
+    #[test]
+    fn a_hero_walks_in_and_drowns_when_breath_runs_out() {
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        stand_at(&mut run, at - Vec2::new(12.0, 0.0)); // clear of the tile's edge (8 px from its centre)
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        let (mut ticks, mut entered) = (0, None);
+        while run.players[0].alive && ticks < 600 {
+            // Walk in, then hold still in the water (an input every tick).
+            let mx = if run.players[0].mv.water_t > 0.0 { 0 } else { 1 };
+            walk(&mut run, mx, None);
+            ticks += 1;
+            if entered.is_none() && dungeon::drowning_tile(run.layout.map.tile_at(run.players[0].pos()), false) {
+                entered = Some(ticks); // the step that carried the centre onto the deep tile
+            }
+            if run.players[0].alive {
+                assert!(run.players[0].sinking.is_none(), "no sinking");
+                assert!(run.players[0].mv.water_t < breath);
+            }
+        }
+        assert!(!run.players[0].alive);
+        assert!(said(&run, "drowned"));
+        let want = (breath / DT).ceil() as i64;
+        let in_water = (ticks - entered.expect("walked in")) as i64;
+        assert!((in_water - want).abs() <= 1, "died {in_water} ticks after entering, breath {want}");
+    }
+
+    /// Ticks in the water at `at` (a held hero with no input queued), then stop.
+    fn soak(run: &mut Run, at: Vec2, secs: f64) {
+        for _ in 0..(secs / DT) as usize {
+            run.players[0].mv.x = at.x;
+            run.players[0].mv.y = at.y;
+            run.step();
+        }
+    }
+
+    #[test]
+    fn a_hero_who_gets_out_lives_and_breath_refills() {
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        let dry = at - Vec2::new(32.0, 0.0);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        soak(&mut run, at, breath - 0.3);
+        assert!(run.players[0].alive && run.players[0].stall_water_t > 0.0);
+        stand_at(&mut run, dry);
+        assert_eq!((run.players[0].mv.water_t, run.players[0].stall_water_t), (0.0, 0.0));
+        soak(&mut run, at, breath - 0.3);
+        assert!(run.players[0].alive, "the breath refilled");
+    }
+
+    /// A lone Elven Ranger (swim and dive) on the deep tile `terrain_run` lays two tiles from its spawn, already in the water.
+    fn ranger_in_deep_water() -> (Run, Vec2) {
+        let mut run = test_run(&[ClassId::ElvenRanger], BossId::Lich);
+        run.monsters.retain(|m| m.is_boss);
+        let (tx, ty) = dungeon::Map::tile_of(run.layout.player_spawns[0]);
+        run.layout.map.set(tx + 2, ty, Tile::DeepWater);
+        let at = dungeon::Map::center_of(tx + 2, ty);
+        stand_at(&mut run, at);
+        walk(&mut run, 0, None);
+        assert!(run.players[0].mv.water_t > 0.0 && run.players[0].alive);
+        (run, at)
+    }
+
+    fn press_dive(run: &mut Run) {
+        let seq = run.players[0].ack + 1;
+        run.players[0].inputs.push_back(InputMsg { seq, dive: true, ..Default::default() });
+        run.step();
+    }
+
+    #[test]
+    fn a_diving_ranger_is_out_of_reach_and_a_surface_one_is_not() {
+        use crate::run::effects::Creature;
+        let (mut run, _) = ranger_in_deep_water();
+        assert!(!run.under(Creature::Player(0)), "swimming at the surface");
+        press_dive(&mut run);
+        assert!(run.players[0].mv.diving && run.under(Creature::Player(0)), "head under");
+        press_dive(&mut run);
+        assert!(!run.players[0].mv.diving && !run.under(Creature::Player(0)), "up again");
+        // A non-swimmer's head goes under by time alone.
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        stand_at(&mut run, at);
+        assert!(!run.under(Creature::Player(0)));
+        soak(&mut run, at, dungeon::HEAD_UNDER + 0.1);
+        assert!(run.under(Creature::Player(0)));
+    }
+
+    /// A closed chest at `pos`; its id.
+    fn closed_chest(run: &mut Run, pos: Vec2) -> u32 {
+        run.spawn_object(EntityKind::Chest, pos, objects::ObjState::Chest { opened: None })
+    }
+
+    #[test]
+    fn a_diver_does_not_reach_a_land_chest() {
+        let (mut run, at) = ranger_in_deep_water();
+        let id = closed_chest(&mut run, at - Vec2::new(12.0, 0.0)); // on the shore tile, a flat gap of 1
+        press_dive(&mut run);
+        assert!(run.under(effects::Creature::Player(0)));
+        press_e(&mut run, 0);
+        assert!(!chest_open(&run, id), "the diver is 16 px below it");
+        // Control: the same chest and gap opens for a hero on land.
+        let mut land = test_run(&[ClassId::ElvenRanger], BossId::Lich);
+        land.monsters.retain(|m| m.is_boss);
+        let pos = land.players[0].pos() + Vec2::new(12.0, 0.0);
+        let id = closed_chest(&mut land, pos);
+        press_e(&mut land, 0);
+        assert!(chest_open(&land, id));
+    }
+
+    #[test]
+    fn a_surface_swimmer_does_not_reach_a_sunken_chest_but_a_diver_does() {
+        let (mut run, at) = ranger_in_deep_water();
+        let id = closed_chest(&mut run, at);
+        assert!(run.object_under_water(run.objects.len() - 1));
+        press_e(&mut run, 0);
+        assert!(!chest_open(&run, id), "a swimmer at the surface cannot even press E");
+        run.players[0].mv.diving = false;
+        assert!(!crate::defs::objects::in_use_reach(0.0, run.object_height(run.objects.len() - 1) - run.creature_height(effects::Creature::Player(0))));
+        press_dive(&mut run);
+        assert!(run.under(effects::Creature::Player(0)));
+        press_e(&mut run, 0);
+        assert!(chest_open(&run, id), "the diver opens it");
+    }
+
+    #[test]
+    fn a_diver_does_not_wake_a_teammate_on_the_shore() {
+        let mut run = test_run(&[ClassId::ElvenRanger, ClassId::Paladin], BossId::Lich);
+        run.monsters.retain(|m| m.is_boss);
+        let (tx, ty) = dungeon::Map::tile_of(run.layout.player_spawns[0]);
+        run.layout.map.set(tx + 2, ty, Tile::DeepWater);
+        let at = dungeon::Map::center_of(tx + 2, ty);
+        run.players[0].mv.x = at.x;
+        run.players[0].mv.y = at.y;
+        run.players[1].mv.x = at.x - 12.0;
+        run.players[1].mv.y = at.y;
+        run.apply_effect(effects::Creature::Player(1), crate::defs::effects::EffectKind::Sleep, None);
+        run.step();
+        press_dive(&mut run);
+        assert!(run.under(effects::Creature::Player(0)));
+        press_e(&mut run, 0);
+        assert!(run.has_effect(effects::Creature::Player(1), crate::defs::effects::EffectKind::Sleep), "still asleep");
+        press_dive(&mut run); // up again: a swimmer's E input is ignored, so use the object step directly
+        objects::use_object(&mut run, 0);
+        assert!(!run.has_effect(effects::Creature::Player(1), crate::defs::effects::EffectKind::Sleep), "control: from the surface it is in reach");
+    }
+
+    fn hiding_mimic(run: &mut Run, pos: Vec2) -> usize {
+        let id = run.spawn_enemy(EnemyType::Mimic, pos, None);
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].hiding = true;
+        mi
+    }
+
+    #[test]
+    fn a_mimic_wakes_at_a_chests_e_reach() {
+        let mut run = test_run(&[ClassId::Paladin], BossId::Lich);
+        run.monsters.retain(|m| m.is_boss);
+        let at = run.players[0].pos();
+        let reach = crate::defs::classes::PLAYER_RADIUS + crate::defs::enemies::def(EnemyType::Mimic).radius;
+        let far = hiding_mimic(&mut run, at + Vec2::new(reach + crate::defs::objects::USE_REACH + 1.0, 0.0));
+        let near = hiding_mimic(&mut run, at - Vec2::new(reach + crate::defs::objects::USE_REACH - 0.5, 0.0));
+        run.step();
+        assert!(run.monsters[far].hiding && !run.monsters[near].hiding);
+    }
+
+    #[test]
+    fn a_diver_below_does_not_wake_a_mimic() {
+        let (mut run, at) = ranger_in_deep_water();
+        press_dive(&mut run);
+        let pos = at - Vec2::new(12.0, 0.0);
+        let mi = hiding_mimic(&mut run, pos);
+        run.step();
+        assert!(run.monsters[mi].hiding, "the diver is below its reach");
+        press_dive(&mut run); // up again
+        run.step();
+        assert!(!run.monsters[mi].hiding, "control: at the surface it wakes");
+    }
+
+    #[test]
+    fn a_stunned_ranger_cannot_dive() {
+        let (mut run, _) = ranger_in_deep_water();
+        run.players[0].effects.add(crate::defs::effects::EffectKind::Petrified, 4.0);
+        press_dive(&mut run);
+        assert!(!run.players[0].mv.diving);
+    }
+
+    #[test]
+    fn a_stalled_diver_surfaces_and_never_drowns() {
+        let (mut run, at) = ranger_in_deep_water();
+        press_dive(&mut run);
+        assert!(run.players[0].mv.diving);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        soak(&mut run, at, breath + 1.0); // no inputs for longer than the breath
+        let p = &run.players[0];
+        assert!(p.alive && p.sinking.is_none(), "never drowns");
+        assert!(!p.mv.diving, "came up on its own");
+        soak(&mut run, at, breath + 1.0);
+        assert!(run.players[0].alive, "and stays up");
+    }
+
+    #[test]
+    fn a_ranger_never_drowns_at_the_surface() {
+        let (mut run, at) = ranger_in_deep_water();
+        for _ in 0..(10.0 / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        soak(&mut run, at, 10.0);
+        let p = &run.players[0];
+        assert!(p.alive && !p.mv.diving && p.mv.breath_t == 0.0 && p.stall_water_t == 0.0);
+        assert!(p.mv.water_t > 10.0, "still in the water: {}", p.mv.water_t);
+    }
+
+    #[test]
+    fn a_sleeping_ranger_sinks_and_drowns() {
+        use crate::run::effects::Creature;
+        let (mut run, _) = ranger_in_deep_water();
+        for _ in 0..(2.0 / DT) as usize {
+            walk(&mut run, 0, None); // past HEAD_UNDER at the surface
+        }
+        run.players[0].effects.add(crate::defs::effects::EffectKind::Sleep, 20.0);
+        walk(&mut run, 0, None);
+        assert!(run.under(Creature::Player(0)), "held still: under at once");
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        for _ in 0..((breath + 0.5) / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        assert!(!run.players[0].alive || run.players[0].sinking.is_some(), "drowned asleep");
+    }
+
+    #[test]
+    fn a_short_freeze_does_not_drown_a_ranger() {
+        use crate::run::effects::Creature;
+        let (mut run, _) = ranger_in_deep_water();
+        for _ in 0..(2.0 / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        run.players[0].effects.add(crate::defs::effects::EffectKind::Frozen, 1.0);
+        for _ in 0..(1.5 / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        let p = &run.players[0];
+        assert!(p.alive && p.sinking.is_none() && !run.under(Creature::Player(0)), "thawed and swimming again");
+        assert!(p.mv.breath_t < dungeon::breath(con0(&run), p.sheet.traits));
+    }
+
+    #[test]
+    fn roots_sink_a_swimmer_and_a_slow_does_not() {
+        use crate::defs::effects::EffectKind;
+        use crate::run::effects::Creature;
+        let (mut run, _) = ranger_in_deep_water();
+        for _ in 0..(2.0 / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        run.players[0].effects.add(EffectKind::Slowed, 5.0);
+        walk(&mut run, 0, None);
+        assert!(!run.under(Creature::Player(0)), "slowed, it still swims");
+        run.players[0].effects.add(EffectKind::Entangled, 5.0);
+        walk(&mut run, 0, None);
+        assert!(run.under(Creature::Player(0)), "rooted: no move, no swim");
+    }
+
+    #[test]
+    fn a_sleeping_swimming_monster_drowns() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 40, 3);
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].traits.swim = true;
+        run.monsters[mi].mover = Mover::of_creature(run.monsters[mi].traits, false);
+        run.monsters[mi].water_t = DT;
+        run.monsters[mi].effects.add(crate::defs::effects::EffectKind::Sleep, 20.0);
+        for _ in 0..(10.0 / DT) as usize {
+            run.step();
+        }
+        assert!(run.monster_idx(id).is_none_or(|i| !run.monsters[i].alive), "drowned in its sleep");
+    }
+
+    #[test]
+    fn breath_scales_with_con() {
+        assert!((dungeon::breath(10, Default::default()) - 2.2).abs() < 1e-9);
+        assert!(dungeon::breath(14, Default::default()) > 2.2);
+        assert!((dungeon::breath(-100, Default::default()) - 2.2 * 0.1).abs() < 1e-9);
+        assert_eq!(dungeon::breath(3, crate::defs::races::Traits { breathless: true, ..Default::default() }), f64::INFINITY);
+        assert_eq!(dungeon::breath(3, crate::defs::races::Traits { water_breathing: true, ..Default::default() }), f64::INFINITY);
+    }
+
+    #[test]
+    fn no_abilities_in_deep_water() {
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        stand_at(&mut run, at);
+        walk(&mut run, 0, None);
+        assert!(run.players[0].mv.water_t > 0.0);
+        let at_pos = run.players[0].pos();
+        let seq = run.players[0].ack + 1;
+        run.players[0].inputs.push_back(InputMsg { seq, primary: Some(1), secondary: Some(2), act: true, ..Default::default() });
+        run.step();
+        let p = &run.players[0];
+        assert_eq!((p.cd1, p.cd2), (0.0, 0.0), "nothing fired");
+        assert!(run.projectiles.is_empty() && run.hazards.is_empty());
+        assert!(!run.events.iter().any(|e| matches!(e.0, Ev::Msg { .. })), "act used no object");
+        assert!(p.alive && p.pos() == at_pos);
+    }
+
+    /// The input that enters the water still acts, as on the client (`mayAct` reads `waterT` before the step);
+    /// the next one does not.
+    #[test]
+    fn the_input_that_starts_on_deep_water_still_fires_the_next_does_not() {
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        run.players[0].mv.x = at.x;
+        run.players[0].mv.y = at.y; // on the deep tile, water_t still 0 (just walked in)
+        walk(&mut run, 0, Some(1));
+        assert!(run.players[0].cd1 > 0.0, "fired on the entry input");
+        assert!(run.players[0].mv.water_t > 0.0);
+        run.players[0].cd1 = 0.0;
+        walk(&mut run, 0, Some(1));
+        assert_eq!(run.players[0].cd1, 0.0, "ignored while swimming");
+    }
+
+    #[test]
+    fn a_stalled_hero_still_drowns() {
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        let mut n = 0;
+        while run.players[0].alive && n < 600 {
+            run.players[0].mv.x = at.x;
+            run.players[0].mv.y = at.y;
+            run.step();
+            n += 1;
+        }
+        assert!(!run.players[0].alive);
+        assert!((n as i64 - (breath / DT).ceil() as i64).abs() <= 1, "died after {n} ticks");
+    }
+
+    #[test]
+    fn con_drain_shortens_breath_at_once() {
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        let before = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        soak(&mut run, at, before - 0.5);
+        assert!(run.players[0].alive);
+        run.players[0].sheet.attrs.add(crate::defs::attributes::Attr::Con, -6);
+        assert!(dungeon::breath(con0(&run), run.players[0].sheet.traits) < before - 0.5);
+        soak(&mut run, at, 0.1);
+        assert!(!run.players[0].alive, "the drained CON drowns the hero now");
+    }
+
+    #[test]
+    fn immortal_climbs_out_at_the_end_of_breath() {
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        run.debug = true;
+        run.set_debug(0, true);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        let rescue = (breath / DT).ceil() as usize + 1;
+        for _ in 0..rescue {
+            soak(&mut run, at, DT);
+            if run.events.iter().any(|e| matches!(e.0, Ev::Sink { how: 2, .. })) {
+                break;
+            }
+        }
+        let p = &run.players[0];
+        assert!(p.alive, "no death");
+        assert!(run.events.iter().any(|e| matches!(e.0, Ev::Sink { how: 2, .. })), "rescued");
+        assert_eq!(p.pos(), p.last_safe, "back on safe ground");
+        assert_eq!(p.mv.water_t, 0.0);
+        assert!(!said(&run, "drowned"));
+    }
+
+    #[test]
+    fn a_dash_out_of_deep_water() {
+        let (mut run, at) = terrain_run(Tile::DeepWater);
+        let breath = dungeon::breath(con0(&run), run.players[0].sheet.traits);
+        soak(&mut run, at, breath - 0.3);
+        let p = &mut run.players[0];
+        p.mv.dash_t = 0.3;
+        p.mv.dash_dx = -1.0;
+        walk(&mut run, 0, None); // the dash moves with each input
+        assert_eq!(run.players[0].mv.water_t, 0.0, "in the air: the clock is off");
+        assert!(dungeon::drowning_tile(run.layout.map.tile_at(run.players[0].pos()), false), "still over deep water");
+        for _ in 0..(1.0 / DT) as usize {
+            walk(&mut run, 0, None);
+        }
+        assert!(run.players[0].alive);
+        assert_eq!(run.players[0].mv.water_t, 0.0);
     }
 
     /// One input per step, as a connected client sends them.
@@ -2494,17 +3415,21 @@ pub mod tests {
 
     #[test]
     fn only_demons_are_lava_walkers() {
-        let demon = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        let mut demon = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut demon);
         let boss = demon.monsters.iter().find(|m| m.is_boss).unwrap();
         assert_eq!(boss.mover, Mover::Demon);
         assert!(demon.monsters.iter().filter(|m| m.etype == Some(EnemyType::Imp)).all(|m| m.mover == Mover::Demon));
-        let lich = test_run(&[ClassId::Paladin], BossId::Lich);
-        assert!(lich.monsters.iter().filter(|m| m.etype != Some(EnemyType::Ghost)).all(|m| m.mover == Mover::Enemy));
+        let mut lich = test_run(&[ClassId::Paladin], BossId::Lich);
+        crate::run::levels::boss::start(&mut lich);
+        // The undead wade (Breathless) and the rest walk as enemies: lava stops both.
+        assert!(lich.monsters.iter().filter(|m| m.etype != Some(EnemyType::Ghost)).all(|m| matches!(m.mover, Mover::Enemy | Mover::Breathless) && dungeon::Map::terrain_blocks(Tile::Lava as u8, m.mover)));
     }
 
     #[test]
     fn the_ice_demon_walks_through_lava() {
         let mut run = test_run(&[ClassId::Paladin], BossId::IceDemon);
+        crate::run::levels::boss::start(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         assert_eq!(run.monsters[bi].mover, Mover::Demon);
         let (tx, ty) = dungeon::Map::tile_of(run.monsters[bi].pos);

@@ -437,7 +437,8 @@ impl Run {
             Creature::Monster(i) => self.monsters.get(i).map(|m| (m.pos, m.alive && m.sinking.is_none())),
         }
         .unwrap_or((Vec2::new(0.0, 0.0), false));
-        if !ok {
+        // Head under water: out of reach of every effect, like a creature that is gone.
+        if !ok || self.under(c) {
             return Err((EffectOutcome::NotThere, d));
         }
         let cancelled: Vec<EffectKind> = def(kind).cancels.iter().copied().filter(|&k| self.has_present(c, k)).collect();
@@ -553,6 +554,9 @@ impl Run {
 
     /// A monster starts a wind-up (an attack): it ends its Invisible.
     pub fn start_windup(&mut self, mi: usize, w: super::entities::Windup) {
+        if self.monsters[mi].water_t > 0.0 {
+            return; // nothing winds up in deep water
+        }
         self.act(Creature::Monster(mi));
         self.monsters[mi].ai.windup = Some(w);
     }
@@ -690,12 +694,13 @@ impl Run {
                 p.res = sheet.res;
                 p.max_hp = sheet.max_hp;
                 p.hp = p.hp.min(p.max_hp);
+                p.sheet_dirty = true;
                 let old = std::mem::replace(&mut p.sheet, sheet);
                 let sheet = &p.sheet;
-                let changed = (old.speed, &old.primary, &old.secondary, &old.fallback, old.disabled) != (sheet.speed, &sheet.primary, &sheet.secondary, &sheet.fallback, sheet.disabled);
+                let changed = (old.speed, &old.primary, &old.secondary, &old.fallback, &old.disabled) != (sheet.speed, &sheet.primary, &sheet.secondary, &sheet.fallback, &sheet.disabled);
                 let new_attrs = sheet.attrs;
                 if changed {
-                    let msg = crate::protocol::ServerMsg::HeroChanged { speed: sheet.speed, abilities: [sheet.primary.clone(), sheet.secondary.clone()], fallback: sheet.fallback.clone(), disabled: sheet.disabled };
+                    let msg = crate::protocol::ServerMsg::HeroChanged { speed: sheet.speed, abilities: [sheet.primary.clone(), sheet.secondary.clone()], fallback: sheet.fallback.clone(), disabled: sheet.disabled.clone() };
                     self.send(&self.players[i], &msg);
                 }
                 Attr::ALL.into_iter().map(|a| (a, old.attrs.get(a), new_attrs.get(a))).collect()
@@ -780,15 +785,16 @@ impl Run {
     /// E next to a teammate with a `wakes_on_use` effect (asleep) ends those
     /// effects. True when someone was woken; waking beats using an object.
     pub fn wake_teammate(&mut self, pi: usize) -> bool {
-        use crate::defs::{classes::PLAYER_RADIUS, objects::USE_REACH};
+        use crate::defs::{classes::PLAYER_RADIUS, objects::in_use_reach};
         let at = self.players[pi].pos();
+        let h = self.creature_height(Creature::Player(pi));
         let near = self
             .players
             .iter()
             .enumerate()
             .filter(|&(qi, q)| qi != pi && q.alive && q.effects.present_kinds().into_iter().any(|k| def(k).wakes_on_use))
             .map(|(qi, q)| (qi, q.pos().dist(at) - 2.0 * PLAYER_RADIUS))
-            .filter(|&(_, gap)| gap <= USE_REACH)
+            .filter(|&(qi, gap)| in_use_reach(gap, self.creature_height(Creature::Player(qi)) - h))
             .min_by(|a, b| a.1.total_cmp(&b.1));
         let Some((qi, _)) = near else { return false };
         for k in self.players[qi].effects.present_kinds().into_iter().filter(|&k| def(k).wakes_on_use) {
@@ -923,6 +929,7 @@ mod tests {
         assert!(!run.has_effect(c, EffectKind::Invisible));
         // A hit the shielded boss absorbs.
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         run.monsters[bi].effects.add(EffectKind::Invisible, 30.0);
         assert!(!run.hurt_monster(bi, Damage::physical(100.0), false, Some(0)), "the shield absorbs it");
@@ -1055,6 +1062,7 @@ mod tests {
             (BossId::FireDemon, None, Some(3.0), Some(3.0)),
         ] {
             let mut run = test_run(&[ClassId::Wizard], b);
+            crate::run::levels::boss::start(&mut run);
             let c = Creature::Monster(boss(&run));
             for (k, want) in [(EffectKind::Sleep, sleep), (EffectKind::Blind, blind), (EffectKind::Petrified, petrify)] {
                 run.apply_effect(c, k, Some(3.0));
@@ -1093,6 +1101,7 @@ mod tests {
     fn boss_charm_resistances_follow_the_table() {
         for (b, want) in [(BossId::Lich, None), (BossId::Dragon, Some(1.5)), (BossId::FireDemon, Some(1.5))] {
             let mut run = test_run(&[ClassId::Wizard], b);
+            crate::run::levels::boss::start(&mut run);
             run.apply_effect(Creature::Monster(boss(&run)), EffectKind::Charmed, Some(3.0));
             let got = run.monsters[boss(&run)].effects.list().iter().find(|a| a.kind == EffectKind::Charmed).map(|a| a.left);
             assert_eq!(got, want, "{b:?}");
@@ -1133,7 +1142,7 @@ mod tests {
 
     fn walk(run: &mut crate::run::Run, mx: i8) {
         let seq = run.players[0].ack + 1;
-        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx, my: 0, aim: 1.0, aim_dist: 30.0, primary: None, secondary: None, view_lag: 0, rtt: 0, act: false });
+        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx, my: 0, aim: 1.0, aim_dist: 30.0, primary: None, secondary: None, view_lag: 0, rtt: 0, act: false, dive: false });
         run.step();
     }
 
@@ -1177,7 +1186,7 @@ mod tests {
         }
         let aim = run.players[0].aim;
         let seq = run.players[0].ack + 1;
-        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx: 1, my: 0, aim: aim as f32 + 1.0, aim_dist: 30.0, primary: Some(1), secondary: Some(2), view_lag: 0, rtt: 0, act: true });
+        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx: 1, my: 0, aim: aim as f32 + 1.0, aim_dist: 30.0, primary: Some(1), secondary: Some(2), view_lag: 0, rtt: 0, act: true, dive: false });
         run.step();
         let p = &run.players[0];
         assert_eq!((p.cd1, p.cd2, p.mv.dash_t), (0.0, 0.0, 0.0), "no abilities");
@@ -1312,7 +1321,7 @@ mod tests {
 
     #[test]
     fn an_on_hit_effect_always_lands() {
-        use rand::RngCore;
+        use rand::Rng;
         let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
         let mut twin = run.rng.clone();
         for _ in 0..20 {
@@ -1452,7 +1461,7 @@ mod tests {
         let mut run = pair(4.0);
         run.apply_effect(Creature::Player(0), EffectKind::Sleep, None);
         let seq = run.players[0].ack + 1;
-        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx: 0, my: 0, aim: 0.0, aim_dist: 0.0, primary: None, secondary: None, view_lag: 0, rtt: 0, act: true });
+        run.players[0].inputs.push_back(crate::protocol::InputMsg { seq, mx: 0, my: 0, aim: 0.0, aim_dist: 0.0, primary: None, secondary: None, view_lag: 0, rtt: 0, act: true, dive: false });
         run.step();
         assert!(run.has_effect(Creature::Player(1), EffectKind::Sleep));
     }
@@ -1735,6 +1744,7 @@ mod tests {
     #[test]
     fn dragon_haste_is_halved() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         let c = Creature::Monster(boss(&run));
         assert!(run.apply(c, Apply { power: Some(0), magical: true, ..Apply::plain(EffectKind::Accelerated, None) }));
         assert_eq!(left_of(&run, c, EffectKind::Accelerated), Some(crate::defs::effects::def(EffectKind::Accelerated).duration * 0.5));
@@ -1743,6 +1753,7 @@ mod tests {
     #[test]
     fn buffs_are_never_shortened() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss(&run);
         assert_eq!(run.monsters[bi].attrs.get(crate::defs::attributes::Attr::Wil), 18);
         assert!(run.apply(Creature::Monster(bi), Apply { power: Some(0), magical: true, ..Apply::plain(EffectKind::Accelerated, None) }));
@@ -1754,6 +1765,7 @@ mod tests {
         use crate::defs::damage::kind_split;
         use crate::defs::kinds::EntityKind;
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss(&run);
         assert!(!run.hurt_monster(bi, Damage::new(10.0, kind_split(EntityKind::Fireball)), false, Some(0)), "disciples alive: refused");
         assert!(!run.has_effect(Creature::Monster(bi), EffectKind::Burning));
@@ -2320,6 +2332,7 @@ mod tests {
         use crate::defs::enemies::EnemyType;
         use crate::sheet::{monster_numbers, WolfMods};
         let mut run = test_run(&[ClassId::ElvenRanger], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut run);
         let at = run.players[0].pos();
         for t in EnemyType::ALL {
             run.spawn_enemy(t, at, None);

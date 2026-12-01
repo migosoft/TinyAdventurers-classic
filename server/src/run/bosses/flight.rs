@@ -10,7 +10,7 @@ use crate::defs::abilities::AbilityId;
 use crate::defs::kinds::Anim;
 use crate::run::abilities::monster_use;
 use crate::run::Run;
-use rand::Rng;
+use rand::RngExt;
 
 /// The seconds of each phase and the wait between flights.
 #[derive(Clone, Copy)]
@@ -180,7 +180,7 @@ impl Flight {
                     self.skip.clear();
                     self.prev = None;
                     self.phase = Phase::Ground;
-                    self.t = run.rng.gen_range(self.times.every.0..self.times.every.1);
+                    self.t = run.rng.random_range(self.times.every.0..self.times.every.1);
                     set_anim(run, bi, Anim::Idle);
                 }
                 true
@@ -203,8 +203,8 @@ mod tests {
 
     fn dragon_run() -> (Run, usize) {
         let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
-        run.monsters[bi].dormant = false;
         run.monsters[bi].aim = 0.0;
         let at = run.monsters[bi].pos;
         run.players[0].mv.x = at.x + 20.0;

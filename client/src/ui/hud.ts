@@ -1,5 +1,4 @@
 import { ABILITIES, EFFECT, EFFECTS, FLAG } from '../generated/defs';
-import type { Attr } from '../generated/Attr';
 import type { BossId } from '../generated/BossId';
 import type { LevelId } from '../generated/LevelId';
 import type { PlayerStats } from '../generated/PlayerStats';
@@ -12,10 +11,17 @@ import type { ItemId } from '../generated/ItemId';
 import type { NodeId } from '../generated/NodeId';
 import { CooldownTracker } from './cooldown';
 import { endText } from './endText';
-import { BOSS_TEXT, className, needsText } from './text';
+import { BOSS_TEXT, className, effectRows, esc, type EffectRow } from './text';
 import { DRAIN_TEXT, effectIconSvg } from './effectIcons';
 import { SettingsView, type Choice, type Toggle } from './settings';
+import { DEBUG_PATHS } from '../game/debugPaths';
+import { canBeRevived, ritualCaster, ritualMs, secondsLeft, windowMs } from '../game/revive';
 import { CharmView, charmLeft } from './charmView';
+import { TalkBox } from './talkBox';
+import type { ClientMsg } from '../generated/ClientMsg';
+import type { Atlas } from './atlas';
+import { bagIconSvg } from './icons';
+import { RunWindow } from './runWindow';
 
 export interface FrameStats {
   fps: number;
@@ -50,6 +56,9 @@ export interface FrameStats {
   darkvision: number;
   /** Whether the hero has a living wolf; null when the secondary is not Summon Wolf. */
   wolf: boolean | null;
+  /** Seconds of breath the predicted hero has used up (0: not alive or breathing freely) and the hero's breath length (s), for the breath bar. */
+  breathT?: number;
+  breath?: number;
 }
 
 /** The 3D view's backend and its scene pass, for the F3 panel (#314). */
@@ -88,6 +97,15 @@ export function statsText(f: FrameStats): string {
   );
 }
 
+/** The breath bar's fill (0 to 1) after `breathT` seconds of a `breath` long; null (bar hidden) while none is used up or with no finite breath. */
+export function breathShare(breathT: number, breath: number): number | null {
+  if (!(breathT > 0) || !(breath > 0) || !Number.isFinite(breath)) return null;
+  return Math.max(0, 1 - breathT / breath);
+}
+
+/** Below this share of the breath the bar turns to its warning pulse. */
+const BREATH_LOW = 0.3;
+
 /** The secondary slot's name: the ranger's reads by whether the wolf lives. */
 export function secondaryLabel(wolf: boolean | null, base: string): string {
   return wolf === null ? base : wolf ? 'Heal Wolf' : 'Summon Wolf';
@@ -97,6 +115,7 @@ export function secondaryLabel(wolf: boolean | null, base: string): string {
 export const HELP_KEYS: [keys: string[], label: string][] = [
   [['WASD'], 'move'],
   [['LMB', 'RMB'], 'attack'],
+  [['I'], 'inventory'],
   [['L'], 'log'],
   [['Esc'], 'menu'],
   [['F3'], 'stats'],
@@ -113,12 +132,6 @@ export const DEBUG_KEYS: [key: string, label: string][] = [
   ['F9', 'immortal on/off'],
 ];
 
-/** The debug paths and the colours the badge lists them in. */
-const DEBUG_PATHS: [colour: string, label: string][] = [
-  ['#ffe040', 'path to the boss'],
-  ['#40a0ff', 'path to the ogre'],
-  ['#40e070', 'path to the cove'],
-];
 
 /** The debug badge: the immortality state, then one row per debug key and per path colour. */
 export function debugBadgeHtml(immortal: boolean): string {
@@ -149,6 +162,8 @@ export class Hud {
   private hp = el('div', 'hp-bar');
   private hpFill = el('div', 'fill');
   private hpText = el('span');
+  private breathFill = el('div', 'fill');
+  private breathBar = el('div', 'breath-bar hidden');
   private fx = el('div', 'effects');
   private rows = new Map<number, HTMLElement>(); // party row per hero entity, filled in startRun
   private bossKey = ''; // kind and immunity of the boss box as built; '' = not built
@@ -177,6 +192,11 @@ export class Hud {
   /** The ability id in each slot, so a running cooldown survives a HeroChanged that did not change it. */
   private slotIds: (string | null)[] = [null, null];
   private debugT = 0;
+  /** Where the talk box's messages go; the run session sets it (the HUD has no connection of its own). */
+  send: (m: ClientMsg) => void = () => {};
+  readonly talk = new TalkBox((m) => this.send(m));
+  /** The inventory and character window (I); the session feeds it. */
+  readonly window: RunWindow;
   menuOpen = false;
   private toggles: Toggle[] = [];
   private choices: Choice[] = [];
@@ -188,7 +208,9 @@ export class Hud {
     host: HTMLElement,
     private onLeave: () => void,
     private onBack: () => void,
+    atlas: Atlas,
   ) {
+    this.window = new RunWindow(atlas, (m) => this.send(m));
     const bottom = el('div', 'bottom');
     this.hp.append(this.hpFill, this.hpText);
     const abil = el('div', 'abilities');
@@ -199,8 +221,12 @@ export class Hud {
       abil.append(s);
     }
     const hpCol = el('div', 'hp-col');
-    hpCol.append(this.statusHint, this.hp, this.fx);
-    bottom.append(hpCol, this.coins, abil);
+    this.breathBar.append(this.breathFill);
+    hpCol.append(this.statusHint, this.hp, this.breathBar, this.fx);
+    const bag = el('button', 'bag-btn', `${bagIconSvg(22)}<kbd>I</kbd>`);
+    bag.title = 'Inventory (I)';
+    bag.onclick = () => this.toggleWindow();
+    bottom.append(hpCol, this.coins, bag, abil);
     this.menu.append(el('div', 'title', 'Paused'), el('p', '', 'The dungeon keeps going while this is open.'));
     const leave = el('button', 'danger', 'Leave dungeon');
     leave.onclick = () => {
@@ -215,7 +241,7 @@ export class Hud {
     this.menu.append(resume, settings, leave);
     this.buildView();
     this.charm = new CharmView(this.root);
-    this.root.append(this.party, this.boss, this.msgs, this.banner, bottom, this.debug, this.debugBadge, this.menu, this.end);
+    this.root.append(this.window.el, this.party, this.boss, this.msgs, this.banner, this.talk.el, bottom, this.debug, this.debugBadge, this.menu, this.end);
     this.helpEl = el('div', 'help', helpHtml());
     this.root.append(this.helpEl);
     host.append(this.root);
@@ -257,7 +283,15 @@ export class Hud {
     } else if (this.menu.contains(document.activeElement)) this.settingsBtn.focus(); // Back: return to the item that opened it
   }
 
+  get windowOpen(): boolean {
+    return this.window.open;
+  }
+  toggleWindow(): void {
+    this.window.toggle();
+  }
+
   startRun(info: RunStartInfo): void {
+    this.window.reset();
     if (this.menuOpen) this.toggleMenu(); // a menu left open by the last run would block attacks
     this.root.classList.remove('hidden');
     this.end.classList.add('hidden');
@@ -284,6 +318,8 @@ export class Hud {
     });
     this.party.innerHTML = '';
     this.rows.clear();
+    this.talk.show(null);
+    this.talk.setParty(info.you, new Map(info.players.map((p) => [p.ent, p.class.toLowerCase()])));
     for (const p of info.players) {
       const row = el('div', `member c-${p.class.toLowerCase()}`);
       row.dataset.ent = String(p.ent);
@@ -294,7 +330,7 @@ export class Hud {
         you.textContent = ' (you)';
         pname.append(you);
       }
-      row.append(pname, el('div', 'mini'), el('div', 'pfx'));
+      row.append(pname, el('span', 'pwait'), el('div', 'mini'), el('div', 'pfx'));
       row.querySelector('.mini')!.append(el('div', 'fill'));
       this.party.append(row);
       this.rows.set(p.ent, row);
@@ -316,6 +352,7 @@ export class Hud {
 
   hide(): void {
     this.root.classList.add('hidden');
+    this.talk.show(null);
   }
 
   snapshot(s: Snapshot, info: RunStartInfo): void {
@@ -324,6 +361,8 @@ export class Hud {
     this.hpText.textContent = `${Math.ceil(s.me.hp)} / ${Math.round(s.me.max_hp)}`;
     this.hp.classList.toggle('low', pct < 0.3);
     this.showEffects(s.me.effects, s.me.paused_items, s.me.paused_nodes);
+    this.window.setAlive(s.me.alive && s.me.spectating == null);
+    this.window.effects(s.me);
     // Shown only while the charm is on the hero (a paused charm shows nothing).
     const by = s.me.charmed_by ?? null;
     this.charm.update(by, charmLeft(s.me.effects));
@@ -337,6 +376,10 @@ export class Hud {
       if (!row) continue;
       const dead = (e[8] & FLAG.DEAD) !== 0;
       row.classList.toggle('dead', dead);
+      // A fallen hero's seconds (#221): the window left, or the ritual that runs over it.
+      const wait = row.querySelector<HTMLElement>('.pwait')!;
+      const text = !dead ? '' : ritualMs(e[9]) > 0 ? `being revived ${secondsLeft(ritualMs(e[9]))} s` : windowMs(e[9]) > 0 ? `${secondsLeft(windowMs(e[9]))} s` : '';
+      if (wait.textContent !== text) wait.textContent = text;
       (row.querySelector('.mini .fill') as HTMLElement).style.width = `${dead ? 0 : (e[4] / 255) * 100}%`;
       // Charmed: the name turns pink with a heart (the heart is the effect icon, as over the head and in the slots).
       const charmed = (e[10] & (1 << EFFECT.Charmed)) !== 0;
@@ -352,7 +395,7 @@ export class Hud {
         pfx.innerHTML = Object.keys(EFFECTS)
           .map(Number)
           .filter((id) => (e[10] & (1 << id)) !== 0)
-          .map((id) => `<span class="fx ${EFFECTS[id].positive ? 'pos' : 'neg'}">${effectIconSvg(id, 11)}</span>`)
+          .map((id) => `<span class="fx ${EFFECTS[id].positive ? 'pos' : 'neg'}" title="${EFFECT_NAME[id]}">${effectIconSvg(id, 11)}</span>`)
           .join('');
       }
     }
@@ -370,17 +413,28 @@ export class Hud {
     if (!s.me.alive) {
       const watched = info.players.find((p) => p.ent === s.me.spectating)?.name;
       this.banner.classList.remove('hidden');
-      this.banner.textContent = watched ? `You are dead — watching ${watched} (Q / E)` : 'You are dead';
-    }
+      const dead = watched ? `You are dead — watching ${watched} (Q / E)` : 'You are dead';
+      // The second line (#221): a ritual over the body, else the window while a hero with the ritual lives.
+      const own = s.ents.find((e) => e[0] === info.you);
+      const ritual = own ? ritualMs(own[9]) : 0;
+      let line = '';
+      if (ritual > 0) line = `${ritualCaster(info, s.ents, info.you) ?? 'A Paladin'} is reviving you: ${secondsLeft(ritual)} s`;
+      else if (own && canBeRevived(info, s.ents, info.you)) line = `A Paladin can revive you: ${secondsLeft(windowMs(own[9]))} s`;
+      this.banner.replaceChildren(dead, ...(line ? [el('br'), line] : []));
+    } else this.banner.classList.add('hidden');
   }
 
   /** Own effect icons and paused-source chips; the DOM is rebuilt only when the markup would change. */
   private showEffects(list: Snapshot['me']['effects'], items: ItemId[], nodes: NodeId[]): void {
     const rows = effectRows(list);
-    const key = `${rows.map((r) => r.join(':')).join(',')}|${items.join(',')}|${nodes.join(',')}`;
-    if (key === this.fxKey) return;
-    this.fxKey = key;
-    this.fx.innerHTML = effectsRowHtml(rows, items, nodes);
+    // The seconds are left out of the key and set in place: rebuilding the chips every second would cancel a hover's tooltip (#201).
+    const key = `${rows.map(([k, , amount, paused]) => `${k}:${amount}:${paused}`).join(',')}|${items.join(',')}|${nodes.join(',')}`;
+    if (key !== this.fxKey) {
+      this.fxKey = key;
+      this.fx.innerHTML = effectsRowHtml(rows, items, nodes);
+      return;
+    }
+    this.fx.querySelectorAll('.fx > i').forEach((i, n) => { const s = String(rows[n][1]); if (i.textContent !== s) i.textContent = s; });
   }
 
   /** The equipped abilities changed (an Attribute drain started or ended): names, cooldowns, greyed slots. */
@@ -394,9 +448,14 @@ export class Hud {
       }
       const need = disabled[i];
       this.slots[i].classList.toggle('disabled', need !== null);
-      if (need) this.slots[i].title = needsText(need);
+      if (need) this.slots[i].title = need;
       else this.slots[i].removeAttribute('title');
     });
+  }
+
+  /** A press of the ritual that starts nothing: no fallen ally under the pointer, or one out of reach. */
+  refuseRevive(slot: 0 | 1, why: 'none' | 'far'): void {
+    this.showHint(slot, why === 'none' ? 'No one to revive' : 'Too far');
   }
 
   /** A ranged ability used in melee: the slot reads "Too close" for 0.8 s. */
@@ -404,9 +463,9 @@ export class Hud {
     this.showHint(slot, 'Too close');
   }
 
-  /** A press on a slot an Attribute drain disabled: the slot reads what it needs ("Needs DEX 14") for 0.8 s. */
-  needs(slot: 0 | 1, req: [Attr, number]): void {
-    this.showHint(slot, needsText(req));
+  /** A press on a disabled slot: the slot reads the server's reason ("Needs DEX 14", "Needs its item") for 0.8 s. */
+  needs(slot: 0 | 1, text: string): void {
+    this.showHint(slot, text);
   }
 
   private showHint(slot: 0 | 1, text: string): void {
@@ -415,6 +474,12 @@ export class Hud {
 
   frame(f: FrameStats): void {
     if (this.inSettings) this.view.sync();
+    const air = breathShare(f.breathT ?? 0, f.breath ?? 0);
+    this.breathBar.classList.toggle('hidden', air === null);
+    if (air !== null) {
+      this.breathFill.style.width = `${air * 100}%`;
+      this.breathBar.classList.toggle('low', air < BREATH_LOW);
+    }
     const now = performance.now();
     [0, 1].forEach((i) => {
       const name = this.slots[i].querySelector('.name')!;
@@ -486,6 +551,7 @@ export class Hud {
   }
 
   showEnd(m: { victory: boolean; level: LevelId; boss: BossId | null; time: number; stats: PlayerStats[] }): void {
+    this.window.close();
     const mins = Math.floor(m.time / 60);
     const secs = Math.floor(m.time % 60).toString().padStart(2, '0');
     const rows = m.stats
@@ -506,46 +572,24 @@ export class Hud {
   }
 }
 
-export function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-}
+/** Effect names by kind, from the generated enum ("AntiMagic" → "Anti Magic"). */
+const EFFECT_NAME: Record<number, string> = Object.fromEntries(Object.entries(EFFECT).map(([n, k]) => [k, n.replace(/([a-z])([A-Z])/g, '$1 $2')]));
 
-/** One own-effect chip: the glyph, the whole seconds left, and for an Attribute drain the amount (`−2`) with a tooltip. */
+/** One own-effect chip: the glyph, the whole seconds left, and for an Attribute drain the amount (`−2`); its tooltip names the effect. */
 export function effectChipHtml(k: number, left: number, amount: number, paused = false): string {
   const drain = DRAIN_TEXT[k];
   const rate = EFFECTS[k]?.cd_rate ?? 1;
   const tip = drain && amount !== 0
     ? ` title="${drain.name} (${drain.attr} \u2212${Math.abs(amount)})"`
     : rate !== 1
-      ? ` title="cooldowns ${Math.round(Math.abs(rate - 1) * 100)} % ${rate > 1 ? 'faster' : 'slower'}"`
-      : '';
+      ? ` title="${EFFECT_NAME[k]}: cooldowns ${Math.round(Math.abs(rate - 1) * 100)} % ${rate > 1 ? 'faster' : 'slower'}"`
+      : ` title="${EFFECT_NAME[k] ?? ''}"`;
   const num = amount !== 0 ? `<b>\u2212${Math.abs(amount)}</b>` : '';
   return `<span class="fx ${EFFECTS[k]?.positive ? 'pos' : 'neg'}${paused ? ' paused' : ''}"${tip}>${effectIconSvg(k, 14)}${num}<i>${Math.ceil(left)}</i></span>`;
 }
 
 const NODE_NAMES: Record<string, string> = {};
 for (const tree of Object.values(TREES)) for (const [id, n] of Object.entries(tree.nodes)) NODE_NAMES[id] = n.name;
-
-type EffectRow = readonly [kind: number, left: number, amount: number, paused: boolean];
-
-/** One row per kind: timer from the unpaused entry with the longest time left; the amount sums the unpaused entries (all, if every entry is paused). */
-export function effectRows(list: Snapshot['me']['effects']): EffectRow[] {
-  const best = new Map<number, { left: number; paused: boolean; unpaused: number; all: number }>();
-  for (const [k, left, amount, paused] of list) {
-    const cur = best.get(k);
-    if (!cur) {
-      best.set(k, { left, paused, unpaused: paused ? 0 : amount, all: amount });
-      continue;
-    }
-    cur.all += amount;
-    if (!paused) cur.unpaused += amount;
-    if ((cur.paused && !paused) || (cur.paused === paused && left > cur.left)) {
-      cur.left = left;
-      cur.paused = paused;
-    }
-  }
-  return [...best].map(([k, c]) => [k, Math.ceil(c.left), c.paused ? c.all : c.unpaused, c.paused] as const);
-}
 
 /** The own effect row: one icon per kind, then a small grey chip with the name of each paused item and node. */
 export function effectsRowHtml(rows: readonly EffectRow[], items: readonly ItemId[], nodes: readonly NodeId[]): string {

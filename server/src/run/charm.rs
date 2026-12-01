@@ -69,32 +69,57 @@ pub fn caster_name(run: &Run, id: u32) -> String {
     }
 }
 
-/// The creature a death is the charm's work of, and how to name it: the caster of the victim's charm if the victim
-/// is a charmed hero; else the caster of the killer's, if the killer (`by`) is a charmed hero or monster.
-fn blamed(run: &Run, victim: Creature, by: Option<u32>) -> Option<(u32, String)> {
-    let hero_charm = |pi: usize| run.players[pi].charm.as_ref().filter(|_| is_hero_charmed(&run.players[pi])).map(|c| (c.caster, c.caster_name.clone()));
-    if let Creature::Player(pi) = victim {
-        if let Some(b) = hero_charm(pi) {
-            return Some(b);
+/// Hero `pi`'s charm that counts now, its caster and the caster's name. A sinking hero keeps the charm it fell
+/// under (`sync_hero`) though the fall wiped its effects: the fall is still the charm's work.
+fn hero_charm(run: &Run, pi: usize) -> Option<(u32, String)> {
+    let p = &run.players[pi];
+    p.charm.as_ref().filter(|_| is_hero_charmed(p) || p.sinking.is_some()).map(|c| (c.caster, c.caster_name.clone()))
+}
+
+/// The creature a death is the charm's work of, how to name it, and whether it is a hero (a teammate) who is
+/// not charmed now: the caster of the victim's charm if the victim is a charmed hero; else the caster of the
+/// killer's, if the killer (`by`) is a charmed hero or monster, or the companion (the wolf) of a charmed hero.
+/// A hero caster that is charmed itself passes the blame on to its own caster: a hero turns a charm on the
+/// party only while an enemy charms them.
+fn blamed(run: &Run, victim: Creature, by: Option<u32>) -> Option<(u32, String, bool)> {
+    let victims = match victim {
+        Creature::Player(pi) => hero_charm(run, pi),
+        Creature::Monster(_) => None,
+    };
+    let (mut caster, mut who) = victims.or_else(|| match run.creature_by_id(by?)? {
+        Creature::Player(pi) => hero_charm(run, pi),
+        Creature::Monster(mi) => {
+            let m = &run.monsters[mi];
+            match m.charm.as_ref().filter(|c| c.on) {
+                Some(c) => Some((c.caster, caster_name(run, c.caster))),
+                None => m.companion.as_ref().and_then(|c| run.player_idx(c.leader)).and_then(|pi| hero_charm(run, pi)),
+            }
+        }
+    })?;
+    // Bounded: each step moves to another hero's charm.
+    for _ in 0..run.players.len() {
+        let Some(Creature::Player(pi)) = run.creature_by_id(caster) else { break };
+        match hero_charm(run, pi) {
+            Some(next) => (caster, who) = next,
+            None => return Some((caster, who, true)),
         }
     }
-    match run.creature_by_id(by?)? {
-        Creature::Player(pi) => hero_charm(pi),
-        Creature::Monster(mi) => run.monsters[mi].charm.as_ref().filter(|c| c.on).map(|c| (c.caster, caster_name(run, c.caster))),
-    }
+    Some((caster, who, false))
 }
 
 /// The creature (entity id) whose charm caused the death of `victim` by `by`, if one did: the death is then
 /// credited to it in the log. Covers hits, effect ticks (`by` is the effect's source) and the terrain.
 pub fn blame(run: &Run, victim: Creature, by: Option<u32>) -> Option<u32> {
-    blamed(run, victim, by).map(|(caster, _)| caster)
+    blamed(run, victim, by).map(|(caster, _, _)| caster)
 }
 
-/// The death line of hero `victim` when a charm caused it: "Ayla has fallen to the Orc Warrior's charm".
+/// The death line of hero `victim` when a charm caused it: "Ayla has fallen to the Orc Warrior's charm"; when
+/// the caster is a teammate who is themselves again, "Ayla has fallen to a charm Bram cast" (not their doing).
 pub fn fallen_text(run: &Run, victim: Creature, by: Option<u32>) -> Option<String> {
     let Creature::Player(pi) = victim else { return None };
-    let (_, who) = blamed(run, victim, by)?;
-    Some(format!("{} has fallen to {who}'s charm", run.players[pi].name))
+    let (_, who, teammate) = blamed(run, victim, by)?;
+    let name = &run.players[pi].name;
+    Some(if teammate { format!("{name} has fallen to a charm {who} cast") } else { format!("{name} has fallen to {who}'s charm") })
 }
 
 /// The caster of the charm that `mi`'s living master acts under now, if it has a master and is charmed.
@@ -142,6 +167,10 @@ fn sync_hero(run: &mut Run, pi: usize) {
         }
         return;
     }
+    if p.sinking.is_some() {
+        // The fall wiped its effects; the charm stays for the death line (`hero_charm`).
+        return;
+    }
     match (caster_in(&p.effects), p.charm.as_ref().map(|c| c.caster)) {
         (Some(caster), None) => hero_on(run, pi, caster),
         (Some(caster), Some(now)) if caster != now => hero_refresh(run, pi, caster),
@@ -153,6 +182,8 @@ fn sync_hero(run: &mut Run, pi: usize) {
 fn hero_on(run: &mut Run, pi: usize, caster: u32) {
     let side = side_for(run, caster, Side::Friendly);
     let caster_name = caster_name(run, caster);
+    // A ritual does not carry on under a new master: it breaks, as any hold does.
+    super::revive::break_ritual(run, pi);
     let p = &mut run.players[pi];
     p.side = side;
     // A Ground Slam wound up before the charm must not land from the new side. A dash stays: it may be carrying
@@ -183,6 +214,7 @@ fn hero_refresh(run: &mut Run, pi: usize, caster: u32) {
 /// started is dropped: no slam or dash carries on, and the next input is the player's.
 fn hero_off(run: &mut Run, pi: usize) {
     rules_log::hero_charm(run, pi, false);
+    super::revive::break_ritual(run, pi);
     let p = &mut run.players[pi];
     p.charm = None;
     p.side = Side::Friendly;
@@ -362,6 +394,7 @@ mod tests {
     /// An open floor with the hero(es) and no monsters but the boss.
     fn arena(classes: &[ClassId]) -> Run {
         let mut run = test_run(classes, BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         crate::run::ai::tests::open_floor(&mut run);
         run.monsters.retain(|m| m.is_boss);
         run
@@ -826,13 +859,12 @@ mod tests {
     /// A boss run on open floor with the boss `dx` px from the hero, awake, the hero unhurtable.
     fn boss_run(boss: BossId, dx: f64) -> (Run, usize) {
         let mut run = test_run(&[ClassId::Wizard], boss);
+        crate::run::levels::boss::start(&mut run);
         crate::run::ai::tests::open_floor(&mut run);
         run.monsters.retain(|m| m.is_boss);
         run.players[0].debug = true;
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         run.monsters[bi].pos = run.players[0].pos() + Vec2::new(dx, 0.0);
-        run.monsters[bi].dormant = false;
-        run.level.boss_mut().unwrap().awake = true;
         (run, bi)
     }
 

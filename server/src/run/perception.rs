@@ -49,6 +49,7 @@ mod tests {
     /// An open 15x9 floor patch around the hero, no lights at all, only the boss left.
     fn dark_run() -> (Run, i32, i32) {
         let mut run = test_run(&[ClassId::Paladin], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         run.monsters.retain(|m| m.is_boss);
         let (tx, ty) = Map::tile_of(run.players[0].pos());
         for y in ty - 4..=ty + 4 {

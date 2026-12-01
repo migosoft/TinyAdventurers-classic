@@ -16,7 +16,8 @@ import { actPeriod, DEMON_ACTS, demonAct, demonDev, type DemonAct } from './demo
 import type { EntState } from '../game/world';
 import { fxEnt } from './fxStage';
 import type { Host, Stage } from './host';
-import { BOSS_ID, createHallStage, HALL_CENTRE, hallMap, queryNum, type HallPool } from './lichStage';
+import { BOSS_ID, createHallStage, HALL_CENTRE, HALL_H, HALL_W, hallMap, queryNum, WALL, type HallPool } from './lichStage';
+import { hallhParam, wallhParam, withHall, withHeight } from './heights';
 import type { R3dParams } from './params';
 import type { Assets } from './view';
 
@@ -56,7 +57,7 @@ export function createDemonStage(assets: Assets, p: R3dParams, search: string, h
   /** Seconds of the act's loop at page time `t`: `&at=` pins it to the pinned time's end, else it runs from the act's start. */
   const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
 
-  return createHallStage(assets, p, demonMap(), {
+  return createHallStage(assets, p, withHall(withHeight(demonMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
     name: 'demon', ready: builtOf(KIND.FireDemon)!.ready, at: demon, pin, slow: opts.slow,
     buttons: (now) => [
       ...DEMON_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),

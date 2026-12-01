@@ -14,7 +14,7 @@ use crate::collision::line_of_sight;
 use super::levels::Level;
 use super::Run;
 use crate::defs::enemies::EnemyType;
-use crate::defs::kinds::{flags, Anim, EntityKind};
+use crate::defs::kinds::{flags, Anim, EntityKind, MoveMode};
 use crate::defs::lights;
 use crate::dungeon::{Map, TILE};
 use crate::vispoly::View;
@@ -23,7 +23,8 @@ use crate::protocol::{EntSnap, Ev, MovingLight, SelfState, Snapshot};
 use crate::sheet::Lasting;
 use crate::run::light::{Lights, Lit};
 use crate::run::perception::dark_reach;
-use crate::wire::{encode_snap, head_byte, hurt_byte};
+use crate::dungeon::water::{movement_mode, water_state};
+use crate::wire::{drown_byte, encode_snap, head_byte, hurt_byte};
 
 fn visible(view: &View, p: Vec2, radius: f64) -> bool {
     let (x, y) = Map::tile_of(p);
@@ -190,7 +191,9 @@ fn monster_snap(run: &Run, m: &super::entities::Monster, boss_immune: bool, gaze
         None if m.anim == Anim::Gaze => gaze,
         None => m.owner.unwrap_or(0),
     };
-    EntSnap(m.id, m.kind as u8, m.pos.x as f32, m.pos.y as f32, hp_byte(m.hp, m.max_hp), m.anim as u8, m.aim as f32, ms_since(run, m.anim_start), f, extra, m.effects.bits(), side as u8, hurt_byte(m.hurt_dir), head_byte(m.gaze))
+    let in_air = m.airborne || m.dash.is_some(); // a monster's dash is in the air, as a hero's (`terrain_monster`)
+    let mode = movement_mode(m.traits.phasing || in_air, water_state(run.layout.map.tile_at(m.pos), in_air, m.water_t, false, m.water_traits()), m.water_traits());
+    EntSnap(m.id, m.kind as u8, m.pos.x as f32, m.pos.y as f32, hp_byte(m.hp, m.max_hp), m.anim as u8, m.aim as f32, ms_since(run, m.anim_start), f, extra, m.effects.bits(), side as u8, hurt_byte(m.hurt_dir), head_byte(m.gaze), drown_byte(m.water_t, m.traits.breathless || m.traits.water_breathing), mode as u8)
 }
 
 /// The entities hero `pi` is sent: the party and its allies always, the rest what is in sight through
@@ -212,10 +215,24 @@ pub(crate) fn snapshot_ents(run: &Run, view:&View, dark: &Dark) -> Sent {
             if !p.alive {
                 f |= flags::DEAD;
             }
-            EntSnap(p.id, p.kind() as u8, p.mv.x as f32, p.mv.y as f32, hp_byte(p.hp, p.max_hp), p.anim as u8, p.aim as f32, ms_since(run, p.anim_start), f, 0, p.effects.bits(), p.side as u8, hurt_byte(p.hurt_dir), 128)
+            let extra = if p.alive { 0 } else { super::revive::packed_extra(run, p.id, p.fell_at) };
+            let dashing = p.mv.dash_t > 0.0;
+            let tile = run.layout.map.tile_at(p.pos());
+            let mode = movement_mode(dashing || p.sheet.traits.phasing, water_state(tile, dashing, p.mv.water_t, p.mv.diving, p.water_traits()), p.water_traits());
+            EntSnap(p.id, p.kind() as u8, p.mv.x as f32, p.mv.y as f32, hp_byte(p.hp, p.max_hp), p.anim as u8, p.aim as f32, ms_since(run, p.anim_start), f, extra, p.effects.bits(), p.side as u8, hurt_byte(p.hurt_dir), 128, drown_byte(p.mv.water_t, p.sheet.traits.breathless || p.sheet.traits.water_breathing), mode as u8)
         })
         .collect();
     ents.extend(run.monsters.iter().filter(|m| m.alive && m.side == Side::Friendly).map(|m| monster_snap(run, m, boss_immune, gaze)));
+    // The revivable bodies of the party's side, in sight or not (#221).
+    for (who, ..) in super::revive::fallen(run, Side::Friendly) {
+        if let super::revive::Fallen::Body(i) = who {
+            let b = &run.bodies[i];
+            let mut e = monster_snap(run, b, boss_immune, gaze);
+            e.8 |= flags::DEAD;
+            e.9 = super::revive::packed_extra(run, b.id, b.fell_at);
+            ents.push(e);
+        }
+    }
 
     let lights = &run.lights;
     let mut marked: Vec<u32> = Vec::new();
@@ -239,7 +256,7 @@ pub(crate) fn snapshot_ents(run: &Run, view:&View, dark: &Dark) -> Sent {
             marked.push(pr.id);
         }
         let extra = (pr.owner << 16) | pr.shot as u32;
-        ents.push(EntSnap(pr.id, pr.kind as u8, pr.pos.x as f32, pr.pos.y as f32, 255, 0, pr.vel.angle() as f32, (pr.z() * 10.0).round() as u16, 0, extra, 0, 0, 0, 128));
+        ents.push(EntSnap(pr.id, pr.kind as u8, pr.pos.x as f32, pr.pos.y as f32, 255, 0, pr.vel.angle() as f32, (pr.z() * 10.0).round() as u16, 0, extra, 0, 0, 0, 128, 0, MoveMode::Ground as u8));
     }
     for o in &run.objects {
         if o.gone || !visible(view, o.pos, 0.0) {
@@ -259,27 +276,36 @@ pub(crate) fn snapshot_ents(run: &Run, view:&View, dark: &Dark) -> Sent {
             marked.push(h.id);
         }
         let extra = (h.life * 1000.0) as u32;
-        ents.push(EntSnap(h.id, h.kind as u8, h.pos.x as f32, h.pos.y as f32, 255, 0, h.radius as f32, 0, 0, extra, 0, 0, 0, 128));
+        ents.push(EntSnap(h.id, h.kind as u8, h.pos.x as f32, h.pos.y as f32, 255, 0, h.radius as f32, 0, 0, extra, 0, 0, 0, 128, 0, MoveMode::Ground as u8));
     }
     Sent { ents, dark: marked }
 }
 
-/// The non-default effect looks of the creatures among `ents` (a creature's id is its entity id).
-fn looks_of(run: &Run, ents: &[EntSnap]) -> Vec<(u32, u8, u8)> {
-    let sent = |id: u32| ents.iter().any(|e| e.0 == id);
+/// The non-default effect looks of every creature (a creature's id is its entity id), built once per
+/// snapshot round: they are the same for every hero (#85).
+fn all_looks(run: &Run) -> Vec<(u32, u8, u8)> {
     let fx = run.players.iter().map(|p| (p.id, &p.effects)).chain(run.monsters.iter().filter(|m| m.alive).map(|m| (m.id, &m.effects)));
-    fx.filter(|&(id, _)| sent(id)).flat_map(|(id, e)| e.looks().into_iter().map(move |(k, l)| (id, k as u8, l as u8))).collect()
+    fx.flat_map(|(id, e)| e.looks().into_iter().map(move |(k, l)| (id, k as u8, l as u8))).collect()
+}
+
+/// The looks of `all_looks` whose creature is among `ents`.
+fn looks_of(all: &[(u32, u8, u8)], ents: &[EntSnap]) -> Vec<(u32, u8, u8)> {
+    // A set, not a scan of `ents` per creature: that was a third of the snapshot time in a crowd (#85).
+    let sent: std::collections::HashSet<u32> = ents.iter().map(|e| e.0).collect();
+    all.iter().filter(|l| sent.contains(&l.0)).copied().collect()
 }
 
 pub fn send_snapshots(run: &mut Run) {
     let events = std::mem::take(&mut run.events);
     let records = super::rules_log::take(run);
     let on_hero = std::mem::take(&mut run.on_hero);
+    let for_one = std::mem::take(&mut run.for_one);
     run.refresh_lights(); // shots moved after the AI: the snapshot must match what the client casts
     let moving = run.moving_lights();
     let boss_bar = Level::boss_bar(run);
 
     let drain = drain_points(run);
+    let all_looks = all_looks(run);
 
     for pi in 0..run.players.len() {
         if run.players[pi].tx.is_none() {
@@ -297,13 +323,13 @@ pub fn send_snapshots(run: &mut Run) {
         let dark = Dark { tile: (tx, ty), range: dark_range(&sight) };
 
         let sent = snapshot_ents(run, &view, &dark);
-        let looks = looks_of(run, &sent.ents);
+        let looks = looks_of(&all_looks, &sent.ents);
         let solids = near_solids(run, view_pos, &sent.ents);
         let lights = &run.lights;
         let mut ev: Vec<Ev> = Vec::new();
         let mut dark_ev: Vec<u16> = Vec::new();
         for (i, (e, at)) in events.iter().enumerate() {
-            if !ev_sent(&view, *at) {
+            if !ev_sent(&view, *at) || for_one.iter().any(|&(j, id)| j == i && id != run.players[pi].id) {
                 continue;
             }
             if ev_dark(&view, lights, &dark, *at, on_hero.contains(&i)) {
@@ -312,7 +338,7 @@ pub fn send_snapshots(run: &mut Run) {
             }
             ev.push(e.clone());
         }
-        let drain = drain_for(&view, run.level.boss().map_or(false, |b| b.awake), &drain);
+        let drain = drain_for(&view, run.level.boss().map_or(false, |b| b.started), &drain);
 
         let muted = run.muted_list(super::effects::Creature::Player(pi));
         let me = &run.players[pi];
@@ -332,6 +358,10 @@ pub fn send_snapshots(run: &mut Run) {
                 dash_dy: me.mv.dash_dy,
                 knock_vx: me.mv.knock_vx,
                 knock_vy: me.mv.knock_vy,
+                water_t: me.mv.water_t,
+                breath: crate::dungeon::breath(me.sheet.attrs.get(crate::defs::attributes::Attr::Con), me.sheet.traits),
+                breath_t: me.mv.breath_t,
+                diving: me.mv.diving,
                 cd1: me.cd1 as f32,
                 cd2: me.cd2 as f32,
                 spectating: if me.alive { None } else { me.spectating },
@@ -344,6 +374,7 @@ pub fn send_snapshots(run: &mut Run) {
                 no_act: me.effects.no_act(),
                 cd_mul: super::keystones::cd_mul(me),
                 cd_rate: me.effects.cooldown_rate() as f32,
+                ritual: super::revive::ritual_left(me) as f32,
                 charmed_by: super::charm::is_hero_charmed(me).then(|| me.charm.as_ref().map(|c| c.caster_name.clone())).flatten(),
             },
             boss: boss_bar.clone(),
@@ -679,6 +710,24 @@ mod tests {
     }
 
     #[test]
+    fn the_snapshot_carries_the_heros_breath_and_a_con_drain_shortens_it() {
+        use crate::defs::attributes::Attr;
+        let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
+        let (stx, mut srx) = tokio::sync::mpsc::unbounded_channel();
+        run.players[0].tx = Some(stx);
+        let mut breath_sent = |run: &mut Run| {
+            send_snapshots(run);
+            let axum::extract::ws::Message::Binary(bytes) = srx.try_recv().unwrap() else { panic!("a snapshot") };
+            let snap: serde_json::Value = rmp_serde::from_slice(&bytes).unwrap();
+            snap[3][23].as_f64().unwrap()
+        };
+        let full = breath_sent(&mut run);
+        assert_eq!(full, crate::dungeon::breath(run.players[0].sheet.attrs.get(Attr::Con), run.players[0].sheet.traits));
+        run.players[0].sheet.attrs.add(Attr::Con, -6);
+        assert!(breath_sent(&mut run) < full, "a drained CON shortens it");
+    }
+
+    #[test]
     fn the_snapshot_names_the_charmer_only_while_the_charm_is_on() {
         use crate::defs::effects::EffectKind;
         use crate::run::effects::{Apply, Creature};
@@ -750,6 +799,70 @@ mod tests {
     }
 
     #[test]
+    fn the_snapshot_carries_each_creatures_drowning_stage() {
+        let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
+        let (tx, ty) = dark_view(&mut run, 1.0);
+        let imp = run.spawn_enemy(EnemyType::GoblinArcher, Map::center_of(tx + 3, ty), None);
+        let skel = run.spawn_enemy(EnemyType::GoblinArcher, Map::center_of(tx + 3, ty + 1), None);
+        let (ii, si) = (run.monster_idx(imp).unwrap(), run.monster_idx(skel).unwrap());
+        run.monsters[si].traits.breathless = true;
+        let drown_of = |run: &mut Run, id: u32| {
+            run.lights.refresh(&run.layout.map);
+            let dark = dark_of(run);
+            snapshot_ents(run, &run.players[0].view, &dark).ents.into_iter().find(|e| e.0 == id).unwrap().14
+        };
+        assert_eq!((drown_of(&mut run, imp), drown_of(&mut run, skel)), (0, 0), "on land: not drowning");
+        run.monsters[ii].water_t = 0.5;
+        run.monsters[si].water_t = 0.5;
+        assert_eq!(drown_of(&mut run, imp), drown_byte(0.5, false));
+        assert_eq!(drown_of(&mut run, skel), drown_byte(0.5, true));
+        run.players[0].mv.water_t = 1.3;
+        let hero = run.players[0].id;
+        assert_eq!(drown_of(&mut run, hero), drown_byte(1.3, false));
+    }
+
+    #[test]
+    fn the_snapshot_carries_each_creatures_movement_mode() {
+        use crate::dungeon::Tile;
+        let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
+        let (tx, ty) = dark_view(&mut run, 1.0);
+        let hero = run.players[0].id;
+        let gob = run.spawn_enemy(EnemyType::GoblinArcher, Map::center_of(tx + 3, ty), None);
+        let airborne = run.spawn_enemy(EnemyType::GoblinArcher, Map::center_of(tx + 3, ty + 1), None);
+        let ghost = run.spawn_enemy(EnemyType::Ghost, Map::center_of(tx + 3, ty + 2), None);
+        let (gi, bi) = (run.monster_idx(gob).unwrap(), run.monster_idx(airborne).unwrap());
+        run.monsters[bi].airborne = true;
+        let mode_of = |run: &mut Run, id: u32| {
+            run.lights.refresh(&run.layout.map);
+            let dark = dark_of(run);
+            snapshot_ents(run, &run.players[0].view, &dark).ents.into_iter().find(|e| e.0 == id).unwrap().15
+        };
+        let all = |run: &mut Run| [hero, gob, airborne, ghost].map(|id| mode_of(run, id));
+        let (g, s, u, f) = (MoveMode::Ground as u8, MoveMode::Swim as u8, MoveMode::Under as u8, MoveMode::Float as u8);
+        assert_eq!(all(&mut run), [g, g, f, f], "dry floor: only the airborne and the phasing float");
+        for dx in 0..=3 {
+            for dy in -1..=2 {
+                run.layout.map.set(tx + dx, ty + dy, Tile::DeepWater);
+            }
+        }
+        run.players[0].sheet.traits.swim = true;
+        run.players[0].mv.water_t = 0.5;
+        run.monsters[gi].water_t = 0.5;
+        assert_eq!(all(&mut run), [s, g, f, f], "a swimmer swims; a fresh non-swimmer is not under yet; the airborne and the ghost float over it");
+        run.players[0].mv.diving = true;
+        run.monsters[gi].water_t = 1.5;
+        assert_eq!(all(&mut run), [u, u, f, f], "a diver and a sinking non-swimmer have their heads under");
+        run.players[0].mv.diving = false;
+        run.players[0].effects.add(crate::defs::effects::EffectKind::Frozen, 5.0);
+        run.players[0].mv.water_t = 0.5;
+        assert_eq!(mode_of(&mut run, hero), g, "a held swimmer cannot swim: it sinks like a non-swimmer");
+        run.players[0].mv.water_t = 1.5;
+        assert_eq!(mode_of(&mut run, hero), u, "and its head goes under in time");
+        run.monsters[gi].dash = Some(crate::run::entities::MonsterDash { id: crate::defs::abilities::AbilityId::Pounce, dir: crate::math::Vec2::new(1.0, 0.0), left: 50.0, hit: Vec::new(), attack: true });
+        assert_eq!(mode_of(&mut run, gob), f, "a dashing monster is in the air over deep water");
+    }
+
+    #[test]
     fn a_calm_animal_is_sent_neutral_with_the_wild_flag_a_grudging_boar_hostile() {
         let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
         let (tx, ty) = dark_view(&mut run, 1.0);
@@ -787,9 +900,11 @@ mod tests {
         run.monsters[mi].effects.add_with(EffectKind::Entangled, 5.0, EffectLook::Vines, None, 0, false);
         let sent = ents(&mut run);
         assert!(sent.iter().all(|e| e.0 != id), "an invisible monster is not sent");
-        assert!(looks_of(&run, &sent).iter().all(|l| l.0 != id), "nor its looks");
+        assert!(looks_of(&all_looks(&run), &sent).iter().all(|l| l.0 != id), "nor its looks");
         run.hurt_monster(mi, crate::defs::damage::Damage::physical(1.0), false, Some(0));
-        assert!(ents(&mut run).iter().any(|e| e.0 == id), "a hit brings it back");
+        let back = ents(&mut run);
+        assert!(back.iter().any(|e| e.0 == id), "a hit brings it back");
+        assert_eq!(looks_of(&all_looks(&run), &back).iter().filter(|l| l.0 == id).count(), 1, "with its vines look");
     }
 
     #[test]
@@ -854,6 +969,7 @@ mod tests {
     #[test]
     fn drain_beams_are_sent_even_when_lich_and_disciples_are_out_of_view() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let pts = drain_points(&run);
         assert!(pts.len() >= 6, "the lich and its channelling disciples");
         assert_eq!(pts[0], run.monsters.iter().find(|m| m.is_boss).unwrap().pos, "the lich comes first");

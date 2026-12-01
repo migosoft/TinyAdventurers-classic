@@ -7,11 +7,13 @@ export interface StepInput {
   primary: boolean;
   secondary: boolean;
   act: boolean;
+  /** Q pressed since the last step: toggles diving. */
+  dive: boolean;
   /** Any movement key is down, also when two cancel out (A+D): the own hero then still plays the walk animation. */
   held: boolean;
 }
 
-export const NO_INPUT: StepInput = { mx: 0, my: 0, primary: false, secondary: false, act: false, held: false };
+export const NO_INPUT: StepInput = { mx: 0, my: 0, primary: false, secondary: false, act: false, dive: false, held: false };
 
 const MX = [1, 1, 0, -1, -1, -1, 0, 1] as const;
 const MY = [0, 1, 1, 1, 0, -1, -1, -1] as const;

@@ -2,8 +2,10 @@
 // weapons, tints and effects, and the shots. The look of a figure is `figurePose` (game/anim/pose.ts); this file turns the pose
 // into cards in the 3D view's passes (render3d/cards.ts). The board objects (chests, barrels, mimics) and the coin
 // burst are drawn here too, from the poses in game/objectPose.ts; walls, props and hazards are not.
-import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../generated/defs';
-import { ghostAlpha, ghostPhase, skimsTerrain, VANISH_SECS } from '../game/anim/entityAlpha';
+import type { ItemId } from '../generated/ItemId';
+import { castLenFor, type CastNote } from './castPhase';
+import { ANIM, CONST, EFFECT, FLAG, KIND, MOVE_MODE, SIDE, TILE_ID, type MoveMode } from '../generated/defs';
+import { ghostAlpha, ghostPhase, VANISH_SECS } from '../game/anim/entityAlpha';
 import { smooth } from './fx/shapes';
 import type { SpectreSpec } from './models/tubeDesc';
 import { has } from '../game/effectBits';
@@ -13,6 +15,7 @@ import { FIGURES, heroWeapons, isHazardKind, isWindup, isPlayerKind, isProjectil
 import { MELEE_T, figurePose, newPoseMemory, type FrameBounds, type Pose, type PoseMemory, type Tint, type ViewState } from '../game/anim/pose';
 import { FigureStates } from '../game/anim/figureState';
 import type { EntState } from '../game/world';
+import { fallenAlpha } from '../game/revive';
 import type { TileMap } from '../sim/map';
 import type { WorldTextKind } from '../game/worldText';
 import type { PictureEv, RunFrame, RunViewInit, ShotView } from '../run/view';
@@ -21,8 +24,9 @@ import { casterOf, newCardBuf, newGlowBuf, newShadowBuf, pushCard, pushFlat, pus
 import { AMBIENT, darkAlpha } from './light';
 import type { ShadowCaster } from './lights';
 import { Descents, type Descent } from './dips/descents';
-import { drownY, LAVA_SINK, sinkCell, standY, stepLavaSink } from './dips/descent';
-import { bedAt, depthFade, hidingHeightAt, isLava, LAVA_LEVEL, pondFieldOf, surfaceAt, walkBedAt } from './dips/shape';
+import { drownY, followT, LAVA_SINK, sinkCell, standY, stepLavaSink, stepSwimY, modeDepth } from './dips/descent';
+import { bedAt, depthFade, hidingHeightAt, isLava, LAVA_LEVEL, pondFieldOf, surfaceAt, walkBedAt, WATER_LEVEL } from './dips/shape';
+import { drownOf } from '../wire';
 import { opensWalls } from './openers';
 import type { DrawnFig, MimicCue, StuckShot } from './fx/types';
 import type { MV3 } from './fx/shapes';
@@ -151,12 +155,15 @@ export interface FigureOut {
   falls: Array<{ id: number; x: number; z: number }>;
   /** The drownings that began this frame (a figure, or a barrel's anim 3) the hero can see, where it went under, in tiles. Ids in `dark` are left out, as in `falls`. */
   sinks: Array<{ id: number; x: number; z: number }>;
+  /** The creatures in the drowning state (#448) the hero can see, where they are (tiles), the snapshot's seconds in the water, and whether they are breathless (no bubbles). Ids in `dark` are left out. */
+  swims: Array<{ id: number; x: number; z: number; t: number; under: boolean; breathless: boolean }>;
   /** The shots stuck where they landed (#321), for the effects (`fx/frameShots.ts` draws them). The objects live as long as the shot is stuck. */
   stuck: StuckShot[];
 }
 
 /** A thing's drawn motion: where it was drawn last frame, its eased speed (tiles/s), its foot's last height and its lava sink. */
-interface Motion { px: number; pz: number; vx: number; vz: number; y: number; lava: number }
+/** `sw`: the local drowning clock (s; null: not drowning); `under`: last frame's head was under (the died-drowned check reads it); `swum`: the foot was a swimmer's last frame, so it eases to the bed on leaving (#448). */
+interface Motion { px: number; pz: number; vx: number; vz: number; y: number; lava: number; sw: number | null; swum: boolean; under: boolean }
 
 /** One card of a faller, as it was drawn: the card before the dark of the depth, and its offsets from the faller's spot. */
 interface FallCard { base: Card; ox: number; oz: number; dl: number }
@@ -166,11 +173,14 @@ interface FallInst { base: FigureInst; ox: number; oz: number; dl: number }
 interface FallParts { cards: FallCard[]; insts: FallInst[]; /** Whether the entity was dark when last drawn: its id leaves `dark` with the entity, the faller stays as it was. */ dark: boolean }
 
 /** The foot of a figure or a barrel this frame: where it is drawn, and the descent it is in. */
-interface Foot { x: number; z: number; y: number; d: Descent | undefined; started: boolean; gone: boolean }
+/** `under`: a swimmer whose head is under water (no bar, no name). */
+interface Foot { x: number; z: number; y: number; d: Descent | undefined; started: boolean; gone: boolean; under?: boolean }
 
 interface Fig {
   mem: PoseMemory;
   def: FigureDef;
+  /** The kind's own def, before a hero's weapons. */
+  base: FigureDef;
   /** The standing body card of the last frame (null while lying, hidden or before the first). */
   body: Card | null;
   /** The model path's state: its pose memory, whether the last frame drew a model, and the instances of that frame (a vanish image copies them). */
@@ -312,10 +322,13 @@ export class Figures3d {
   /** cos(pitch) of this frame's camera: a world height times it is a card's `lift` (see `lifted`). */
   private cp = 1;
   private readonly myKind: number;
-  private readonly players: RunViewInit['info']['players'];
+  private players: RunViewInit['info']['players'];
   private readonly map: TileMap;
   /** The descents (falls into a chasm, drownings) of the entities and the fallers that outlived theirs (#324). */
   private readonly descents = new Descents<FallParts>();
+  /** The announced length (s) of each caster's timed cast (`Ev::Cast`), for its Channel pose. */
+  private readonly castLen = new Map<number, CastNote>();
+  private ownChanStart = -1;
   /** The motion of every figure and barrel drawn, and the pieces a falling one was drawn from last frame (by id). */
   private readonly motions = new Map<number, Motion>();
   private readonly parts = new Map<number, FallParts>();
@@ -323,6 +336,8 @@ export class Figures3d {
   private falls: FigureOut['falls'] = [];
   /** The drownings that began this frame (the output's). */
   private sinks: FigureOut['sinks'] = [];
+  /** The creatures in the drowning state this frame (the output's). */
+  private swims: FigureOut['swims'] = [];
   /** The things falling this frame: entities and the fallers that outlived theirs. */
   fallers = 0;
 
@@ -354,11 +369,16 @@ export class Figures3d {
       if (this.coins.length > COIN_CAP) this.coins.splice(0, this.coins.length - COIN_CAP);
       return false;
     }
+    // The own hero's predicted ritual keeps its earlier local note: the server's Cast arrives one round trip later and must not restart the phase.
+    if (ev.t === 'Cast' && !this.castLen.get(ev.id)?.local) { if (ev.windup_ms > 0) this.castLen.set(ev.id, { len: ev.windup_ms / 1000, at: this.now ?? 0 }); else this.castLen.delete(ev.id); }
+    if (ev.t === 'Died') this.castLen.delete(ev.id);
     const lost = this.states.event(ev, this.now);
     // A debug climb-out: the figure is back on safe ground, its fall (and a faller that outlived it) ends.
     if (ev.t === 'Sink' && ev.how === 2) { this.descents.end(ev.id); this.parts.delete(ev.id); }
     if (ev.t !== 'Died') return false;
     if (lost === 'lost') return true;
+    // A creature that drowned (#448) has been sinking out of sight: no skull, no body. One killed with its head still above water dies the ordinary way.
+    if (this.motions.get(ev.id)?.under) return true;
     if (ev.kind === KIND.Shade) {
       // The Shade's body fades out over 0.3 s as its veil (the effects') drifts apart.
       const fig = this.figs.get(ev.id);
@@ -374,6 +394,13 @@ export class Figures3d {
     return false;
   }
 
+  /** A hero's weapons changed (`HeroWeapons`): the entry and, when it is drawn, its def (#461). */
+  heroWeapons(ent: number, melee: ItemId, ranged: ItemId | null): void {
+    this.players = this.players.map((p) => (p.ent === ent ? { ...p, melee, ranged } : p));
+    const fig = this.figs.get(ent);
+    if (fig) fig.def = { ...fig.base, ...heroWeapons(fig.base, melee, ranged) };
+  }
+
   /** A landed shot sticks in the ground; a wall or enemy end leaves nothing here (the sparks are the effects'). */
   shotEnded(shot: ShotView, how: 'wall' | 'enemy' | 'gone' | 'landed'): void {
     if (how === 'landed') this.stick(shot.x, shot.y, shot.kind, Math.atan2(shot.vy, shot.vx));
@@ -386,6 +413,10 @@ export class Figures3d {
 
   frame(f: RunFrame, cam: Cam, look: FigureLook = DEFAULT_LOOK): FigureOut {
     this.now = f.now;
+    if (f.ownChannel && f.ownChannel.start !== this.ownChanStart) {
+      this.ownChanStart = f.ownChannel.start;
+      this.castLen.set(f.you, { len: f.ownChannel.len, at: f.ownChannel.start, local: true });
+    }
     this.interpDelay = f.interpDelay ?? 0;
     this.cam = cam;
     this.cp = Math.cos(cam.pitch);
@@ -396,9 +427,10 @@ export class Figures3d {
     const cover = look.ground ?? (() => 0);
     this.ground = (x, z, r) => cover(x, z, r) + this.bedAt(x, z);
     this.models = look.models ?? null;
-    const out: FigureOut = { cards: newCardBuf(), ghosts: newCardBuf(), decals: newCardBuf(), shadows: newShadowBuf(), glows: newGlowBuf(), openers: [], casters: [], floats: [], models: [], built: [], figs: [], cues: [], falls: [], sinks: [], stuck: [] };
+    const out: FigureOut = { cards: newCardBuf(), ghosts: newCardBuf(), decals: newCardBuf(), shadows: newShadowBuf(), glows: newGlowBuf(), openers: [], casters: [], floats: [], models: [], built: [], figs: [], cues: [], falls: [], sinks: [], swims: [], stuck: [] };
     this.falls = out.falls;
     this.sinks = out.sinks;
+    this.swims = out.swims;
     this.figUsed = 0;
     const seen = new Set<number>();
     this.anchors.clear();
@@ -570,7 +602,7 @@ export class Figures3d {
     const p = barrelPose(e.anim === 2 || e.anim === 3 ? 0 : e.anim, e.animMs);
     const ex = e.x / TILE;
     const ez = e.y / TILE;
-    const foot = this.foot(e.id, ex, ez, f.dt, f.now, { skims: false, start: e.anim === 2 ? 'fall' : e.anim === 3 ? 'drown' : null, height: CHEST_HEIGHT / TILE });
+    const foot = this.foot(e.id, ex, ez, f.dt, f.now, { mode: MOVE_MODE.Ground, start: e.anim === 2 ? 'fall' : e.anim === 3 ? 'drown' : null, height: CHEST_HEIGHT / TILE });
     this.reportDescent(e.id, foot);
     const falling = foot.d?.kind === 'fall';
     // The fuse's shake moves the body along screen right.
@@ -711,14 +743,17 @@ export class Figures3d {
   }
 
   /** The figure's state and its memory (made on the first frame), with the reappear rule: the lookup both ways of drawing share. */
-  private figOf(e: EntState, f: RunFrame, base: FigureDef): { s: ViewState; fig: Fig; dashing: boolean; skims: boolean; start: 'fall' | 'drown' | null } {
+  private figOf(e: EntState, f: RunFrame, base: FigureDef): { s: ViewState; fig: Fig; dashing: boolean; mode: MoveMode; start: 'fall' | 'drown' | null } {
     const st = this.states.stateOf(e, f, f.now);
     // The 3D view stands the figure on the bed and lets it fall by itself: the pose gets no sink, fall or drown (#324).
     const s: ViewState = { ...st.s, sink: 0, fall: 0, drown: 0 };
-    const flags = st.s.flags ?? 0;
+    // A revivable fallen body lies in its idle pose, dimmed (#221); it fades over the window's last second.
+    const fv = f.fallen?.get(e.id);
+    if (fv) Object.assign(s, { anim: ANIM.Idle, animT: 0, effects: 0, fallen: { alpha: fallenAlpha(fv.ms), lit: fv.lit } });
     const dashing = st.predicted ? f.own.dashing : e.anim === ANIM.Dash;
-    const skims = skimsTerrain(flags, dashing) || (flags & FLAG.AIRBORNE) !== 0;
-    const start = this.states.sinking(e.id) ? (st.drowning ? 'drown' : 'fall') : null;
+    // The own hero's mode is the prediction's, never its snapshot byte.
+    const mode = st.predicted ? f.own.mode : e.mode;
+    const start = this.states.sinking(e.id) ? 'fall' : null;   // a creature's drowning is the drown byte (#448); only a barrel's anim 3 starts 'drown'
     let fig = this.figs.get(e.id);
     if (!fig) {
       const pi = isPlayerKind(e.kind) ? this.players.find((p) => p.ent === e.id) : undefined;
@@ -726,18 +761,22 @@ export class Figures3d {
       const mem = newPoseMemory();
       mem.lastX = s.x;
       mem.lastY = s.y;
-      fig = { mem, def: pi ? { ...base, ...heroWeapons(base, pi.melee, pi.ranged) } : base, body: null };
+      fig = { mem, base, def: pi ? { ...base, ...heroWeapons(base, pi.melee, pi.ranged) } : base, body: null };
       this.figs.set(e.id, fig);
     }
     // Reappearing in the ambush wind-up: the flicker is the entrance, the default fade-in would blur it.
     if (this.states.takeReappear(e.id, f.now) && !isPlayerKind(e.kind) && e.anim !== ANIM.Ambush) fig.mem.appearLeft = VANISH_SECS;
-    return { s, fig, dashing, skims, start };
+    return { s, fig, dashing, mode, start };
   }
 
   /** Where a figure's foot is this frame, once its pose (and so its height in tiles, the lava sink's share) is known; reports a descent it begins. */
-  private figFoot(e: EntState, s: ViewState, f: RunFrame, o: { skims: boolean; start: 'fall' | 'drown' | null }, height: number): Foot {
-    const foot = this.foot(e.id, s.x / TILE, s.y / TILE, f.dt, f.now, { skims: o.skims, start: o.start, height });
+  private figFoot(e: EntState, s: ViewState, f: RunFrame, o: { mode: MoveMode; start: 'fall' | 'drown' | null }, height: number): Foot {
+    // The drowning stage: the own hero's from the prediction (never its own snapshot byte), the rest's from theirs.
+    const own = e.id === f.you && f.own.alive && !f.own.charmed;
+    const swim = own ? ((f.own.waterT ?? 0) > 0 ? f.own.waterT! : null) : drownOf(e.drown ?? 0)?.t ?? null;
+    const foot = this.foot(e.id, s.x / TILE, s.y / TILE, f.dt, f.now, { mode: o.mode, start: o.start, height, swim });
     this.reportDescent(e.id, foot);
+    if (swim !== null && o.mode !== MOVE_MODE.Float && !foot.d && !this.dark.has(e.id)) this.swims.push({ id: e.id, x: foot.x, z: foot.z, t: swim, under: foot.under === true, breathless: drownOf(e.drown ?? 0)?.breathless ?? false });
     // The followed hero's foot is snapped relative to the snapped camera, so it does not wobble by an art px while the camera eases (#349).
     const cam = this.cam;
     if (cam && e.id === f.you && !foot.d) { const g = snapFollowed(cam.pitch, cam.yaw, cam.x, cam.z, foot.x, foot.z); foot.x = g.x; foot.z = g.z; }
@@ -779,9 +818,9 @@ export class Figures3d {
    * is at 0 when it skims the terrain or flies. `o.start` begins a descent on the first frame it is asked for, from the foot's last
    * height and its drawn speed (which are not updated once it is in one). A fall is not stepped on its first frame.
    */
-  private foot(id: number, x: number, z: number, dt: number, now: number, o: { skims: boolean; start: 'fall' | 'drown' | null; height: number }): Foot {
+  private foot(id: number, x: number, z: number, dt: number, now: number, o: { mode: MoveMode; start: 'fall' | 'drown' | null; height: number; swim?: number | null }): Foot {
     let mo = this.motions.get(id);
-    if (!mo) this.motions.set(id, (mo = { px: x, pz: z, vx: 0, vz: 0, y: 0, lava: 0 }));
+    if (!mo) this.motions.set(id, (mo = { px: x, pz: z, vx: 0, vz: 0, y: 0, lava: 0, sw: null, swum: false, under: false }));
     let d = this.descents.get(id);
     let started = false;
     if (!d && o.start) {
@@ -800,10 +839,29 @@ export class Figures3d {
     }
     mo.px = x;
     mo.pz = z;
-    const inLava = !o.skims && this.map.get(Math.floor(x), Math.floor(z)) === TILE_ID.Lava;
+    const skims = o.mode === MOVE_MODE.Float;
+    const inLava = !skims && this.map.get(Math.floor(x), Math.floor(z)) === TILE_ID.Lava;
     mo.lava = stepLavaSink(mo.lava, inLava ? LAVA_SINK : 0, dt);
-    mo.y = o.skims ? (pondFieldOf(this.map)?.deckAt(x, z) ?? 0) : standY(this.bedAt(x, z), inLava || mo.lava > 0.001 ? mo.lava : null);
-    return { x, z, y: mo.y, d: undefined, started, gone: false };
+    const bed = this.bedAt(x, z);
+    let under = false;
+    if (!skims && (o.swim != null || o.mode === MOVE_MODE.Swim || o.mode === MOVE_MODE.Under)) {
+      // Drowning state (#448): wading on the bed, then chin-deep, then sinking smoothly until the head is under; the clock is local and eased to the snapshot's.
+      mo.sw = followT(mo.sw, o.swim ?? 0, dt);
+      const depthY = WATER_LEVEL - modeDepth(o.mode, mo.sw, bed, o.height);
+      // Already swimming (or still easing out after a one-frame flicker of the state): approach at the bounded speed, never a jump.
+      mo.y = mo.swum ? stepSwimY(mo.y, depthY, bed, dt) : depthY;
+      mo.swum = true;
+      under = o.mode === MOVE_MODE.Under;
+      mo.under = under;
+    } else {
+      mo.sw = null;
+      mo.under = false;
+      const goal = skims ? (pondFieldOf(this.map)?.deckAt(x, z) ?? 0) : standY(bed, inLava || mo.lava > 0.001 ? mo.lava : null);
+      // Out of the water: no jump to the ground, the foot goes there at a bounded speed (rising back along the bed).
+      mo.y = mo.swum && !skims ? stepSwimY(mo.y, goal, bed, dt) : goal;
+      mo.swum = mo.swum && mo.y !== goal;
+    }
+    return { x, z, y: mo.y, d: undefined, started, gone: false, under };
   }
 
   /**
@@ -845,7 +903,7 @@ export class Figures3d {
    * False when it is not drawn (dead).
    */
   private drawModel(e: EntState, f: RunFrame, cam: Cam, out: FigureOut, key: string, m: FigureModel, kit: FigureKit): boolean {
-    const { s, fig, dashing, skims, start } = this.figOf(e, f, FIGURES[e.kind]);
+    const { s, fig, dashing, mode, start } = this.figOf(e, f, FIGURES[e.kind]);
     const d = fig.def;
     const sp = m.spectre ?? null;
     const pose = figurePose(sp ? spectral(d) : untinted(d), { ...s, screenAim: screenAim(cam.yaw, s.aim) }, f.dt, fig.mem, this.bounds);
@@ -857,7 +915,7 @@ export class Figures3d {
     const ms = m.scale * v.size;   // the drawn model's scale: every derived size follows the variation
     const h = m.stands !== undefined ? m.stands * ms * (d.scale ?? 1) : 0;
     const sa = m.stands !== undefined ? { height: h, tag: h + 3, head: h } : standingAnchor(ib, footY, (d.scale ?? 1) * m.size);   // the smaller model's: the bar sits just above it
-    const foot = this.figFoot(e, s, f, { skims, start }, (pose.lie ? 3 : sa.height) / TILE);
+    const foot = this.figFoot(e, s, f, { mode, start }, (pose.lie ? 3 : sa.height) / TILE);
     fig.body = null;
     fig.last = null;
     fig.model = true;
@@ -865,6 +923,9 @@ export class Figures3d {
     const mem3 = (fig.mem3 ??= newPose3dMemory());
     mem3.crest = v.crest;
     if (sp) mem3.phase = ghostPhase(e.id);
+    // The announced cast's length drives a Channel's start, hold and release; it ends with the Channel.
+    if (s.anim === ANIM.Channel) mem3.castLen = castLenFor(this.castLen.get(e.id), s.animT, this.now); else { mem3.castLen = undefined; if (mem3.chan) this.castLen.delete(e.id); }
+    mem3.chan = s.anim === ANIM.Channel;
     const p3 = poseFigure(m, d, s, f.dt, mem3);
 
     const { x, z, y } = foot;
@@ -961,7 +1022,7 @@ export class Figures3d {
       pushShadow(out.shadows, cam, gf.x, gf.z, rx, rz, SHADOW_ALPHA * pose.alpha * this.oval, this.ground(gf.x, gf.z, rx));
     }
 
-    this.anchors.set(e.id, { x, z, y, height: sa.height, tag: sa.tag, head: pose.lie ? Math.min(sa.head, (2 - LIE_SINK) * sideReach(m) * ms) : sa.head, cx: 0, alpha: pose.alpha, tagShown: !foot.d && !this.states.sinking(e.id), descending: !!foot.d || this.states.sinking(e.id), effects: s.effects ?? 0 });
+    this.anchors.set(e.id, { x, z, y, height: sa.height, tag: sa.tag, head: pose.lie ? Math.min(sa.head, (2 - LIE_SINK) * sideReach(m) * ms) : sa.head, cx: 0, alpha: pose.alpha, tagShown: !foot.d && !foot.under && !this.states.sinking(e.id), descending: !!foot.d || !!foot.under || this.states.sinking(e.id), effects: s.effects ?? 0 });
     // The swoosh lies at the shoulder; a bite (an armless model's attack) has its fangs before the muzzle.
     const stretch = 1 / Math.cos(cam.pitch), shoulder = (m.shoulderY * ms) / TILE;
     // Fangs are the wolf's: an armless model that does not butt and whose kind has a melee swing (the deer and the bunny have none).
@@ -975,7 +1036,7 @@ export class Figures3d {
     const lf = this.listFig(out, cam, e, s, d, x, z, y, pose.lie ? 3 : sa.height, pose.alpha * k, true, p3.yaw, y + shoulder * stretch, bite, dashing, sp, form, rig);
     if (bite >= 0) this.muzzle(lf, cam, p3.yaw, y + 0.8 * shoulder * stretch, m.baseHeight / TILE + m.radius);
     const standing = (m.stands !== undefined ? h : Math.max(0, (footY - ib.t) * m.size)) * sc;   // as the card path's `height`: the smaller model's opaque height, times the pose scale
-    this.opener(e, !!foot.d || this.states.sinking(e.id), x, z, y + (pose.lie ? 0.15 : standing / 2 / TILE), isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
+    this.opener(e, !!foot.d || !!foot.under || this.states.sinking(e.id), x, z, y + (pose.lie ? 0.15 : standing / 2 / TILE), isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
     return true;
   }
 
@@ -987,11 +1048,11 @@ export class Figures3d {
    * lying pose or fall parts. False when it is not drawn (dead).
    */
   private drawBuilt(e: EntState, f: RunFrame, cam: Cam, out: FigureOut, b: BuiltFigure): boolean {
-    const { s, fig, dashing, skims, start } = this.figOf(e, f, FIGURES[e.kind]);
+    const { s, fig, dashing, mode, start } = this.figOf(e, f, FIGURES[e.kind]);
     const d = fig.def;
     const pose = figurePose(untinted(d), { ...s, screenAim: screenAim(cam.yaw, s.aim) }, f.dt, fig.mem, this.bounds);
     const top = b.top;
-    const foot = this.figFoot(e, s, f, { skims, start }, top / TILE);
+    const foot = this.figFoot(e, s, f, { mode, start }, top / TILE);
     fig.body = null;
     fig.last = null;
     // `fig.model` is true as for a model figure: a lich that dies after being drawn built leaves the 3D skull model, as every model figure does.
@@ -1054,7 +1115,7 @@ export class Figures3d {
     }
 
     const up = top + (dr.lift ?? 0) * b.unit * sc;   // the flier's body hangs above its foot
-    this.anchors.set(e.id, { x, z, y, height: up, tag: up + 3, head: up, cx: 0, alpha: pose.alpha, tagShown: !foot.d && !this.states.sinking(e.id), descending: !!foot.d || this.states.sinking(e.id), effects: s.effects ?? 0 });
+    this.anchors.set(e.id, { x, z, y, height: up, tag: up + 3, head: up, cx: 0, alpha: pose.alpha, tagShown: !foot.d && !foot.under && !this.states.sinking(e.id), descending: !!foot.d || !!foot.under || this.states.sinking(e.id), effects: s.effects ?? 0 });
     const hand = dr.anchors.hand;
     const lf = this.listFig(out, cam, e, s, d, x, z, yb, top, pose.alpha * k, true, dr.yaw, builtPoint(hand, x, z, yb, dr.yaw, scale, stretch, this.haloAt)[1], -1, dashing);
     builtPoint(hand, x, z, yb, dr.yaw, scale, stretch, lf.hand as MV3);
@@ -1076,7 +1137,7 @@ export class Figures3d {
     const mg = (this.magicPool[slot] ??= { gem: 0, flare: 0 });
     mg.gem = dr.magic.gem; mg.flare = dr.magic.flare; mg.chest = dr.magic.chest; mg.mouth = dr.magic.mouth;
     lf.magic = mg;
-    this.opener(e, !!foot.d || this.states.sinking(e.id), x, z, y + up / 2 / TILE, isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
+    this.opener(e, !!foot.d || !!foot.under || this.states.sinking(e.id), x, z, y + up / 2 / TILE, isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
     return true;
   }
 
@@ -1134,11 +1195,11 @@ export class Figures3d {
   private drawFigure(e: EntState, f: RunFrame, cam: Cam, out: FigureOut): boolean {
     const base = FIGURES[e.kind];
     if (!base) return false;
-    const { s, fig, dashing, skims, start } = this.figOf(e, f, base);
+    const { s, fig, dashing, mode: moveMode, start } = this.figOf(e, f, base);
     const d = fig.def;
     const pose = figurePose(d, { ...s, screenAim: screenAim(cam.yaw, s.aim) }, f.dt, fig.mem, this.bounds);
     const fb = this.bounds(pose.frame);
-    const foot = this.figFoot(e, s, f, { skims, start }, (pose.lie ? 3 : standingAnchor(fb, pose.footY, d.scale ?? 1).height) / TILE);
+    const foot = this.figFoot(e, s, f, { mode: moveMode, start }, (pose.lie ? 3 : standingAnchor(fb, pose.footY, d.scale ?? 1).height) / TILE);
     fig.body = null;
     if (!pose.visible || foot.gone) return false;
 
@@ -1225,7 +1286,7 @@ export class Figures3d {
       x, z, y, height: sa.height, tag: sa.tag,
       head: pose.lie ? (fb.r - fb.l + 1) * ds : sa.head,
       cx: pose.lie ? 0 : (mid + 0.5 - pose.originX * fb.w) * ds,
-      alpha: pose.alpha, tagShown: !foot.d && !this.states.sinking(e.id), descending: !!foot.d || this.states.sinking(e.id), effects: s.effects ?? 0,
+      alpha: pose.alpha, tagShown: !foot.d && !foot.under && !this.states.sinking(e.id), descending: !!foot.d || !!foot.under || this.states.sinking(e.id), effects: s.effects ?? 0,
     });
 
     // The hand's height is the card's; the wolf bites with fangs (as its model does); the dragon's mouth and nostrils are points of its frame.
@@ -1241,7 +1302,7 @@ export class Figures3d {
     if (kept) this.parts.set(e.id, kept); else this.parts.delete(e.id);
     const height = Math.max(0, pose.footY - fb.t) * sc;
     // Falling or drowning stops it opening walls; wading does not.
-    this.opener(e, !!foot.d || this.states.sinking(e.id), x, z, y + (pose.lie ? 0.15 : height / 2 / TILE), isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
+    this.opener(e, !!foot.d || !!foot.under || this.states.sinking(e.id), x, z, y + (pose.lie ? 0.15 : height / 2 / TILE), isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
     return true;
   }
 

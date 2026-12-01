@@ -3,7 +3,8 @@
 //! client can predict its own movement.
 
 use crate::defs::abilities::{KNOCK_DECAY, KNOCK_MIN_SPEED};
-use crate::dungeon::{Map, Mover, TILE};
+use crate::defs::races::Traits;
+use crate::dungeon::{water, Map, Mover, TILE};
 use crate::math::Vec2;
 
 const EPS: f64 = 0.001;
@@ -100,11 +101,24 @@ pub struct MoveState {
     /// Knockback velocity (px/s), decaying each step; zero when not pushed.
     pub knock_vx: f64,
     pub knock_vy: f64,
+    /// Seconds in deep water (0 outside it); a non-swimmer's head is under from `HEAD_UNDER` on.
+    pub water_t: f64,
+    /// Seconds of breath spent (`dungeon::water::breath_step`): 0 on land and in the shallows.
+    pub breath_t: f64,
+    /// A swimmer's head is under on purpose (Q); never outside deep water.
+    pub diving: bool,
+}
+
+/// What a body brings to the water: its traits and its breath (seconds, from CON).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WaterBody {
+    pub traits: Traits,
+    pub breath: f64,
 }
 
 impl MoveState {
     pub fn at(x: f64, y: f64) -> MoveState {
-        MoveState { x, y, dash_t: 0.0, dash_dx: 0.0, dash_dy: 0.0, knock_vx: 0.0, knock_vy: 0.0 }
+        MoveState { x, y, dash_t: 0.0, dash_dx: 0.0, dash_dy: 0.0, knock_vx: 0.0, knock_vy: 0.0, water_t: 0.0, breath_t: 0.0, diving: false }
     }
     /// Being pushed: no control over movement or abilities until the slide ends.
     pub fn knocked(&self) -> bool {
@@ -121,11 +135,27 @@ pub fn knock_speed(dist: f64, dt: f64) -> f64 {
 /// A hero walks (slowed by the terrain under their centre at the start of the
 /// step) or dashes (jumping over deep water, chasms and lava). A pushed hero
 /// slides along the knockback, ignoring the input, and only walls stop it.
-pub fn step_move(map: &Map, s: &MoveState, mx: i8, my: i8, speed: f64, dash_speed: f64, r: f64, dt: f64, solids: &[Solid]) -> MoveState {
+pub fn step_move(map: &Map, s: &MoveState, mx: i8, my: i8, dive: bool, speed: f64, dash_speed: f64, r: f64, dt: f64, solids: &[Solid], body: WaterBody) -> MoveState {
     let mut n = *s;
     let knocked = n.dash_t <= 0.0 && n.knocked();
     let mover = if n.dash_t > 0.0 || knocked { Mover::Dash } else { Mover::Hero };
-    let speed = speed * map.speed_factor(Vec2::new(n.x, n.y), mover);
+    // A pushed hero keeps counting: only a dash (in the air) stops the clock.
+    let tile = map.tile_at(Vec2::new(n.x, n.y));
+    let dashing = n.dash_t > 0.0;
+    let tr = body.traits;
+    if dive && water::can_dive(tile, dashing, tr) {
+        n.diving = !n.diving;
+    }
+    if !crate::dungeon::drowning_tile(tile, dashing) {
+        n.diving = false;
+    }
+    n.water_t = if crate::dungeon::drowning_tile(tile, dashing) { n.water_t + dt } else { 0.0 };
+    let state = water::water_state(tile, dashing, n.water_t, n.diving, tr);
+    n.breath_t = water::breath_step(n.breath_t, state, tr, dt);
+    if n.diving && n.breath_t >= body.breath {
+        n.diving = false; // out of breath: up to the surface, where it refills
+    }
+    let speed = speed * map.speed_factor(Vec2::new(n.x, n.y), mover) * water::water_speed(state, tr);
     let (vx, vy) = if n.dash_t > 0.0 {
         n.dash_t = (n.dash_t - dt).max(0.0);
         (n.dash_dx * dash_speed, n.dash_dy * dash_speed)
@@ -185,7 +215,16 @@ fn clear_line(a: Vec2, b: Vec2, blocked: impl Fn(Vec2) -> bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dungeon::Tile;
+    use crate::dungeon::{Tile, BREATH, SWIM_SPEED, UNDER_SPEED};
+
+    fn plain() -> WaterBody {
+        WaterBody { traits: crate::defs::races::Traits::default(), breath: BREATH }
+    }
+
+    /// The old tests walk as a plain non-swimmer without diving.
+    fn step_move(map: &Map, s: &MoveState, mx: i8, my: i8, speed: f64, dash_speed: f64, r: f64, dt: f64, solids: &[Solid]) -> MoveState {
+        super::step_move(map, s, mx, my, false, speed, dash_speed, r, dt, solids, plain())
+    }
 
     fn room() -> Map {
         let mut m = Map::new(10, 10);
@@ -268,8 +307,8 @@ mod tests {
         m.set(4, 2, Tile::Chasm);
         m.set(5, 2, Tile::Lava);
         use Mover::*;
-        // Blocked for [Hero, Enemy, Demon, Dash].
-        for (x, want) in [(2, [false; 4]), (3, [true, true, true, false]), (4, [false, true, true, false]), (5, [false, true, false, false])] {
+        // Blocked for [Hero, Enemy, Demon, Dash]: a hero is blocked by no terrain (#448).
+        for (x, want) in [(2, [false; 4]), (3, [false, true, true, false]), (4, [false, true, true, false]), (5, [false, true, false, false])] {
             for (mover, w) in [Hero, Enemy, Demon, Dash].into_iter().zip(want) {
                 assert_eq!(m.blocks(x, 2, mover), w, "tile {x}, {mover:?}");
             }
@@ -300,18 +339,191 @@ mod tests {
             m.set(4, y, Tile::Chasm);
             m.set(5, y, Tile::DeepWater);
         }
-        // Walking: into the chasm, stopped by deep water.
+        // Walking: into the chasm and on into the deep water, which no longer stops a hero.
         let mut s = MoveState::at(40.0, 40.0);
-        for _ in 0..120 {
+        for _ in 0..55 {
             s = step_move(&m, &s, 1, 0, 60.0, 300.0, 5.0, 1.0 / 60.0, &[]);
         }
-        assert!((s.x - (5.0 * TILE - 5.0)).abs() < 1e-9, "x {}", s.x);
+        assert_eq!(m.tile_at(Vec2::new(s.x, s.y)), Tile::DeepWater as u8, "x {}", s.x);
         // Dashing: over both.
         let mut d = MoveState { dash_t: 0.3, dash_dx: 1.0, dash_dy: 0.0, ..MoveState::at(40.0, 40.0) };
         for _ in 0..18 {
             d = step_move(&m, &d, 0, 0, 60.0, 300.0, 5.0, 1.0 / 60.0, &[]);
         }
         assert!(d.x > 6.0 * TILE, "x {}", d.x);
+    }
+
+    /// A column of deep water, four tiles wide, across the room.
+    fn river() -> Map {
+        let mut m = room();
+        for y in 1..9 {
+            for x in 3..=6 {
+                m.set(x, y, Tile::DeepWater);
+            }
+        }
+        m
+    }
+
+    fn ranger() -> WaterBody {
+        WaterBody { traits: crate::defs::classes::def(crate::protocol::ClassId::ElvenRanger).traits, breath: BREATH }
+    }
+
+    /// One step east at speed 60 with the given water body and dive press.
+    fn east(m: &Map, s: &MoveState, dive: bool, body: WaterBody) -> MoveState {
+        super::step_move(m, s, 1, 0, dive, 60.0, 300.0, 5.0, DT, &[], body)
+    }
+
+    const DT: f64 = 1.0 / 60.0;
+
+    #[test]
+    fn water_t_counts_in_deep_water_and_slows() {
+        let m = river();
+        let mut s = MoveState::at(20.0, 40.0);
+        let mut want_t = 0.0;
+        let mut prev = s.x;
+        for _ in 0..400 {
+            s = east(&m, &s, false, plain());
+            let inside = m.tile_at(Vec2::new(prev, 40.0)) == Tile::DeepWater as u8;
+            want_t = if inside { want_t + DT } else { 0.0 };
+            assert!((s.water_t - want_t).abs() < 1e-9, "water_t {} want {want_t}", s.water_t);
+            assert_eq!(s.breath_t, s.water_t, "a non-swimmer's breath runs from entry");
+            assert!(!s.diving);
+            if inside {
+                assert!((s.x - prev - 60.0 * UNDER_SPEED * DT).abs() < 1e-9, "step {} at t {want_t}", s.x - prev);
+            }
+            prev = s.x;
+        }
+        assert_eq!(s.water_t, 0.0, "out on the floor again");
+        // Walking back out onto the floor resets the clock in that very step.
+        let mut s = MoveState { water_t: 0.5, breath_t: 0.5, ..MoveState::at(2.5 * TILE, 40.0) };
+        s = super::step_move(&m, &s, -1, 0, false, 60.0, 300.0, 5.0, DT, &[], plain());
+        assert_eq!((s.water_t, s.breath_t), (0.0, 0.0));
+    }
+
+    #[test]
+    fn a_swimmer_stays_at_the_surface() {
+        let m = river();
+        let mut s = MoveState::at(20.0, 40.0);
+        let mut deep = 0;
+        for _ in 0..200 {
+            let prev = s.x;
+            let inside = m.tile_at(Vec2::new(prev, 40.0)) == Tile::DeepWater as u8;
+            s = east(&m, &s, false, ranger());
+            assert_eq!(s.breath_t, 0.0);
+            assert!(!s.diving);
+            if inside {
+                deep += 1;
+                assert!((s.x - prev - 60.0 * SWIM_SPEED * DT).abs() < 1e-9, "step {}", s.x - prev);
+            }
+        }
+        assert!(deep > 80, "the column was crossed in the water: {deep}");
+    }
+
+    #[test]
+    fn q_dives_and_breath_runs_out_to_the_surface() {
+        let m = river();
+        let body = ranger();
+        let mut s = MoveState::at(3.0 * TILE - 0.5, 40.0);
+        s = east(&m, &s, false, body); // starts on the floor, ends in the water
+        assert_eq!(m.tile_at(Vec2::new(s.x, s.y)), Tile::DeepWater as u8);
+        // Dive on the first deep step.
+        let before = s;
+        s = east(&m, &s, true, body);
+        assert!(s.diving);
+        assert!((s.x - before.x - 60.0 * UNDER_SPEED * DT).abs() < 1e-9);
+        assert!((s.breath_t - DT).abs() < 1e-9);
+        // The breath grows by dt per step until it is spent, then the diver surfaces.
+        let mut steps = 1;
+        while s.diving {
+            let p = s.breath_t;
+            s = super::step_move(&m, &s, 0, 0, false, 60.0, 300.0, 5.0, DT, &[], body);
+            steps += 1;
+            if s.diving {
+                assert!((s.breath_t - p - DT).abs() < 1e-9);
+            }
+            assert!(steps < 400, "never surfaced");
+        }
+        assert!(s.breath_t >= body.breath, "surfaced because the breath ran out: {}", s.breath_t);
+        let spent = s.breath_t;
+        s = super::step_move(&m, &s, 0, 0, false, 60.0, 300.0, 5.0, DT, &[], body);
+        assert!((spent - s.breath_t - DT).abs() < 1e-9, "the breath refills at the surface by dt per step");
+        // A second press toggles it back off.
+        let mut s = MoveState::at(4.5 * TILE, 40.0);
+        s = east(&m, &s, true, body);
+        assert!(s.diving);
+        s = east(&m, &s, true, body);
+        assert!(!s.diving);
+    }
+
+    #[test]
+    fn dive_needs_skills_and_deep_water() {
+        let m = river();
+        let swim_only = WaterBody { traits: crate::defs::races::Traits { swim: true, ..Default::default() }, breath: BREATH };
+        for (name, at, body) in [("floor", 1.5 * TILE, ranger()), ("shallow", 1.5 * TILE, ranger()), ("deep, swim only", 4.5 * TILE, swim_only), ("deep, nobody", 4.5 * TILE, plain())] {
+            let mut m = m.clone();
+            if name == "shallow" {
+                m.set(1, 2, Tile::ShallowWater);
+            }
+            let y = if name == "shallow" { 2.5 * TILE } else { 40.0 };
+            let s = MoveState::at(at, y);
+            let n = super::step_move(&m, &s, 0, 0, true, 60.0, 300.0, 5.0, DT, &[], body);
+            assert!(!n.diving, "{name}");
+        }
+    }
+
+    #[test]
+    fn leaving_deep_water_ends_the_dive() {
+        let m = river();
+        let body = ranger();
+        // Walking out.
+        let mut s = MoveState { diving: true, breath_t: 1.0, water_t: 1.0, ..MoveState::at(2.5 * TILE, 40.0) };
+        s = super::step_move(&m, &s, -1, 0, false, 60.0, 300.0, 5.0, DT, &[], body);
+        assert_eq!((s.diving, s.breath_t), (false, 0.0));
+        // Dashing out: the dash starts over deep water.
+        let mut s = MoveState { diving: true, breath_t: 1.0, water_t: 1.0, dash_t: 0.2, dash_dx: 1.0, ..MoveState::at(4.5 * TILE, 40.0) };
+        s = super::step_move(&m, &s, 0, 0, false, 60.0, 300.0, 5.0, DT, &[], body);
+        assert_eq!((s.diving, s.breath_t, s.water_t), (false, 0.0, 0.0));
+        // Pushed out, a diver on the floor: the same.
+        let mut s = MoveState { diving: true, breath_t: 1.0, water_t: 1.0, knock_vx: 100.0, ..MoveState::at(2.5 * TILE, 40.0) };
+        s = super::step_move(&m, &s, 0, 0, false, 60.0, 300.0, 5.0, DT, &[], body);
+        assert_eq!((s.diving, s.breath_t), (false, 0.0));
+    }
+
+    /// The same numbers are asserted by the client's `sim.test.ts` ("walk-in and walk-out numbers"): a drift on either side fails.
+    #[test]
+    fn walk_in_and_out_numbers() {
+        let mut m = room();
+        for y in 1..9 {
+            for x in 3..=6 {
+                m.set(x, y, Tile::DeepWater);
+            }
+        }
+        let mut s = MoveState::at(20.0, 40.0);
+        let mut got = Vec::new();
+        for i in 1..=260 {
+            s = step_move(&m, &s, 1, 0, 60.0, 300.0, 5.0, 1.0 / 60.0, &[]);
+            if [28, 30, 60, 100, 140, 200, 215, 260].contains(&i) {
+                got.push((i, s.x, s.water_t));
+            }
+        }
+        let want = [(28, 48.0, 0.0), (30, 48.7, 0.03333333333333333), (60, 59.200000000000045, 0.5333333333333333), (100, 73.19999999999992, 1.2000000000000006), (140, 87.19999999999969, 1.866666666666665), (200, 108.19999999999935, 2.8666666666666614), (215, 116.04999999999929, 0.0), (260, 139.0, 0.0)];
+        assert_eq!(got.len(), want.len());
+        for (g, w) in got.iter().zip(want) {
+            assert!(g.0 == w.0 && (g.1 - w.1).abs() < 1e-9 && (g.2 - w.2).abs() < 1e-9, "{g:?} vs {w:?}");
+        }
+    }
+
+    #[test]
+    fn a_dash_stops_the_water_clock() {
+        let mut m = room();
+        for y in 1..9 {
+            m.set(3, y, Tile::DeepWater);
+            m.set(4, y, Tile::DeepWater);
+        }
+        let mut s = MoveState { dash_t: 0.3, dash_dx: 1.0, ..MoveState::at(3.5 * TILE, 40.0) };
+        s = step_move(&m, &s, 0, 0, 60.0, 300.0, 5.0, 1.0 / 60.0, &[]);
+        assert_eq!(s.water_t, 0.0);
+        assert!((s.x - (3.5 * TILE + 300.0 / 60.0)).abs() < 1e-9, "dash speed: {}", s.x);
     }
 
     #[test]

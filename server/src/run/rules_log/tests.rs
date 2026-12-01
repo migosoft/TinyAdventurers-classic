@@ -6,6 +6,7 @@ use super::*;
 use crate::collision::line_of_sight;
 use super::text;
 use crate::dungeon::{Map, Tile};
+use crate::defs::kinds::MoveMode;
 use crate::protocol::EntSnap;
 use crate::protocol::ClientMsg;
 use crate::run::effects::Creature;
@@ -33,7 +34,7 @@ fn run_with_a_mimic() -> Run {
 }
 
 fn ent(id: u32, kind: EntityKind) -> EntSnap {
-    EntSnap(id, kind as u8, 0.0, 0.0, 0, 0, 0.0, 0, 0, 0, 0, 0, 0, 128)
+    EntSnap(id, kind as u8, 0.0, 0.0, 0, 0, 0.0, 0, 0, 0, 0, 0, 0, 128, 0, MoveMode::Ground as u8)
 }
 
 /// What was sent: these entities, none of them in the dark.
@@ -140,7 +141,7 @@ fn rules_log_is_reached_only_through_its_hooks() {
     walk(&root, &root, &mut found);
     // Lines naming `rules_log` outside the module, per file. Each task updates this with its hooks.
     let hooks: BTreeMap<String, usize> =
-        [("run/mod.rs", 19), ("run/effects.rs", 10), ("run/magic.rs", 2), ("run/abilities.rs", 23), ("run/companion.rs", 2), ("run/companion/tests.rs", 1), ("run/charm.rs", 17), ("run/levels/boss.rs", 1), ("run/objects.rs", 1), ("run/visibility.rs", 2), ("protocol.rs", 2), ("main.rs", 1), ("wire.rs", 2), ("export.rs", 2)].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        [("run/mod.rs", 19), ("run/effects.rs", 10), ("run/magic.rs", 2), ("run/abilities.rs", 23), ("run/companion.rs", 2), ("run/parley.rs", 1), ("run/companion/tests.rs", 1), ("run/charm.rs", 17), ("run/hero_brain.rs", 1), ("run/levels/boss.rs", 1), ("run/objects.rs", 1), ("run/revive.rs", 4), ("run/visibility.rs", 2), ("protocol.rs", 2), ("main.rs", 1), ("wire.rs", 2), ("export.rs", 2)].into_iter().map(|(k, v)| (k.to_string(), v)).collect();
     assert_eq!(found, hooks);
 }
 
@@ -159,8 +160,8 @@ fn n1_rounds_to_one_decimal_and_drops_dot_zero() {
 struct Legacy(u32, u32, Vec<EntW>, SelfW, Option<BossW>, Vec<EvW>, f32, Option<Vec<u32>>, Vec<LightW>, Vec<(u32, u8, u8)>, Vec<u32>, Vec<u16>, Vec<u32>);
 
 fn a_snapw(log: Option<LogW>) -> SnapW {
-    let me = SelfW(true, 10.0, 20.0, 1.5, 2.5, 0.0, 0.0, 0.0, 0.0, 0.0, None, None, 0, 9.0, vec![(1, 2.0, 0, false)], 1.0, false, 1.0, 1.0, vec![], vec![], None);
-    SnapW(7, 3, vec![EntW(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)], me, None, vec![], 0.25, None, vec![LightW(1, 2, 3, None)], vec![(1, 2, 3)], vec![], vec![], vec![], log)
+    let me = SelfW(true, 10.0, 20.0, 1.5, 2.5, 0.0, 0.0, 0.0, 0.0, 0.0, None, None, 0, 9.0, vec![(1, 2.0, 0, false)], 1.0, false, 1.0, 1.0, vec![], vec![], None, 0.0, 2.2, 0.0, 0.0, false);
+    SnapW(7, 3, vec![EntW(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)], me, None, vec![], 0.25, None, vec![LightW(1, 2, 3, None)], vec![(1, 2, 3)], vec![], vec![], vec![], log)
 }
 
 #[test]
@@ -543,6 +544,7 @@ fn an_immune_hit_says_so() {
 #[test]
 fn the_shielded_boss_says_so() {
     let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+    crate::run::levels::boss::start(&mut run);
     run.log.forced = true;
     let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
     let hero = run.players[0].id;
@@ -1299,6 +1301,8 @@ fn leak_run(class: ClassId, primary: AbilityId, secondary: AbilityId) -> Run {
     let loadout = Loadout { primary: Pick { ability: primary, source: Source::Own }, secondary: Pick { ability: secondary, source: Source::Own } };
     let build = Build { own: vec![primary, secondary], loadout, extra: Attributes::new(1, 0, 0, 7, 0, 7), equipment: Equipment::starter(class), ..Build::start(class) };
     let mut run = crate::run::tests::test_run_with(&[(class, build), (ClassId::Paladin, Build::start(ClassId::Paladin))], BossId::FireDemon);
+    // The archer's aim scatters, so the test needs a stream where the arrow hits and the fight reaches hero 0. Since rand 0.10 (#445) the stream left over after the level setup misses; a fresh seed-7 stream hits (of fresh seeds 1 to 8 only 7 does).
+    run.rng = rand::SeedableRng::seed_from_u64(7);
     run.monsters.retain(|m| m.is_boss || m.owner.is_some());
     let (tx, ty) = Map::tile_of(run.players[0].pos());
     for y in ty - 4..=ty + 4 {
@@ -1822,6 +1826,28 @@ fn a_cast_logs_the_cooldown_it_started() {
     assert_eq!(rec.head, format!("{hero} ▸ Fireball: cooldown {} s", text::n2(cd)));
     let want = format!("6 s base → {} s (INT {have})", text::n2(6.0 * 10.0 / have as f64));
     assert_eq!(rec.details, vec![want]);
+}
+
+#[test]
+fn a_cooldown_line_is_written_on_a_change_or_every_ten_seconds() {
+    let mut run = hero_secondary(ClassId::Wizard, AbilityId::Fireball, Attributes::default());
+    let lines = |run: &mut Run| take(run).iter().filter(|r| r.head.contains("cooldown")).count();
+    let _ = take(&mut run);
+    crate::run::abilities::try_use(&mut run, 0, false, 1);
+    assert_eq!(lines(&mut run), 1, "the first cast logs it");
+    run.players[0].cd2 = 0.0;
+    run.time += CAST_EVERY - 0.1;
+    crate::run::abilities::try_use(&mut run, 0, false, 2);
+    assert_eq!(lines(&mut run), 0, "the same cooldown again within 10 s is silent");
+    run.players[0].cd2 = 0.0;
+    run.time += 0.1;
+    crate::run::abilities::try_use(&mut run, 0, false, 3);
+    assert_eq!(lines(&mut run), 1, "after 10 s it is told again");
+    run.players[0].cd2 = 0.0;
+    run.players[0].sheet.keystones.insert(crate::defs::trees::Keystone::Berserker);
+    run.players[0].hp = 0.4 * run.players[0].sheet.max_hp;
+    crate::run::abilities::try_use(&mut run, 0, false, 4);
+    assert_eq!(lines(&mut run), 1, "a changed cooldown logs at once");
 }
 
 #[test]

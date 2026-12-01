@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MOVE_MODE } from '../../generated/defs';
 import { cloudCount } from '../../game/moodmath';
 import { Air3d, type AirInput } from './air';
 import { CLOUD_MOTES, type AirParts } from './airParts';
@@ -66,7 +67,7 @@ describe('dust', () => {
     let t = 4;
     let peak = 0;
     for (let i = 0; i < 12; i++, t += 0.05) {
-      parts = air.step(make(t, [{ id: 1, flags: 0, x: (sx - 0.4 + 0.1 * i) * 16, y: sz * 16, vx: 120, vy: 0, r: 6, shot: false, heat: 0 }]));
+      parts = air.step(make(t, [{ id: 1, flags: 0, x: (sx - 0.4 + 0.1 * i) * 16, y: sz * 16, vx: 120, vy: 0, r: 6, shot: false, heat: 0, mode: MOVE_MODE.Ground }]));
       peak = Math.max(peak, air.counts.stirred);
     }
     expect(peak).toBeGreaterThan(0);
@@ -86,7 +87,7 @@ describe('dust', () => {
     const make = (t: number, movers: AirInput['movers'] = []) => frame({ t, lights: [flood()], on: { dust: true, smoke: true, embers: true, drips: true, stir: false, draft: true }, movers });
     let parts = run(air, 4, (t) => make(t));
     const [sx, , sz] = at(parts, 0);
-    for (let i = 0; i < 12; i++) parts = air.step(make(4 + i * 0.05, [{ id: 1, flags: 0, x: (sx - 0.4 + 0.1 * i) * 16, y: sz * 16, vx: 120, vy: 0, r: 6, shot: false, heat: 0 }]));
+    for (let i = 0; i < 12; i++) parts = air.step(make(4 + i * 0.05, [{ id: 1, flags: 0, x: (sx - 0.4 + 0.1 * i) * 16, y: sz * 16, vx: 120, vy: 0, r: 6, shot: false, heat: 0, mode: MOVE_MODE.Ground }]));
     expect(air.counts.stirred).toBe(0);
   });
 

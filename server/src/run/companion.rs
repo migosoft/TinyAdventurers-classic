@@ -10,7 +10,7 @@ use crate::defs::classes::PLAYER_RADIUS;
 use crate::defs::companions::{Escort, KNIGHT_ESCORT, COMPANION_REACH_EVERY, WOLF_RADIUS};
 use crate::defs::effects::EffectKind;
 use crate::defs::kinds::Anim;
-use crate::defs::objects::USE_REACH;
+use crate::defs::objects::in_use_reach;
 use crate::dungeon::{Layout, Map, Mover, Rect};
 use crate::math::Vec2;
 use crate::protocol::Ev;
@@ -19,8 +19,8 @@ use crate::protocol::Ev;
 /// run and (for a recruited one) on `side`; else, for a recruited companion, the party leader (the host, the
 /// first player) if alive and on `side`, else the next living hero on `side` in join order. A summoned
 /// companion takes its recruiter whatever side it is on, and has no one else: `None` means it vanishes.
-/// A pure function of who is alive now and on which side. Fallen heroes never come back before #221, so a
-/// switch of leader is for good without any stored history.
+/// A pure function of who is alive now and on which side. A revived recruiter (#221) is the leader
+/// again the next step, so no history is stored.
 pub fn leader_of(run: &Run, c: &Companion, side: Side) -> Option<Creature> {
     let recruiter = run.creature_by_id(c.recruiter).filter(|&r| run.creature_alive(r));
     if c.summoned {
@@ -132,11 +132,12 @@ pub fn find_prey(run: &Run, mi: usize, leader: Vec2, e: &Escort) -> Option<Creat
     // A companion with no attack (a charmed deer) has no prey.
     let attack = w.kit.first()?.split;
     let me = targets::stance(run, Creature::Monster(mi));
-    let heroes = (0..run.players.len()).filter(|&i| run.players[i].alive && run.players[i].sinking.is_none()).map(Creature::Player);
+    // A creature in the drowning state (`water_t > 0`) is out of reach: not worth chasing.
+    let heroes = (0..run.players.len()).filter(|&i| run.players[i].alive && run.players[i].sinking.is_none() && run.players[i].water_total() <= 0.0).map(Creature::Player);
     let monsters = (0..run.monsters.len())
         .filter(|&i| {
             let f = &run.monsters[i];
-            i != mi && f.alive && !f.dormant && !f.hiding && !f.airborne && f.sinking.is_none()
+            i != mi && f.alive && !f.dormant && !f.hiding && !f.airborne && f.sinking.is_none() && f.water_t <= 0.0
         })
         .map(Creature::Monster);
     heroes
@@ -265,22 +266,25 @@ pub fn knight_spot(layout: &Layout, room: &Rect) -> Option<Vec2> {
         .min_by(|a, b| a.dist(want).total_cmp(&b.dist(want)))
 }
 
-/// E beside a Neutral monster (the nearest in hand reach): it joins hero `pi` as a Friendly companion.
-/// False when there is none.
-pub fn recruit(run: &mut Run, pi: usize) -> bool {
+/// The Neutral monster nearest hero `pi` within hand reach that could join them (alive, not wild), if any.
+pub fn recruitable(run: &Run, pi: usize) -> Option<usize> {
     let at = run.players[pi].pos();
-    let near = run
-        .monsters
+    let h = run.creature_height(Creature::Player(pi));
+    run.monsters
         .iter()
         .enumerate()
         .filter(|(_, m)| m.alive && m.side == Side::Neutral && m.wild.is_none())
         .map(|(i, m)| (i, m.pos.dist(at) - PLAYER_RADIUS - m.radius))
-        .filter(|&(_, gap)| gap <= USE_REACH)
-        .min_by(|a, b| a.1.total_cmp(&b.1));
-    let Some((mi, _)) = near else { return false };
-    let hero = run.players[pi].id;
-    let (name, hero_name) = (run.monsters[mi].kind, run.players[pi].name.clone());
-    let name = super::rules_log::tags::tag_name(name).unwrap_or("companion");
+        .filter(|&(i, gap)| in_use_reach(gap, run.creature_height(Creature::Monster(i)) - h))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
+}
+
+/// Monster `mi` joins the hero with entity id `hero` as a Friendly companion (a hero who has left is still
+/// in `run.players`, so the message names them).
+pub fn join(run: &mut Run, mi: usize, hero: u32) {
+    let hero_name = run.players.iter().find(|p| p.id == hero).map_or_else(String::new, |p| p.name.clone());
+    let name = super::rules_log::tags::tag_name(run.monsters[mi].kind).unwrap_or("companion");
     let m = &mut run.monsters[mi];
     m.side = Side::Friendly;
     m.companion = Some(Companion { escort: &KNIGHT_ESCORT, leader: hero, recruiter: hero, summoned: false, prey: None, following: false, reach_t: 0.0 });
@@ -288,7 +292,6 @@ pub fn recruit(run: &mut Run, pi: usize) -> bool {
     let pos = m.pos;
     run.event(Ev::Msg { text: format!("{hero_name} recruited the {name}") }, None);
     run.event(Ev::Boom { x: pos.x as f32, y: pos.y as f32, r: 10.0, k: 9 }, None);
-    true
 }
 
 /// Companion `mi` has fallen: no XP, no coins, no kill.
@@ -303,4 +306,4 @@ pub fn died(run: &mut Run, mi: usize) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -2,13 +2,14 @@
 import { AdditiveBlending, CustomBlending, DoubleSide, MaxEquation, MeshBasicNodeMaterial, NodeMaterial, OneFactor, Vector2, Vector3 } from 'three/webgpu';
 import type { Texture } from 'three/webgpu';
 import { attribute, clamp, mx_noise_float, dot, float, floor, fwidth, fract, int, ivec2, length, max, mix, mod, normalize, positionGeometry, positionWorld, round, screenCoordinate, screenUV, select, smoothstep, texture, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { FACE_H, FACE_W, FLAG, PAGE, SLOPES } from './stone/format';
+import { FACE_W, FLAG, PAGE, SLOPES, SLOT_BIAS, SLOT_H_SCALE } from './stone/format';
 import type { Lighting } from './lightNodes';
 import type { Sight } from './sightNodes';
 import { coverTexel, kindLook, type CoverShared } from './cover/coverRead';
 import type { SunLight } from './sunNodes';
 import { CARD_GAIN } from './sun';
 import { GRASS_FLAT, STONE } from './light';
+import { cutPositionNode, cutUniforms, cutWeightNode, type CutEnv, type CutUniforms } from './cutNodes';
 import { SEE_DEFAULTS, SEE_DEPTH_BIAS, SEE_DEPTH_MARGIN } from './seeThrough';
 
 // TSL's node types are too narrow for swizzles and mixed scalar/vector maths; the nodes are untyped here.
@@ -75,6 +76,8 @@ export interface WorldMaterial {
   smooth: { value: number };
   /** See-through uniforms: `mode` 0 off, 1 soft; `keep` 0..1; `target` and `ray` the camera target and the horizontal unit vector toward the camera (the mask's depth reference). */
   see: { mode: { value: number }; keep: { value: number }; target: { value: Vector3 }; ray: { value: Vector3 } };
+  /** The wall cut's uniforms (#347; the torches share them): `on` 0 or 1, `floor`, `stub`, `line`, `ramp` in tiles, `edge` 0..1, `slope` = 1 / tan(pitch). */
+  cut: { [K in Exclude<keyof CutUniforms, 'target' | 'env'>]: { value: number } } & { target: { value: Vector3 }; env: CutEnv };
   /** Points the ground kind at a new image (nearest and linear copies of it) and marks it ready. */
   setGround(nearest: Texture, linear: Texture, w: number, h: number): void;
   /** Points the stone reads at new sheets (the view built new ones: the map's faces changed). */
@@ -108,9 +111,7 @@ const slopeOf = (i: N): N => {
   return r;
 };
 
-/** The edge (px) beyond a slot's right or bottom edge a fragment may sit by float error: the slot is told from the point, biased this much toward the slot before it. */
-// shortcut: a fragment within SLOT_BIAS px of a slot's left or top edge is told to be in the slot before it (its clamp then reads 0.5 px outside), because the slot is derived from the point; pass the slot's corner as an attribute if that ever shows.
-const SLOT_BIAS = 0.005;
+// shortcut: a fragment within SLOT_BIAS px (`stone/format.ts`) of a slot's left or top edge is told to be in the slot before it (its clamp then reads 0.5 px outside), because the slot is derived from the point; pass the slot's corner as an attribute if that ever shows.
 
 /**
  * One read of a sheet at the px point `p` of layer `layer` (a float node; -1 gives layer 0 and the caller gives it weight 0), inside the
@@ -166,13 +167,14 @@ export function flatTexel(sheets: SheetTextures, groundStart: Texture, kind: N, 
   let stone: N, bend: N;
   if (faces) {
     const n = attribute('normal', 'vec3');
-    const slot = vec2(FACE_W, FACE_H);
-    const slotOf = (q: N): { lo: N; hi: N } => {
-      const lo = floor(q.sub(SLOT_BIAS).div(slot)).mul(slot);
+    // The slot's height is in the fraction of the layer coordinate (`slotZ`): px, even; none (-1) has none, and 2 keeps the division finite.
+    const slotOf = (a: N): { lo: N; hi: N } => {
+      const slot = vec2(FACE_W, max(round(a.z.sub(floor(a.z.add(0.5))).mul(SLOT_H_SCALE / 2)).mul(2), 2));
+      const lo = floor(a.xy.sub(SLOT_BIAS).div(slot)).mul(slot);
       return { lo, hi: lo.add(slot) };
     };
     const fa = attribute('faceA', 'vec3'), fb = attribute('faceB', 'vec3');
-    const sa = slotOf(fa.xy), sb = slotOf(fb.xy);
+    const sa = slotOf(fa), sb = slotOf(fb);
     const a = sheetRead(wallSheet, fa.xy, fa.z, sa.lo, sa.hi, smooth);
     const b = sheetRead(wallSheet, fb.xy, fb.z, sb.lo, sb.hi, smooth);
     const nx2 = n.x.mul(n.x), nz2 = n.z.mul(n.z);
@@ -241,7 +243,8 @@ export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex:
   const isFace = kind.greaterThan(0.5).and(kind.lessThan(1.5));
   const { texel, bend, smooth, setGround, setSheets } = flatTexel(sheets, groundStart, kind, true);
 
-  const wp = positionWorld;
+  // The unmoved point (the vertex stage lowers the drawn one, #347): paint, light, sight and shadows read this. World chunks sit at the origin.
+  const wp = varying(positionGeometry, 'worldPos');
   const cx = floor(wp.x);
   const cz = floor(wp.z);
   const fx = fract(wp.x);
@@ -281,9 +284,13 @@ export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex:
   // See through (#303): wall sides and tops (never floors or ground) open where the mask has a disc and the wall is nearer the camera than the thing under it.
   const see = seeUniforms();
   const onWall = isTop.or(isFace);
-  const open = onWall.and(seeOpenNode(maskTex, wp, see));
+  const cut = cutUniforms({ cellH: lighting.cellH, sight });
+  const cutW: N = varying(cutWeightNode(positionGeometry, cut, see), 'cutW');
+  // Stubs never open: the vertex stage's weight, as a varying (the hide test's samples stay out of the fragment stage); the mask sample stays at the top level of seeOpenNode.
+  const open = onWall.and(cutW.lessThanEqual(0)).and(seeOpenNode(maskTex, wp, see));
 
   const m = new MeshBasicNodeMaterial();
+  m.positionNode = cutPositionNode(positionGeometry, cut, cutW);
   m.colorNode = vec4(sight.apply(lighting.finish(albedo, lit), wpLight, unseen), select(open, float(0), select(isTop, float(1), texel.a)));
   m.alphaTest = 0.5;
   return {
@@ -291,6 +298,7 @@ export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex:
     see: {
       mode: see.mode, keep: see.keep, target: see.target, ray: see.ray,
     },
+    cut,
     smooth,
     setGround,
     setSheets,

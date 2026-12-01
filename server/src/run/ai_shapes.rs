@@ -29,6 +29,7 @@ pub fn reach_of(a: &ResolvedAbility, foe_radius: f64) -> f64 {
         // A dash starts from where its travel (plus the foe's body) reaches, or its range if that is longer.
         Shape::Dash => a.range.max(a.speed * a.duration + foe_radius),
         Shape::Projectile | Shape::Blast | Shape::SelfArea | Shape::GroundArea | Shape::Buff | Shape::Summon | Shape::Breath | Shape::Gaze => a.range,
+        Shape::FallenAlly => a.radius,
     }
 }
 
@@ -46,8 +47,8 @@ fn foes_within(run: &Run, user: Creature, r: f64) -> usize {
     let at = run.creature_pos(user);
     let me = targets::stance(run, user);
     let near = |c: Creature| c != user && run.creature_pos(c).dist(at) <= r && targets::fights(&me, &targets::stance(run, c));
-    let heroes = (0..run.players.len()).map(Creature::Player).filter(|&c| run.creature_alive(c) && near(c)).count();
-    let others = (0..run.monsters.len()).filter(|&mi| run.monsters[mi].sinking.is_none()).map(Creature::Monster).filter(|&c| run.creature_alive(c) && near(c)).count();
+    let heroes = (0..run.players.len()).map(Creature::Player).filter(|&c| run.creature_alive(c) && !run.under(c) && near(c)).count();
+    let others = (0..run.monsters.len()).filter(|&mi| run.monsters[mi].sinking.is_none()).map(Creature::Monster).filter(|&c| run.creature_alive(c) && !run.under(c) && near(c)).count();
     heroes + others
 }
 
@@ -106,6 +107,8 @@ pub fn worth_using(run: &Run, user: Creature, a: &ResolvedAbility, foe: Creature
         Shape::Summon => summon_has_use(run, user, a) && seen(),
         // The breath and the gaze belong to the bosses' own patterns, never to the generic chase.
         Shape::Breath | Shape::Gaze => false,
+        // Whatever the foe: worth it when one of its side lies within reach (the AI aims at it, `perform_attack`).
+        Shape::FallenAlly => super::revive::nearest_body(run, user, a.radius).is_some(),
     }
 }
 
@@ -142,7 +145,7 @@ mod tests {
 
     #[test]
     fn every_shape_has_a_rule() {
-        const SHAPES: [Shape; 11] = [
+        const SHAPES: [Shape; 12] = [
             Shape::Swing,
             Shape::Projectile,
             Shape::Blast,
@@ -154,6 +157,7 @@ mod tests {
             Shape::Summon,
             Shape::Breath,
             Shape::Gaze,
+            Shape::FallenAlly,
         ];
         let (run, user, foe) = scene(ClassId::ElvenRanger, 40.0);
         let mut seen = Vec::new();

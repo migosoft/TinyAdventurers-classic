@@ -7,7 +7,8 @@
 import { CustomBlending, DoubleSide, MeshBasicNodeMaterial, OneFactor, OneMinusSrcAlphaFactor, ZeroFactor, type NodeMaterial } from 'three/webgpu';
 import { attribute, cross, float, floor, fract, length, max, mix, normalize, positionLocal, positionWorld, pow, sin, smoothstep, step, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Lighting } from '../lightNodes';
-import type { ViewToward } from '../materials';
+import { cellWeightNode, type CutUniforms } from '../cutNodes';
+import type { SeeUniforms, ViewToward } from '../materials';
 import { hash21, hash22, vnoise2 } from '../noiseNodes';
 import type { Sight } from '../sightNodes';
 import { CARD_H, CARD_W, FLAME_H, FLAME_R, HALO_GAP, HALO_R } from './torch';
@@ -65,17 +66,26 @@ const blob = (d2: N): N => {
   return k.mul(k);
 };
 
-export function holderMaterial(lighting: Lighting, sight: Sight): NodeMaterial {
+/** 1 where the torch's own wall column is cut over a half (#347; `torchHidden` in cut.ts), else 0: the same for all its vertices, so it hides whole. */
+const hiddenByCut = (cut: CutUniforms, see: SeeUniforms): N => {
+  const wall: N = attribute('foot', 'vec4'); // .zw: the wall point (.xy, the floor point in front, is the sight's)
+  const at = vec2(wall.z, wall.w), n = vec2(wall.x, wall.y).sub(at).mul(2); // foot.xy = wall point + n / 2
+  return cellWeightNode(floor(at.sub(n.mul(0.5))), cut, see).greaterThan(0.5).select(1, 0);
+};
+
+export function holderMaterial(lighting: Lighting, sight: Sight, cut: CutUniforms, see: SeeUniforms): NodeMaterial {
   const P: N = positionWorld;
   // every triangle has its own three vertices with its own normal (torch.ts): flat faces
   const lit = lighting.lightAt(P, attribute('normal', 'vec3'), HOLDER_WRAP);
   const m = new MeshBasicNodeMaterial();
+  // the mesh's positions are world tiles about the origin, so scaling toward 0 collapses each triangle
+  m.positionNode = positionLocal.mul(float(1).sub(hiddenByCut(cut, see))); // collapsed to zero-area triangles; the light stays
   const colour: N = lighting.finish(attribute('colour', 'vec3'), lit).add(rgb(HOLDER_WARM).mul(attribute('warm', 'float')));
-  m.colorNode = vec4(sight.apply(colour, P, sight.unseenAt(attribute('foot', 'vec2'))), 1);
+  m.colorNode = vec4(sight.apply(colour, P, sight.unseenAt(attribute('foot', 'vec4').xy)), 1);
   return m;
 }
 
-export function flameMaterial(sight: Sight, toward: ViewToward): { material: NodeMaterial; time: { value: number } } {
+export function flameMaterial(sight: Sight, toward: ViewToward, cut: CutUniforms, see: SeeUniforms): { material: NodeMaterial; time: { value: number } } {
   const time = uniform(0);
   /** The corner, the phase, the kind (0 card, 1 halo). */
   const f: N = attribute('flame', 'vec4'), reach: N = attribute('reach', 'vec2');
@@ -83,7 +93,7 @@ export function flameMaterial(sight: Sight, toward: ViewToward): { material: Nod
   // The card stands upright and turns round the axis; the halo faces the camera whole and comes toward it, in front of the wall.
   const to: N = toward, right: N = normalize(vec3(to.z, 0, to.x.negate())), up: N = mix(vec3(0, 1, 0), cross(to, right), halo);
   const m = new MeshBasicNodeMaterial();
-  m.positionNode = positionLocal.add(right.mul(f.x.mul(reach.x))).add(up.mul(f.y.mul(reach.y))).add(to.mul(halo.mul(reach.x.add(HALO_GAP))));
+  m.positionNode = positionLocal.add(right.mul(f.x.mul(reach.x))).add(up.mul(f.y.mul(reach.y))).add(to.mul(halo.mul(reach.x.add(HALO_GAP)))).mul(float(1).sub(hiddenByCut(cut, see)));
 
   // the fire, in FLAME_R from the foot
   const T = FLAME.tongues, B = FLAME.body, top = FLAME_H / FLAME_R;
@@ -133,7 +143,7 @@ export function flameMaterial(sight: Sight, toward: ViewToward): { material: Nod
   const out: N = mix(fire, vec4(glow, 0), halo);
   // Added light gets no `sight.apply` (it would add the dark's or the mist's colour over the whole quads): like a glow it is only
   // dimmed and hidden, as scenery (the mist does not hide it).
-  const u: N = sight.unseenAt(attribute('foot', 'vec2')), shown: N = sight.shown(u.x, 1);
+  const u: N = sight.unseenAt(attribute('foot', 'vec4').xy), shown: N = sight.shown(u.x, 1);
   m.colorNode = vec4(sight.dim(out.xyz, u.y).mul(shown), out.w.mul(shown));
   // rgb is added whole and the alpha only says how much of the picture behind is hidden; the target's own alpha is left alone
   m.transparent = true;

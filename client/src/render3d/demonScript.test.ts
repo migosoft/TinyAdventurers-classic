@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANIM, CONST, FLAG } from '../generated/defs';
+import { ANIM, CONST, FLAG, MOVE_MODE } from '../generated/defs';
 import { WING } from './demon/wings';
 import { DEMON_ACTS, FLY_ACT, WAYS, WINGS_ACT, actPeriod, demonAct, demonDev } from './demonScript';
 
@@ -10,7 +10,7 @@ describe('the demon\'s acts (?r3d=demon)', () => {
   });
 
   it('stand: idle, animMs the seconds into the loop, which repeats', () => {
-    expect(demonAct('stand', 0)).toEqual({ anim: ANIM.Idle, animMs: 0, flags: 0 });
+    expect(demonAct('stand', 0)).toEqual({ anim: ANIM.Idle, animMs: 0, flags: 0, mode: MOVE_MODE.Ground });
     expect(demonAct('stand', 1.5).animMs).toBeCloseTo(1500, 6);
     expect(demonAct('stand', actPeriod('stand') + 1.5).animMs).toBeCloseTo(1500, 6);
     expect(demonDev('stand', 2)).toEqual({ fold: null, turn: 0, along: 0 });
@@ -44,7 +44,7 @@ describe('the demon\'s acts (?r3d=demon)', () => {
       ['cast', ANIM.Cast, CONST.DEMON_CAST_WINDUP + CONST.DEMON_CAST_RECOVER], ['breath', ANIM.Breath, CONST.DEMON_BREATH_WINDUP + CONST.DEMON_BREATH_TIME], ['broken', ANIM.Dash, 0.25],
     ];
     for (const [act, anim, secs] of rows) {
-      expect(demonAct(act, 0)).toEqual({ anim, animMs: 0, flags: 0 });
+      expect(demonAct(act, 0)).toEqual({ anim, animMs: 0, flags: 0, mode: MOVE_MODE.Ground });
       expect(demonAct(act, secs - 0.01).anim).toBe(anim);
       expect(demonAct(act, secs - 0.01).animMs).toBeCloseTo((secs - 0.01) * 1000, 6);
       expect(demonAct(act, secs + 0.01)).toMatchObject({ anim: ANIM.Idle, flags: 0 });

@@ -1,6 +1,6 @@
 import { newSmokeBuf } from './smoke';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { KIND } from '../../generated/defs';
+import { KIND, MOVE_MODE } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
 import { newFxBuf } from '../models/fx';
 import { Effects3d, clearFxRegistry, type FxFrame } from './effects3d';
@@ -61,7 +61,7 @@ describe('shots', () => {
 
   it('hidden shots draw nothing and visible ones come from the frame', () => {
     const fx = new Effects3d(map);
-    const e = { id: 20, kind: KIND.Fireball, x: 40, y: 40, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 0, entangled: 0 };
+    const e = { id: 20, kind: KIND.Fireball, x: 40, y: 40, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 0, entangled: 0, mode: MOVE_MODE.Ground };
     const ents = new Map([[20, e]]);
     const a = newOut(); fx.frame(frame(1, { ents }), a);
     expect(a.tris.n).toBeGreaterThan(0);

@@ -81,6 +81,11 @@ pub struct Player {
     pub sinking: Option<(f64, Sink)>,
     /// Centre of the last safe tile stood on (debug mode puts a fallen hero back here).
     pub last_safe: Vec2,
+    /// Server-only: seconds in deep water on silent ticks (no input), not yet matched by inputs; it grows only while
+    /// the breath drains (`water::drains`), so a surface swimmer stalls nothing. Kept apart from `mv.water_t` and
+    /// `mv.breath_t`, which stay exactly what the client predicts; inputs pay it back, and it counts on both: death
+    /// for a non-swimmer, surfacing for a diver.
+    pub stall_water_t: f64,
     /// Time since the last lava burn.
     pub burn_t: f64,
     /// What the hero sees (from the class profile) and an override of its darkvision fraction.
@@ -92,12 +97,27 @@ pub struct Player {
     pub wolf: Option<u32>,
     /// Ground Slam: seconds until it lands; lost when the hero dies, sinks or is pushed.
     pub slam: Option<f64>,
+    /// A cast winding up (Revive): the ability, the seconds left and the id of the target locked at the press;
+    /// counted down per input (`count_cast`), lost when the hero dies, sinks, is pushed or held (`abilities::tick_cast`).
+    pub cast: Option<(AbilityId, f64, u32)>,
     /// Where the hero stood on each of the last `HISTORY_LEN` ticks, for lag compensation: a hit on a hero
     /// of another side is rewound like a hit on a monster.
     pub history: VecDeque<Vec2>,
     /// Set while an unpaused Charmed effect with a source is on the hero (run/charm.rs): who charmed it and the
     /// small AI that drives it meanwhile (run/hero_brain.rs).
     pub charm: Option<HeroCharm>,
+    /// Run time of the fall when it left a revivable body (run/revive.rs), else `None`.
+    pub fell_at: Option<f64>,
+    /// The backpack: the items the hero carries that are not worn (filled at the run's start, #461).
+    pub inventory: Vec<crate::defs::items::ItemId>,
+    /// Its `LiveSheet` is out of date: set at spawn and when its numbers are resolved again (`refresh_attrs`).
+    pub sheet_dirty: bool,
+    /// The worn items and backpack when the run began (the banking compares the saved ones to them).
+    pub start_items: (crate::defs::items::Equipment, Vec<crate::defs::items::ItemId>),
+    /// What the run found (`Run::give_item`), banked with the items.
+    pub found: Vec<crate::defs::items::ItemId>,
+    /// The hero's items changed in the run: its `Award` carries them.
+    pub items_changed: bool,
 }
 
 /// A charmed hero: the server drives it, whatever the player sends. `side` is also in `Player::side`.
@@ -144,6 +164,16 @@ pub enum Sink {
 }
 
 impl Player {
+    /// Seconds in deep water as the server counts them: the predicted clock plus the stall (targeting, breath).
+    pub fn water_total(&self) -> f64 {
+        self.mv.water_t + self.stall_water_t
+    }
+
+    /// Its traits as the water rules read them: no swimming while held still (`water::held`, #460).
+    pub fn water_traits(&self) -> crate::defs::races::Traits {
+        crate::dungeon::water::held(self.sheet.traits, self.effects.speed_mul())
+    }
+
     /// Takes in what every processed input says about the connection: its sequence number, and the client's
     /// view lag and round trip. A charmed hero's inputs do only this.
     pub fn acknowledge(&mut self, input: &InputMsg) {
@@ -211,16 +241,13 @@ pub struct Windup {
     pub id: Option<AbilityId>,
 }
 
-/// What a monster is after: a hero, an object (a barrel to shoot; later a
-/// torch or the carriage) or a place.
+/// What a monster is after: a hero, a monster foe or an object (a barrel to shoot).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Target {
     Player(u32),
     /// A monster foe: a Friendly one for an enemy, a Hostile one for a companion.
     Monster(u32),
     Object(u32),
-    #[allow(dead_code)] // for torches and the carriage
-    Place(Vec2),
 }
 
 #[derive(Debug, Clone)]
@@ -414,8 +441,9 @@ pub struct Monster {
     pub owner: Option<u32>,
     pub history: VecDeque<Vec2>,
     pub is_boss: bool,
-    /// Waiting until triggered: bosses before the party enters the hall, the lich's
-    /// channelling disciples. Not an effect (no source, no timer); the Sleep effect is
+    /// Waiting until a hit wakes it (`Run::hurt_monster`): the scripted dummy, `enemy_use`
+    /// monsters and ordinary monsters set so. Never the boss or its extras (they do not exist
+    /// before the start, #162). Not an effect (no source, no timer); the Sleep effect is
     /// `effects` (run/effects.rs).
     pub dormant: bool,
     /// Concealed from the heroes (a mimic disguised as a chest); ends as the mimic's
@@ -433,6 +461,10 @@ pub struct Monster {
     pub burn_t: f64,
     /// Centre of the last safe tile it stood on (a creature with a Leap leaps back there from danger).
     pub last_safe: Vec2,
+    /// Seconds in deep water on the ground (0 when out): the breath clock, as the heroes' `MoveState::water_t`.
+    pub water_t: f64,
+    /// Seconds of breath spent in deep water (`water::breath_step`): drowns at `dungeon::breath`.
+    pub breath_t: f64,
     /// Last hero who hurt it: credited for a death by terrain.
     pub last_hit_by: Option<usize>,
     /// Status effects (run/effects.rs).
@@ -454,9 +486,16 @@ pub struct Monster {
     pub wild: Option<Wild>,
     /// Set while a Charmed effect is on it, or paused on it (run/charm.rs).
     pub charm: Option<super::charm::Charm>,
+    /// Run time of the fall when it left a revivable body (run/revive.rs), else `None`.
+    pub fell_at: Option<f64>,
 }
 
 impl Monster {
+    /// Its traits as the water rules read them: no swimming while held still (`water::held`, #460).
+    pub fn water_traits(&self) -> crate::defs::races::Traits {
+        crate::dungeon::water::held(self.traits, self.effects.speed_mul())
+    }
+
     /// What it sees now: its sight, its cone widened by WIL, through its effects (blindness).
     pub fn sight_now(&self) -> Sight {
         self.effects.sight(self.sight.widened(&self.attrs))
@@ -484,13 +523,20 @@ impl Monster {
         }
     }
 
-    /// Distance from a flying shot at ground point `p` to this monster's body,
-    /// to compare with `radius` plus the shot's radius (mirrored in
-    /// `client/src/sim/hitbox.ts` for the shot the client draws). Shots are drawn
-    /// `SHOT_HEIGHT` px above their ground point and figures stand up from their
-    /// feet, so a tall figure is a capsule reaching north from `pos`, not a circle.
-    pub fn shot_dist(&self, p: Vec2) -> f64 {
-        self.shot_dist_at(self.pos, p)
+    /// The factor on its walking speed from the water under it (1 on dry ground): `water_speed` by its traits (a monster never dives).
+    pub fn water_mul(&self, map: &crate::dungeon::Map) -> f64 {
+        use crate::dungeon::water::{water_speed, water_state};
+        // A phantom and a flier ignore the terrain (as `Map::speed_factor` does).
+        if matches!(self.mover_now(), Mover::Incorporeal | Mover::Dash) {
+            return 1.0;
+        }
+        let tr = self.water_traits();
+        water_speed(water_state(map.tile_at(self.pos), self.airborne, self.water_t, false, tr), tr)
+    }
+
+    /// The radius of its hit cylinder: its body radius, at least `SHOT_MIN_RADIUS`.
+    pub fn hit_radius(&self) -> f64 {
+        hit_radius(self.radius)
     }
 
     /// The height of its top above the ground, where an arcing shot passes over it (the dragon is lifted).
@@ -498,13 +544,14 @@ impl Monster {
         self.kind.body_height() + if self.airborne { DRAGON_LIFT } else { 0.0 }
     }
 
-    /// `shot_dist` as if this monster stood at `at`: the one hit capsule, shared by the real hit and the dodge.
-    pub fn shot_dist_at(&self, at: Vec2, p: Vec2) -> f64 {
-        let lift = if self.airborne { DRAGON_LIFT } else { 0.0 };
-        let reach = (self.kind.body_height() + lift - SHOT_HEIGHT - self.radius).max(0.0);
-        let y = p.y.clamp(at.y - reach, at.y);
-        p.dist(Vec2::new(at.x, y))
-    }
+}
+
+/// The smallest radius of any creature's hit cylinder (px): a thin body is still easy to hit.
+pub const SHOT_MIN_RADIUS: f64 = 6.0;
+
+/// The radius of the upright hit cylinder of a body of radius `body_r` (its height is `body_height`).
+pub fn hit_radius(body_r: f64) -> f64 {
+    body_r.max(SHOT_MIN_RADIUS)
 }
 
 /// How far above their ground point projectiles are drawn (px; `GameScene`).

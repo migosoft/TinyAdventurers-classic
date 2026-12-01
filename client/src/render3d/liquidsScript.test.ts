@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { ANIM, CONST, FLAG, KIND, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, FLAG, KIND, MOVE_MODE, TILE_ID } from '../generated/defs';
 import { TILE } from '../sim/map';
 import { liquidsMap } from './liquidsMap';
-import { liquidsScript, type Push } from './liquidsScript';
+import { drownOf } from '../wire';
+import { liquidsScript, SWIM_DIVE, SWIM_IN, SWIM_TIME, SWIM_UP, WADE_TIME, type Pushes } from './liquidsScript';
 
-const none: Record<Push, number | null> = { chasm: null, water: null, barrel: null };
+const none: Pushes = { chasm: null, water: null, barrel: null };
 const map = liquidsMap();
 const tileOf = (e: { x: number; y: number }): number => map.get(Math.floor(e.x / TILE), Math.floor(e.y / TILE));
 const kindOf = (t: number, kind: number) => liquidsScript(t, 0.016, none).ents.filter((e) => e.kind === kind);
-const IMP_CHASM = 102, IMP_WATER = 103, BARREL = 104;
+const IMP_CHASM = 102, IMP_WATER = 103, BARREL = 104, CHEST = 106;
 
 describe('liquidsMap', () => {
   it('is 18 x 12 with the three dips', () => {
@@ -65,14 +66,62 @@ describe('liquidsScript', () => {
     expect(has(sinkAt + 3.2 + 0.01)).toBe(true);
   });
 
-  it('plays a drowning', () => {
+  it('plays a drowning: no Sink, a rising drown byte in deep water, a Died when the breath ends (#448)', () => {
     const pushes = { ...none, water: 2 };
-    const sink = liquidsScript(2.35, 0.05, pushes).events.find((e) => e.t === 'Sink');
-    expect(sink).toMatchObject({ id: IMP_WATER, how: 1 });
-    const s = sink as { x: number; y: number };
-    expect(map.get(Math.floor(s.x / TILE), Math.floor(s.y / TILE))).toBe(TILE_ID.DeepWater);
-    expect(liquidsScript(2.35 + CONST.DROWN_TIME, 0.05, pushes).events.some((e) => e.t === 'Died' && e.id === IMP_WATER)).toBe(true);
-    expect(liquidsScript(2.35 + CONST.DROWN_TIME - 0.05, 0.02, pushes).ents.some((e) => e.id === IMP_WATER)).toBe(true);
+    expect(liquidsScript(2.35, 0.05, pushes).events.some((e) => e.t === 'Sink')).toBe(false);
+    const imp = (t: number) => liquidsScript(t, 0.02, pushes).ents.find((e) => e.id === IMP_WATER)!;
+    expect(drownOf(imp(2.2).drown ?? 0)).toBeNull();   // still sliding in
+    let last = 0;
+    for (let t = 2.4; t < 2.35 + CONST.BREATH - 0.05; t += 0.1) {
+      expect(tileOf(imp(t))).toBe(TILE_ID.DeepWater);
+      const d = drownOf(imp(t).drown ?? 0)!;
+      expect(d.t).toBeGreaterThanOrEqual(last);
+      last = d.t;
+    }
+    expect(last).toBeGreaterThan(CONST.HEAD_UNDER);
+    expect(liquidsScript(2.35 + CONST.BREATH, 0.05, pushes).events.some((e) => e.t === 'Died' && e.id === IMP_WATER)).toBe(true);
+    expect(liquidsScript(2.35 + CONST.BREATH - 0.05, 0.02, pushes).ents.some((e) => e.id === IMP_WATER)).toBe(true);
+  });
+
+  it('walks a knight into the deep water and out: drowning exactly while in a deep tile', () => {
+    const pushes = { ...none, wade: 1 };
+    const knight = (t: number) => liquidsScript(t, 0.016, pushes).ents.find((e) => e.id === 105)!;
+    expect(drownOf(knight(0.5).drown ?? 0)).toBeNull();
+    let deep = 0, top = 0;
+    for (let t = 1; t < 1 + WADE_TIME; t += 0.02) {
+      const k = knight(t), d = drownOf(k.drown ?? 0);
+      expect(d !== null, `t ${t}`).toBe(tileOf(k) === TILE_ID.DeepWater);
+      if (d) { deep += 0.02; top = Math.max(top, d.t); }
+    }
+    expect(top).toBeGreaterThan(CONST.HEAD_UNDER);
+    expect(top).toBeLessThan(CONST.BREATH);
+    expect(deep).toBeGreaterThan(1.2);
+    expect(drownOf(knight(1 + WADE_TIME + 0.1).drown ?? 0)).toBeNull();
+  });
+
+  it('sends a swimming Ranger Ground on the bank, Swim at the surface, Under in the dive, Swim again, Ground on the bank (#466)', () => {
+    const pushes = { ...none, swim: 1 };
+    const ranger = (t: number) => liquidsScript(t, 0.016, pushes).ents.find((e) => e.id === 107)!;
+    const modeAt = (s: number) => ranger(1 + s).mode;
+    expect(ranger(0.5).mode).toBe(MOVE_MODE.Ground);
+    expect(modeAt(0)).toBe(MOVE_MODE.Ground);
+    expect(modeAt(SWIM_IN + 0.1)).toBe(MOVE_MODE.Swim);
+    expect(modeAt(SWIM_DIVE[0] + 0.1)).toBe(MOVE_MODE.Under);
+    expect(modeAt(SWIM_DIVE[1] - 0.1)).toBe(MOVE_MODE.Under);
+    expect(modeAt(SWIM_UP + 0.1)).toBe(MOVE_MODE.Swim);
+    expect(tileOf(ranger(1 + SWIM_IN + 0.1))).toBe(TILE_ID.DeepWater);
+    expect(modeAt(SWIM_TIME + 0.1)).toBe(MOVE_MODE.Ground);
+    expect(tileOf(ranger(1 + SWIM_TIME + 0.1))).toBe(TILE_ID.ShallowWater);
+  });
+
+  it('sends the key-4 knight Ground while it sinks and Under once drown passes HEAD_UNDER (#466)', () => {
+    const pushes = { ...none, wade: 1 };
+    const knight = (t: number) => liquidsScript(t, 0.016, pushes).ents.find((e) => e.id === 105)!;
+    for (let t = 1; t < 1 + WADE_TIME; t += 0.02) {
+      const k = knight(t), d = drownOf(k.drown ?? 0);
+      if (d && Math.abs(d.t - CONST.HEAD_UNDER) < 0.06) continue;   // the byte rounds to a tenth of a second
+      expect(k.mode, `t ${t}`).toBe(d && d.t >= CONST.HEAD_UNDER ? MOVE_MODE.Under : MOVE_MODE.Ground);
+    }
   });
 
   it('rolls a barrel in and shows its fall anim', () => {
@@ -88,13 +137,14 @@ describe('liquidsScript', () => {
   });
 
   it('lets `as` play every role: the wader, the lava walker and the two pushed figures, not the barrel', () => {
-    const pushes: Record<Push, number | null> = { chasm: 1, water: 2, barrel: 3 };
+    const pushes: Pushes = { chasm: 1, water: 2, barrel: 3 };
     for (const t of [0, 1.2, 2.5]) {
       const plain = liquidsScript(t, 0.016, pushes);
       const as = liquidsScript(t, 0.016, pushes, KIND.Stag);
       expect(as.ents.map((e) => e.id)).toEqual(plain.ents.map((e) => e.id));
-      expect(as.ents.filter((e) => e.id !== BARREL).every((e) => e.kind === KIND.Stag)).toBe(true);
+      expect(as.ents.filter((e) => e.id !== BARREL && e.id !== CHEST).every((e) => e.kind === KIND.Stag)).toBe(true);
       expect(as.ents.find((e) => e.id === BARREL)!.kind).toBe(KIND.Barrel);
+      expect(as.ents.find((e) => e.id === CHEST)!.kind).toBe(KIND.Chest);
       expect(as.events.map((e) => ('id' in e ? e.id : -1))).toEqual(plain.events.map((e) => ('id' in e ? e.id : -1)));
     }
     const ev = liquidsScript(1.35 + CONST.FALL_TIME, 0.05, { ...none, chasm: 1 }, KIND.Boar).events.find((e) => e.t === 'Died') as { kind: number; id: number };
@@ -102,10 +152,10 @@ describe('liquidsScript', () => {
   });
 
   it('marks every role INCORPOREAL when the kind floats (the Ghost, the Shade), and no other kind', () => {
-    const pushes: Record<Push, number | null> = { chasm: 1, water: 2, barrel: 3 };
+    const pushes: Pushes = { chasm: 1, water: 2, barrel: 3 };
     for (const kind of [KIND.Ghost, KIND.Shade]) {
-      const roles = liquidsScript(0, 0.016, pushes, kind).ents.filter((e) => e.id !== BARREL);
-      expect(roles).toHaveLength(4);
+      const roles = liquidsScript(0, 0.016, pushes, kind).ents.filter((e) => e.id !== BARREL && e.id !== CHEST);
+      expect(roles).toHaveLength(6);
       expect(roles.every((e) => (e.flags & FLAG.INCORPOREAL) !== 0), String(kind)).toBe(true);
       expect(liquidsScript(0, 0.016, pushes, kind).ents.find((e) => e.id === BARREL)!.flags & FLAG.INCORPOREAL).toBe(0);
     }
@@ -115,21 +165,21 @@ describe('liquidsScript', () => {
   });
 
   it('without `as` plays the same script as before (imps, the elf and the knight)', () => {
-    const pushes: Record<Push, number | null> = { chasm: 1, water: 2, barrel: 3 };
-    expect(liquidsScript(0, 0.016, none).ents.map((e) => e.kind)).toEqual([KIND.ElvenRanger, KIND.Knight, KIND.Imp, KIND.Imp, KIND.Barrel]);
+    const pushes: Pushes = { chasm: 1, water: 2, barrel: 3 };
+    expect(liquidsScript(0, 0.016, none).ents.map((e) => e.kind)).toEqual([KIND.ElvenRanger, KIND.Knight, KIND.Knight, KIND.ElvenRanger, KIND.Chest, KIND.Imp, KIND.Imp, KIND.Barrel]);
     for (const t of [0, 1.4, 2.4, 4.5]) {
       expect(JSON.stringify(liquidsScript(t, 0.016, pushes, undefined))).toBe(JSON.stringify(liquidsScript(t, 0.016, pushes)));
     }
   });
 
   it('emits each event once', () => {
-    const pushes: Record<Push, number | null> = { chasm: 1, water: 2, barrel: 3 };
+    const pushes: Pushes = { chasm: 1, water: 2, barrel: 3 };
     const dt = 1 / 60;
     const sinks: number[] = [], died: number[] = [];
     for (let k = 1; k <= 6 * 60; k++) {
       for (const e of liquidsScript(k * dt, dt, pushes).events) { if (e.t === 'Sink') sinks.push(e.id); if (e.t === 'Died') died.push(e.id); }
     }
-    expect(sinks.sort()).toEqual([IMP_CHASM, IMP_WATER]);
+    expect(sinks).toEqual([IMP_CHASM]); // a drowning has none
     expect(died.sort()).toEqual([IMP_CHASM, IMP_WATER]); // none for the barrel
   });
 });

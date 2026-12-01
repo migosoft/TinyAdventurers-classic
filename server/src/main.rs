@@ -179,7 +179,7 @@ async fn handle_socket(socket: WebSocket, state: AppState, account: i32, debug_c
     let (mut sink, mut stream) = socket.split();
     let (tx, mut rx) = unbounded_channel::<Message>();
     let lobby = state.lobby.clone();
-    let id = lobby.lock().unwrap().connect(account, debug_conn, tx.clone());
+    let id = lobby.lock().unwrap().connect(account, id_hash.clone(), debug_conn, tx.clone());
 
     let mut writer = tokio::spawn(async move {
         while let Some(m) = rx.recv().await {
@@ -212,7 +212,7 @@ async fn handle_socket(socket: WebSocket, state: AppState, account: i32, debug_c
             ClientMsg::Ping { time } => {
                 let _ = tx.send(Message::Binary(encode(&ServerMsg::Pong { time }).into()));
             }
-            ClientMsg::Input(_) | ClientMsg::Loaded | ClientMsg::Spectate { .. } | ClientMsg::DebugDarkvision { .. } | ClientMsg::DebugEffect { .. } | ClientMsg::DebugAntiMagic | ClientMsg::DebugDispel | ClientMsg::DebugIncorporeal | ClientMsg::DebugImmortal { .. } | ClientMsg::RulesLog { .. } => {
+            ClientMsg::Input(_) | ClientMsg::Loaded | ClientMsg::TalkNext { .. } | ClientMsg::TalkVote { .. } | ClientMsg::Spectate { .. } | ClientMsg::DebugDarkvision { .. } | ClientMsg::DebugEffect { .. } | ClientMsg::DebugAntiMagic | ClientMsg::DebugDispel | ClientMsg::DebugIncorporeal | ClientMsg::DebugImmortal { .. } | ClientMsg::RulesLog { .. } => {
                 let run_tx = lobby.lock().unwrap().run_of(id);
                 if let Some(run_tx) = run_tx {
                     let _ = run_tx.send(RunCmd::Msg { conn: id, msg: cm });
@@ -223,7 +223,15 @@ async fn handle_socket(socket: WebSocket, state: AppState, account: i32, debug_c
             ClientMsg::BuyAttribute { attr } => change_build(&state, id, Change::BuyAttr(attr)).await,
             ClientMsg::BuyNode { node } => change_build(&state, id, Change::BuyNode(node)).await,
             ClientMsg::Respec => change_build(&state, id, Change::Respec).await,
-            ClientMsg::Equip { slot, item } => change_build(&state, id, Change::Equip(slot, item)).await,
+            ClientMsg::Equip { slot, item } => {
+                let run_tx = lobby.lock().unwrap().run_of(id);
+                match run_tx {
+                    Some(run_tx) => {
+                        let _ = run_tx.send(RunCmd::Msg { conn: id, msg: cm });
+                    }
+                    None => change_build(&state, id, Change::Equip(slot, item)).await,
+                }
+            }
             ClientMsg::SetLoadout { primary, secondary } => change_build(&state, id, Change::SetLoadout(Loadout { primary, secondary })).await,
             ClientMsg::DebugGrantItem { .. } | ClientMsg::DebugBuyAttribute { .. } | ClientMsg::DebugBuyNode { .. } | ClientMsg::DebugRespec => {
                 if !lobby.lock().unwrap().is_debug(id) {

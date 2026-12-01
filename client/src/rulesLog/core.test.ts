@@ -14,7 +14,7 @@ function make() {
 }
 const logMsgs = (sent: ClientMsg[]) => sent.filter((m) => m.t === 'RulesLog');
 const key = (shiftKey = false, repeat = false) => ({ shiftKey, repeat });
-const hero = { id: 1, kind: KIND.Wizard, extra: 0, side: 2 };
+const hero = { id: 1, kind: KIND.Wizard, extra: 0, side: 2, flags: 0 };
 
 afterEach(() => {
   while (made.length) made.pop()!.destroy();

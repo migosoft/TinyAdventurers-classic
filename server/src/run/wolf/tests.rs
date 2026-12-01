@@ -490,8 +490,11 @@ fn a_wolf_blown_into_deep_water_drowns_without_paying_and_starts_the_wait() {
     let (mut run, id) = ranger_with_wolf();
     lit_arena(&mut run);
     let (tx, ty) = Map::tile_of(run.players[0].pos());
-    for x in tx + 7..=tx + 9 {
-        run.layout.map.set(x, ty, Tile::DeepWater);
+    // A wide lake: a swimmer cannot reach the shore before its breath runs out.
+    for y in ty - 12..=ty + 12 {
+        for x in tx + 7..=tx + 34 {
+            run.layout.map.set(x, y, Tile::DeepWater);
+        }
     }
     let wi = wolf_idx(&run, id);
     // Pounce cooling down: with it ready the wolf would leap out (modules::on_danger).
@@ -502,12 +505,23 @@ fn a_wolf_blown_into_deep_water_drowns_without_paying_and_starts_the_wait() {
     let bi = run.objects.len() - 1;
     run.events.clear();
     explode_barrel(&mut run, bi);
+    let mut swum = false;
     for _ in 0..8 {
         run.step();
+        swum |= run.monsters[wolf_idx(&run, id)].water_t > 0.0;
     }
-    assert!(run.monsters[wolf_idx(&run, id)].sinking.is_some(), "it went into the water");
-    for _ in 0..240 {
+    assert!(swum, "it went into the water");
+    let wi = wolf_idx(&run, id);
+    // Well out in the lake, a slow swimmer, within its leader's call (no reappearing): it cannot reach the shore in time.
+    run.monsters[wi].pos = Map::center_of(tx + 11, ty);
+    run.monsters[wi].speed = 1.0;
+    for _ in 0..400 {
+        let wi = wolf_idx(&run, id);
+        run.monsters[wi].companion.as_mut().unwrap().reach_t = 1e9;
         run.step();
+        if run.monsters.iter().all(|m| m.id != id || !m.alive) {
+            break;
+        }
     }
     assert!(run.monsters.iter().all(|m| m.id != id || !m.alive), "the wolf is gone");
     let p = &run.players[0];
@@ -930,19 +944,20 @@ fn the_wolf_fights_back() {
 #[test]
 fn the_wolf_never_bites_dormant_or_hiding_monsters() {
     let mut run = test_run(&[ClassId::ElvenRanger], BossId::Lich);
-    run.monsters.retain(|m| m.is_boss || m.etype == Some(EnemyType::Disciple));
+    run.monsters.clear();
     let id = spawn_wolf(&mut run, 0);
     lit_arena(&mut run);
     let r = run.players[0].pos();
-    // The dormant lich and one of its idle disciples, moved beside the ranger, and a hiding mimic.
-    let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
-    run.monsters[bi].pos = r + Vec2::new(0.0, -20.0);
-    let di = run.monsters.iter().position(|m| m.etype == Some(EnemyType::Disciple)).unwrap();
-    run.monsters[di].pos = r + Vec2::new(-20.0, 0.0);
+    // Two dormant ordinary monsters beside the ranger (the boss and its disciples no longer spawn dormant), and a hiding mimic.
+    let boss = orc_at(&mut run, r + Vec2::new(0.0, -20.0));
+    let disciple = orc_at(&mut run, r + Vec2::new(-20.0, 0.0));
+    for id in [boss, disciple] {
+        let i = run.monster_idx(id).unwrap();
+        run.monsters[i].dormant = true;
+    }
     let mimic = run.spawn_enemy(EnemyType::Mimic, r + Vec2::new(0.0, 20.0), None);
     let mi = run.monster_idx(mimic).unwrap();
     run.monsters[mi].hiding = true;
-    let (boss, disciple) = (run.monsters[bi].id, run.monsters[di].id);
     let full: Vec<f64> = [boss, disciple, mimic].iter().map(|&m| hp_of(&run, m).unwrap()).collect();
     for _ in 0..120 {
         run.step();
@@ -1041,7 +1056,7 @@ fn the_wolf_reappears_beside_the_ranger_when_far_or_locked_out() {
     move_ranger(&mut run, inside);
     set_wolf_pos(&mut run, id, outside);
     crate::run::levels::boss::check_arena(&mut run);
-    assert!(run.level.boss().unwrap().door_closed);
+    assert!(run.level.boss().unwrap().started);
     for _ in 0..31 {
         run.step();
     }
@@ -1092,8 +1107,7 @@ fn a_summon_beside_lava_lands_on_walkable_ground() {
 }
 
 #[test]
-fn only_heroes_wake_the_boss_open_chests_and_reveal_mimics() {
-    use crate::run::objects::ObjState;
+fn only_heroes_wake_the_boss_and_reveal_mimics() {
     // The wolf alone in the boss hall, the ranger just outside the open door (near enough
     // and with a path, so the wolf does not reappear beside them).
     let (mut run, id) = ranger_with_wolf();
@@ -1107,13 +1121,12 @@ fn only_heroes_wake_the_boss_open_chests_and_reveal_mimics() {
         assert!(!hall.contains(run.players[0].pos()));
     }
     let b = run.level.boss().unwrap();
-    assert!(!b.awake && !b.door_closed, "the wolf does not wake the boss or seal the door");
-    assert!(run.monsters.iter().find(|m| m.is_boss).unwrap().dormant);
+    assert!(!b.started, "the wolf does not start the hall or seal the door");
+    assert!(!run.monsters.iter().any(|m| m.is_boss), "and no boss has appeared");
 
-    // On a chest and beside a hiding mimic.
+    // Beside a hiding mimic.
     let (mut run, id) = guard_run();
     let r = run.players[0].pos();
-    let chest = run.spawn_object(EntityKind::Chest, r + Vec2::new(25.0, 0.0), ObjState::Chest { opened: None });
     let mimic = run.spawn_enemy(EnemyType::Mimic, r + Vec2::new(25.0, 10.0), None);
     let mi = run.monster_idx(mimic).unwrap();
     run.monsters[mi].hiding = true;
@@ -1121,9 +1134,7 @@ fn only_heroes_wake_the_boss_open_chests_and_reveal_mimics() {
         set_wolf_pos(&mut run, id, r + Vec2::new(25.0, 2.0));
         run.step();
     }
-    let o = run.objects.iter().find(|o| o.id == chest).unwrap();
-    assert!(matches!(o.state, ObjState::Chest { opened: None }), "the wolf opens no chest");
-    assert!(run.monsters[run.monster_idx(mimic).unwrap()].hiding, "and reveals no mimic");
+    assert!(run.monsters[run.monster_idx(mimic).unwrap()].hiding, "the wolf reveals no mimic");
 }
 
 #[test]

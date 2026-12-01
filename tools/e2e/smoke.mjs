@@ -133,6 +133,77 @@ try {
   await p1.screenshot({ path: `${out}/2-start.png` });
   if (!(await saveReadback(p1, `${out}/r3d-readback.png`))) errors.push('Alice: readback returned nothing');
 
+  // The start room's knight (#161): both talk to him, answer his riddle with one voice; either branch is checked fully.
+  if (level === 'dungeon' && pages.length === 2) {
+    const R = 'Wisely answered. Lead on, and I will follow.', W = 'No. I will not follow fools into the dark.', D = 'I have nothing more to say to you.';
+    const line = (pg) => pg.locator('.talk-line').textContent();
+    const shown = (pg) => pg.evaluate(() => `${document.querySelector('.talk-line')?.textContent}|${document.querySelectorAll('button.talk-answer').length}`); // the riddle's line stays when the answers appear
+    const lineGone = (pg, old) => pg.waitForFunction((o) => `${document.querySelector('.talk-line')?.textContent}|${document.querySelectorAll('button.talk-answer').length}` !== o, old, { timeout: 5000 });
+    const walkKeys = { d: [1, 0], a: [-1, 0], s: [0, 1], w: [0, -1] }; // world y grows downwards, W = -y
+    const t0 = Date.now();
+    const held = new Set();
+    try {
+      for (;;) {
+        const s = await p1.evaluate(() => ({ hint: window.__r3d.useHint, t: window.__r3d.talkTarget }));
+        if (s.hint === 'Talk' || Date.now() - t0 > 6000 || !s.t) break;
+        for (const [k, [kx, ky]] of Object.entries(walkKeys)) {
+          const want = (kx && Math.sign(s.t[0]) === kx && Math.abs(s.t[0]) > 4) || (ky && Math.sign(s.t[1]) === ky && Math.abs(s.t[1]) > 4);
+          if (want && !held.has(k)) await p1.keyboard.down(k), held.add(k);
+          if (!want && held.has(k)) await p1.keyboard.up(k), held.delete(k);
+        }
+        await p1.waitForTimeout(50);
+      }
+    } finally {
+      for (const k of held) await p1.keyboard.up(k);
+    }
+    if ((await p1.evaluate(() => window.__r3d.useHint)) !== 'Talk') errors.push('Alice never got the Talk hint beside the knight');
+    else {
+      await p1.keyboard.press('e');
+      for (const [name, page] of pages) {
+        await page.waitForSelector('.talk-box:not([hidden])', { timeout: 5000 }).catch(() => errors.push(`${name}: the talk box never opened`));
+        if ((await page.locator('.talk-name').textContent().catch(() => '')) !== 'Knight') errors.push(`${name}: the talk box is not the Knight's`);
+      }
+      // Space on each line until the answers show; the first line must wait for both.
+      let first = true;
+      for (let i = 0; i < 6 && !(await p1.locator('button.talk-answer').count()); i++) {
+        const old = await shown(p1);
+        await p1.keyboard.press('Space');
+        if (first) {
+          await p1.waitForTimeout(300);
+          if ((await shown(p1)) !== old) errors.push('the box skipped a line on one press');
+          first = false;
+        }
+        await p2.keyboard.press('Space');
+        await Promise.all([lineGone(p1, old), lineGone(p2, old)]).catch(() => errors.push(`a line did not advance after both pressed Space`));
+      }
+      if ((await p1.locator('button.talk-answer').count()) !== 4) errors.push('the riddle did not show four answers');
+      else {
+        await p1.keyboard.press('Digit1');
+        await p2.keyboard.press('Digit2');
+        for (const [name, page] of pages) await page.waitForSelector('.talk-tie', { timeout: 5000 }).catch(() => errors.push(`${name}: no tie line for split votes`));
+        await p1.screenshot({ path: `${out}/talk.png` });
+        await p2.keyboard.press('Digit1');
+        for (const [name, page] of pages) await page.waitForSelector('.talk-answer.chosen', { timeout: 5000 }).catch(() => errors.push(`${name}: no chosen answer after both voted 1`));
+        // The chosen answer shows 2 s, then the knight answers.
+        const reply = await p1.waitForFunction((l) => [l.R, l.W].includes(document.querySelector('.talk-line')?.textContent), { R, W }, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => null);
+        const said = await line(p1).catch(() => '');
+        if (said === R) {
+          await p1.waitForFunction(() => /recruited the Knight/.test(document.querySelector('.messages')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => errors.push('no "recruited the Knight" message'));
+          console.log('knight talk: right answer, the Knight is recruited');
+        } else if (said === W) {
+          console.log('knight talk: wrong answer');
+        } else if (reply === null) errors.push(`the knight said neither reply (saw "${said}")`);
+        for (const [name, page] of pages) await page.waitForSelector('.talk-box', { state: 'hidden', timeout: 10000 }).catch(() => errors.push(`${name}: the talk box never closed`));
+        if (said === W) {
+          await p1.keyboard.press('e');
+          await p1.waitForSelector('.talk-box:not([hidden])', { timeout: 5000 }).catch(() => errors.push('E beside the refusing knight opened no box'));
+          if ((await line(p1).catch(() => '')) !== D) errors.push('the refusing knight did not say he has nothing more to say');
+          await p1.waitForSelector('.talk-box', { state: 'hidden', timeout: 10000 }).catch(() => errors.push('the closing box never closed'));
+        }
+      }
+    }
+  }
+
   // Hold D: the hero walks more than a tile.
   for (const [name, page] of pages) {
     await page.mouse.move(900, 300);
@@ -232,10 +303,47 @@ try {
 
   // Bob leaves the run and deletes his account by typing the password (it contains
   // w, a, s, d, e: game keys must not be swallowed outside the game).
+  // The run window (I, #461/#205): Bob takes off his worn melee weapon in the run; it stays in the window's backpack,
+  // a click with the window open starts no attack, Escape closes the window (not the menu), and the hub shows it banked.
+  let bobMelee = null;
+  if (!noChunk) {
+    await p2.keyboard.press('i');
+    await p2.waitForSelector('.run-window:not(.hidden) .ui-slot[data-slot="Melee"]', { timeout: 5000 }).catch(() => errors.push('Bob: I opened no run window on the Equipment tab'));
+    bobMelee = await p2.evaluate(() => (document.querySelector('.run-window .ui-slot[data-slot="Melee"] .box small') ? null : 'worn')); // an empty slot shows <small>
+    if (!bobMelee) errors.push('Bob: no melee weapon worn in the run window');
+    else {
+      const count = () => p2.locator('.run-window .ui-baggrid .ui-cell[data-item]').count();
+      const before = await count();
+      await p2.click('.run-window .ui-slot[data-slot="Melee"]');
+      await p2.waitForFunction((n) => document.querySelectorAll('.run-window .ui-baggrid .ui-cell[data-item]').length === n + 1 && !!document.querySelector('.run-window .ui-slot[data-slot="Melee"] .box small'), before, { timeout: 5000 })
+        .catch(() => errors.push('Bob: taking off the melee weapon in the run did not put it in the window backpack'));
+      await p2.screenshot({ path: `${out}/9-run-window.png` });
+      for (const tab of await p2.locator('.run-window [data-tab]').evaluateAll((bs) => bs.map((b) => b.dataset.tab))) {
+        await p2.click(`.run-window [data-tab="${tab}"]`);
+        await p2.screenshot({ path: `${out}/9-run-window-${tab}.png` });
+      }
+      await p2.click('.run-window [data-tab="equipment"]');
+    }
+    // A click with the window open belongs to the window: the primary ability stays ready.
+    await p2.mouse.click(640, 650);
+    await p2.waitForTimeout(300);
+    if (!(await p2.locator('.abilities .slot').first().evaluate((s) => s.classList.contains('ready')))) errors.push('Bob: a click with the run window open started an attack');
+    await p2.keyboard.press('Escape');
+    if (await p2.locator('.run-window:not(.hidden)').count()) errors.push('Bob: Escape did not close the run window');
+    if (await p2.locator('text=Leave dungeon').isVisible().catch(() => false)) errors.push('Bob: Escape with the run window open also opened the menu');
+  }
   if (!noChunk) {
     await p2.keyboard.press('Escape');
     await p2.click('text=Leave dungeon');
     await p2.click('#to-hub');
+    if (bobMelee) {
+      await p2.click('.lobby:not(.hidden) [data-tab="equipment"]'); // the hub's tab, not the hidden run window's
+      const ok = await p2
+        .waitForFunction(() => !!document.querySelector('.lobby:not(.hidden) .ui-slot[data-slot="Melee"] .box small') && !!document.querySelector('.lobby:not(.hidden) .ui-baggrid .ui-cell[data-item]'), null, { timeout: 10000 })
+        .then(() => true, () => false);
+      if (!ok) errors.push('Bob: the hub does not show the melee weapon banked in the inventory with the Melee slot empty');
+      else console.log('run window: the melee weapon taken off in the run is banked in the inventory');
+    }
     await p2.click('#to-roster');
     await p2.click('#delete-account');
     await p2.click('#delete-password');

@@ -7,14 +7,11 @@ use crate::math::Vec2;
 use crate::protocol::{BossBar, BossId};
 use crate::run::targets::Side;
 use crate::run::{companion, Run};
-use rand::Rng;
+use rand::RngExt;
 use rand_chacha::ChaCha8Rng;
 
 pub struct DungeonLevel {
-    // Not read yet; kept as part of the level's interface (debug tools and future rules).
-    #[allow(dead_code)]
     pub rooms: Vec<Room>,
-    #[allow(dead_code)]
     pub start: usize,
     pub boss: BossEncounter,
     /// Where the boss's haunt appears (`enemies::haunt_for`).
@@ -24,8 +21,8 @@ pub struct DungeonLevel {
 impl DungeonLevel {
     /// Picks the boss first (random from the run's rng, as before), then generates its dungeon.
     pub fn build(seed: u64, boss: Option<BossId>, rng: &mut ChaCha8Rng) -> (Layout, DungeonLevel) {
-        let boss_id = boss.unwrap_or_else(|| match rng.gen_range(0..3) {
-            0 => if rng.gen_bool(0.5) { BossId::FireDemon } else { BossId::IceDemon },
+        let boss_id = boss.unwrap_or_else(|| match rng.random_range(0..3) {
+            0 => if rng.random_bool(0.5) { BossId::FireDemon } else { BossId::IceDemon },
             1 => BossId::Lich,
             _ => BossId::Dragon,
         });
@@ -37,8 +34,7 @@ impl DungeonLevel {
 
 impl LevelRules for DungeonLevel {
     fn populate(run: &mut Run) {
-        boss::spawn(run);
-        // The haunts after the boss, so every earlier entity keeps its id.
+        // The boss appears at the start (`boss::start`), so the haunts come first.
         let (haunts, boss, knight) = match &run.level {
             Level::Dungeon(d) => (d.haunts.clone(), d.boss.boss_id, companion::knight_spot(&run.layout, &d.rooms[d.start].rect)),
             #[cfg(test)]
@@ -51,20 +47,12 @@ impl LevelRules for DungeonLevel {
                 crate::run::facing::place(run, id);
             }
         }
-        // The knight last, so every earlier entity keeps its id: Neutral until a hero recruits it.
+        // The knight after the haunts, so every earlier entity keeps its id: Neutral until a hero recruits it.
         if let Some(pos) = knight {
             let id = run.spawn_enemy(crate::defs::enemies::EnemyType::Knight, pos, None);
             crate::run::facing::place(run, id);
             let mi = run.monster_idx(id).expect("the knight just spawned");
             run.monsters[mi].side = Side::Neutral;
-        }
-        // The cove's animals after the knight, so every earlier id stays: the boar, the stag, three deer, ten
-        // bunnies. Their spots come from the cove's seed, not the run's rng.
-        if let Some(cove) = run.layout.cove {
-            for (t, pos) in crate::dungeon::cove::ANIMAL_KINDS.into_iter().zip(crate::dungeon::cove::animal_spots(&run.layout, &cove)) {
-                let id = run.spawn_enemy(t, pos, None);
-                crate::run::facing::place(run, id);
-            }
         }
     }
     fn tick(run: &mut Run, dt: f64) {

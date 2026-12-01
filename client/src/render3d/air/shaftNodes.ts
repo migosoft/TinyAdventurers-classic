@@ -73,7 +73,9 @@ export function makeShaftPass(lighting: Lighting, sight: Sight): ShaftPass {
     const j = fract(float(52.9829189).mul(fract(dot(floor(screenCoordinate.xy), vec2(0.06711056, 0.00583715)))));
     const acc = vec3(0).toVar();
     Loop(named('sm', SHAFT_STEPS), ({ sm: k }: N) => {
-      const Q = P.add(uToward.mul(float(k).add(j).mul(dt)));
+      const Q = P.add(uToward.mul(float(k).add(j).mul(dt))).toVar();
+      // A sample inside a wall (above a lowered stub, #347) is no air (#453).
+      const air = lighting.inAir(Q).toVar();
       Loop(named('ss', CRACK_CAP), ({ ss: s }: N) => {
         If(float(s).greaterThanEqual(lighting.cracks.count), () => {
           Break();
@@ -83,9 +85,9 @@ export function makeShaftPass(lighting: Lighting, sight: Sight): ShaftPass {
           const cr = lighting.cracks.at(s);
           const v = float(1).toVar();
           If(lighting.shadowsOn.greaterThan(0.5), () => {
-            v.assign(lighting.sunRayVis(Q, cr.dir, float(-1)));
+            v.assign(lighting.sunRayVis(Q, cr.dir, float(-1), s));
           });
-          acc.addAssign(cr.rgb.mul(m.mul(v)));
+          acc.addAssign(cr.rgb.mul(m.mul(v).mul(air)));
         });
       });
     });

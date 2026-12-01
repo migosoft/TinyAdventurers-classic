@@ -2,8 +2,13 @@
 
 /** A page of a sheet is one chunk: PAGE by PAGE px (16 tiles of 32 px). */
 export const PAGE = 512;
-/** A wall face's slot in a wall page: one tile wide, `WALL_H` (2) tiles tall, in px. */
-export const FACE_W = 32, FACE_H = 64;
+export const FACE_W = 32;
+
+/** A slot's z coordinate in the mesh is `layer + h / SLOT_H_SCALE` (`slotZ`): the shader rounds the layer, so `h / SLOT_H_SCALE` must stay below 0.5 (h at most 510). */
+export const SLOT_H_SCALE = 1024;
+
+/** The shader nudges a fragment's slot lookup this far (px): a point on a slot's left or top edge belongs to the slot before it. */
+export const SLOT_BIAS = 0.005;
 
 /** What the relief's flag says about a texel: a joint or crack (embers and moss follow it), or the black of a crevice. */
 export const FLAG = { plain: 0, groove: 1, pit: 2 } as const;

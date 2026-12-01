@@ -5,7 +5,7 @@ Gather a party of up to four heroes and crawl through a dungeon full of goblins,
 ## Getting started
 
 1. Open the game in your browser. Your host will give you the address, for example `http://192.168.1.20:8080`.
-2. **Create an account**: a name and a password, nothing else. No e-mail is stored, so **a forgotten password cannot be recovered**. Write it down or use a password manager. Next time, just log in. You can change the password on the roster screen ("Change password": the old one and the new one); you stay logged in there, and your logins on other devices end.
+2. **Create an account**: a name and a password, nothing else. No e-mail is stored, so **a forgotten password cannot be recovered**. Write it down or use a password manager. Next time, just log in. You can change the password on the roster screen ("Change password": the old one and the new one); you stay logged in there, and your logins on other devices end: they return to the login form, which says why.
 3. **Create a character**: give it a name (3 to 20 letters and spaces; extra spaces are squeezed to one) and choose its class. The class can't be changed later. You can have up to 8 characters, also several of the same class. Each one collects its own XP and coins and has its own Attributes, skill tree and items.
 4. Click a character card to open its **character screen**. "To the dungeon" there takes you to the runs. "< Character" brings you back, and "< Roster" in the character screen brings you back to the list.
 5. **Open a new run**, or **Join** an open run in the list. Runs already in progress can't be joined. Several players may play the same class.
@@ -22,14 +22,20 @@ Gather a party of up to four heroes and crawl through a dungeon full of goblins,
 | **Mouse** | Aim |
 | **Left mouse button** | Primary attack, toward the mouse pointer. Hold it to keep attacking. |
 | **Right mouse button** | Secondary ability |
-| **E** (while alive) | Wake a sleeping teammate next to you (see Status effects), recruit the neutral knight next to you (see Sides and companions), push the barrel right next to you (see Explosive barrels), or light or put out the torch next to you (see Seeing in the dark) |
+| **E** (while alive) | Wake a sleeping teammate next to you (see Status effects), talk to the neutral knight next to you (see Sides and companions), push the barrel right next to you (see Explosive barrels), or light or put out the torch next to you (see Seeing in the dark) |
+| **Space** | While a conversation box is open: go on to the next line (see Conversations) |
+| **1 to 4** | While a conversation box is open: vote for that answer |
+| **Q** (while alive) | Elven Ranger only: dive under the water, or come back up (see Water, lava and chasms) |
 | **Q / E** | After you die, switch which teammate you watch |
-| **Esc** | Menu: resume, Settings (including the picture Quality) or leave the dungeon |
+| **I** | Open or close the inventory and character window over the run (see The inventory window); the bag button beside the ability slots does the same |
+| **Esc** | Closes the inventory window if it is open, otherwise the menu: resume, Settings (including the picture Quality) or leave the dungeon |
 | **L** | Turn the rules log on or off (see The rules log) |
 | **Shift+L** | Show or hide the calculation lines of the rules log |
 | **F3** | Show frame rate, frame times (whole frame, rendering, and the game's own parts), ping and network stats |
 
 **The camera.** You see the dungeon from above at an angle, in 3D. Besides the controls above there are three keys and a mouse drag to turn the camera, and the mouse wheel zooms. Every run starts facing north.
+
+The walls between the camera and your hero are drawn low so you can see the room; they still block sight, shots and movement as full walls.
 
 | Input | Action |
 |---|---|
@@ -39,7 +45,7 @@ Gather a party of up to four heroes and crawl through a dungeon full of goblins,
 | **Mouse wheel** | Zoom in and out, from about 6 to about 28 tiles across. Every run starts at the default zoom. Zooming out shows only what your hero can see. |
 | **Middle mouse button, drag** | Turn the camera freely; dragging right turns it the same way as Z. When you let go it snaps to the nearest 45°. |
 
-The keys sit in the same place on every keyboard layout: on a German (QWERTZ) keyboard they are Y, X and C. While you drag, the aim follows the way you walk. The help line at the bottom shows the keys with your layout's letters. The mouse aims at the point in front of your hero at weapon height, so a shot aimed at a monster's chest hits it however the camera is tilted. Health bars, names, damage numbers and hints are drawn sharp over the picture at any quality setting.
+The keys sit in the same place on every keyboard layout: on a German (QWERTZ) keyboard they are Y, X and C. While you drag, the aim follows the way you walk. The help line at the bottom shows the keys with your layout's letters. When the pointer is on an enemy, your shot (or Fireball) flies at that enemy. Away from enemies the mouse aims at the point in front of your hero at weapon height. Even the smallest enemies are about as wide as a goblin for shots. Health bars, names, damage numbers and hints are drawn sharp over the picture at any quality setting.
 
 **Quality.** In the Esc menu, **Settings** has a **Quality** choice: **High**, **Balanced** (the default) or **Fast**. It decides how finely the picture is drawn: High draws at the screen's full resolution, Balanced and Fast draw a coarser picture that is scaled up, and Fast also leaves out the water's reflections and the lava's heat shimmer. Pick a lower quality if the game runs choppily. The change applies at once, and the game remembers it in this browser.
 
@@ -49,7 +55,7 @@ The keys sit in the same place on every keyboard layout: on a German (QWERTZ) ke
 
 **Ground cover.** The meadow's grass and the cove's grass carpet are soft and a little tall: heroes and creatures stand a little in it, and tufts of tall grass grow in clusters, most of all in the thicket. Paths and roads are bare ground. In the dungeon some rooms carry moss (low, darker green), growing from corners and along wall feet; other rooms stay bare stone. Moss is the same for everyone in a party and differs from run to run.
 
-**The dungeon's stone.** A dungeon is built of **laid stone** (blocks of brown, grey and sandstone masonry; some stand a little higher or lower than their neighbours, and the walls have a carved band, so a torch's light catches every edge), of **natural rock** (a cave, with leaning rock faces, rock columns and an uneven floor), or of both, depending on the run: at present the lich's dungeon is all laid stone, the Red Dragon's all cave and the Red Demon's has stretches of both. Where one turns into the other, the masonry breaks up block by block along a corridor. Some laid rooms have a **summoning circle** or a **mosaic** set into the floor or a drain grate, and some caves have small **puddles** of water. The puddles, the cracks and the floor's patterns are only for looks: you walk straight across them, nobody wades in a puddle (feet only stir it: small rings spread where someone steps through), and none of it changes anything in play. Open ground is exactly as wide as it looks. (Deep pools, lava and chasms are terrain and work as described below.)
+**The dungeon's stone.** A dungeon is built of **laid stone** (blocks of brown, grey and sandstone masonry; some stand a little higher or lower than their neighbours, and the walls have a carved band, so a torch's light catches every edge), of **natural rock** (a cave, with leaning rock faces, rock columns and an uneven floor), or of both, depending on the run: at present the lich's dungeon is all laid stone, the Red Dragon's all cave and the demon lords' have stretches of both. Where one turns into the other, the masonry breaks up block by block along a corridor. Some laid rooms have a **summoning circle** or a **mosaic** set into the floor or a drain grate, and some caves have small **puddles** of water. The puddles, the cracks and the floor's patterns are only for looks: you walk straight across them, nobody wades in a puddle (feet only stir it: small rings spread where someone steps through), and none of it changes anything in play. Open ground is exactly as wide as it looks. (Deep pools, lava and chasms are terrain and work as described below.)
 
 **The air.** The dungeon's air is only for looks: dust drifts in the light (and shows only where light falls), torches smoke, lava smokes and throws sparks, a pool drips and rings, and a thin haze lies low over the floor. Where the ceiling has a crack, **sunlight** falls through it as a pale shaft of light onto a bright patch on the floor; a hero or creature standing in the shaft cuts a gap into it, and a passing cloud dims it. Nothing of this shows in places you cannot see. On the woodland, pollen drifts in the air instead.
 
@@ -57,13 +63,13 @@ The keys sit in the same place on every keyboard layout: on a German (QWERTZ) ke
 
 The **Settings** view of the Esc menu has a checkbox for each switch: the rules log (L), its calculation lines (Shift+L) and the network stats (F3), and the **Quality** choice (see above). The keys and the checkboxes always agree.
 
-On the screen, the **E** hint is a small gold key cap that floats over the thing you can use (a barrel or a torch, a sleeping teammate with the word "Wake", the neutral knight with the word "Recruit"; chests open when you walk into them). A **critical hit** shows as a big gold number. Messages come in two kinds: story messages in the middle of the screen (a force field, a teammate leaving the dungeon) and small notices (such as "You have fallen").
+On the screen, the **E** hint is a small gold key cap that floats over the thing you can use (a barrel or a torch, a sleeping teammate with the word "Wake", the neutral knight with the word "Talk", a closed treasure chest). A **critical hit** shows as a big gold number. Messages come in two kinds: story messages in the middle of the screen (a force field, a teammate leaving the dungeon) and small notices (such as "You have fallen").
 
 ## The heroes
 
 Your teammates' names float above their heroes, and the party list (top left) shows everyone's health.
 
-**Abilities.** Every hero has two: left mouse button (primary) and right (secondary). The four starting names are **Strike** (hit with your melee weapon), **Shoot** (fire your ranged weapon), **Charge** (a dash that hurts everything you run through) and **Holy Light** (a heal for you and your friends). Spells such as Magic Missile and Fireball are abilities too. **Enemies and bosses use the same abilities, with the same rules and their own Attributes**: an ability's name always means the same thing, whoever uses it. A melee **Strike** or **Bite** hits everything in the weapon's arc, barrels and chests included; **Ground Slam** hits the barrels and chests in its circle too; **Swoop** and **Pounce** hit creatures only. Every class has four more, two for the left button and two for the right, listed under its heading below. You learn them in the skill tree (see "XP, coins and the character"). Each needs Attribute values (INT, CHA, STR, DEX, WIL; items count) and some a kind of weapon, shown after its name.
+**Abilities.** Every hero has two: left mouse button (primary) and right (secondary). The four starting names are **Strike** (hit with your melee weapon), **Shoot** (fire your ranged weapon), **Charge** (a dash that hurts everything you run through) and **Holy Light** (a heal for everyone close to you, and holy damage for the undead and demons). Spells such as Magic Missile and Fireball are abilities too. **Enemies and bosses use the same abilities, with the same rules and their own Attributes**: an ability's name always means the same thing, whoever uses it. A melee **Strike** or **Bite** hits everything in the weapon's arc, barrels and chests included; **Ground Slam** hits the barrels and chests in its circle too; **Swoop** and **Pounce** hit creatures only. Every class has four more, two for the left button and two for the right, listed under its heading below. You learn them in the skill tree (see "XP, coins and the character"). Each needs Attribute values (INT, CHA, STR, DEX, WIL; items count) and some a kind of weapon, shown after its name.
 
 **Cooldowns and Attributes.** Every ability recharges faster with the right Attribute, **10 % per point** above 10 (and slower below 10). **Spells** (Fireball, Frost Nova, Haste) follow **INT**, **innate** abilities (Holy Light, Dire Wolf, Consecrate) follow **CHA**, and **techniques and weapon attacks** (Charge, Strike, Shoot, Volley) follow **DEX**. A cooldown never falls below 0.05 seconds. Status effects change the speed too: Slowed and Chilled make cooldowns run 25 % slower, Accelerated 25 % faster. **The cooldowns listed for the hero abilities below are at Attribute 10**; your own are shorter with more, and the character screen and the ability cards show the steps. Enemies and bosses follow the same rule with their own Attributes.
 
@@ -74,21 +80,21 @@ Your teammates' names float above their heroes, and the party list (top left) sh
 
 **Piercing shots.** An arrow (or any shot from a ranged weapon) that **kills** an enemy flies on with the damage it had left, and can hit the next one, and the next. It stops at an enemy it does not kill, or one that is immune. Shots that are spells (Magic Missile) stop at the first enemy they hit, unless an item gives them piercing; a fireball still explodes there and hurts everyone around it. Some items make a shot pass through a number of enemies at full damage first (the Hunter's Bow: two). You see this as you shoot: a shot that kills keeps flying.
 
-**Arcing shots.** Arrows, bolts and thrown axes (Shoot, Volley, Hurl) do not fly flat: they climb and fall in an arc and **land on the ground at the spot under your mouse pointer**. So **point at the target's feet**, not at its head. They hit only while they are low enough to reach a body, so a far shot flies **over small enemies** in the middle of its flight and only strikes near the end, and a shot aimed short of an enemy lands in front of it. An arrow that lands without a hit **sticks in the ground** for a moment and then fades. Magic (Magic Missile, Fireball, spell bolts of fire, frost and shadow) still flies straight.
+**Arcing shots.** Arrows, bolts and thrown axes (Shoot, Volley, Hurl) do not fly flat: they climb and fall in an arc and **land on the ground at the spot under your mouse pointer**. So **point at the enemy** (anywhere on it) and the arrow lands just behind it, if it is within range; on open ground, point at the spot where the arrow should land. They hit only while they are low enough to reach a body, so a far shot flies **over small enemies** in the middle of its flight and only strikes near the end, and a shot aimed short of an enemy lands in front of it. An arrow that lands without a hit **sticks in the ground** for a moment and then fades. Magic (Magic Missile, Fireball, spell bolts of fire, frost and shadow) still flies straight.
 
 ### Wizard, 70 HP
 Fragile, but deadly from range.
 - **Left – Magic Missile:** fast arcane bolts in quick succession. With an enemy right next to you, you hit with your staff instead.
-- **Right – Fireball (6 s cooldown):** a slow ball of fire that explodes where your mouse pointer is, or earlier if it hits something. It damages every enemy in the blast and **pushes** them: **up to 20 px**, and only if your STR beats the enemy's weight (a push is full once your STR is 4 above the weight). A starting Wizard (STR 8) moves only light enemies: an imp 20 px, a goblin archer (weight 6) 10 px, and nothing heavier. Never a boss, a friend of yours, or a hiding mimic. It can't hurt your friends. It cannot be cast with an enemy right next to you.
+- **Right – Fireball (6 s cooldown):** a slow ball of fire that explodes where your mouse pointer is (at the enemy's feet when you point at one), or earlier if it hits something. It damages every enemy in the blast and **pushes** them: **up to 20 px**, and only if your STR beats the enemy's weight (a push is full once your STR is 4 above the weight). A starting Wizard (STR 8) moves only light enemies: an imp 20 px, a goblin archer (weight 6) 10 px, and nothing heavier. Never a boss, a friend of yours, or a hiding mimic. It can't hurt your friends. It cannot be cast with an enemy right next to you.
 - **More, left button:** **Frost Shard** (INT 14): a quick bolt that is mostly cold and chills what it hits (slows it). **Chain Spark** (INT 18): a bolt that jumps to up to two more enemies close by, weaker each time, with a line of lightning between them.
 - **More, right button:** **Frost Nova** (INT 17, 9 s): a ring of cold around you that hurts every enemy in sight and freezes it. **Haste** (INT 15, WIL 14, 14 s): you and the friends close to you run faster for 4 seconds. **Charm** (INT 15, CHA 14, 20 s; a skill-tree node next to Light Armor): a pink orb that **charms** the monster it hits: for about 8 seconds (shortened by its Willpower) it fights for you, then turns back. See "Charm" under "Sides and companions".
 
 ### Paladin, 120 HP
 An armoured holy warrior who keeps the party alive.
 - **Left – Strike (Sword):** a swing of your sword toward the mouse pointer. It hits every enemy in reach in front of you.
-- **Right – Holy Light (10 s cooldown):** heals you and every ally close to you.
-- **More, left button:** **Judgement** (CHA 16): a bolt of holy light. **Smite** (CHA 15, needs a sword, mace or hammer): a slow, hard swing with a holy part, and a gold flash where it lands.
-- **More, right button:** **Purify** (WIL 14, 15 s): clears every bad effect from you and your friends close to you, and for 3 seconds nothing can blind, sleep or petrify them. **Consecrate** (CHA 15, 12 s): holy ground under your feet for 5 seconds that hurts the enemies standing on it.
+- **Right – Holy Light (10 s cooldown):** heals every living creature close to you (not neutral animals), you and your friends and enemies too. **Undead and Demons** take holy damage of the same size instead. Using it ends your own Invisible, and its hit shows an invisible Ghost.
+- **More, left button:** **Judgement** (CHA 16): a bolt of holy light (holy damage). **Smite** (CHA 15, needs a sword, mace or hammer): a slow, hard swing with a holy part, and a gold flash where it lands.
+- **More, right button:** **Purify** (WIL 14, 15 s): clears every bad effect from you and your friends close to you, and for 3 seconds nothing can blind, sleep or petrify them. **Consecrate** (CHA 15, 12 s): holy ground under your feet for 5 seconds that deals holy damage to the enemies standing on it. **Revivification Ritual** (CHA 16, 60 s; a skill-tree node next to Purify): point at a fallen friend (a hero, the Ranger's wolf or a recruited knight) within a short distance and hold still for **5 seconds**: it comes back to life where it fell with 30 % of its health. Moving, pressing the right button again, or anything that stops you (sleep, freeze, fear and so on) breaks the ritual; being hit does not. A finished ritual costs the full cooldown, a broken one half, and nothing is spent when no one is under the pointer ("No one to revive", "Too far") or the body is lost. Only what fell at most 45 seconds ago and left a body can be revived (not after a chasm or drowning, not enemies).
 
 ### Barbarian, 140 HP
 The toughest hero.
@@ -107,9 +113,9 @@ The fastest hero, and the only one who fights with a companion. An elf: she sees
 **Your wolf**
 - It has 80 HP, runs a little faster than you and uses **Bite** for 10 about once a second, with a small push.
 - **It guards you.** It stays close, bites any enemy that comes within about three tiles of you, and fights back when something attacks it. It does not run off after what you shoot at, and it turns back when it has strayed about six tiles from you.
-- **It opens a fight with a leap:** from up to four tiles away it dashes at its prey for 20 damage (about every 3.3 seconds), and this is its **Pounce**, and it crosses chasms. A push into a chasm, deep water or lava is escaped the same way, with the dash, if the dash is ready and the wolf can act. With the dash resting, or while the wolf is asleep, petrified or frightened, it falls, drowns or burns like any monster. After a leap that bites, it waits a moment before the next bite.
+- **It opens a fight with a leap:** from up to four tiles away it dashes at its prey for 20 damage (about every 3.3 seconds), and this is its **Pounce**, and it crosses chasms. A push into a chasm or lava is escaped the same way, with the dash, if the dash is ready and the wolf can act. With the dash resting, or while the wolf is asleep, petrified or frightened, it falls or burns like any monster. Pushed into deep water, the wolf swims out at once, and it never attacks or steps into deep water on its own. After a leap that bites, it waits a moment before the next bite.
 - **Nobody gets locked out.** If it falls far behind, or you are in the sealed boss hall without it, it appears next to you again in green sparkles.
-- **Enemies fight it.** They attack it and their area attacks hit it. Your own arrows, fireballs and swords, and those of your friends, **never** hurt it. The Paladin's Holy Light heals it.
+- **Enemies fight it.** They attack it and their area attacks hit it. Your own arrows, fireballs and swords, and those of your friends, **never** hurt it. The Paladin's Holy Light heals it (a wolf is neither undead nor a demon).
 - **Its figure shows only where there is light**, but its small green health bar, like a hero's, shows even in the dark, with the name "<your name>'s wolf" above it. Its kills count as yours; its death gives no XP or coins, shows a message and starts the 60 seconds.
 - **If you fall, the wolf vanishes**, also when you leave the dungeon. Debug mode does not make it immortal.
 
@@ -119,8 +125,9 @@ The two boxes at the bottom of the screen show your abilities. While an ability 
 
 Every creature fights for a side: the monsters against you, you and your friends for you. Some creatures stand on neither side until you ask them.
 
-- **The knight.** In the start room of every dungeon stands a **knight**, a human soldier with a sword, a little north of where the party begins. He shows a **blue-grey health bar and his name**, and a small **Recruit** key cap appears over him when you are within reach. He does nothing and nothing hurts him: your attacks, enemies and traps all pass him by, and no effect lands on him.
-- **Press E next to him to recruit him.** If a sleeping teammate is also in reach, E wakes the teammate first. The knight then joins you in green sparkles: his bar turns green like a hero's, and a message names who recruited him.
+- **The knight.** In the start room of every dungeon stands a **knight**, a human soldier with a sword, a little north of where the party begins. He shows a **blue-grey health bar and his name**, and a small **Talk** key cap appears over him when you are within reach. He does nothing and nothing hurts him: your attacks, enemies and traps all pass him by, and no effect lands on him.
+- **Press E next to him to talk to him.** If a sleeping teammate is also in reach, E wakes the teammate first. He asks whether you are worth following and then sets the party a **riddle** with four answers (see Conversations). Answer right and he says so and joins you in green sparkles: his bar turns green like a hero's, and a message names the hero who pressed E.
+- **A wrong answer** ends it for the whole run: he says he will not follow fools, stays where he is and the key cap over him goes. E next to him then only gets one more line from him. If nobody answers in time, or another box opens, he does not hold it against you: press E and he asks again.
 - **Whom he follows.** The hero who recruited him. If that hero falls, he follows the host, or the next living hero if the host has fallen too, and goes on fighting.
 - **He fights near his hero.** He stays close, attacks the enemies that come near you (or him) and does not chase far from you. If he falls far behind or you are in a sealed boss hall without him, he appears beside you again.
 - **Your side cannot hurt him.** No hero's attack hurts him, not your arrows, spells or swords nor your friends'; your shots fly past him. Enemies and their area attacks, however, do hurt him.
@@ -139,13 +146,22 @@ Every creature fights for a side: the monsters against you, you and your friends
 - **You lose control.** The hero fights the party on its own, with its left and right button abilities, and runs at your friends. Your keys and mouse do nothing, but chat, the menu, the log and the stats still work.
 - **What you see:** a pink haze over the whole screen with a pulsing edge, a big **CHARMED** title, "by" and the name of the caster, and a bar that shrinks as the charm runs out. The two ability slots show hearts and the effect icon counts the seconds. Your friends see a pink heart over you, and your name in their party list turns pink with a heart.
 - **Nothing ends it early.** Nobody can free you with a key or by hitting you, and there is no button to mash. Your Willpower shortens it a little. Dispel Magic and anti-magic areas (not in the game yet) will pause it: you are yourself again and the haze goes, then it comes back if time is left.
-- **Deaths are real, both ways.** You can kill a friend, and your friends can kill you, and a fallen hero stays fallen. Nothing stops at 1 HP. A hero killed while charmed is counted as killed by whoever cast the charm.
-- **While you are on their side** enemies ignore you and your area abilities (Holy Light, Haste, War Cry) help them; your friends' hits, shots and traps hurt you, and yours hurt them.
+- **Deaths are real, both ways.** You can kill a friend, and your friends can kill you, and a fallen hero stays fallen. Nothing stops at 1 HP. A hero killed while charmed is counted as killed by whoever cast the charm, also when the charmed hero falls into a chasm or drowns, and when a charmed ranger's wolf does the killing. A charm a charmed friend cast counts as the work of the enemy who charmed that friend; if the friend has come back to their senses, the message reads "<hero> has fallen to a charm <friend> cast". A hero who is charmed earns no kill, not even for a monster that falls into a chasm after they hit it.
+- **While you are on their side** enemies ignore you and your area abilities (Haste, War Cry) help them (Holy Light heals the living and burns Undead and Demons of either side, but friendly hits never hurt their own side); your friends' hits, shots and traps hurt you, and yours hurt them.
 - **The wolf turns with its ranger**: a charmed Elven Ranger's wolf fights the party until the charm ends. A recruited knight does not turn: he follows another hero, and with no hero of your side left he stays where he is and fights back against anyone who comes near.
 - **When it ends** you are yourself again where you stand, with your health and your cooldowns as they were, and the controls come back at once.
 - An enemy's Charm can also take your wolf or the knight to the enemy side, for the same few seconds.
 
 The Elven Ranger's wolf is a companion of its own kind, summoned with the right button; see "Your wolf" above.
+
+## Conversations
+
+Some creatures talk to the whole party at once, in a box above the bottom of the screen. The first is the knight in the start room. The game does not stop while a box is open: you can still walk and fight.
+
+- **Lines.** The box shows the speaker's name and one line at a time. A line moves on when its reading time runs out, or sooner when **every** living hero has pressed **Space** (or clicked the box); a small mark shows who has pressed. One player alone cannot skip a line for the others.
+- **Questions.** After the last line the answers appear. Press **1 to 4** or click one. You may change your vote until it locks, and every vote shows live as a mark in the voter's class colour, so the party can talk it over.
+- **The answer locks** as soon as everyone alive has voted and one answer is ahead. If the votes are tied, the box says "Tied: agree on one answer" and waits. After **30 seconds** the answer in the lead wins; with a tie the answer that got its votes first wins; with no vote at all there is no answer. The chosen answer stays lit for 2 seconds before the box closes.
+- **Fallen heroes and spectators** see the same box but do not vote ("Watching"). A hero who falls during a question drops out of the count; one who is revived counts again.
 
 ## Seeing in the dark
 
@@ -157,11 +173,11 @@ The Elven Ranger's wolf is a companion of its own kind, summoned with the right 
 - **Explosions light up** their surroundings for a moment: a fireball, a dragon's fireball or an exploding barrel shows what stands around it. The paladin's healing wave lights up its surroundings in pale gold, too.
 - **The air is not clean.** Torches smoke, dust drifts in the light, lava smokes and throws sparks, and water pools drip. It is only for looks and changes nothing in play. Dust and smoke swirl around anything moving through them: a running hero, a monster, an arrow or a fireball stirs the air, and dust clouds a passer-by disturbs fade away, and new dust gathers at once somewhere else in the light. Torchlight is warm, and colours stay true near the flames.
 - **Some rooms are lit by sunlight** falling through cracks in the ceiling, with a pale beam and a bright patch on the floor. A level has at most two such rooms (never the boss hall), and their torches start out, but you can still light them with **E** or fire.
-- **Every dungeon has one nymph's cove:** a large, sunlit room (as big as the boss hall) with a **big tree** in the middle, a grass carpet with flowers and bushes, and pixies fluttering around the leaves. It is **quiet**: no enemies, no chests, no barrels, no pools or chasms, but it is home to **wild animals** (see "Animals in the cove"). The torches there start out, since five sunbeams light it. The **trunk blocks the way** for you and your dash (ghosts and shades slip through it), and it **blocks sight and shots like a pillar**: arrows and spells stop at it, and you cannot see what stands right behind it, though the ground there is only dimmed and the light still reaches it. When you walk behind the tree, its leaves in front of your hero thin out in a soft, speckled disc, so you can still see where you are (the trunk stays solid). A calm place to catch your breath, but there is no treasure to find.
+- **Every dungeon has one nymph's cove:** a large, sunlit room (as big as the boss hall) with a **big tree** in the middle, a grass carpet with flowers and bushes, and pixies fluttering around the leaves. It is **quiet**: no enemies, no chests, no barrels, no pools or chasms, and no animals. The torches there start out, since five sunbeams light it. The **trunk blocks the way** for you and your dash (ghosts and shades slip through it), and it **blocks sight and shots like a pillar**: arrows and spells stop at it, and you cannot see what stands right behind it, though the ground there is only dimmed and the light still reaches it. When you walk behind the tree, its leaves in front of your hero thin out in a soft, speckled disc, so you can still see where you are (the trunk stays solid). A calm place to catch your breath, but there is no treasure to find.
 - **Lava glows red** and lights the floor around it. Light of different colours mixes: a torch next to lava gives a deeper orange.
 - **Sounds show in the dark.** The wolf's "grrrr", spoken words and the sleeping "Z" are drawn above the darkness, in dark letters with a light outline, so you notice them even where you can see nothing else.
 - Numbers and health bars on heroes and the wolf show even in the dark; numbers and health bars on enemies show only where you can see the enemy.
-- **Enemies see in the dark only if they are built for it.** An enemy notices you when you are in its line of sight and either lit or very close. **Humans** (the necromancer, the summoner, the lich's disciples) do not see you in the dark at all, however close. **Monsters** (goblin and orc archers, orc warriors, mimics, the ogre) see you in the dark only from about three tiles away. **Undead** (skeletons, the lich), **demons** (imps, chorts, the Red Demon) and the **Red Dragon** see you in the dark as well as in the light.
+- **Enemies see in the dark only if they are built for it.** An enemy notices you when you are in its line of sight and either lit or very close. **Humans** (the necromancer, the summoner, the lich's disciples) do not see you in the dark at all, however close. **Monsters** (goblin and orc archers, orc warriors, mimics, the ogre) see you in the dark only from about three tiles away. **Undead** (skeletons, the lich), **demons** (imps, chorts, the demon lords) and the **Red Dragon** see you in the dark as well as in the light.
 - **Slip past in the dark.** Put out a torch, or stay out of the light, to slip past humans and monsters. Anything you light up (a fireball, a torch you relight, an exploding barrel) can be seen too, so fire is loud. Skeletons and demons are not fooled by darkness.
 
 ## Where creatures look
@@ -175,29 +191,29 @@ Enemies, bosses and animals do not see all round. A creature **sees in a cone in
 - **Turning takes time.** A creature has to **face you before it attacks**, and a blow that has begun lands where you were: step out of the way (behind it is best) and it misses. **Big creatures turn slowly**: the ogre, the demon and the dragon take longer to swing round than a goblin. A creature walking backwards or sideways is slower than one walking forward.
 - **Two heroes, one enemy.** An enemy keeps fighting the hero in front of it. A hero who shoots it in the back makes it glance round at most every few seconds, so the one in front takes the fight and the one behind keeps shooting.
 - **What the stats do.** **Willpower** (WIL) widens a creature's view and shortens its startle; **Dexterity** (DEX) makes its head and body turn faster. The same goes for your wolf and for a charmed hero.
-- **Debug runs** (test accounts) show each creature's cone as a translucent fan on the floor.
+- **Debug runs** (test accounts) show each creature's cone as a translucent fan on the floor, and coloured lines on the floor for the paths to the boss (yellow), the ogre (blue) and the cove (green), as the badge lists them.
 
 ## The Woodland
 
 The host can pick the **Woodland** in the lobby instead of the dungeon. It is a long **forest road** under open sky: it is **daylight**, so nothing is dark and you see as far as your field of vision reaches. Beyond that the forest is still drawn, only **hazy** (pale and a little washed out, never darker; the edge of your sight fades in softly, and a tree you can see is never hazy), but any creature out there stays hidden until it comes into your sight. Trees and bushes cast **shadows** on the ground, and each run's sun starts at a different place in the sky and slowly moves across it during the run, so the shadows turn and change length with it. Dark cloud shadows drift over the ground, and bees and butterflies fly about (cloud shadows, bees and butterflies are only for looks).
 
-- **The goal:** follow the road from the left to the far **clearing at the road's end**. As soon as one living hero stands in it, the party wins, and every hero still alive earns **150 XP** (a first guess). There is no boss and no treasure. If the whole party falls, the run is lost.
+- **The goal:** follow the road from the left to the far **clearing at the road's end**. As soon as one living hero stands in it, the party wins, and every hero still alive earns **150 XP** (a first guess). There is no boss, and the only treasure is a chest that may lie on the bottom of a pond (only a diver can open it). If the whole party falls, the run is lost.
 - **The road** winds through a wide strip of open meadow, with small clumps of bushes and only a tree here and there; further back on both sides the trees stand in groves with grass between them, and behind them a thick wall of undergrowth (you cannot walk through the thicket). The party starts at the left end of its stretch of road. The road and the forest go on beyond both ends, but an **invisible wall** stops you there (your shots and your sight pass it; nothing lives beyond it). Small clearings open among the trees to the side of the road. Bushes and tufts of grass rustle and shake when a hero or a creature pushes through them (only for looks).
 - **Trees block sight and shots.** Every trunk stops you and your dash (ghosts and shades slip through), and works like a pillar: **arrows and spells stop at it, and you cannot see what stands behind it**. The ground behind a trunk is only hazy (clear at the trunk, hazier the further behind it), so you can still see the grass, but an enemy or animal there stays hidden until you step aside. Trees keep well clear of the road, so you can walk it freely. The wood has leafy trees, firs and, here and there by the road, a dead tree without leaves: it blocks like any other tree. When you stand behind a tree's crown, the leaves in front of your hero thin out in a soft, speckled disc so you can still see yourself, also where several crowns overlap (the trunk stays solid).
 - **The thick forest at the edge** blocks your movement and your sight: creatures beyond it stay hidden, though its ground shows hazy.
-- **A pond and its brooks:** some runs have a **pond** beside the road, and sometimes a **brook** runs into it, out of it, or across the road. The water follows the rules of "Water, lava and chasms": the **shallow edge** (often a wide, light shelf you can wade across) and a **brook** slow you down, **deep water** (the dark middle of the pond) stops you, and a hero who is **knocked** into deep water or whose **dash ends** in it **drowns**. Go around the pond, or wade the shallows. The edge of the water is drawn soft, not tile by tile, so right at the shore the slow-down can start a step earlier or later than it looks. Trees and creatures keep clear of the water, except the **willows**: every pond has one to three on its shore, their long curtains of leaves hanging over the water. A willow's trunk blocks you like any tree's; its curtains don't. The pond never cuts the party off from the road's end.
+- **A pond and its brooks:** some runs have a **pond** beside the road, and sometimes a **brook** runs into it, out of it, or across the road. The water follows the rules of "Water, lava and chasms": the **shallow edge** (often a wide, light shelf you can wade across) and a **brook** slow you down, **deep water** (the dark middle of the pond) is where you start to **drown** (see "Water, lava and chasms"). The shallows are wide, so you can see the water getting deeper long before the deadly part: go around the pond, or wade the shallows. The edge of the water is drawn soft, not tile by tile, so right at the shore the slow-down can start a step earlier or later than it looks. Trees and creatures keep clear of the water, except the **willows**: every pond has one to three on its shore, their long curtains of leaves hanging over the water. A willow's trunk blocks you like any tree's; its curtains don't. The pond never cuts the party off from the road's end.
 - **Bridges:** where a brook crosses the road, a **wooden bridge** carries the road over it. A pond may also have a small **footbridge** across a narrow part. On a bridge you walk **dry and at full speed**.
 - **Life at the pond** (only for looks, it never blocks or hurts you): lily pads (some in flower) and reeds that sway in the wind, **frogs** that sit on the bank or on a pad and **leap into the water when anyone you can see comes near** (a hero, an enemy or an animal), peek out again once it is quiet, **dragonflies** by day and **fish** that dart away from a wader. Everyone sees their own, so your frog may not be your teammate's.
 - **Enemies:** groups of two to four goblin archers, orc warriors and orc archers wait in some of the clearings, away from where you start. They notice you as they would in the light.
-- **Animals:** bunnies, deer (with a stag among them) and boars live in the wood and wander about. They behave as the cove's animals do (see "Animals in the cove").
+- **Animals:** bunnies, deer (with a stag among them) and boars live in the wood and wander about. How they behave: see "Animals" below.
 
-## Animals in the cove
+## Animals
 
-Every nymph's cove is home to 15 wild animals: a boar, a stag, three deer and ten bunnies. They wander near where they live and take no side: enemies ignore them and they ignore you. Killing a calm animal pays nothing, and you cannot recruit them.
+The woodland's animals (bunnies, deer, stags and boars) wander near where they live and take no side: enemies ignore them and they ignore you. Killing a calm animal pays nothing, and you cannot recruit them.
 
 - **Bunnies, deer and the stag run.** Hit one and it runs from whoever hit it, for at least a second and a half after every hit. It calms down again once you are out of its sight or far enough away. A bunny usually dies at once. They give no XP, coins or kills.
 - **The boar fights back.** Leave it alone and it wanders. Hit it, and it holds a grudge against your side: it charges and strikes, and it does not forget. If you lose it, it searches, goes home and wanders again. Killing a boar that holds a grudge against you gives its XP, but no coins.
-- **Enemies can anger it too.** An enemy that hits the boar makes it an enemy of the enemies, so a goblin lured into the cove ends up fighting the boar it hit.
+- **Enemies can anger it too.** An enemy that hits the boar makes it an enemy of the enemies, so a goblin that hits a boar ends up fighting it.
 - **Only a hit counts.** Fear, roots and the like do not anger a boar: a War Cry frightens it without starting a fight. Lava does not anger it either.
 - **Chains and jumps** (Chain Spark and similar) skip calm animals, and arrows and spells can hit them like enemies. Area attacks and swings hit any animal in reach.
 - **They show no health bar until hurt.**
@@ -212,7 +228,7 @@ Every nymph's cove is home to 15 wild animals: a boar, a stag, three deer and te
 | Orc warrior | Tough melee fighter, hits hard and **knocks you back**. |
 | Orc archer | Tough archer. |
 | Necromancer | Casts **Shadow Bolts** (green) and casts **Raise Dead**: after a short wind-up (0.7 s) it raises **two** skeletons or skeleton archers around itself, about every 7 seconds, up to **four alive** at a time. Kill the necromancer and all of its minions crumble. |
-| Mimic | Looks exactly like a treasure chest. Walk up to it (or hit it) and its lid flies open: it turns to face you, **hops after you** and bites. It stops chasing when you get out of sight and waits where it was found. Worth 25 coins. |
+| Mimic | Looks exactly like a treasure chest. Come within the reach of E (or hit it) and its lid flies open: it turns to face you, **hops after you** and bites. It stops chasing when you get out of sight and waits where it was found. Worth 25 coins. |
 
 **Enemy archers do not aim perfectly.** Their arrows arc like yours and scatter around you: the farther away and the clumsier the archer (Dexterity), the wider the spread. Clever archers would correct after each miss and shoot closer and closer, and the very cleverest would also **aim ahead of you when you move**. A shot that flies over or lands short of you does not need dodging.
 
@@ -256,27 +272,29 @@ Some attacks **push you away** from the attacker. Every push is a **maximum** di
 | Orc warrior | about a tile (20 px) |
 | Ogre: club / ground slam | almost 2 tiles (28 px) for both; the slam hits everyone in the circle |
 | Chort (its claw) | a little less (14 px) |
-| Red Demon: cleave / swoop | a long way (about 3.5 / 4 tiles) |
-| Red Demon: tail swipe / landing slam / Fireball | 2.5 tiles (40 px) / about 3.5 tiles (56 px), everyone in the circle / about a tile (20 px) |
+| Demon lords: claw / scimitar / swoop | a long way (about 3.5 tiles) / 2.5 tiles (40 px) / about 4 tiles |
+| Demon lords: tail swipe / landing slam / Fireball or Frost Ball | 2.5 tiles (40 px) / about 3.5 tiles (56 px), everyone in the circle / about a tile (20 px) |
 | Red Dragon: front claw / bite / tail whip | 2 / 1.5 / almost 3 tiles (32 / 24 / 44 px) |
 | Red Dragon: landing smash / Fireball | over 2 tiles (36 px), everyone in the circle / about a tile (20 px) |
 | Lich: Nova | only the Wizard, 16 px (the lich's STR is only 10) |
 
 - The push slides you for a moment. **You have no control until it ends**: no walking, no attacks, and a dash can't break out of it.
-- Walls stop the slide, but **chasms and deep water do not**: a push over the edge is a fall or a drowning. Lava just burns.
+- Walls stop the slide, but **chasms and deep water do not**: a push over a chasm's edge is a fall, a push into deep water starts the drowning (you can still walk out if there is time). Lava just burns.
 - **Only a few attacks push**: the orc warrior's and chort's claws, the ogre's club and Ground Slam, the bosses' big attacks, and any **Fireball**. Imps, skeletons, mimics and other shots don't push.
 - **Bosses are never pushed**, not even by your Fireball. Neither are your friends by your Fireball, nor a mimic that is still hiding.
 - The bosses push with **their own STR**. The lich is weak (STR 10): its Nova hardly moves anyone any more.
 - A Barbarian in the middle of a dash is in the air and can't be pushed.
-- Tip: don't fight orcs or bosses with your back to a chasm or deep water.
+- Tip: don't fight orcs or bosses with your back to a chasm, and keep out of reach of a push into deep water.
 
 ## Treasure chests
 
-Some rooms have a **treasure chest** against a wall. Walk into it to open it: **every living hero in the party** gets 8 to 15 coins.
+Some rooms have a **treasure chest** against a wall. Stand next to it and press **E** to open it: **every living hero in the party** gets 8 to 15 coins, and a small notice tells everyone who found it ("X found a chest: +N coins"). A chest may also hold an **item**: each living hero has its own chance (about one in three) to find one (any item a hero can own, all equally likely for now), which goes straight into its backpack ("+ Knife" shows only on that hero's screen; see the character window, I). It may be an item you cannot use yet, or one only another class can use: you keep it after the run all the same. Walking into a chest does nothing.
 
-About one chest in four is a **mimic**. A mimic stays a closed chest until someone comes close or hits it. Then it jumps open and attacks. A chest that rattles when you come near is a bad sign.
+About one chest in four is a **mimic**. A mimic stays a closed chest until someone comes within the reach of E (so it never shows an E hint) or hits it. Then it jumps open and attacks. A chest that rattles when you come near is a bad sign.
 
-**Hitting a chest smashes it.** Any blow, arrow, spell or explosion breaks a closed chest, and most of the coins are lost in the cracks: the party gets only a third. So testing chests for mimics with a shot from afar costs you gold, and so does fighting carelessly next to a chest (enemy area attacks and barrel blasts break chests too). A closed chest stops shots, just as a mimic does. Poison does not hurt chests.
+**Hitting a chest smashes it.** Any blow, arrow, spell or explosion breaks a closed chest, and most of the coins are lost in the cracks: the party gets only a third (items can still be found in it). So testing chests for mimics with a shot from afar costs you gold, and so does fighting carelessly next to a chest (enemy area attacks and barrel blasts break chests too). A closed chest stops shots, just as a mimic does. Poison does not hurt chests.
+
+**Sunken chests.** Some deep pools hold a chest on their floor (about one pool in two; never a mimic). From the shore or the surface nothing reaches it: no blow, arrow, spell, blast or dash from above touches it, and you cannot open it. Only a hero who is fully **under water** can press **E** on it (see "Water, lava and chasms"): the Elven Ranger dives for it with Q; every other hero goes under about a second after stepping into deep water and then has only a few seconds of breath left, so be quick. The Woodland has no other chests: its ponds may hold one.
 
 ## Explosive barrels
 
@@ -287,7 +305,7 @@ Wooden **barrels** stand in some rooms, usually two to four together, and a few 
 - **Chain reaction:** a blast lights every barrel in its reach, so a group goes off one after the other, a third of a second apart.
 - **Pushing:** stand right next to a barrel (touching it) and press **E**. It slides about three tiles straight away from you, until a wall, another barrel, a hero or an enemy stops it. A small **E** appears over the barrel you would push.
 - **Terrain:** a barrel pushed over a **chasm** falls, one pushed into **deep water** sinks, and neither explodes. One pushed into **lava** explodes at once.
-- **Enemies in the blast:** an enemy that is pushed over a chasm or into deep water **falls or drowns** and counts as a kill for you, as if you had made it. In lava it burns.
+- **Enemies in the blast:** an enemy that is pushed over a chasm **falls** and counts as a kill for you, as if you had made it. One pushed into deep water starts drowning and, unless it is undead, swims out if it can; if its breath runs out first it counts as your kill too. In lava it burns.
 - **Archers use them too:** an enemy with a ranged attack that sees a barrel next to you may shoot the **barrel** instead of you. It will not do that if the blast would catch it as well. Don't stand next to barrels when archers are about.
 - **Kills and damage** from a chain count for the hero who lit the first barrel. If an enemy lit it, nobody gets credit.
 
@@ -295,7 +313,7 @@ Tip: light a group from far away while the enemies stand around it, or push a ba
 
 ## Damage types and resistances
 
-Every attack has one or more **damage types**: physical (blades, arrows, claws), heat (fire), magical (spells), cold and poison. The colour of a damage number shows the main type of the hit:
+Every attack has one or more **damage types**: physical (blades, arrows, claws), heat (fire), magical (spells), cold, poison and holy (the Paladin's Judgement, Consecrate and Holy Light). The colour of a damage number shows the main type of the hit:
 
 | Colour | Type |
 |---|---|
@@ -304,19 +322,21 @@ Every attack has one or more **damage types**: physical (blades, arrows, claws),
 | Purple | Magical |
 | Light blue | Cold |
 | Green | Poison |
+| Gold | Holy |
 
 Heroes, enemies and barrels can **resist** a type: that part of the hit is reduced. An attack with several types (the fireball is mostly heat, partly magical and physical) is reduced part by part, so an enemy immune to fire still takes the rest. When a hit does nothing at all, the number says **immune**. Resisting tops out at full immunity (nothing heals by resisting), and a **weakness** adds damage, at most double.
 
 | Enemy | Resists | Weak to |
 |---|---|---|
-| Skeletons, raised skeletons, the Lich | physical 10 %, **poison completely** (the Lich: physical about half, magical 40 %) | heat 10 % more |
-| Imps, chorts, summoners, the Red Demon | **heat completely**, magical 20 % (the Red Demon 40 %) | cold |
+| Skeletons, raised skeletons, the Lich | physical 10 %, **poison completely** (the Lich: physical about half, magical 40 %) | heat 10 % more, **holy 40 % more** |
+| Imps, chorts, summoners, Kharzul | **heat completely**, magical 20 % (Kharzul 40 %) | cold; **holy 40 % more** (not the summoners, who are human) |
+| Ysskar | **cold completely**, magical 40 % | heat, **holy 40 % more** |
 | Red Dragon | **heat completely**, magical half, physical 10 % | |
 | Barrels and chests | physical half, poison completely | |
 
-- **Incorporeal creatures** (Ghosts and Shades) have no solid body: an attack they fully resist goes right through them, with no damage, no side effect and no push, and arrows fly on. **Only magic hurts them, and a little extra** (10 % more). A mixed attack does only its magic part. Some heroes have no magic yet, and cannot hurt them at all. They float through walls and solid objects, but never stop inside one, and hover over chasms, deep water and lava without harm. You cannot push them, roots cannot hold them, and they always look see-through. They can also **vanish**: you see nothing of them, your wolf, gazes and Chain Spark's jumps ignore them, and monsters cannot see an invisible hero either. Being invisible gives them no protection of its own: an area attack or War Cry that could hurt or frighten them still does. A hit shows them again, even a hit that does no damage, and so does a harmful effect that takes hold. An effect they shrug off does not. They also show themselves when they attack; healing and buffs do not. A creature that is both, such as a ghost, takes the stronger resistance of each type; no resistance goes above 100 %, so nothing heals by resisting.
-- Fire does nothing to demons or the dragon; use arrows, blades and bolts there. Fire hurts skeletons a little more.
-- The Red Demon's claws and the Red Dragon's claws are partly fire.
+- **Incorporeal creatures** (Ghosts and Shades) have no solid body: an attack they fully resist goes right through them, with no damage, no side effect and no push, and arrows fly on. **Only magic and holy hurt them** (magic 10 % more, holy 40 % more, as they are undead). A mixed attack does only its magic and holy parts. Some heroes have no magic yet, and cannot hurt them at all. They float through walls and solid objects, but never stop inside one, and hover over chasms, deep water and lava without harm. You cannot push them, roots cannot hold them, and they always look see-through. They can also **vanish**: you see nothing of them, your wolf, gazes and Chain Spark's jumps ignore them, and monsters cannot see an invisible hero either. Being invisible gives them no protection of its own: an area attack or War Cry that could hurt or frighten them still does. A hit shows them again, even a hit that does no damage, and so does a harmful effect that takes hold. An effect they shrug off does not. They also show themselves when they attack; healing and buffs do not. A creature that is both, such as a ghost, takes the stronger resistance of each type; no resistance goes above 100 %, so nothing heals by resisting.
+- Fire does nothing to the fire demons (imps, chorts, summoners, Kharzul) or the dragon; use arrows, blades and bolts there. Fire hurts skeletons a little more. Cold does nothing to Ysskar, and fire hurts it more.
+- Kharzul's claws and scimitar and the Red Dragon's claws are partly fire; Ysskar's claws and scimitar are partly cold.
 - Fire also sets things **burning** and poison **poisons** (see Status effects), and a smaller share of a type has a weaker effect: a creature that resists the type completely never takes the effect.
 - Armour comes from the armour you wear, not from XP.
 
@@ -327,35 +347,49 @@ Some rooms and halls hold terrain. **Chasms** appear in every dungeon. **Water**
 | Terrain | What happens |
 |---|---|
 | Shallow water (the light rim of a pool) | Slows everyone down, heroes and enemies alike. |
-| Deep water (the dark centre) | You can't walk into it. A hero whose **dash ends** in deep water, or who is **knocked** into it, **drowns**. |
+| Deep water (the dark centre) | You can walk in, but you are **drowning**: you can only move (no abilities, no attacks; you can use things only once you are fully under, which is how a chest on the pool's floor is opened), and you are slowed to half the shallow-water speed **the moment you step in**. After about a second you are fully under. When your **breath** runs out you drown ("X drowned"). Step out into shallow water or onto the floor and your breath is full again at once. A thin light-blue **breath bar** under your HP bar shows the air left while you are in deep water, and pulses red when it is nearly gone (a higher CON gives a longer breath). Walking, a dash that ends in it, or a knock all start it. The **Elven Ranger swims** instead: see below. |
 | Chasm | Step in, or get **knocked** in, and you **fall to your death** ("X fell into the abyss"). Every chasm across a room leaves a bridge of floor. |
 | Lava | You can walk in, but it slows you a lot and **burns for 20 damage a second**, and it sets you **burning** (see Status effects). |
 
-- The Barbarian's **dash jumps** deep water, chasms and lava. Only where the dash ends counts: land on solid ground.
+- The Barbarian's **dash jumps** deep water, chasms and lava. Only where the dash ends counts: land on solid ground (a dash that ends in deep water starts the drowning, it does not kill on the spot).
 - No chasm is wider than 3 tiles, so a dash can always clear it.
-- **Demons** (imps, chorts, summoners and the Red Demon) walk through lava unharmed and at full speed. Other enemies go around lava, and no enemy follows you into a chasm or deep water.
+- **Demons** (imps, chorts, summoners, Kharzul and Ysskar) walk through lava unharmed and at full speed. Other enemies go around lava, and no enemy follows you into a chasm or deep water on its own.
 - Shots and sight pass over all terrain.
+- Pools and lava are drawn with natural, rounded shores that can reach up to half a tile past the ground that really counts: what slows, drowns or burns you is the terrain under your feet, so a figure at the very edge may look a little wet or singed without being so.
 - Enemies can fall, drown and burn too, if a **barrel blast** pushes them in (see Explosive barrels).
-- In debug mode (test accounts only) a hero who falls or drowns climbs back out onto the last safe tile.
+- **The Elven Ranger swims and dives.** She stays on the surface of deep water and **never drowns there**: she can use no abilities in it either, but she moves at the shallow-water speed and her breath does not run down. Press **Q** in deep water to **dive**: while she is under, nothing can reach her (no attacks, spells or arrows hit her, and enemies lose her), she can only move, and at half speed, and the breath bar empties. Press **Q** again to come up. When her breath runs out she comes up by herself and her breath fills again while she swims at the surface; she never drowns, unless something holds her still (below). Every other hero drowns as described above. A swimming Ranger is drawn at the surface with her head above the water, and below it while she dives.
+- **Held still, you sink:** anything that stops you moving (asleep, frozen, petrified, held by roots) stops a swimmer swimming too. In deep water you go under and your breath runs down, and if the hold lasts longer than your breath you drown. Who wins is the caster's power against your resistance, and your Constitution. Sleep does not end in the water. This works the same on every creature that swims. Being only slowed keeps you afloat, and a diver under the water cannot be held at all.
+- **Your breath** is about 2.2 seconds at 10 Constitution, and each point of **Constitution** above or below 10 adds or takes away about a fifth of a second (10 %). A drain on your Constitution (Frail) shortens it. Your breath counts from the moment you step in, not from when you go under, so with a low Constitution you can drown before you are fully under.
+- **Undead never drown** (skeletons, the lich's servants): they have no breath, make no bubbles, and wade through deep water, but they never stop or fight in it, and they walk out if they are pushed in. Ghosts and Shades float over it. Other enemies never walk into deep water themselves.
+- **Once your head is under water you are out of reach:** nobody can target or hit you, no arrow or spell finds you and no heal reaches you (damage over time keeps its time but does nothing). That goes for enemies too: you cannot hit one whose head is under. Before that point you are in the fight as usual, but you cannot act.
+- **Bubbles** rise above a drowning creature that breathes, and many more once its head is under.
+- Tip: in a pool the shallows are two tiles wide (a bit wider in a woodland pond), and the water gets slowly deeper towards the middle. Turn back at the first deep water, and never dash into the middle of a pool.
+- In debug mode (test accounts only) a hero who falls or drowns (when the breath runs out) climbs back out onto the last safe tile.
 
 ## Final bosses
 
-The boss sleeps in a large hall at the far end of the dungeon. Each run has one of three bosses: the one the host picked in the lobby, or a random one. It wakes as soon as someone enters the hall. **When the whole party is inside, a shimmering blue force field seals the entrance**: from then on, it's you or the boss. Bosses have a lot of health, the same however many heroes come. Their health bar appears at the top of the screen.
+The boss waits in a large hall at the far end of the dungeon. Each run has one of three bosses: the one the host picked in the lobby, or a random one. The hall is empty until the whole party is inside: the first hero in sees a message that the hall waits for the rest. **When the last hero steps in, a shimmering blue force field seals the entrance and the boss appears** with its servants: from then on, it's you or the boss. A fallen hero who can still be revived counts as part of the party, so the hall waits for them; if nobody can revive, the fallen do not count. Bosses have a lot of health, the same however many heroes come. Their health bar appears at the top of the screen.
 
 **Every boss hall has chasms:** one or two drop-offs along the walls and one or two pits in the floor. The entrance and the middle of the hall stay clear. The demon, the dragon and the lich can **knock you in** (see Knockback).
 
-**The demon's hall also has a pool of lava.** The demon walks through it unharmed and at full speed; you burn and slow down in it, and its cleave, swoop, tail swipe and landing slam can knock you in.
+**The boss hall is a towering hall:** its walls rise about six times as high as the rest of the dungeon's. The walls on your side are cut away like any other wall, so you can still see your party.
 
-### The Red Demon
+**The demon's hall also has a pool of lava.** The demon walks through it unharmed and at full speed; you burn and slow down in it, and its claw, scimitar, swoop, tail swipe and landing slam can knock you in.
+
+### The demon lords: Kharzul and Ysskar
+A demon dungeon ends with one of two demon lords, chosen at random: **Kharzul, Lord of Cinders**, a fire demon, or **Ysskar, Lord of Rime**, an ice demon. They fight with the same moves; Kharzul's are fire, Ysskar's are cold. Kharzul shrugs off fire and fears cold; Ysskar shrugs off cold and fears fire.
+
 Every attack shows its pose first, while the demon flashes red: that is your moment to step away. It does not follow a fixed order: whenever it is free, it picks one of the attacks it can use at that moment, at random.
-- **Cleave:** a wide claw sweep in front of it.
+- **Claw:** a quick claw sweep with its left hand.
+- **Scimitar:** a great curved blade in its right hand, burning (Kharzul) or icy (Ysskar). It draws the blade back for almost a second before the wide, long blow: step out of reach while it winds up. The blade's fire singes you, its ice chills you. It swings it only every few seconds.
 - **Tail swipe:** anyone who sneaks up behind it gets lashed and flung away (2.5 tiles). The demon swipes at once, without turning, and never from the air. The tail is physical damage.
 - **Swoop:** lowers its horns and charges across the hall at a hero.
-- Both the cleave (**Strike** with its demon claws) and the **Swoop** hurl you back a long way.
-- **Ring of Fire:** fireballs fly out in every direction.
-- **Fireball:** the Wizard's spell, which the demon casts too: it points a hand at a hero and an exploding ball flies. It pushes you a little.
-- **Fire Breath:** it flings its arms wide and breathes a cone of fire that **leaves burning ground** behind. The breath does not push.
-- **Flight:** every 10 to 14 seconds it takes off, rising over its shadow, and hovers after the party for a few seconds. **Swords, axes, the dagger, the dash and pushes can't reach it in the air**; bolts, missiles and spells still hit. In the air it casts Fireballs and breathes fire from above, and it **flies over chasms, deep water and lava**; only walls and the force field of the boss hall stop it. It never lands in a hole: it comes down on the nearest ground that holds it.
+- The claw (**Strike**) and the **Swoop** hurl you back a long way; the scimitar (**Cleave**) pushes less (2.5 tiles).
+- **Ring of Fire / Ring of Frost:** fireballs or frost orbs fly out in every direction.
+- **Fireball / Frost Ball:** it points its left hand at a hero and an exploding ball flies. It pushes you a little.
+- **Fire Breath / Frost Breath:** it flings its arms wide and breathes a cone of fire that **leaves burning ground** behind, or of frost that **leaves frozen ground**. The breath does not push.
+- **Ysskar's cold freezes:** its Frost Breath, Frost Ball and the orbs of its Ring of Frost **freeze** you for 2 seconds (no moving, no attacking, no turning), and the breath keeps freezing you while you stand in it. The frozen ground only **chills** (you walk at 70 % speed): you can always walk off it.
+- **Flight:** every 10 to 14 seconds it takes off, rising over its shadow, and hovers after the party for a few seconds. **Swords, axes, the dagger, the dash and pushes can't reach it in the air**; bolts, missiles and spells still hit. In the air it casts its balls and breathes from above, and it **flies over chasms, deep water and lava**; only walls and the force field of the boss hall stop it. It never lands in a hole: it comes down on the nearest ground that holds it.
 - **Landing slam:** a red circle on the ground shows where it comes down. The landing hits everyone inside the circle and pushes them away a long way (56 px, as far as its claws).
 - It never gets angrier: the demon fights the same from the first hit to the last.
 
@@ -434,9 +468,17 @@ The effects from damage types work in two tiers. A hit that is **at least half h
 
 ## Death, victory and defeat
 
-- If you fall, you are **out for this run**: there are no revives. You watch your teammates (Q / E to switch) until the run ends.
+- If you fall, you are **out** until a **Paladin** brings you back with the **Revivification Ritual**: your body lies where you fell for **45 seconds** (the party list always shows the seconds left; the fallen screen shows them only while a living party member has the ritual). Without a Paladin, or when the time is up, you are out for this run and watch your teammates (Q / E to switch) until it ends. If you fall into a chasm or drown, you leave no body and cannot be revived. You come back with 30 % of your health.
 - If the whole party falls, the run is lost.
 - **Slay the boss** to win the dungeon; in the Woodland, **reach the clearing at the road's end** instead. The end screen shows each hero's kills, damage, healing, **XP** and **coins**.
+
+## The inventory window
+
+Press **I** (or click the bag button beside the ability slots) to open the character window during a run. It has five tabs: **Sheet**, **Skill tree**, **Equipment**, **Loadout** and **Effects**. Esc or I closes it. While it is open the mouse belongs to the window: your hero does not attack and keeps its aim. The game goes on, so open it in a quiet moment.
+
+- **Equipping in a run.** On the Equipment tab you can put on and take off items from your backpack as in the character screen (click or drag). It is refused while you are dead and while you cannot act (asleep, frozen, turned to stone, charmed or sinking). The weapons your hero holds change at once, for everyone to see. The other tabs only show your hero; buying and respeccing stay for the character screen between runs.
+- **What is kept.** What you wear and carry when the run ends stays that way for good, also when your hero dies or leaves early. Items found in the run are added to the backpack.
+- **Effects tab.** Lists the effects on your hero with their seconds left and what they do, and the items and tree nodes an effect has switched off for now.
 
 ## XP, coins and the character
 
@@ -452,12 +494,12 @@ Red means a choice does not work yet. The reason is in its tooltip or under it, 
 - **Sheet tab, Attributes.** STR, DEX, CON, INT, WIL and CHA. Each line shows the total and what it is made of: base 10, your race, your class, the points you bought with XP ("bought") and your items. Only the parts that add something are listed. Click the **+1** button of an Attribute to buy a point with XP. The button shows the price, which rises with every point you buy. The price rises with the Attribute: 100 XP for a point at 10 and 25 more for each point above 10, times a weight (DEX costs a quarter more, WIL a fifth less). Items never raise the price.
 - **Skill tree tab.** Hover a node to read what it does and what it needs. Click a node you can buy; a confirm asks first. In the tooltip, "you have" turns red when you are short of XP or of an Attribute. Gold nodes are owned, bright ones are reachable and can be bought, dim ones are not reachable yet. A red ring means an Attribute requirement is not met. Every class has its own tree, starting at a free first node. You can buy a node that touches one you own, if you have the XP and meet its requirement (an Attribute value, your items count). A node can give a resistance, a kind of weapon or armour you may use, a new ability, or an improvement of one ability (it works only while you have that ability equipped, also when an item gives it to you). The last node of a branch is a **keystone**, a big change to how you play:
   - Wizard: **Arcane Overflow** (spells +15 % damage, +10 % cooldown), **Deep Winter** (+20 % cold damage to chilled or frozen enemies), **Pyromancer** (+20 % heat damage, −20 % cold damage).
-  - Paladin: **Radiant** (innate abilities +20 % against the undead and demons, and a glow around you), **Unshaken** (sleep cannot affect you), **Bulwark** (armour weighs half, +10 % physical resistance).
+  - Paladin: **Radiant** (+20 % holy damage, and you shed light 2 tiles around you), **Unshaken** (sleep cannot affect you), **Bulwark** (armour weighs half, +10 % physical resistance).
   - Barbarian: **Berserker** (below half life +25 % damage and cooldowns 25 % faster, but every resistance 10 points lower), **Juggernaut** (heavier, and slow, chill and roots cannot hold you), **Unbreakable** (your CON counts 4 higher for every saving throw).
   - Elven Ranger: **Pack Hunter** (enemies your wolf bit in the last 2 seconds take 20 % more from you), **Deadeye** (shots from a ranged ability do double damage to slowed, chilled, rooted or sleeping enemies), **Venomancer** (poisoned enemies take 15 % more from you).
   - A keystone's damage bonus counts only your own hits, not your wolf's bites or burning and poison ticks.
 - **Respec** (Sheet tab). Gives back all the XP you spent on Attributes and the tree, for coins: 20 coins plus 1 for every 50 XP spent. It also resets your chosen abilities. Items you can no longer wear go back to your inventory; nothing is lost.
-- **Equipment tab, items.** Click an item in the inventory to put it into its slot (a ring goes to the first free ring slot). You can also drag it onto a slot. Click a worn item, or drag it back to the inventory, to take it off. A red item has a reason in its tooltip. The class starters are ordinary items. You can wear an item only if your class is proficient with it and you meet its requirement. Your other worn items count: a ring with +1 INT can lift you to the INT a staff needs. An item's own bonus never counts for itself, and the item you replace does not count either. If you take off the ring, the staff stays on but is greyed out and gives nothing until you meet its requirement again. In a debug game the screen can also add any item to your inventory.
+- **Equipment tab, items.** Click an item in the inventory to put it into its slot (a ring goes to the first free ring slot). You can also drag it onto a slot. Click a worn item, or drag it back to the inventory, to take it off. A red item has a reason in its tooltip. The class starters are ordinary items. You can wear an item only if your class is proficient with it and you meet its requirement. Your other worn items count: a ring with +1 INT can lift you to the INT a staff needs. An item's own bonus never counts for itself, and the item you replace does not count either. If you take off the ring, the staff stays on but is greyed out and gives nothing until you meet its requirement again. In a debug game the screen can also add any item to your inventory. During a run, **I** opens the same tabs (see The inventory window). If you leave a run early and change your items in the lobby before it ends, those changes are kept and the run then only adds what it found.
 - **Loadout tab, abilities.** Click a card to pick the left button (LMB) and the right button (RMB) ability from those you have unlocked, or that a worn item gives you. Abilities you have not unlocked yet are shown dim, with the numbers they would have. If a pick cannot be played (a missing weapon, a requirement not met) the card is red and says why and **Ready** and **Enter the dungeon** are refused until you fix it. In the **waiting room** you can change both picks again in your own row, with two lists, until you click Ready (the host: until the run starts). A pick that does not work reads, for example, "Frost Nova (needs INT 17.)". In the run, every hero holds its melee weapon, and a Ranger also its ranged one.
 - Your characters are stored on the server, so you can log in from any browser or device. If you log in somewhere else, the game in the first window closes.
 - **Deleting a character or your account is final.** Deleting the account removes all of its characters. The delete controls are on the roster.

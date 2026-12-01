@@ -2,9 +2,13 @@
 import { TILE_ID } from '../../generated/defs';
 import { TILE, TileMap } from '../../sim/map';
 import { View } from '../../sim/view';
+import { HEIGHT_SCALE } from '../heights';
 import type { Light } from '../light';
 import { SightMask, type SightLook } from '../sightmask';
 import type { AirInput } from './air';
+
+/** `lighting.inAir` in generated shader code: step(the heights texel times HEIGHT_SCALE, the point's y) (#453). */
+export const IN_AIR = new RegExp(`step\\(\\s*\\(\\s*\\w+\\.x \\* ${String(HEIGHT_SCALE).replace('.', '\\.')}\\s*\\),\\s*\\w+\\.y\\s*\\)`);
 
 /** mulberry32: a seeded rng. */
 export function seeded(seed: number): () => number {

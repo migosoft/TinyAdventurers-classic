@@ -1,12 +1,15 @@
 // The script of the ?r3d=liquids page (#324), pure: the actors at time `t` and the events born in (t - dt, t]. Positions are in px (feet).
-import { ANIM, CONST, FLAG, KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, FLAG, KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import { floats } from './models/table';
 import type { EntState } from '../game/world';
 import type { PictureEv } from '../run/view';
 import { TILE } from '../sim/map';
+import { drownByte } from '../wire';
 
-export type Push = 'chasm' | 'water' | 'barrel';
-export const PUSHES: readonly Push[] = ['chasm', 'water', 'barrel'];
+export type Push = 'chasm' | 'water' | 'barrel' | 'wade' | 'swim';
+export const PUSHES: readonly Push[] = ['chasm', 'water', 'barrel', 'wade', 'swim'];
+/** The ask times of the pushes (s); a push not named is not asked. */
+export type Pushes = Partial<Record<Push, number | null>>;
 export interface LiquidsFrame { ents: EntState[]; events: PictureEv[] }
 
 /** Seconds a pushed actor slides to its target cell, and until it is back after the Sink. */
@@ -14,7 +17,7 @@ export const SLIDE_TIME = 0.35;
 export const BACK_TIME = 3.2;
 const EPS = 1e-9;
 
-const ELF_ID = 100, KNIGHT_ID = 101;
+const ELF_ID = 100, KNIGHT_ID = 101, CHEST_ID = 106;
 /** The speed of the walkers in tiles per second. */
 const ELF_SPEED = 2, KNIGHT_SPEED = 1.5;
 /** The elf wades up and down the U round the deep: its corners in tiles (all shallow cells). */
@@ -25,16 +28,52 @@ const K_WAIT = 0.6, K_STAND = 5;
 const K_LEG = (K_X1 - K_X0) / KNIGHT_SPEED;
 export const KNIGHT_LOOP = K_WAIT + K_LEG + K_STAND + K_LEG;
 
+/** The wader's lane (#448): a knight on the floor north of the pool walks into the deep water at x 5.5 and back out; it is drowning while its tile is deep. */
+const WADER_ID = 105, WADER_X = 5.5, WADER_Y0 = 4.3, WADER_Y1 = 6.3, WADER_SPEED = 1.5, DEEP_EDGE = 5;
+/** Seconds the lane takes (there and back), and the second its centre crosses into the deep tile. */
+export const WADE_TIME = (2 * (WADER_Y1 - WADER_Y0)) / WADER_SPEED;
+const WADE_IN = (DEEP_EDGE - WADER_Y0) / WADER_SPEED;
+
+/** The swimmer's lane (#466): a Ranger walks along y 6.5 from the shallows (x 3) into the deep (the deep starts at x 4) to x 5, floats, dives, comes up and walks back out. Seconds from the ask. */
+const SWIMMER_ID = 107, SWIM_Y = 6.5, SWIM_X0 = 3, SWIM_X1 = 5, SWIM_DEEP_X = 4, SWIM_SPEED = 1.5;
+const SWIM_LEG = (SWIM_X1 - SWIM_X0) / SWIM_SPEED;
+/** The second it floats at x 5 (end of the walk in), the dive's start and end, the second it is up again and the lane's length. */
+export const SWIM_IN = SWIM_LEG;
+export const SWIM_DIVE = [SWIM_IN + 1.2, SWIM_IN + 3.2] as const;
+export const SWIM_UP = SWIM_DIVE[1] + 1.2;
+export const SWIM_TIME = SWIM_UP + SWIM_LEG;
+
+/** The swimmer at `s` seconds into its lane (null: at rest on the bank): Ground in the shallows, Swim in the deep, Under while it dives. */
+function swimmerAt(s: number | null, kind: number): EntState {
+  if (s === null || s < 0 || s >= SWIM_TIME) return ent(SWIMMER_ID, kind, SWIM_X0, SWIM_Y, SIDE.Friendly);
+  const walking = s < SWIM_IN || s >= SWIM_UP;
+  const x = s < SWIM_IN ? SWIM_X0 + s * SWIM_SPEED : s < SWIM_UP ? SWIM_X1 : SWIM_X1 - (s - SWIM_UP) * SWIM_SPEED;
+  if (x < SWIM_DEEP_X) return ent(SWIMMER_ID, kind, x, SWIM_Y, SIDE.Friendly, { anim: ANIM.Move, animMs: s * 1000 });
+  const under = s >= SWIM_DIVE[0] && s < SWIM_DIVE[1];
+  return ent(SWIMMER_ID, kind, x, SWIM_Y, SIDE.Friendly, { anim: walking ? ANIM.Move : ANIM.Idle, animMs: s * 1000, aim: s >= SWIM_UP ? Math.PI : 0, drown: drownByte(Math.max(0.1, s - (SWIM_DEEP_X - SWIM_X0) / SWIM_SPEED)), mode: under ? MOVE_MODE.Under : MOVE_MODE.Swim });
+}
+
+/** What the server sends for a creature `t` s in deep water: the stage byte, and the mode (a non-swimmer: Ground, sinking by the clock, then Under). */
+const drowning = (t: number): Pick<EntState, 'drown' | 'mode'> => ({ drown: drownByte(t), mode: t >= CONST.HEAD_UNDER ? MOVE_MODE.Under : MOVE_MODE.Ground });
+
+/** The wader at `s` seconds into its lane (null: at rest): its place and the seconds it has been in deep water. */
+function waderAt(s: number | null, kind: number): EntState {
+  if (s === null || s < 0 || s >= WADE_TIME) return ent(WADER_ID, kind, WADER_X, WADER_Y0, SIDE.Friendly);
+  const half = WADE_TIME / 2, back = s > half;
+  const y = WADER_Y0 + (back ? WADE_TIME - s : s) * WADER_SPEED;
+  return ent(WADER_ID, kind, WADER_X, y, SIDE.Friendly, { anim: ANIM.Move, animMs: s * 1000, ...drowning(y >= DEEP_EDGE ? s - WADE_IN : 0) });
+}
+
 interface Pusher { push: Push; id: number; kind: number; from: [number, number]; to: [number, number]; how: number; dur: number; side: number }
 const PUSHERS: readonly Pusher[] = [
   { push: 'chasm', id: 102, kind: KIND.Imp, from: [9.5, 7.5], to: [10.5, 7.5], how: 0, dur: CONST.FALL_TIME, side: SIDE.Hostile },
-  { push: 'water', id: 103, kind: KIND.Imp, from: [4.5, 4.5], to: [4.5, 5.5], how: 1, dur: CONST.DROWN_TIME, side: SIDE.Hostile },
+  { push: 'water', id: 103, kind: KIND.Imp, from: [4.5, 4.5], to: [4.5, 5.5], how: 1, dur: CONST.BREATH, side: SIDE.Hostile },
   { push: 'barrel', id: 104, kind: KIND.Barrel, from: [9.5, 5.5], to: [10.5, 5.5], how: 0, dur: CONST.FALL_TIME, side: SIDE.Neutral },
 ];
 
 /** A kind that floats (the Ghost, the Shade) is incorporeal in a run, so on this page too. */
 const ent = (id: number, kind: number, x: number, y: number, side: number, o: Partial<EntState> = {}): EntState => ({
-  id, kind, x: x * TILE, y: y * TILE, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: floats(kind) ? FLAG.INCORPOREAL : 0, extra: 0, effects: 0, side, entangled: 0, ...o,
+  id, kind, x: x * TILE, y: y * TILE, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: floats(kind) ? FLAG.INCORPOREAL : 0, extra: 0, effects: 0, side, entangled: 0, mode: floats(kind) ? MOVE_MODE.Float : MOVE_MODE.Ground, ...o,
 });
 
 /** The elf on its U, going there and back. */
@@ -73,26 +112,30 @@ function reach(q: Pusher): [number, number] {
 function eventsOf(q: Pusher, kind: number, p: number): { at: number; ev: PictureEv }[] {
   const at = p + SLIDE_TIME;
   const [x, y] = [reach(q)[0] * TILE, reach(q)[1] * TILE];
-  return [
-    { at, ev: { t: 'Sink', id: q.id, x, y, how: q.how } },
-    { at: at + q.dur, ev: { t: 'Died', id: q.id, kind, x, y } },
-  ];
+  // A drowning (how 1) has no Sink: the creature only enters the drowning state (its snapshot's `drown` byte) and dies when its breath ends (#448).
+  const died = { at: at + q.dur, ev: { t: 'Died', id: q.id, kind, x, y } satisfies PictureEv };
+  return q.how === 1 ? [died] : [{ at, ev: { t: 'Sink', id: q.id, x, y, how: q.how } }, died];
 }
 
 /**
  * The page's actors at time `t` (s) and the events born in the window (t - dt, t] (each event once when the windows follow each other):
  * an elf wading up and down the shallow rim, a knight walking into the lava, standing 5 s and walking out, an imp beside the water
  * and one beside the chasm, a barrel beside the chasm. `pushes`: when each push was asked (s) or null. A pushed imp slides 0.35 s to
- * its target cell, gets `Sink` (how 0 or 1), stays FALL_TIME or DROWN_TIME, gets `Died` and leaves; it is back after 3.2 s (counted
- * from the Sink). A pushed barrel rolls in and shows anim 2 for FALL_TIME, then leaves, with no Sink and no Died (as the server does
+ * its target cell; the chasm imp gets `Sink` (how 0), stays FALL_TIME, gets `Died` and leaves; the water imp is in the drowning state
+ * (its `drown` byte counts up) until its breath (CONST.BREATH) ends, gets `Died` and leaves; it is back after 3.2 s (counted from the
+ * end of the slide). `wade` starts the knight's walk into the deep water and out again (`WADE_TIME` s, drowning while it is in a deep tile). A pushed barrel rolls in and shows anim 2 for FALL_TIME, then leaves, with no Sink and no Died (as the server does
  * it); it too is back after 3.2 s, so the button works again. `as` (a kind) lets that kind play the wader, the lava walker and the two
  * pushed figures (the barrel stays a barrel); the ids and the events are the same.
  */
-export function liquidsScript(t: number, dt: number, pushes: Record<Push, number | null>, as?: number): LiquidsFrame {
-  const ents: EntState[] = [elfAt(t, as ?? KIND.ElvenRanger), knightAt(t, as ?? KIND.Knight)];
+export function liquidsScript(t: number, dt: number, pushes: Pushes, as?: number): LiquidsFrame {
+  const w = pushes.wade ?? null;
+  const ents: EntState[] = [elfAt(t, as ?? KIND.ElvenRanger), knightAt(t, as ?? KIND.Knight), waderAt(w === null ? null : t - w, as ?? KIND.Knight)];
+  const sw = pushes.swim ?? null;
+  ents.push(swimmerAt(sw === null ? null : t - sw, as ?? KIND.ElvenRanger));
+  ents.push(ent(CHEST_ID, KIND.Chest, 4.5, 7.5, SIDE.Neutral));   // a sunken chest on the deep pool's floor (#459)
   const events: PictureEv[] = [];
   for (const q of PUSHERS) {
-    const p = pushes[q.push];
+    const p = pushes[q.push] ?? null;
     const kind = q.kind === KIND.Barrel ? q.kind : as ?? q.kind;
     const rest = ent(q.id, kind, q.from[0], q.from[1], q.side);
     if (p === null || t < p) { ents.push(rest); continue; }
@@ -102,7 +145,8 @@ export function liquidsScript(t: number, dt: number, pushes: Record<Push, number
       const k = (t - p) / SLIDE_TIME;
       ents.push({ ...rest, x: (q.from[0] + (rx - q.from[0]) * k) * TILE, y: (q.from[1] + (ry - q.from[1]) * k) * TILE, ...(kind !== KIND.Barrel ? { anim: ANIM.Move, animMs: (t - p) * 1000 } : {}) });
     } else if (t < sink + q.dur) {
-      ents.push({ ...rest, x: rx * TILE, y: ry * TILE, ...(q.kind === KIND.Barrel ? { anim: 2, animMs: (t - sink) * 1000 } : {}) });
+      // A drowning imp stays where it went in (its drowning state counts up from there); a barrel shows its fall anim.
+      ents.push({ ...rest, x: rx * TILE, y: ry * TILE, ...(q.kind === KIND.Barrel ? { anim: 2, animMs: (t - sink) * 1000 } : q.how === 1 ? drowning(t - sink) : {}) });
     } else if (t >= sink + BACK_TIME) ents.push(rest);
     // The server sends no Sink and no Died for a barrel (objects.rs): it only shows anim 2 and is gone.
     if (q.kind !== KIND.Barrel) for (const e of eventsOf(q, kind, p)) if (e.at > t - dt + EPS && e.at <= t + EPS) events.push(e.ev);

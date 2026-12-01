@@ -4,7 +4,7 @@
 // The page keeps its own `SunLook` (the shared `sunLook` stays the run's). Keys: 2 second crack, R reroll (new ids, so new looks),
 // V vary on/off. URL: second=1, vary=0 and, with vary=0, shape, patch, slant, from, clouds, often, height, style, rays, glow;
 // `shafts=0` turns the shafts off. WASD pans a free camera.
-import { ANIM, CONST, KIND, LIGHT, LIGHT_KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, KIND, LIGHT, LIGHT_KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import { LightField } from '../game/light';
 import { DEFAULT_HAZE } from '../game/sightField';
 import { sunLook, type SunLook } from '../game/sunmath';
@@ -13,7 +13,7 @@ import type { EntState } from '../game/world';
 import { TILE } from '../sim/map';
 import { View as SightView } from '../sim/view';
 import { Air3d } from './air/air';
-import { CRACK_CAP, crackOf, selectCracks, type Crack } from './air/cracks';
+import { CRACK_CAP, cracksOf, selectCracks, type Crack } from './air/cracks';
 import { atlasBounds } from './atlasBounds';
 import { closeCam, freeClamp, keysToWorld } from './camera';
 import { glowsOf, quadsOf, shadowsOf, type Dynamic } from './cards';
@@ -21,7 +21,7 @@ import { Figures3d } from './figures';
 import { galleryFrame, galleryInit } from './galleryStage';
 import { MOVE_KEYS, type Host, type Stage, type StageCtx } from './host';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient, stoneClear } from './light';
-import { assignSkips,CASTER_CAP, footprint, lightView, selectCasters, selectLights, staticCands, torchOf } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lightView, viewTop, selectCasters, selectLights, staticCands, torchOf } from './lights';
 import { MIST } from './mist';
 import { seenOpeners } from './openers';
 import type { R3dParams } from './params';
@@ -45,7 +45,7 @@ const PROP_KIND: Record<string, number | undefined> = { crate: KIND.Barrel };
 
 const ent = (id: number, kind: number, x: number, y: number, o: Partial<EntState> = {}): EntState => ({
   id, kind, x, y, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0,
-  side: kind === KIND.Knight ? SIDE.Friendly : SIDE.Neutral, entangled: 0, ...o,
+  side: kind === KIND.Knight ? SIDE.Friendly : SIDE.Neutral, entangled: 0, mode: MOVE_MODE.Ground, ...o,
 });
 
 /** The entities of the page: the two torches (ids 1, 2; the sunlit room's is out), the two knights and the props. */
@@ -174,9 +174,10 @@ export function createSunlightStage(assets: Assets, p: R3dParams, search: string
       let inView = 0;
       let cracks: Crack[] = [];
       if (game) {
+        const top = viewTop(map, fp, cam);
         // The cracks the viewer sees (as runView3d), and the torch and the bounce fill of each crack as lights.
-        cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, look).map((l) => crackOf(l, look, c.now));
-        const sel = selectLights(staticCands(field, c.now, look), lightView(fp, cam), viewer, Math.min(LIGHT_CAP, c.params.lcap));
+        cracks = cracksOf(map, selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, look, top), look, c.now);
+        const sel = selectLights(staticCands(field, c.now, look), lightView(fp, cam, top), viewer, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
       }

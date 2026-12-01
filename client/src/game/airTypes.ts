@@ -1,3 +1,4 @@
+import type { MoveMode } from '../generated/defs';
 // The pieces the dungeon air takes from a frame, the 3D air reads.
 
 /** A moving figure (r = body radius) or projectile (shot = true); v in px/s. */
@@ -6,6 +7,8 @@ export interface AirMover {
   id: number;
   /** `FLAG` bits (0 for shots). */
   flags: number;
+  /** How it moves (`MOVE_MODE`); the brush skips a Float mover. Shots: Float. */
+  mode: MoveMode;
   x: number;
   y: number;
   /** The y where the air is injected (default `y`): a shot is drawn 8 px above its ground position. */

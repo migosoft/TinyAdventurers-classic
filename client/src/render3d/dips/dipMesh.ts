@@ -1,5 +1,5 @@
 import type { TileMap } from '../../sim/map';
-import { cellHeight } from '../heights';
+import { heightAt } from '../heights';
 import { KIND, flatSurface } from '../worldMesh';
 import { chunkBounds } from '../stone/grid';
 import { STONE_PX } from '../stone/field';
@@ -40,11 +40,10 @@ const SIDES: { dx: number; dz: number; n: [number, number]; ox: number; oz: numb
 ];
 
 /**
- * Whether a cell turning from tile `a` to tile `b` can change the dip chunks or the liquid plates around it: its dip kind, its height
- * (wall or not) or its painted-ground kind (`flatSurface`) differs. A door opening or closing changes none of them.
+ * Whether a cell turning from tile `a` to tile `b` can change the dip chunks or the liquid plates around it: its dip kind or its painted-ground kind (`flatSurface`) differs. A door opening or closing changes none of them.
  */
 export function dipClassChanged(a: number, b: number): boolean {
-  return dipOf(a) !== dipOf(b) || (a === TILE_ID.DeepWater) !== (b === TILE_ID.DeepWater) || cellHeight(a) !== cellHeight(b) || GROUND_TILES.has(a) !== GROUND_TILES.has(b);
+  return dipOf(a) !== dipOf(b) || (a === TILE_ID.DeepWater) !== (b === TILE_ID.DeepWater) || GROUND_TILES.has(a) !== GROUND_TILES.has(b);
 }
 
 /** The ground of the dip cells of chunk (cx, cz), or null when it has none. `plan` gives the chunk's ground page. */
@@ -92,7 +91,7 @@ export function buildDipChunk(map: TileMap, painted: boolean, cx: number, cz: nu
 
     // A skirt closes the slit under a wall (or void) side, where the bed dips below the wall face's foot at y = 0.
     for (const side of SIDES) {
-      if (cellHeight(map.get(x + side.dx, z + side.dz)) === 0) continue;
+      if (heightAt(map, x + side.dx, z + side.dz) === 0) continue;
       const pts = Array.from({ length: N }, (_, k) => ({ px: x + side.ox + side.ax * k / R, pz: z + side.oz + side.az * k / R }));
       const beds = pts.map((p) => bedAt(map, p.px, p.pz));
       if (beds.every((b) => b >= 0)) continue;

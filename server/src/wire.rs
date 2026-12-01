@@ -8,6 +8,7 @@ use std::f64::consts::TAU;
 use ts_rs::TS;
 
 use crate::defs::items::ItemId;
+use crate::defs::kinds::MoveMode;
 use crate::defs::trees::NodeId;
 use crate::protocol::{BossId, Ev, InputMsg, Snapshot};
 
@@ -17,7 +18,7 @@ pub const POS_SCALE: f64 = 16.0;
 
 /// Event codes on the wire, by index. Exported to the client as `EV`.
 #[cfg(test)]
-pub const EV_CODES: [&str; 18] = ["Dmg", "Heal", "Boom", "Died", "Raise", "Immune", "Tile", "Msg", "Coins", "Sink", "Light", "LightAdd", "LightRemove", "Effect", "Zap", "Cast", "Land", "Cue"];
+pub const EV_CODES: [&str; 19] = ["Dmg", "Heal", "Boom", "Died", "Raise", "Immune", "Tile", "Msg", "Coins", "Sink", "Light", "LightAdd", "LightRemove", "Effect", "Zap", "Cast", "Land", "Cue", "Notice"];
 
 pub fn q_pos(v: f64) -> u32 {
     (v * POS_SCALE).round().max(0.0) as u32
@@ -49,16 +50,28 @@ pub fn head_byte(gaze: f64) -> u8 {
     (128.0 + gaze / std::f64::consts::PI * 127.0).round().clamp(1.0, 255.0) as u8
 }
 
-/// `[id, kind, x, y, hp, anim, aim (a hazard: radius px), anim_ms, flags, extra, effects, side, hurt_dir, head]`, see `EntSnap`.
+/// A creature's drowning stage (`water_t` seconds in deep water; 0 or less: not drowning): 0 = not in the drowning state, else
+/// `1 + min(round(t * 10), 126)`, plus `DROWN_BREATHLESS` for a breathless creature (it makes no bubbles).
+pub fn drown_byte(t: f64, breathless: bool) -> u8 {
+    if t <= 0.0 {
+        return 0;
+    }
+    1 + (t * 10.0).round().min(126.0) as u8 + if breathless { DROWN_BREATHLESS } else { 0 }
+}
+
+/// The bit of a drown byte that marks a breathless creature.
+pub const DROWN_BREATHLESS: u8 = 128;
+
+/// `[id, kind, x, y, hp, anim, aim (a hazard: radius px), anim_ms, flags, extra, effects, side, hurt_dir, head, drown, mode]`, see `EntSnap`.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
-pub struct EntW(pub u32, pub u8, pub u32, pub u32, pub u8, pub u8, pub u16, pub u16, pub u8, pub u32, pub u32, pub u8, pub u8, pub u8);
+pub struct EntW(pub u32, pub u8, pub u32, pub u32, pub u8, pub u8, pub u16, pub u16, pub u8, pub u32, pub u32, pub u8, pub u8, pub u8, pub u8, pub u8);
 
-/// `[alive, hp, max_hp, x, y, dash_t, dash_dx, dash_dy, cd1, cd2, spectating, knock, darkvision, vision, effects, speed_mul, no_act, cd_mul, cd_rate, paused_items, paused_nodes, charmed_by]`, exact values;
+/// `[alive, hp, max_hp, x, y, dash_t, dash_dx, dash_dy, cd1, cd2, spectating, knock, darkvision, vision, effects, speed_mul, no_act, cd_mul, cd_rate, paused_items, paused_nodes, charmed_by, water_t, breath, ritual, breath_t, diving]`, exact values;
 /// `knock` is `[vx, vy]` while pushed, nil otherwise (one byte); `darkvision` is the viewed hero's percentage, 0-100.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
-pub struct SelfW(pub bool, pub f32, pub f32, pub f64, pub f64, pub f64, pub f64, pub f64, pub f32, pub f32, pub Option<u32>, pub Option<(f64, f64)>, pub u8, pub f32, pub Vec<(u8, f32, i16, bool)>, pub f32, pub bool, pub f32, pub f32, pub Vec<ItemId>, pub Vec<NodeId>, pub Option<String>);
+pub struct SelfW(pub bool, pub f32, pub f32, pub f64, pub f64, pub f64, pub f64, pub f64, pub f32, pub f32, pub Option<u32>, pub Option<(f64, f64)>, pub u8, pub f32, pub Vec<(u8, f32, i16, bool)>, pub f32, pub bool, pub f32, pub f32, pub Vec<ItemId>, pub Vec<NodeId>, pub Option<String>, pub f64, pub f64, pub f32, pub f64, pub bool);
 
 /// `[kind, hp, max_hp, immune]`
 #[derive(Debug, Clone, Serialize, TS)]
@@ -88,6 +101,7 @@ pub enum EvW {
     Cast(u8, u32, u32, u32, u8, u16, u8, u8),
     Land(u8, u32, u32, u32, u8, u8, u32),
     Cue(u8, u32, u32, u32, u8),
+    Notice(u8, String),
 }
 
 /// `[x, y, kind, colour]`, positions scaled, see `MovingLight`.
@@ -130,15 +144,15 @@ impl Serialize for SnapW {
     }
 }
 
-/// `[seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act]`, see `InputMsg`.
+/// `[seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act, dive]`, see `InputMsg`.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
-pub struct InputW(pub u32, pub i8, pub i8, pub f32, pub f32, pub Option<u16>, pub Option<u16>, pub u16, pub u16, #[serde(default)] pub bool);
+pub struct InputW(pub u32, pub i8, pub i8, pub f32, pub f32, pub Option<u16>, pub Option<u16>, pub u16, pub u16, #[serde(default)] pub bool, #[serde(default)] pub bool);
 
 impl From<InputW> for InputMsg {
     fn from(w: InputW) -> Self {
-        let InputW(seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act) = w;
-        InputMsg { seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act }
+        let InputW(seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act, dive) = w;
+        InputMsg { seq, mx, my, aim, aim_dist, primary, secondary, view_lag, rtt, act, dive }
     }
 }
 
@@ -163,13 +177,14 @@ fn ev_w(e: &Ev) -> EvW {
         Ev::Cast { id, x, y, look, windup_ms, primary, aim } => EvW::Cast(15, *id, q(*x), q(*y), *look, *windup_ms, *primary as u8, q_aim(*aim as f64)),
         Ev::Land { id, x, y, kind, aim, extra } => EvW::Land(16, *id, q(*x), q(*y), *kind, q_aim(*aim as f64), *extra),
         Ev::Cue { id, x, y, k } => EvW::Cue(17, *id, q(*x), q(*y), *k),
+        Ev::Notice { text } => EvW::Notice(18, text.clone()),
     }
 }
 
 pub fn encode_snap(s: &Snapshot) -> Vec<u8> {
-    let ents = s.ents.iter().map(|e| EntW(e.0, e.1, q_pos(e.2 as f64), q_pos(e.3 as f64), e.4, e.5, q_aim_or_radius(e.1, e.6 as f64), e.7, e.8, e.9, e.10, e.11, e.12, e.13)).collect();
+    let ents = s.ents.iter().map(|e| EntW(e.0, e.1, q_pos(e.2 as f64), q_pos(e.3 as f64), e.4, e.5, q_aim_or_radius(e.1, e.6 as f64), e.7, e.8, e.9, e.10, e.11, e.12, e.13, e.14, e.15)).collect();
     let m = &s.me;
-    let me = SelfW(m.alive, m.hp, m.max_hp, m.x, m.y, m.dash_t, m.dash_dx, m.dash_dy, m.cd1, m.cd2, m.spectating, (m.knock_vx != 0.0 || m.knock_vy != 0.0).then_some((m.knock_vx, m.knock_vy)), m.darkvision, m.vision, m.effects.clone(), m.speed_mul, m.no_act, m.cd_mul, m.cd_rate, m.paused_items.clone(), m.paused_nodes.clone(), m.charmed_by.clone());
+    let me = SelfW(m.alive, m.hp, m.max_hp, m.x, m.y, m.dash_t, m.dash_dx, m.dash_dy, m.cd1, m.cd2, m.spectating, (m.knock_vx != 0.0 || m.knock_vy != 0.0).then_some((m.knock_vx, m.knock_vy)), m.darkvision, m.vision, m.effects.clone(), m.speed_mul, m.no_act, m.cd_mul, m.cd_rate, m.paused_items.clone(), m.paused_nodes.clone(), m.charmed_by.clone(), m.water_t, m.breath, m.ritual, m.breath_t, m.diving);
     let boss = s.boss.as_ref().map(|b| BossW(b.kind, b.hp, b.max_hp, b.immune));
     let drain = s.drain.as_ref().map(|d| d.iter().flat_map(|&(x, y)| [q_pos(x as f64), q_pos(y as f64)]).collect());
     let solids = s.solids.iter().flat_map(|&(x, y, half)| [q_pos(x as f64), q_pos(y as f64), q_pos(half as f64)]).collect();
@@ -187,13 +202,14 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
         tick: 1234,
         ack: 567,
         ents: vec![
-            EntSnap(1, 0, 123.47, 456.03, 200, 2, -1.2, 350, 0, 0, 0, 2, 0, 128),
-            EntSnap(2, 1, 130.0, 460.5, 255, 0, 3.1, 0, 0, 0, 0b101, 2, 77, 200),
-            EntSnap(3, 1, 141.5, 470.25, 255, 0, 0.5, 0, 0, 0, (1 << 11) | (1 << 18), 2, 0, 128),
-            EntSnap(300, 5, 2000.5, 1800.27, 128, 1, -3.1406, 1200, 8, 1, 0, 1, 255, 1),
-            EntSnap(301, 26, 2010.5, 1810.27, 255, 0, 0.0, 0, 0, 0, 0, 0, 0, 128),
-            EntSnap(70000, 12, 50.1, 60.9, 255, 0, 0.7854, 0, 0, (1 << 16) | 42, 0, 0, 0, 128),
-            EntSnap(70001, 12, 5000.25, 4100.0, 255, 0, 3.1416, 0, 0, 0, 0, 0, 0, 128),
+            EntSnap(1, 0, 123.47, 456.03, 200, 2, -1.2, 350, 0, 0, 0, 2, 0, 128, 0, MoveMode::Ground as u8),
+            EntSnap(2, 1, 130.0, 460.5, 255, 0, 3.1, 0, 0, 0, 0b101, 2, 77, 200, drown_byte(0.5, false), MoveMode::Swim as u8),
+            EntSnap(3, 1, 141.5, 470.25, 255, 0, 0.5, 0, 0, 0, (1 << 11) | (1 << 18), 2, 0, 128, drown_byte(1.4, true), MoveMode::Under as u8),
+            EntSnap(300, 5, 2000.5, 1800.27, 128, 1, -3.1406, 1200, 8, 1, 0, 1, 255, 1, 0, MoveMode::Ground as u8),
+            EntSnap(301, 26, 2010.5, 1810.27, 255, 0, 0.0, 0, 0, 0, 0, 0, 0, 128, 0, MoveMode::Ground as u8),
+            EntSnap(302, 5, 2020.5, 1820.27, 0, 3, 0.0, 800, 32, 31500 | (2500 << 16), 0, 2, 0, 128, 0, MoveMode::Ground as u8),
+            EntSnap(70000, 12, 50.1, 60.9, 255, 0, 0.7854, 0, 0, (1 << 16) | 42, 0, 0, 0, 128, 0, MoveMode::Ground as u8),
+            EntSnap(70001, 12, 5000.25, 4100.0, 255, 0, 3.1416, 0, 0, 0, 0, 0, 0, 128, 0, MoveMode::Ground as u8),
         ],
         me: SelfState {
             alive: true,
@@ -206,6 +222,10 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             dash_dy: -0.8,
             knock_vx: -412.75,
             knock_vy: 31.0625,
+            water_t: 1.35,
+            breath: 2.2,
+            breath_t: 1.0625,
+            diving: true,
             cd1: 0.25,
             cd2: 1.5,
             spectating: None,
@@ -219,6 +239,7 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             cd_mul: 0.8,
             cd_rate: 1.25,
             charmed_by: Some("the Orc Warrior".into()),
+            ritual: 2.5,
         },
         boss: Some(BossBar { kind: BossId::FireDemon, hp: 1234.5, max_hp: 2000.0, immune: true }),
         ev: vec![
@@ -240,6 +261,7 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             Ev::Cast { id: 2, x: 130.03, y: 460.47, look: 1, windup_ms: 600, primary: true, aim: -1.2 },
             Ev::Land { id: 70002, x: 140.03, y: 450.97, kind: 28, aim: 0.5, extra: (1 << 16) | 42 },
             Ev::Cue { id: 5, x: 150.03, y: 440.97, k: 1 },
+            Ev::Notice { text: "Zoë found a chest: +12 coins".into() },
         ],
         drain: Some(vec![(400.25, 300.5), (480.0, 300.0), (330.06, 260.7)]),
         lights: vec![MovingLight(100.3, 200.7, 2, None), MovingLight(55.0, 66.06, 3, Some(0x78c8ff))],
@@ -254,7 +276,7 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
         tick: 99,
         ack: 0,
         // Two hazards: element 6 is the radius in px, not an angle (40 and 48 would wrap as angles).
-        ents: vec![EntSnap(500, 71, 160.0, 320.0, 255, 0, 40.0, 0, 0, 4000, 0, 0, 0, 128), EntSnap(501, 70, 176.0, 336.0, 255, 0, 48.0, 0, 0, 2500, 0, 0, 0, 128)],
+        ents: vec![EntSnap(500, 71, 160.0, 320.0, 255, 0, 40.0, 0, 0, 4000, 0, 0, 0, 128, 0, MoveMode::Ground as u8), EntSnap(501, 70, 176.0, 336.0, 255, 0, 48.0, 0, 0, 2500, 0, 0, 0, 128, 0, MoveMode::Ground as u8)],
         me: SelfState {
             alive: false,
             hp: 0.0,
@@ -266,6 +288,10 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             dash_dy: 0.0,
             knock_vx: 0.0,
             knock_vy: 0.0,
+            water_t: 0.0,
+            breath: 2.75,
+            breath_t: 0.0,
+            diving: false,
             cd1: 0.0,
             cd2: 0.0,
             spectating: Some(2),
@@ -279,6 +305,7 @@ pub fn sample_snapshots() -> Vec<Snapshot> {
             cd_mul: 1.0,
             cd_rate: 1.0,
             charmed_by: None,
+            ritual: 0.0,
         },
         boss: None,
         ev: vec![],
@@ -321,6 +348,32 @@ mod tests {
         assert_eq!(head_byte(9.0), 255, "clamped");
         let b = head_byte(1.0);
         assert!(((b as f64 - 128.0) / 127.0 * PI - 1.0).abs() < PI / 127.0);
+    }
+
+    #[test]
+    fn drown_byte_table() {
+        assert_eq!(drown_byte(0.0, false), 0, "not in deep water");
+        assert_eq!(drown_byte(0.0, true), 0, "breathless, not in deep water: still 0");
+        assert_eq!(drown_byte(0.05, false), 2);
+        assert_eq!(drown_byte(1.2, false), 13);
+        assert_eq!(drown_byte(20.0, false), 127, "capped");
+        assert_eq!(drown_byte(0.05, true), 2 + 128);
+        assert_eq!(drown_byte(20.0, true), 127 + 128);
+    }
+
+    #[test]
+    fn a_creature_sends_its_drown_byte() {
+        let v: serde_json::Value = rmp_serde::from_slice(&encode_snap(&sample_snapshots()[0])).unwrap();
+        assert_eq!(v[2][0][14], serde_json::json!(0));
+        assert_eq!(v[2][1][14], serde_json::json!(drown_byte(0.5, false)));
+        assert_eq!(v[2][2][14], serde_json::json!(drown_byte(1.4, true)));
+    }
+
+    #[test]
+    fn a_creature_sends_its_movement_mode_last() {
+        let v: serde_json::Value = rmp_serde::from_slice(&encode_snap(&sample_snapshots()[0])).unwrap();
+        assert_eq!(v[2][1][15], serde_json::json!(MoveMode::Swim as u8));
+        assert_eq!(v[2][2][15], serde_json::json!(MoveMode::Under as u8));
     }
 
     #[test]
@@ -377,12 +430,12 @@ mod tests {
 
     #[test]
     fn input_array_decodes_to_input_msg() {
-        let bytes = rmp_serde::to_vec(&InputW(7, 1, -1, 0.5, 30.0, Some(3), None, 80, 40, true)).unwrap();
+        let bytes = rmp_serde::to_vec(&InputW(7, 1, -1, 0.5, 30.0, Some(3), None, 80, 40, true, true)).unwrap();
         match decode(&bytes) {
             Some(ClientMsg::Input(i)) => {
                 assert_eq!((i.seq, i.mx, i.my, i.aim, i.aim_dist), (7, 1, -1, 0.5, 30.0));
                 assert_eq!((i.primary, i.secondary, i.view_lag, i.rtt), (Some(3), None, 80, 40));
-                assert!(i.act);
+                assert!(i.act && i.dive);
             }
             other => panic!("unexpected {other:?}"),
         }

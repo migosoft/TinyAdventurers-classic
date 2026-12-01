@@ -10,7 +10,7 @@ import { DemonLayer, SKIN_PARTS, geometryOf } from './layer';
 import { setDemonSkin } from './skinFile';
 
 const shared = makeFigureShared();
-const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: false });
+const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
 const make = (kind: 'fire' | 'ice'): DemonMats => demonMaterials({ lighting, sight: makeSight(), shared, kind });
 
 beforeAll(() => { setDemonSkin(buildDemonSkin(0.1)); });

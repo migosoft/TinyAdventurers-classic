@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { decodePng } from '../../scripts/png';
+import { drownByte } from '../wire';
 import { ROW, ROW_TEXELS, packInstance } from './models/instances';
 import { cardHeight, createKit, directRunner, type FigureKit } from './models/kit';
 import { BONES } from './models/model';
@@ -16,7 +17,7 @@ import { LIE_SINK, sideReach } from './models/pose3d';
 import { variationOf } from './models/variation';
 import { DESCS, FIT_KIND, modelKeyOf, outlineFrame, TUBE_DESCS, type DescKey } from './models/table';
 import type { SpritePixels } from './models/weapons';
-import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID } from '../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, KIND, SIDE, TILE_ID, MOVE_MODE, type MoveMode } from '../generated/defs';
 import { FIGURES, PROJECTILES } from '../game/anim/defs';
 import { ghostPhase, ghostPulse, INCORPOREAL_ALPHA, VANISH_SECS } from '../game/anim/entityAlpha';
 import { MELEE_T, type FrameBounds } from '../game/anim/pose';
@@ -28,7 +29,7 @@ import type { OwnHero, RunFrame, RunViewInit, ShotView } from '../run/view';
 import { startInfo } from '../run/testing';
 import { LIE_Y, type CardBuf } from './cards';
 import { project, snapFollowed, snapGround, viewRay, type Cam } from './camera';
-import { bedAt, depthFade, isWater, LAVA_LEVEL, NOTHING_HIDDEN, walkBedAt, WATER_LEVEL } from './dips/shape';
+import { bedAt, depthFade, growAt, isWater, LAVA_LEVEL, NOTHING_HIDDEN, walkBedAt, WATER_LEVEL } from './dips/shape';
 import { LAVA_SINK } from './dips/descent';
 import { AMBIENT } from './light';
 import { Figures3d, screenAim, SHADE_FADE, SPECTRE_FORM, SPECTRE_SINK, untinted, type FigureOut } from './figures';
@@ -64,8 +65,8 @@ const cam = (yaw = 0): Cam => ({ x: 5, z: 5, pitch: Math.PI / 4, yaw });
 const map = (): TileMap => new TileMap(4, 1, new Uint8Array(4).fill(TILE_ID.Floor));
 const init = (): RunViewInit => ({ info: startInfo(['....']), map: map(), light: {} as RunViewInit['light'], myKind: KIND.Wizard });
 
-const own = (o: Partial<OwnHero> = {}): OwnHero => ({ x: at(0), y: 8, alive: false, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false, aimsAtPointer: false, aimFromX: at(0), aimFromY: 8, ...o });
-const ent = (id: number, kind: number, o: Partial<EntState> = {}): EntState => ({ id, kind, x: at(0), y: 8, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, ...o });
+const own = (o: Partial<OwnHero> = {}): OwnHero => ({ x: at(0), y: 8, alive: false, charmed: false, anim: ANIM.Idle, animT: 0, aim: 0, flags: 0, effects: 0, entangled: 0, dashing: false, sinking: false, aimsAtPointer: false, aimFromX: at(0), aimFromY: 8, mode: MOVE_MODE.Ground, ...o });
+const ent = (id: number, kind: number, o: Partial<EntState> = {}): EntState => ({ id, kind, x: at(0), y: 8, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, mode: MOVE_MODE.Ground, ...o });
 const frame = (ents: EntState[], o: Partial<RunFrame> = {}): RunFrame => ({
   dt: 0.016, now: 10, ents: new Map(ents.map((e) => [e.id, e])), you: 1, own: own(), watching: null, camera: { x: 0, y: 0 }, snap: undefined, shots: [], hiddenShots: new Set(),
   useHint: null, ownCast: null, dark: new Set(), debug: { on: false, path: [], ogre: [], cove: [], notice: [], dodges: [] }, cones: [], showCones: false, ...o,
@@ -105,6 +106,27 @@ describe('Figures3d', () => {
       const one = make().frame(frame([ent(10, k)]), cam());
       expect(total(one), `kind ${k}`).toBe(FIGURES[k].weapon ? 2 : 1);
     }
+  });
+
+  it('heroWeapons changes a drawn hero\'s weapon frame (#461)', () => {
+    const fg = make();
+    fg.frame(frame([ent(1, KIND.Paladin, { side: SIDE.Friendly })]), cam());
+    const was = fg['figs'].get(1)!.def.weapon;
+    fg.heroWeapons(1, 'WarHammer', null);
+    expect(fg['figs'].get(1)!.def.weapon).toBe('weapon_hammer');
+    expect(fg['figs'].get(1)!.def.weapon).not.toBe(was);
+  });
+
+  it('draws a revivable fallen (#221) as its idle figure, dimmed, and none with a closed window; it opens no wall', () => {
+    const fg = make();
+    const dead = ent(10, KIND.Knight, { flags: FLAG.DEAD, side: SIDE.Friendly, extra: 20000 });
+    const out = fg.frame(frame([dead], { fallen: new Map([[10, { ms: 20000, ritual: 0, lit: false }]]) }), cam());
+    expect(fg.count).toBe(1);
+    expect(total(out)).toBeGreaterThan(0);
+    expect(out.openers).toEqual([]);
+    expect(out.cards.n + out.ghosts.n).toBeGreaterThan(0);
+    const closed = make().frame(frame([{ ...dead, extra: 0 }]), cam());
+    expect(total(closed)).toBe(0);
   });
 
   it('draws nothing for a dead figure, and one skull on the floor after it died, none when it was lost', () => {
@@ -278,8 +300,7 @@ describe('Figures3d', () => {
     fell.event({ t: 'Sink', id: 11, x: at(2), y: 8, how: 0 });
     expect(fell.frame(frame([ent(11, KIND.Knight, { x: at(2), side: SIDE.Friendly })]), cam()).openers).toEqual([]);
     const drowned = make();
-    drowned.event({ t: 'Sink', id: 12, x: at(1), y: 8, how: 1 });
-    expect(drowned.frame(frame([ent(12, KIND.Knight, { x: at(1), side: SIDE.Friendly })]), cam()).openers).toEqual([]);
+    expect(drowned.frame(frame([ent(12, KIND.Barrel, { x: at(1), side: SIDE.Neutral, anim: 3 })]), cam()).openers).toEqual([]);
   });
 
   it('starts a fall that came before the first frame on that frame, not at clock 0 (#319)', () => {
@@ -337,6 +358,16 @@ describe('Figures3d', () => {
     expect(out.cards.n).toBe(2);   // the body and its sword
     expect(out.ghosts.n).toBe(1);
     expect(out.ghosts.look[4]).toBeCloseTo(0.5, 6);
+  });
+
+  it("keeps the own hero's predicted ritual length when its own Cast arrives later (#221)", () => {
+    const fg = make();
+    fg.frame(frame([], { now: 10, ownChannel: { len: 5, start: 9.9 } }), cam());
+    expect(fg['castLen'].get(1)).toEqual({ len: 5, at: 9.9, local: true });
+    fg.event({ t: 'Cast', id: 1, x: 0, y: 0, look: 0, windup_ms: 5000, primary: false, aim: 0 });
+    expect(fg['castLen'].get(1)).toEqual({ len: 5, at: 9.9, local: true });
+    fg.event({ t: 'Cast', id: 2, x: 0, y: 0, look: 0, windup_ms: 500, primary: false, aim: 0 });
+    expect(fg['castLen'].get(2)).toMatchObject({ len: 0.5 });
   });
 
   it('marks a dashing figure', () => {
@@ -1337,6 +1368,17 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     expect(model.openers[0].mid, 'mid').toBeCloseTo(dryModel.openers[0].mid + bed, 6);
   });
 
+  it('stands a chest model on the bed of the deep water (#459), and on the floor elsewhere', () => {
+    const chest = (tx: number, tz: number) => ent(31, KIND.Chest, at2(tx, tz, { side: SIDE.Neutral }));
+    const deep = dipFigs().frame(frame([chest(3, 1)]), cam(), look({ kit, ...all }));
+    const dry = dipFigs().frame(frame([chest(8, 5)]), cam(), look({ kit, ...all }));
+    const bed = bedAt(dm, 3.5, 1.5);
+    expect(bed).toBeLessThan(-0.3);
+    expect(deep.models.length).toBe(1);
+    expect(deep.models[0].lift / Math.cos(Math.PI / 4), 'world height after the stretch').toBeCloseTo(bed, 6);
+    expect(dry.models[0].lift).toBeCloseTo(0, 6);
+  });
+
   it('gives a wading model figure the same foot and hand offsets as its card (R8)', () => {
     const e = (tx: number, tz: number) => ent(10, KIND.Barbarian, at2(tx, tz));
     const bed = bedAt(dm, 1.5, 1.5);
@@ -1944,14 +1986,14 @@ describe('Figures3d on the bed of a dip (#324)', () => {
   });
 
   it('keeps a dashing or incorporeal figure at floor height', () => {
-    const dash = dipFigs().frame(frame([knight(1, 1, { anim: ANIM.Dash })]), cam());
-    const dashDry = dipFigs().frame(frame([knight(8, 5, { anim: ANIM.Dash })]), cam());
+    const dash = dipFigs().frame(frame([knight(1, 1, { anim: ANIM.Dash, mode: MOVE_MODE.Float })]), cam());
+    const dashDry = dipFigs().frame(frame([knight(8, 5, { anim: ANIM.Dash, mode: MOVE_MODE.Float })]), cam());
     expect(low(dash.cards)).toBeCloseTo(low(dashDry.cards), 6);
     const fg = dipFigs();
-    fg.frame(frame([knight(2, 4, { flags: FLAG.INCORPOREAL })]), cam());
+    fg.frame(frame([knight(2, 4, { flags: FLAG.INCORPOREAL, mode: MOVE_MODE.Float })]), cam());
     expect(fg.anchors.get(10)!.y).toBe(0);
     const fly = dipFigs();
-    fly.frame(frame([knight(2, 4, { flags: FLAG.AIRBORNE })]), cam());
+    fly.frame(frame([knight(2, 4, { flags: FLAG.AIRBORNE, mode: MOVE_MODE.Float })]), cam());
     expect(fly.anchors.get(10)!.y).toBe(0);
   });
 
@@ -2110,18 +2152,10 @@ describe('Figures3d on the bed of a dip (#324)', () => {
     }
   });
 
-  it('reports a drowning once, a dark figure none, a barrel one', () => {
+  it('reports a barrel drowning once, and no creature (its drowning is the drown byte, #448)', () => {
     const fg = dipFigs();
-    const e = knight(3, 1);
-    fg.event({ t: 'Sink', id: 10, x: e.x, y: e.y, how: 1 });
-    const first = fg.frame(frame([e], { now: 10 }), cam());
-    expect(first.sinks).toEqual([{ id: 10, x: 3.5, z: 1.5 }]);
-    expect(first.falls).toEqual([]);
-    const next = fg.frame(frame([e], { now: 10.1 }), cam());
-    expect(next.sinks).toEqual([]);
-    const dk = dipFigs();
-    dk.event({ t: 'Sink', id: 10, x: e.x, y: e.y, how: 1 });
-    expect(dk.frame(frame([e], { dark: new Set([10]) }), cam()).sinks).toEqual([]);
+    const e = knight(3, 1, { drown: drownByte(0.5) });
+    expect(fg.frame(frame([e], { now: 10 }), cam()).sinks).toEqual([]);
     const bg = dipFigs();
     const barrel = (anim: number): EntState => ent(20, KIND.Barrel, { ...at2(3, 1), anim, side: SIDE.Neutral });
     const o = bg.frame(frame([barrel(3)], { now: 10 }), cam());
@@ -2138,17 +2172,87 @@ describe('Figures3d on the bed of a dip (#324)', () => {
     expect(o.falls).toHaveLength(1);
   });
 
-  it('drowns onto the bed and leaves nothing', () => {
-    const fg = dipFigs();
-    const e = knight(3, 1);
-    fg.event({ t: 'Sink', id: 10, x: e.x, y: e.y, how: 1 });
-    const n = Math.ceil((CONST.DROWN_TIME + 0.1) * 60);
-    const o = run(fg, () => [e], n);
-    expect(low(o.cards) - dryLow).toBeCloseTo(bedAt(dm, 3.5, 1.5), 6);
-    expect(o.falls).toEqual([]);
-    fg.event({ t: 'Died', id: 10, x: e.x, y: e.y, kind: KIND.Knight });
-    expect(total(fg.frame(frame([], { now: 20 }), cam()))).toBe(0);
-    expect(total(fg.frame(frame([], { now: 20.1 }), cam()))).toBe(0);
+  describe('the drowning state (#448)', () => {
+    // The server sends the byte from the first tick in the deep tile (never 0 there): `t` starts at 0.05.
+    const swimmer = (t: number): EntState => knight(3, 1, { drown: drownByte(t + 0.05), mode: t + 0.05 >= CONST.HEAD_UNDER ? MOVE_MODE.Under : MOVE_MODE.Ground });
+    /** Frames 1/60 s apart of a knight `t0 + i / 60` s into the water; returns the foot (card bottom, tiles) and whether the anchor is descending. */
+    const series = (fg: Figures3d, from: number, n: number, ent: (t: number) => EntState, t0 = 0) => {
+      const out: Array<{ y: number; descending: boolean }> = [];
+      for (let i = from; i < from + n; i++) {
+        const o = fg.frame(frame([ent(t0 + i / 60)], { now: 10 + i / 60, dt: 1 / 60 }), cam());
+        out.push({ y: low(o.cards) - dryLow, descending: fg.anchors.get(10)!.descending });
+      }
+      return out;
+    };
+
+    it('sinks smoothly from wading to under, with no bar or name once the head is under, and leaves unseen when it dies', () => {
+      const fg = dipFigs();
+      const s = series(fg, 0, 150, swimmer);
+      let step = 0;
+      for (let i = 1; i < s.length; i++) step = Math.max(step, Math.abs(s[i].y - s[i - 1].y));
+      expect(step).toBeLessThan(0.08);
+      expect(s[149].y).toBeLessThan(s[0].y - 0.3);
+      expect(s[30].descending).toBe(false);
+      expect(s[100].descending).toBe(true);
+      fg.event({ t: 'Died', id: 10, x: swimmer(2).x, y: swimmer(2).y, kind: KIND.Knight });
+      expect(total(fg.frame(frame([], { now: 20, dt: 1 / 60 }), cam()))).toBe(0);
+    });
+
+    it('a creature killed with its head above water dies the ordinary way (a skull); one drowned under leaves none', () => {
+      const died = (t: number) => {
+        const fg = dipFigs();
+        series(fg, 0, Math.round(t * 60) + 1, swimmer);
+        const lost = fg.event({ t: 'Died', id: 10, x: swimmer(t).x, y: swimmer(t).y, kind: KIND.Knight });
+        return { lost, skulls: total(fg.frame(frame([], { now: 20, dt: 1 / 60 }), cam())) };
+      };
+      expect(died(0.6)).toEqual({ lost: false, skulls: 1 });
+      expect(died(1.8)).toEqual({ lost: true, skulls: 0 });
+    });
+
+    it('a surface swimmer stays at the chin however long its clock runs; a held one (Ground) sinks by the clock; diving glides', () => {
+      const at = (t: number, mode: MoveMode): EntState => knight(3, 1, { drown: drownByte(t), mode });
+      const foot = (fg: Figures3d, t: number, mode: MoveMode, i: number) => { const o = fg.frame(frame([at(t, mode)], { now: 10 + i / 60, dt: 1 / 60 }), cam()); return low(o.cards) - dryLow; };
+      const sw = dipFigs(), held = dipFigs();
+      let y0 = 0, yEnd = 0, heldEnd = 0;
+      for (let i = 0; i < 200; i++) { const t = 0.05 + i / 60 * 0.5; yEnd = foot(sw, t + 3, MOVE_MODE.Swim, i); heldEnd = foot(held, t + 3, MOVE_MODE.Ground, i); if (i === 0) y0 = yEnd; }
+      expect(Math.abs(yEnd - y0)).toBeLessThan(1e-6);   // chin, whatever the clock
+      expect(heldEnd).toBeLessThan(yEnd - 0.2);   // a non-swimmer held there is sinking
+      // Diving: Swim then Under glides at the bounded rate, no one-frame jump.
+      let prev = yEnd, step = 0;
+      for (let i = 0; i < 90; i++) { const y = foot(sw, 3, MOVE_MODE.Under, 300 + i); step = Math.max(step, Math.abs(y - prev)); prev = y; }
+      expect(step).toBeLessThan(0.04);
+      expect(prev).toBeLessThan(yEnd - 0.2);
+    });
+
+    it('rises with the bed after it leaves the deep tile, never more than 0.04 tiles a frame (gently, not a pop)', () => {
+      const fg = dipFigs();
+      series(fg, 0, 100, swimmer);
+      const s = series(fg, 100, 90, (t) => knight(3 - Math.min(1, (t - 100 / 60) * 1), 1, { drown: 0 }), 0);
+      let step = 0;
+      for (let i = 1; i < s.length; i++) step = Math.max(step, Math.abs(s[i].y - s[i - 1].y));
+      expect(step).toBeLessThan(0.04);
+      expect(s[s.length - 1].y).toBeGreaterThan(s[0].y);
+      expect(s[s.length - 1].descending).toBe(false);
+    });
+
+    it('reports the swimmers: a breathing one with its time, a breathless one marked, none on land', () => {
+      const fg = dipFigs();
+      const o = fg.frame(frame([swimmer(1.45), ent(11, KIND.Knight, { ...at2(1, 1), drown: drownByte(0.5, true) }), ent(12, KIND.Knight, at2(0, 3))], { dt: 1 / 60 }), cam());
+      expect(o.swims.map((w) => [w.id, w.t, w.breathless])).toEqual([[10, 1.5, false], [11, 0.5, true]]);
+    });
+
+    it('draws the own hero from its predicted time in the water, never from its own snapshot byte', () => {
+      const fg = dipFigs();
+      const x = at(3), y = 1.5 * TILE;
+      const mine = (waterT: number, byte: number) => {
+        const o = fg.frame(frame([ent(1, KIND.Wizard, { side: SIDE.Friendly, x, y, drown: byte })], { dt: 1 / 60, now: 10, own: own({ alive: true, x, y, waterT, mode: MOVE_MODE.Under }) }), cam());
+        return { under: fg.anchors.get(1)!.descending, swims: o.swims.map((w) => w.t) };
+      };
+      expect(mine(1.5, 0)).toEqual({ under: true, swims: [1.5] });
+      const fg2 = dipFigs();
+      const o = fg2.frame(frame([ent(1, KIND.Wizard, { side: SIDE.Friendly, x, y, drown: drownByte(1.5) })], { dt: 1 / 60, own: own({ alive: true, x, y, waterT: 0, mode: MOVE_MODE.Ground }) }), cam());
+      expect([fg2.anchors.get(1)!.descending, o.swims]).toEqual([false, []]);
+    });
   });
 
   it('falls a barrel: whole size, opaque, below the floor, drawn after the entity is gone', () => {
@@ -2199,9 +2303,10 @@ describe('Figures3d on the bed of a dip (#324)', () => {
   });
 
   it('draws no shadow under water or in the air, and one at the bed on the bank above the level', () => {
-    const bank = dipFigs().frame(frame([ent(10, KIND.Knight, { side: SIDE.Friendly, x: 0.9 * TILE, y: 1.5 * TILE })]), cam());
+    const bx = 0.9 - growAt(1, 1.5);   // a tenth of a tile outside the drawn shore, which grows past the tiles (#444)
+    const bank = dipFigs().frame(frame([ent(10, KIND.Knight, { side: SIDE.Friendly, x: bx * TILE, y: 1.5 * TILE })]), cam());
     expect(bank.shadows.n).toBe(1);
-    expect(bedAt(dm, 0.9, 1.5)).toBeGreaterThanOrEqual(WATER_LEVEL);
+    expect(bedAt(dm, bx, 1.5)).toBeGreaterThanOrEqual(WATER_LEVEL);
     const wade = dipFigs().frame(frame([knight(1, 1)]), cam());
     expect(wade.shadows.n).toBe(0);
     const air = dipFigs().frame(frame([knight(3, 1, { anim: ANIM.Dash })]), cam());   // dashing over the deep: above its bed

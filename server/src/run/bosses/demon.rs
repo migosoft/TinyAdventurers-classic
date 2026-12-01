@@ -18,7 +18,7 @@ use crate::run::abilities::{announce_cast, tick_monster_dash};
 use crate::run::ai::path_toward;
 use crate::run::effects::Creature;
 use crate::run::Run;
-use rand::Rng;
+use rand::RngExt;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
@@ -201,7 +201,7 @@ impl BossBehaviour for Demon {
         }
         picks.retain(|&id| face_for(run, bi, ppos, id));
         if !picks.is_empty() {
-            let id = picks[run.rng.gen_range(0..picks.len())];
+            let id = picks[run.rng.random_range(0..picks.len())];
             let cast_time = kit(run, bi, self.ring).windup;
             match id {
                 AbilityId::Strike => self.start(run, bi, Action::Claw, id, kit(run, bi, id).windup, Anim::Melee),
@@ -256,8 +256,8 @@ mod tests {
     fn demon_run(boss: BossId, offs: &[Vec2], ready: &[AbilityId]) -> (Run, Demon, usize) {
         let classes = vec![ClassId::Paladin; offs.len()];
         let mut run = test_run(&classes, boss);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
-        run.monsters[bi].dormant = false;
         run.monsters[bi].aim = 0.0;
         let at = run.monsters[bi].pos;
         for (p, off) in run.players.iter_mut().zip(offs) {
@@ -580,6 +580,7 @@ mod tests {
     fn the_cleave_lights_a_barrel_in_front() {
         use crate::run::objects::{Barrel, ObjState};
         let mut run = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut run);
         run.objects.retain(|o| o.kind != EntityKind::Barrel);
         let bi = boss_idx(&run).unwrap();
         run.monsters[bi].aim = 0.0;

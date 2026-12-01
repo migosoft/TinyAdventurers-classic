@@ -10,6 +10,7 @@ export const DMG_COLORS: Record<number, string> = {
   [DMG_TYPE.Heat]: '#ff9030',
   [DMG_TYPE.Magical]: '#c080ff',
   [DMG_TYPE.Poison]: '#80e040',
+  [DMG_TYPE.Holy]: '#ffe890',
 };
 
 /** A floating number or word for a picture event, as the run shows it (`up`: art px above the event's spot). */

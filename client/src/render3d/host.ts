@@ -27,12 +27,16 @@ declare global {
       hero?: { x: number; z: number }; cam?: { x: number; z: number }; chunks?: { total: number; drawn: number }; figures?: number;
       /** ... and the camera's yaw in whole degrees (-180..180) and the items the overlay painted last frame. */
       yaw?: number; overlay?: number;
+      /** ... the last frame's key cap label (null: none or a bare cap) and px from the own hero to the nearest creature that would talk (#161, for the e2e). */
+      useHint?: 'Wake' | 'Talk' | null; talkTarget?: [dx: number, dy: number] | null;
       /** ... and the lights in use of those that reach the screen, and the shadow cards (#304). */
       lights?: { list: number; inView: number }; casters?: number;
       /** ... and the effects (#308): records alive, triangles of the last frame, triangles refused at the caps since the start. */
       fx?: { records: number; tris: number; dropped: number };
       /** ... and the trees built of all on the woodland dev page (#329), for the pictures script. */
       plants?: { built: number; total: number };
+      /** The cove's plant shadow tiles drawn last frame (#333). */
+      plantTiles?: number;
       /** ... and the ground cover's sheets (the tallest kind, art px) and bushels once it is built (#330). */
       cover?: { sheets: number; bushels: number };
       /** ... and the 3D figures of a dev stage (#338): instances and id, piece and hull draws of the last frame (#364), and the build time (ms) of each model built so far. */

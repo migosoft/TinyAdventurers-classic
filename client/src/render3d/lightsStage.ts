@@ -3,7 +3,7 @@
 // beside the lava pool on a free light, without a torch model), a lava pool, a fireball, a frost bolt and an explosion flash. The lights go through
 // the run's own light-list functions (lights.ts): the static field, the moving lights, the choice for the shader's slots, the lava
 // texels. A knight walks a loop past the pillars so its shadow can be seen. V cycles the viewer's darkvision 0 / 50 / 100 %.
-import { ANIM, CONST, KIND, LIGHT, LIGHT_KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, KIND, LIGHT, LIGHT_KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import { nextDarkvision } from '../game/darkvisionSteps';
 import { LightField } from '../game/light';
 import { DEFAULT_HAZE } from '../game/sightField';
@@ -20,9 +20,9 @@ import { blooms } from './params';
 import { LAVA_SEED, Lava3d, type LavaIn } from './lava/lava';
 import { rng } from './fx/rand';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient, stoneClear } from './light';
-import { CRACK_CAP, crackOf, selectCracks, type Crack } from './air/cracks';
+import { CRACK_CAP, cracksOf, selectCracks, type Crack } from './air/cracks';
 import { sunLook } from '../game/sunmath';
-import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, movingCands, selectCasters, selectLights, staticCands } from './lights';
+import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, viewTop, movingCands, selectCasters, selectLights, staticCands } from './lights';
 import { seenOpeners } from './openers';
 import { seeLook } from './seeThrough';
 import { MIST } from './mist';
@@ -63,7 +63,7 @@ export function lightsKnight(t: number): { x: number; y: number; aim: number } {
 
 const ent = (id: number, kind: number, x: number, y: number, o: Partial<EntState> = {}): EntState => ({
   id, kind, x, y, hp: 10, anim: ANIM.Idle, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0,
-  side: kind === KIND.Knight ? SIDE.Friendly : SIDE.Neutral, entangled: 0, ...o,
+  side: kind === KIND.Knight ? SIDE.Friendly : SIDE.Neutral, entangled: 0, mode: MOVE_MODE.Ground, ...o,
 });
 
 /** The entities of the stage at time `t` (s): the flame of every torch that has a figure (ids from 1; `extra` the side, `anim` 1 when lit) and the knight. */
@@ -175,11 +175,12 @@ export function createLightsStage(assets: Assets, p: R3dParams, search: string, 
       const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
       if (game) {
         const cands = [...staticCands(field, t), ...movingCands(movingAt(t), [], () => null, t)];
-        const sel = selectLights(cands, lightView(fp, cam), viewer, Math.min(LIGHT_CAP, c.params.lcap));
+        const top = viewTop(map, fp, cam);
+        const sel = selectLights(cands, lightView(fp, cam, top), viewer, Math.min(LIGHT_CAP, c.params.lcap));
         lights = sel.list;
         inView = sel.inView;
         // Only the cracks the viewer sees (as runView3d); the mask is up to date above.
-        cracks = selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP).map((l) => crackOf(l, sunLook, c.now));
+        cracks = cracksOf(map, selectCracks(field, fp, c.params.sight ? mask : null, CRACK_CAP, sunLook, top), sunLook, c.now);
         if (field.version !== lavaVersion) {
           lavaVersion = field.version;
           lava = new Float32Array(map.w * map.h * 4);

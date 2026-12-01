@@ -3,9 +3,11 @@
 // anchor (render3d/figures.ts) projected to the canvas, offset upward by its art-px amount times `zoom`.
 import { EFFECT, FLAG } from '../generated/defs';
 import { isPlayerKind } from '../game/anim/defs';
-import { barOf } from '../game/barName';
+import { barName, barOf } from '../game/barName';
+import { fallenLabel, type FallenView } from '../game/revive';
 import { BODY_RISE, floatOf, onOwnHero } from '../game/damage';
-import type { PictureEv } from '../run/view';
+import type { DebugDraw, PictureEv } from '../run/view';
+import { DEBUG_PATHS } from '../game/debugPaths';
 import { has } from '../game/effectBits';
 import { SOUND_TEXT } from '../game/fxLooks';
 import type { UseHint } from '../game/useHint';
@@ -45,6 +47,7 @@ export type OverlayItem =
   | { t: 'bar'; x: number; y: number; w: number; frac: number; color: string }
   | { t: 'text'; x: number; y: number; text: string; kind: WorldTextKind; color: string; stroke: string; alpha: number; scale: number; align: 'center' | 'left'; base: 'bottom' | 'middle' }
   | { t: 'poly'; pts: [number, number][] }
+  | { t: 'line'; pts: [number, number][]; color: string; alpha: number; closed: boolean }
   | { t: 'cap'; x: number; y: number }
   | { t: 'icon'; x: number; y: number; id: number };
 
@@ -67,6 +70,11 @@ export interface LayoutIn {
   /** Vision cones [entity id, full angle (rad), radius (px)] and whether to draw them (`RunFrame.cones`, `showCones`, #341). */
   cones?: readonly (readonly [number, number, number])[];
   showCones?: boolean;
+  /** The debug paths, notice circles and dodge lines (`RunFrame.debug`, #362) and the frame's clock (the dodge lines fade). */
+  debug?: DebugDraw;
+  now?: number;
+  /** The revivable fallen and what to show of them (`RunFrame.fallen`). */
+  fallen?: ReadonlyMap<number, FallenView>;
 }
 
 /** Points on a cone's arc (the whole cone is the centre plus these; a full circle has no centre). */
@@ -88,6 +96,37 @@ export function layoutCones(i: LayoutIn, out: OverlayItem[]): void {
       pts.push([p.px, p.py]);
     }
     out.push({ t: 'poly', pts });
+  }
+}
+
+const NOTICE_ARC = 24;
+const DODGE_FADE = 0.6;
+
+/** The debug runs' lines on the ground (#362): the three A* paths in the badge's colours, a white circle round each smart creature
+ *  (its notice distance) and the planned dodges, fading over `DODGE_FADE` s. Nothing while `debug.on` is false or a list is empty. */
+export function layoutDebugPaths(i: LayoutIn, out: OverlayItem[]): void {
+  const d = i.debug;
+  if (!d?.on) return;
+  const ground = (x: number, y: number): [number, number] => {
+    const p = i.at(x / TILE, y / TILE, 0);
+    return [p.px, p.py];
+  };
+  [d.path, d.ogre, d.cove].forEach((path, k) => {
+    if (path.length >= 2) out.push({ t: 'line', pts: path.map(([x, y]) => ground(x, y)), color: DEBUG_PATHS[k][0], alpha: 1, closed: false });
+  });
+  for (const [id, radius] of d.notice) {
+    const e = i.ents.get(id);
+    if (!e) continue;
+    const pts: [number, number][] = [];
+    for (let k = 0; k < NOTICE_ARC; k++) {
+      const a = (k / NOTICE_ARC) * Math.PI * 2;
+      pts.push(ground(e.x + Math.cos(a) * radius, e.y + Math.sin(a) * radius));
+    }
+    out.push({ t: 'line', pts, color: '#ffffff', alpha: 0.35, closed: true });
+  }
+  for (const g of d.dodges) {
+    const alpha = 1 - ((i.now ?? 0) - g.at) / DODGE_FADE;
+    if (alpha > 0) out.push({ t: 'line', pts: [ground(g.x0, g.y0), ground(g.x1, g.y1)], color: '#ff5050', alpha, closed: false });
   }
 }
 
@@ -137,6 +176,20 @@ export function layoutHeroTags(i: LayoutIn, out: OverlayItem[]): void {
       out.push({ t: 'icon', x: Math.round(f.px + (right + n * (ICON_SIZE + ICON_STEP)) * i.label), y: midY, id });
       n++;
     }
+  }
+}
+
+/** The names over the revivable fallen (#221): grey (white under the pointer) with the seconds left, no bar; in the dark too (only the name, not the figure). */
+export function layoutFallen(i: LayoutIn, out: OverlayItem[]): void {
+  if (!i.fallen) return;
+  for (const [id, v] of i.fallen) {
+    const e = i.ents.get(id);
+    const a = i.anchors.get(id);
+    const name = e && (i.heroNames.get(id) ?? barName(e, i.heroNames));
+    if (!e || !a || !name || a.descending) continue;
+    const f = foot(i, a.x, a.z, a.y);
+    const l = fallenLabel(name, v);
+    out.push({ t: 'text', x: f.px, y: Math.round(f.py - a.tag * i.zoom), text: l.text, kind: 'tag', color: l.color, stroke: '#000000', alpha: 1, scale: 1, align: 'center', base: 'bottom' });
   }
 }
 

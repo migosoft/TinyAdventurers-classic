@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CONST, EFFECT, EFFECT_LOOK, KIND, TILE_ID } from '../generated/defs';
+import { CONST, EFFECT, EFFECT_LOOK, KIND, TILE_ID, MOVE_MODE } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { Snapshot } from '../generated/Snapshot';
 import { TILE, TileMap } from '../sim/map';
 import type { ResolvedAbility } from '../generated/ResolvedAbility';
 import fixtures from '../generated/fixtures.json';
-import { Interpolator, mayAct, Predictor, slotReady, ownPredictedShot, abilityChoice, slotUsable, cosmeticCount, cosmeticPierce, unseenShotLimit, volleyAngles, volleyShotIds, type EntState } from './world';
+import { Interpolator, mayAct, mayUse, Predictor, slotReady, ownPredictedShot, abilityChoice, slotUsable, cosmeticCount, cosmeticPierce, unseenShotLimit, volleyAngles, volleyShotIds, type EntState } from './world';
 
 const ab = (id: ResolvedAbility['id'], over: Partial<ResolvedAbility> = {}): ResolvedAbility => ({ id, cooldown: 1, cd_steps: { base: 1, attr: 'Dex', have: 10, scaled: 1, mods: 1 }, damage: 1, range: 100, arc: 0, speed: 100, radius: 4, duration: 0.2, pierce: 0, pierce_through: 0, ranged: false, projectile: null, split: { Physical: 1 }, windup: 0, behind: 0, per_cast: 0, alive: 0, ...over });
 /** Predictor for tests: the class only picks which ids the abilities carry. */
@@ -26,7 +26,7 @@ function chasmMap(): TileMap {
 }
 
 function snap(ack: number, x: number, y: number): Snapshot {
-  const me = { alive: true, hp: 100, max_hp: 100, x, y, dash_t: 0, dash_dx: 0, dash_dy: 0, knock_vx: 0, knock_vy: 0, cd1: 0, cd2: 0, spectating: null, darkvision: 0, vision: 9, effects: [], speed_mul: 1, no_act: false, cd_mul: 1, cd_rate: 1, paused_items: [], paused_nodes: [], charmed_by: null };
+  const me = { alive: true, hp: 100, max_hp: 100, x, y, dash_t: 0, dash_dx: 0, dash_dy: 0, knock_vx: 0, knock_vy: 0, cd1: 0, cd2: 0, spectating: null, darkvision: 0, vision: 9, effects: [], speed_mul: 1, no_act: false, cd_mul: 1, cd_rate: 1, paused_items: [], paused_nodes: [], charmed_by: null, water_t: 0, breath: 2.2, ritual: 0, breath_t: 0, diving: false };
   return { tick: ack, ack, ents: [], me, boss: null, ev: [], drain: null, lights: [], looks: [], dark: [], dark_ev: [], solids: [], srv_ms: 0, log: null };
 }
 
@@ -110,7 +110,7 @@ describe('Predictor', () => {
     const map = chasmMap();
     const chasm = [8 * TILE + 8, 2 * TILE + 8];
     const pred = mk(map, 'Barbarian', chasm[0], chasm[1]);
-    expect(pred.sinking).toBe(true);
+    expect(pred.falling).toBe(true);
     // Walking left while the client still predicts the fall: no predicted movement.
     for (let i = 0; i < 10; i++) pred.step(-1, 0, null);
     expect(pred.state.x).toBe(chasm[0]);
@@ -233,7 +233,7 @@ describe('cosmeticPierce', () => {
 
 describe('Interpolator looks', () => {
   it('the look follows the sampled snapshot, not the newest', () => {
-    const ent = [7, 1, 10, 10, 255, 0, 0, 0, 0, 0, 1 << EFFECT.Entangled, 1, 0, 128] as EntSnap;
+    const ent = [7, 1, 10, 10, 255, 0, 0, 0, 0, 0, 1 << EFFECT.Entangled, 1, 0, 128, 0, MOVE_MODE.Ground] as EntSnap;
     const it = new Interpolator();
     it.push({ ...snap(1, 0, 0), ents: [ent], looks: [[7, EFFECT.Entangled, EFFECT_LOOK.Vines]] }, 0);
     // The newest snapshot no longer has the look (the entangle ended there).
@@ -247,7 +247,7 @@ describe('Interpolator looks', () => {
 
 describe('Interpolator shot height', () => {
   it('interpolates a projectile\'s height (anim_ms / 10) between snapshots', () => {
-    const arrow = (ms: number) => [9, KIND.Arrow, 10, 10, 255, 0, 0, ms, 0, 0, 0, 2, 0, 128] as EntSnap;
+    const arrow = (ms: number) => [9, KIND.Arrow, 10, 10, 255, 0, 0, ms, 0, 0, 0, 2, 0, 128, 0, MOVE_MODE.Ground] as EntSnap;
     const it = new Interpolator();
     it.push({ ...snap(1, 0, 0), ents: [arrow(100)] }, 0);
     it.push({ ...snap(2, 0, 0), ents: [arrow(300)] }, CONST.DT);
@@ -257,7 +257,7 @@ describe('Interpolator shot height', () => {
     expect(out.get(9)?.z).toBeCloseTo(20, 6);
   });
   it('extrapolates the height like x and y when snapshots run late, within the 0.1 s limit', () => {
-    const arrow = (x: number, ms: number) => [9, KIND.Arrow, x, 10, 255, 0, 0, ms, 0, 0, 0, 2, 0, 128] as EntSnap;
+    const arrow = (x: number, ms: number) => [9, KIND.Arrow, x, 10, 255, 0, 0, ms, 0, 0, 0, 2, 0, 128, 0, MOVE_MODE.Ground] as EntSnap;
     const it = new Interpolator();
     it.push({ ...snap(1, 0, 0), ents: [arrow(0, 100)] }, 0);
     it.push({ ...snap(1 + CONST.TICK_HZ / CONST.SNAPSHOT_HZ, 0, 0), ents: [arrow(10, 300)] }, 1 / CONST.SNAPSHOT_HZ);
@@ -272,7 +272,7 @@ describe('Interpolator shot height', () => {
 
 describe('Interpolator hazard radius', () => {
   it('interpolates a hazard\'s radius (element 6) as a number, not as an angle', () => {
-    const fire = (r: number) => [9, KIND.FirePatch, 10, 10, 255, 0, r, 0, 0, 0, 0, 2, 0, 128] as EntSnap;
+    const fire = (r: number) => [9, KIND.FirePatch, 10, 10, 255, 0, r, 0, 0, 0, 0, 2, 0, 128, 0, MOVE_MODE.Ground] as EntSnap;
     const it = new Interpolator();
     it.push({ ...snap(1, 0, 0), ents: [fire(2)] }, 0);
     it.push({ ...snap(2, 0, 0), ents: [fire(10)] }, CONST.DT);
@@ -306,10 +306,10 @@ describe('Volley', () => {
 describe('slotUsable', () => {
   it('blocks a disabled pick, except a ranged primary in melee (it strikes)', () => {
     expect(slotUsable([null, null], 0, false, false)).toBe(true);
-    expect(slotUsable([['Dex', 14], null], 0, false, false)).toBe(false);
-    expect(slotUsable([['Dex', 14], null], 0, true, true)).toBe(true);
-    expect(slotUsable([['Dex', 14], null], 0, false, true)).toBe(false);
-    expect(slotUsable([null, ['Int', 14]], 1, true, true)).toBe(false);
+    expect(slotUsable(['Needs DEX 14', null], 0, false, false)).toBe(false);
+    expect(slotUsable(['Needs DEX 14', null], 0, true, true)).toBe(true);
+    expect(slotUsable(['Needs DEX 14', null], 0, false, true)).toBe(false);
+    expect(slotUsable([null, 'Needs INT 14'], 1, true, true)).toBe(false);
   });
 });
 
@@ -398,6 +398,64 @@ describe('ownPredictedShot', () => {
   });
 });
 
+describe('Predictor diving (#346)', () => {
+  const diver = { phasing: false, invisibility: false, knock_immune: false, bodiless: false, breathless: false, swim: true, dive: true, water_breathing: false, unhindered: false };
+  const pool = () => {
+    const tiles = new Uint8Array(12 * 5).fill(TILE_ID.Wall);
+    for (let y = 1; y < 4; y++) for (let x = 1; x < 11; x++) tiles[y * 12 + x] = TILE_ID.DeepWater;
+    return new TileMap(12, 5, tiles);
+  };
+  const at = { x: 5 * TILE, y: 2 * TILE + 8 };
+  const inWater = (ack: number, diving: boolean, breath_t = 0) => ({ ...snap(ack, at.x, at.y), me: { ...snap(ack, at.x, at.y).me, water_t: 1, breath_t, diving } });
+  const mkDiver = () => new Predictor(pool(), 60, [ab('Shoot'), ab('SummonWolf')], ab('Strike'), at.x, at.y, diver);
+
+  it('a dive toggle replays once, however often the server answers before it has seen the input', () => {
+    const pred = mkDiver();
+    pred.reconcile(inWater(0, false));
+    pred.step(0, 0, null, [null, null], true);
+    expect(pred.state.diving).toBe(true);
+    pred.reconcile(inWater(0, false)); // ack before the press: replayed from the server state
+    expect(pred.state.diving).toBe(true);
+    pred.step(0, 0, null);
+    pred.reconcile(inWater(0, false));
+    expect(pred.state.diving).toBe(true);
+  });
+
+  it('cannot dive while unable to act', () => {
+    const pred = mkDiver();
+    pred.reconcile({ ...inWater(0, false), me: { ...inWater(0, false).me, no_act: true } });
+    pred.step(0, 0, null, [null, null], true);
+    expect(pred.state.diving).toBe(false);
+  });
+
+  it('takes diving and breath from the server once it has seen the input (a stall surfaced the diver)', () => {
+    const pred = mkDiver();
+    pred.reconcile(inWater(0, false));
+    pred.step(0, 0, null, [null, null], true);
+    pred.reconcile(inWater(1, false, 0.4));
+    expect(pred.state.diving).toBe(false);
+    expect(pred.state.breathT).toBe(0.4);
+  });
+
+  it('takes the breath length from the snapshot: the diver surfaces when it has run out', () => {
+    const pred = mkDiver();
+    pred.reconcile({ ...inWater(0, true, 2.19), me: { ...inWater(0, true, 2.19).me, breath: 2.2 } });
+    pred.step(0, 0, null);
+    pred.step(0, 0, null);
+    expect(pred.state.diving).toBe(false);
+  });
+
+  it('mayUse: a diver under may press E, a surface swimmer may not (#459)', () => {
+    const pred = mkDiver();
+    pred.reconcile(inWater(0, true));
+    expect(pred.under).toBe(true);
+    expect(mayUse(pred)).toBe(true);
+    pred.reconcile(inWater(1, false));
+    expect(pred.under).toBe(false);
+    expect(mayUse(pred)).toBe(false);
+  });
+});
+
 describe('Predictor against the server (fixtures.json, export.rs predictor_case)', () => {
   const f = fixtures.predictor;
   const map = new TileMap(f.map.w, f.map.h, Uint8Array.from(f.map.tiles));
@@ -465,7 +523,7 @@ describe('Interpolator clock', () => {
     for (let k = 0; k < 90; k++) {
       tick = k * every;
       now = tick * CONST.DT + 0.2 + (k === 40 ? 0.08 : 0); // one late arrival
-      it.push({ ...snap(tick, 0, 0), ents: [[1, 1, xAt(tick), 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 128] as EntSnap] }, now);
+      it.push({ ...snap(tick, 0, 0), ents: [[1, 1, xAt(tick), 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 128, 0, MOVE_MODE.Ground] as EntSnap] }, now);
       expect(it.delay).toBeGreaterThanOrEqual(0.05);
       expect(it.delay).toBeLessThanOrEqual(0.3);
       it.sample(now, out);
@@ -479,5 +537,98 @@ describe('Interpolator clock', () => {
     }
     it.sample(now + 5, out);
     expect(out.get(1)!.x - xAt(tick)).toBeLessThanOrEqual(0.1 * speed + 1e-6);
+  });
+});
+
+describe('Predictor: the Revivification Ritual (#221)', () => {
+  const map = chasmMap();
+  const x0 = 3 * TILE + 8, y0 = 2 * TILE + 8;
+  const ritualPred = (windup = 5): Predictor => {
+    const p = new Predictor(map, 60, [ab('Strike', { cooldown: 0.6 }), ab('Revivification', { cooldown: 20, windup, radius: 64 })], ab('Strike'), x0, y0);
+    p.reconcile(snap(0, x0, y0));
+    return p;
+  };
+  /** Press the secondary and send that input. */
+  const press = (p: Predictor, windup = 5): number => {
+    const used = p.pressRitual(1, windup);
+    return p.step(0, 0, null, [null, used]);
+  };
+
+  it('starts with no cooldown and runs while the hero stands', () => {
+    const p = ritualPred();
+    press(p);
+    expect(p.ritual).not.toBeNull();
+    expect(p.cd2).toBe(0);
+    for (let i = 0; i < 30; i++) p.step(0, 0, null);
+    expect(p.ritual).not.toBeNull();
+  });
+
+  it('a move breaks it: half the cooldown, as on the server', () => {
+    const p = ritualPred();
+    press(p);
+    p.step(0, 0, null);
+    p.step(1, 0, null);
+    expect(p.ritual).toBeNull();
+    expect(p.cd2).toBeGreaterThan(9.8);
+    expect(p.cd2).toBeLessThanOrEqual(10);
+  });
+
+  it('a second press breaks it the same way', () => {
+    const p = ritualPred();
+    press(p);
+    p.step(0, 0, null);
+    const used = p.pressRitual(1, 5);
+    p.step(0, 0, null, [null, used]);
+    expect(p.ritual).toBeNull();
+    expect(p.cd2).toBeGreaterThan(9.8);
+    expect(p.cd2).toBeLessThanOrEqual(10);
+  });
+
+  it('a move on the pressing input does not break the ritual it starts', () => {
+    const p = ritualPred();
+    const used = p.pressRitual(1, 5);
+    p.step(1, 0, null, [null, used]);
+    expect(p.ritual).not.toBeNull();
+  });
+
+  it('ends at its time with the full cooldown', () => {
+    const p = ritualPred(0.05);
+    press(p, 0.05);
+    for (let i = 0; i < 4; i++) p.step(0, 0, null);
+    expect(p.ritual).toBeNull();
+    expect(p.cd2).toBeGreaterThan(19.8);
+  });
+
+  it('ends when the server reports it gone for an input after the press, and takes its cooldown', () => {
+    const p = ritualPred();
+    const seq = press(p);
+    p.reconcile({ ...snap(seq - 1, x0, y0), me: { ...snap(0, x0, y0).me, ritual: 0 } }); // the press not seen yet: it runs on
+    expect(p.ritual).not.toBeNull();
+    p.reconcile({ ...snap(seq, x0, y0), me: { ...snap(0, x0, y0).me, ritual: 0, cd2: 10 } });
+    expect(p.ritual).toBeNull();
+    expect(p.cd2).toBe(10);
+  });
+
+  it('replaying a broken ritual keeps its half cooldown instead of the server older zero', () => {
+    const p = ritualPred();
+    const seq = press(p);
+    p.step(1, 0, null); // breaks it, not yet acked
+    p.reconcile({ ...snap(seq, x0, y0), me: { ...snap(0, x0, y0).me, ritual: 4.9, cd2: 0 } });
+    expect(p.cd2).toBeGreaterThan(9.8);
+  });
+});
+
+describe('Predictor.resetTo', () => {
+  it('puts the state at the server hero and forgets stale inputs', () => {
+    const map = chasmMap();
+    const p = mk(map, 'Wizard', 3 * TILE + 8, 2 * TILE + 8);
+    p.reconcile(snap(0, 3 * TILE + 8, 2 * TILE + 8));
+    for (let i = 0; i < 10; i++) p.step(1, 0, null);
+    const me = { ...snap(0, 5 * TILE + 8, 2 * TILE + 8).me, cd1: 0.2, cd2: 0.3 };
+    p.resetTo(me);
+    expect([p.state.x, p.state.y]).toEqual([me.x, me.y]);
+    expect([p.cd1, p.cd2]).toEqual([0.2, 0.3]);
+    p.reconcile({ ...snap(3, me.x, me.y), me });
+    expect([p.state.x, p.state.y]).toEqual([me.x, me.y]);
   });
 });

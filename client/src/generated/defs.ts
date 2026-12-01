@@ -116,11 +116,22 @@ export const TILE_ID = {
   "Wall": 2
 } as const;
 
+export const MOVE_MODE = {
+  "Float": 3,
+  "Ground": 0,
+  "Swim": 1,
+  "Under": 2
+} as const;
+
+export type MoveMode = (typeof MOVE_MODE)[keyof typeof MOVE_MODE];
+
 export const CONST = {
   "AMBUSH_WARNING": 0.5,
   "BARREL_BLAST_R": 40.0,
   "BARREL_FUSE": 0.3,
   "BARREL_RADIUS": 6.0,
+  "BREATH": 2.2,
+  "BREATH_PCT": 0.1,
   "CHEST_RADIUS": 6.0,
   "COOLDOWN_LEEWAY": 0.05,
   "CRYSTAL_RADIUS": 5.0,
@@ -165,6 +176,8 @@ export const CONST = {
   "FALL_TIME": 0.7,
   "FOV_RADIUS": 9,
   "GRAVITY": 320.0,
+  "HALL_WALL_TOP": 192,
+  "HEAD_UNDER": 1.2,
   "HERO_REACH": 17.0,
   "KNOCK_DECAY": 0.7788007830714049,
   "KNOCK_MIN_SPEED": 8.0,
@@ -189,18 +202,23 @@ export const CONST = {
   "OGRE_SLAM_WINDUP": 1.0,
   "PLAYER_RADIUS": 5.0,
   "POS_SCALE": 16.0,
-  "SHALLOW_SPEED": 0.7,
   "SHOT_HEIGHT": 8.0,
+  "SHOT_MIN_RADIUS": 6.0,
   "SNAPSHOT_HZ": 30.0,
   "SOLID_OBJECTS": {
     "81": 6.0
   },
+  "SWIM_SPEED": 0.7,
   "TICK_HZ": 60.0,
   "TILE": 16.0,
   "TORCH_RADIUS": 4.0,
+  "UNDER_DEPTH": 16.0,
+  "UNDER_SPEED": 0.35,
   "USE_REACH": 6.0,
   "VOLLEY_ARROWS": 3,
-  "VOLLEY_SPREAD": 0.5235987755982988
+  "VOLLEY_SPREAD": 0.5235987755982988,
+  "WADE_SPEED": 0.7,
+  "WALL_TOP": 32
 } as const;
 
 export const CLASSES = {
@@ -599,6 +617,17 @@ export const ABILITIES = {
     "name": "Raise Dead",
     "ranged": false,
     "shape": "Summon",
+    "slot": "Secondary"
+  },
+  "Revivification": {
+    "arcs": false,
+    "classes": [
+      "Paladin"
+    ],
+    "hero": true,
+    "name": "Revivification Ritual",
+    "ranged": false,
+    "shape": "FallenAlly",
     "slot": "Secondary"
   },
   "RingOfFire": {
@@ -1206,6 +1235,7 @@ export const EV = {
   "LightAdd": 11,
   "LightRemove": 12,
   "Msg": 7,
+  "Notice": 18,
   "Raise": 4,
   "Sink": 9,
   "Tile": 6,
@@ -1215,6 +1245,7 @@ export const EV = {
 export const DMG_TYPE = {
   "Cold": 1,
   "Heat": 2,
+  "Holy": 5,
   "Magical": 3,
   "Physical": 0,
   "Poison": 4
@@ -1312,166 +1343,206 @@ export const EFFECT = {
   "Weakened": 16
 } as const;
 
-export const EFFECTS: Record<number, { positive: boolean; prone: boolean; no_turn: boolean; flees: boolean; duration: number; cd_rate: number }> = {
+export const EFFECTS: Record<number, { positive: boolean; prone: boolean; no_turn: boolean; flees: boolean; name: string; text: string; duration: number; cd_rate: number }> = {
   "0": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Blind",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Cannot see: vision and darkvision drop to nothing."
   },
   "1": {
     "cd_rate": 1.0,
     "duration": 4.0,
     "flees": false,
+    "name": "Sleep",
     "no_turn": false,
     "positive": false,
-    "prone": true
+    "prone": true,
+    "text": "Asleep: cannot move or act, and sees very little; a teammate's E wakes it."
   },
   "10": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Tainted",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Takes 2 poison damage per second."
   },
   "11": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Entangled",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Cannot move; Strength shortens it."
   },
   "12": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": true,
+    "name": "Fear",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Runs away from its source and cannot attack; Will shortens it."
   },
   "13": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Warded",
     "no_turn": false,
     "positive": true,
-    "prone": false
+    "prone": false,
+    "text": "Cannot be blinded, put to sleep or turned to stone."
   },
   "14": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Coated",
     "no_turn": false,
     "positive": true,
-    "prone": false
+    "prone": false,
+    "text": "Weapon attacks deal 30 % of their damage as poison and poison the target."
   },
   "15": {
     "cd_rate": 1.0,
     "duration": 30.0,
     "flees": false,
+    "name": "Invisible",
     "no_turn": false,
     "positive": true,
-    "prone": false
+    "prone": false,
+    "text": "Cannot be seen; a hit or an attack ends it."
   },
   "16": {
     "cd_rate": 1.0,
     "duration": 20.0,
     "flees": false,
+    "name": "Weakened",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Strength is lowered for each application, by at least 1 point; they add up."
   },
   "17": {
     "cd_rate": 1.0,
     "duration": 20.0,
     "flees": false,
+    "name": "Clumsy",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Dexterity is lowered for each application, by at least 1 point; they add up."
   },
   "18": {
     "cd_rate": 1.0,
     "duration": 20.0,
     "flees": false,
+    "name": "Frail",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Constitution is lowered for each application, by at least 1 point; they add up."
   },
   "19": {
     "cd_rate": 1.0,
     "duration": 8.0,
     "flees": false,
+    "name": "Charmed",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Fights for the enemy that charmed it; Will shortens it."
   },
   "2": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Petrified",
     "no_turn": true,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Turned to stone: cannot move, act or turn, takes 75 % less physical damage and 50 % less of every other type, and is pushed 60 % less."
   },
   "3": {
     "cd_rate": 0.75,
     "duration": 3.0,
     "flees": false,
+    "name": "Slowed",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Moves 50 % slower and cooldowns run 25 % slower."
   },
   "4": {
     "cd_rate": 1.25,
     "duration": 3.0,
     "flees": false,
+    "name": "Accelerated",
     "no_turn": false,
     "positive": true,
-    "prone": false
+    "prone": false,
+    "text": "Moves 50 % faster and cooldowns run 25 % faster."
   },
   "5": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Burning",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Takes 6 heat damage per second; water puts it out, and it ends cold effects."
   },
   "6": {
     "cd_rate": 1.0,
     "duration": 2.0,
     "flees": false,
+    "name": "Frozen",
     "no_turn": true,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Frozen solid: cannot move, act or turn, and takes 4 cold damage per second; it ends heat effects."
   },
   "7": {
     "cd_rate": 1.0,
     "duration": 4.0,
     "flees": false,
+    "name": "Poisoned",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Takes 4 poison damage per second."
   },
   "8": {
     "cd_rate": 0.75,
     "duration": 3.0,
     "flees": false,
+    "name": "Chilled",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Moves 30 % slower and cooldowns run 25 % slower; it ends heat effects."
   },
   "9": {
     "cd_rate": 1.0,
     "duration": 3.0,
     "flees": false,
+    "name": "Singed",
     "no_turn": false,
     "positive": false,
-    "prone": false
+    "prone": false,
+    "text": "Takes 3 heat damage per second; water puts it out, and it ends cold effects."
   }
 };
 
@@ -1570,6 +1641,10 @@ export const ABILITY_RUNES: Partial<Record<AbilityId, { look: number; primary: b
     "look": 4,
     "primary": false
   },
+  "Revivification": {
+    "look": 3,
+    "primary": false
+  },
   "RingOfFire": {
     "look": 0,
     "primary": false
@@ -1623,6 +1698,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1633,6 +1709,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1643,6 +1720,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": -0.5,
       "Heat": 1.0,
+      "Holy": -0.4,
       "Magical": 0.2,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1653,6 +1731,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1663,6 +1742,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1673,6 +1753,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 1.0,
       "Heat": 1.0,
+      "Holy": -0.4,
       "Magical": -0.1,
       "Physical": 1.0,
       "Poison": 1.0
@@ -1683,6 +1764,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1693,6 +1775,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": -0.5,
       "Heat": 1.0,
+      "Holy": -0.4,
       "Magical": 0.2,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1703,6 +1786,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1713,6 +1797,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1723,6 +1808,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1733,6 +1819,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1743,6 +1830,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1753,6 +1841,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1763,6 +1852,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": -0.1,
+      "Holy": -0.4,
       "Magical": 0.0,
       "Physical": 0.1,
       "Poison": 1.0
@@ -1773,6 +1863,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 1.0,
       "Heat": 1.0,
+      "Holy": -0.4,
       "Magical": -0.1,
       "Physical": 1.0,
       "Poison": 1.0
@@ -1783,6 +1874,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": -0.1,
+      "Holy": -0.4,
       "Magical": 0.0,
       "Physical": 0.1,
       "Poison": 1.0
@@ -1793,6 +1885,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": -0.1,
+      "Holy": -0.4,
       "Magical": 0.0,
       "Physical": 0.1,
       "Poison": 1.0
@@ -1803,6 +1896,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0
@@ -1813,6 +1907,7 @@ export const ENEMY_KINDS = {
     "res": {
       "Cold": 0.0,
       "Heat": 0.0,
+      "Holy": 0.0,
       "Magical": 0.0,
       "Physical": 0.0,
       "Poison": 0.0

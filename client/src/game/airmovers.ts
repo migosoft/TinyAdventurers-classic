@@ -1,6 +1,7 @@
 // Turns positions per id into AirMovers (see airTypes.ts), with velocities from the change since the last frame.
-import { FLAG, KIND } from '../generated/defs';
+import { FLAG, KIND, MOVE_MODE } from '../generated/defs';
 import type { RunFrame } from '../run/view';
+import type { MoveMode } from '../generated/defs';
 import type { AirMover } from './airTypes';
 import { projectileAir } from './airshots';
 import { FIGURES, isHazardKind, isProjectileKind } from './anim/defs';
@@ -27,7 +28,7 @@ export class MoverTracker {
   }
 
   /** The mover for this id at (x, y), or null on its first frame, when it stood still, or when it jumped more than JUMP px. */
-  track(id: number, x: number, y: number, r: number, shot: boolean, heat: number, flags = 0): AirMover | null {
+  track(id: number, x: number, y: number, r: number, shot: boolean, heat: number, flags: number, mode: MoveMode): AirMover | null {
     const o = this.prev.get(id);
     let c = this.cur.get(id);
     if (!c) {
@@ -44,7 +45,7 @@ export class MoverTracker {
     const d = Math.hypot(dx, dy);
     if (d === 0 || d > JUMP) return null;
     const k = Math.min(1, MAX_SPEED / (d / this.dt));
-    return { id, flags, x, y, vx: (dx / this.dt) * k, vy: (dy / this.dt) * k, r, shot, heat };
+    return { id, flags, mode, x, y, vx: (dx / this.dt) * k, vy: (dy / this.dt) * k, r, shot, heat };
   }
 }
 
@@ -69,21 +70,21 @@ export function collectAirMovers(f: RunFrame, tracker: MoverTracker, myKind: num
     if (isProjectileKind(e.kind)) {
       if (ownPredictedShot(e.extra, f.you) !== null) continue; // own shots come from f.shots
       const a = projectileAir(e.kind);
-      add(shotMover(tracker.track(e.id, e.x, e.y, a.r, true, a.heat)));
+      add(shotMover(tracker.track(e.id, e.x, e.y, a.r, true, a.heat, 0, MOVE_MODE.Float)));
     } else if (e.kind === KIND.Torch || e.kind === KIND.Crystal || isHazardKind(e.kind) || e.kind === KIND.Chest || e.kind === KIND.Barrel) {
       continue;
     } else {
-      add(tracker.track(e.id, e.x, e.y, FIGURES[e.kind]?.baseR ?? 6, false, 0, e.flags));
+      add(tracker.track(e.id, e.x, e.y, FIGURES[e.kind]?.baseR ?? 6, false, 0, e.flags, e.mode));
     }
   }
   if (f.own.alive) {
-    const m = tracker.track(-1, f.own.x, f.own.y, FIGURES[myKind]?.baseR ?? 6, false, 0, f.own.flags);
+    const m = tracker.track(-1, f.own.x, f.own.y, FIGURES[myKind]?.baseR ?? 6, false, 0, f.own.flags, f.own.mode);
     if (m) m.id = f.you; // the tracker's key stays -1
     add(m);
   }
   for (const c of f.shots) {
     const a = projectileAir(c.kind);
-    add(shotMover(tracker.track(-(100000 + c.shot), c.x, c.y, a.r, true, a.heat)));
+    add(shotMover(tracker.track(-(100000 + c.shot), c.x, c.y, a.r, true, a.heat, 0, MOVE_MODE.Float)));
   }
   return out;
 }

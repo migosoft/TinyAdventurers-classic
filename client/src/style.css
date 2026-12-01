@@ -806,6 +806,82 @@ kbd {
   align-items: flex-end;
   gap: 20px;
 }
+.talk-box {
+  position: absolute;
+  bottom: 124px; /* above the .bottom row (14px up) and the hp column's status hint over it (about 106px) */
+  left: 50%;
+  transform: translateX(-50%);
+  width: 560px;
+  padding: 12px 16px 14px;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 9px;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: default;
+  font-family: var(--font-text);
+}
+.talk-box[hidden] {
+  display: none;
+}
+.talk-name {
+  font-family: var(--font-head);
+  color: var(--gold);
+  font-size: 18px;
+}
+.talk-line {
+  margin: 6px 0;
+  line-height: 1.4;
+}
+.talk-count,
+.talk-hint,
+.talk-watching {
+  font-size: 12px;
+  opacity: 0.7;
+}
+.talk-box kbd {
+  margin-right: 6px;
+}
+.talk-marks {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: auto;
+}
+.talk-pressed {
+  display: flex;
+  min-height: 10px;
+  margin-top: 4px;
+}
+.talk-marks .dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent, #888);
+}
+.talk-answer {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  margin-top: 4px;
+  text-align: left;
+}
+.talk-answer.chosen {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+.talk-tie {
+  margin-top: 6px;
+  color: var(--gold);
+  font-size: 13px;
+}
+.talk-time {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 0;
+  background: var(--gold);
+}
 .hp-bar {
   position: relative;
   width: 200px;
@@ -844,6 +920,35 @@ kbd {
       inset 0 2px 3px rgba(0, 0, 0, 0.6);
   }
 }
+/* The breath bar under the HP bar: thin, light blue, shown only in deep water; pulses red when nearly out. */
+.breath-bar {
+  --air: linear-gradient(#9fdcff, #4a9ad8);
+  width: 200px;
+  height: 8px;
+  background: var(--well);
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px #4f7a99,
+    0 0 0 3px rgba(0, 0, 0, 0.55),
+    inset 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.breath-bar.hidden {
+  display: none;
+}
+.breath-bar .fill {
+  height: 100%;
+  background: var(--air);
+}
+.breath-bar.low .fill {
+  background: linear-gradient(#ffb0a0, #e04848);
+  animation: breath-pulse 0.4s infinite alternate;
+}
+@keyframes breath-pulse {
+  to {
+    opacity: 0.55;
+  }
+}
 .hp-col {
   position: relative;
   display: flex;
@@ -870,6 +975,10 @@ kbd {
 .fx.pos {
   background: linear-gradient(180deg, #1c3a24, #102016);
   box-shadow: 0 0 0 1px #48b060;
+}
+.effects .fx,
+.pfx .fx {
+  pointer-events: auto; /* the only HUD part that takes the pointer: its title tooltips (#201) */
 }
 .fx.paused {
   filter: grayscale(1);
@@ -1045,6 +1154,7 @@ kbd {
 .end {
   pointer-events: auto;
   position: absolute;
+  z-index: 6; /* above the run window (5) */
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
@@ -1220,4 +1330,34 @@ kbd {
 }
 .settings .check kbd {
   margin-left: auto;
+}
+
+/* A fallen hero's revive seconds (#221). */
+.member .pwait {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+}
+.member .pwait:empty {
+  display: none;
+}
+
+/* The bag button next to the coins: the glyph with a small key cap. */
+.hud .bag-btn {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  cursor: pointer;
+}
+.hud .bag-btn kbd {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  font-size: 9px;
+  padding: 0 3px;
 }

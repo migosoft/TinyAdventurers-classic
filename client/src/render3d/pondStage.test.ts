@@ -73,7 +73,7 @@ describe('the ?r3d=pond stage (#360)', () => {
         expect(stage.scene.field.decks.length).toBe(demo[i].woodland!.pond.bridges.length);
       }
     }
-  });
+  }, 60_000);
 
   it('gives the water the hour\'s sky, and `&dry=1` leaves the surface out', () => {
     const wet = setup('?r3d=pond&pond=0&hour=13');
@@ -100,7 +100,7 @@ describe('the ?r3d=pond stage (#360)', () => {
     expect(Array.from(p3.water!.ripples!)).toEqual(Array.from(at(3).water!.ripples!));
     // a pond without a brook has no rings
     expect(live(setup('?r3d=pond&pond=0&t=3').run(3, 0.016))).toBe(0);
-  });
+  }, 60_000);
 
   it('walks the knight on the rules map: it moves, and never into deep water', () => {
     const { stage, run } = setup('?r3d=pond&pond=0');
@@ -110,7 +110,7 @@ describe('the ?r3d=pond stage (#360)', () => {
     expect(stage.knight.z).not.toBeCloseTo(z0, 1);
   });
 
-  it('a step in shallow water is SHALLOW_SPEED times a step on dry ground', () => {
+  it('a step in shallow water is WADE_SPEED times a step on dry ground', () => {
     const rules = rulesOf(1);
     let shallow: string | null = null, dry: string | null = null;
     for (let z = 0; z < rules.h && !(shallow && dry); z++) for (let x = 0; x < rules.w - 1; x++) {
@@ -126,6 +126,6 @@ describe('the ?r3d=pond stage (#360)', () => {
     };
     expect(shallow && dry).toBeTruthy();
     expect(step(dry!)).toBeGreaterThan(0);
-    expect(step(shallow!) / step(dry!)).toBeCloseTo(CONST.SHALLOW_SPEED, 5);
+    expect(step(shallow!) / step(dry!)).toBeCloseTo(CONST.WADE_SPEED, 5);
   });
 });

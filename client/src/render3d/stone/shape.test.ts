@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { LIGHT_KIND, TILE_ID } from '../../generated/defs';
+import { CONST, LIGHT_KIND, TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
-import { WALL_H, heightAt } from '../heights';
+import { heightAt, withHeight } from '../heights';
 import { ROCK, stoneField } from './field';
 import { noMarks, placeMarks } from './place';
-import { REACH_MAX, floorHeight, stoneHeight } from './shape';
+import { REACH, REACH_MAX, floorHeight, stoneHeight, type RockLean } from './shape';
 import { CRYSTAL_TILES, STONE_SEED, STONE_SPAWN, stoneMap } from './stoneMap';
 import { PLATE_H, PLATE_W, PLATE_Y } from '../torch/torch';
+
+/** The wall height every test map is built with (the server's default). */
+const WALL_H = CONST.WALL_TOP / 16;
 
 /** A cave of 8 by 6 cells in solid rock, with a lone wall cell at (4, 4) and a group of two at (7, 5) and (8, 5). */
 function cave(): TileMap {
@@ -73,6 +76,41 @@ describe('stoneHeight', () => {
       }
     }
     expect(walls).toBeGreaterThan(500);
+  });
+});
+
+describe('rock lean', () => {
+  const tall = (h: number, lean: RockLean) => {
+    const m = withHeight(cave(), h);
+    return { m, f: stoneField(m, new Uint8Array(m.w * m.h).fill(ROCK), 7, lean) };
+  };
+  it('the two leans agree on a 2-tile wall and reach the top on a 4-tile wall', () => {
+    const none = noMarks();
+    for (const z of [3.5, 5.5]) {
+      const a = tall(2, 'spread'), b = tall(2, 'foot');
+      for (const d of [0.02, 0.1, 0.3, 0.6]) expect(stoneHeight(b.f, b.m, none, 2 - d, z)).toBeCloseTo(stoneHeight(a.f, a.m, none, 2 - d, z), 9);
+      const s = tall(4, 'spread'), t = tall(4, 'foot');
+      expect(stoneHeight(s.f, s.m, none, 1, z)).toBe(4);
+      expect(stoneHeight(t.f, t.m, none, 1, z)).toBe(4);
+      // a quarter of the reach in
+      const x = 2 - REACH * 0.25;
+      expect(stoneHeight(t.f, t.m, none, x, z)).toBeLessThanOrEqual(2.05);
+      expect(stoneHeight(s.f, s.m, none, x, z)).toBeGreaterThan(stoneHeight(t.f, t.m, none, x, z));
+    }
+  });
+});
+
+describe('rock lean at a step between wall heights', () => {
+  // solid rock, floor along the west and north edge; the cells x 1..5 are 12 tiles tall, x 6.. are 2 tiles
+  const step = (lean: RockLean) => {
+    const t = new Uint8Array(16 * 12).fill(TILE_ID.Wall), tops = new Uint8Array(16 * 12);
+    for (let z = 0; z < 12; z++) for (let x = 0; x < 16; x++) { if (x === 0 || z === 0) t[z * 16 + x] = TILE_ID.Floor; else tops[z * 16 + x] = x <= 5 ? CONST.HALL_WALL_TOP : 32; }
+    const m = new TileMap(16, 12, t, tops);
+    return { m, f: stoneField(m, new Uint8Array(m.w * m.h).fill(ROCK), 7, lean) };
+  };
+  for (const lean of ['spread', 'foot'] as RockLean[]) it(`the tall cell never dips below the lower wall's height at their shared edge (${lean})`, () => {
+    const { m, f } = step(lean), none = noMarks();
+    for (const z of [3.2, 5.5, 8.7]) for (let x = 5; x < 7; x += 0.01) expect(stoneHeight(f, m, none, x, z), `x ${x} z ${z}`).toBeGreaterThanOrEqual(2 - 1e-9);
   });
 });
 

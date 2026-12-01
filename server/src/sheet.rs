@@ -109,15 +109,15 @@ pub struct Sheet {
     pub sources: AttrSources,
     pub max_hp: f64,
     pub speed: f64,
+    /// Water and other always-on qualities: race, class (later gear and nodes) merged.
+    pub traits: crate::defs::races::Traits,
     pub weight: f64,
     pub res: Resistances,
     pub effect_res: EffectResistances,
     /// The Melee slot's weapon, or the class starter. The run reads the resolved abilities instead;
     /// the tests check these.
-    #[allow(dead_code)]
     pub melee: ResolvedWeapon,
     /// The Ranged slot's weapon; none when the slot is empty.
-    #[allow(dead_code)]
     pub ranged: Option<ResolvedWeapon>,
     /// The light of the worn item with the largest radius, or the Radiant keystone's glow when that reaches further (or nothing is worn).
     pub light: Option<LightKind>,
@@ -132,10 +132,10 @@ pub struct Sheet {
     pub reach: f64,
     /// What the Summon Wolf version's mods do to the wolf.
     pub wolf: WolfMods,
-    /// Primary and secondary: `Some((attr, n))` when the pick's requirement fails during a run
-    /// (`run_sheet`), so it does nothing but fall back to the plain ability; `attr`, `n` is the
-    /// Attribute requirement that fails (see `disabled_by`). Always `None` from `hero_sheet`.
-    pub disabled: [Option<(Attr, i32)>; 2],
+    /// Primary and secondary: `Some(reason)` when the pick fails during a run (`run_sheet`), so it
+    /// does nothing but fall back to the plain ability; `reason` is the words the player reads
+    /// (`disabled_text`). Always `None` from `hero_sheet`.
+    pub disabled: [Option<String>; 2],
 }
 
 /// The wolf's numbers from the Summon Wolf version: its max HP is multiplied by `hp_mul`, and `pounce`
@@ -543,12 +543,7 @@ pub fn run_sheet(class: ClassId, b: &Build, effects: Attributes, muted: &[Lastin
             }
             Err(e) => {
                 let d = ab::def(p.ability);
-                let by = match e {
-                    LoadoutError::Requirement(_, Requirement::Attr(a, n)) => Some((a, n)),
-                    _ => None,
-                };
-                debug_assert!(by.is_some(), "a disabled pick has an unmet Attribute requirement: {e:?}");
-                sheet.disabled[i] = Some(by.unwrap_or((Attr::Str, 1)));
+                sheet.disabled[i] = Some(disabled_text(&e, p));
                 cx.resolve(&d).unwrap_or(ResolvedAbility { id: p.ability, ranged: d.ranged, ..strike.clone() })
             }
         };
@@ -609,11 +604,23 @@ fn build_up(items: &[(&[Requirement], Attributes)], bare: AttrSources) -> (Vec<b
     }
 }
 
-/// The Attribute requirement that disables pick `p`, which failed with `e`. A pick fails in a run
-/// only because an Attribute fell below a requirement: its own, or that of an unusable item
-/// (`dropped`, see `usable_items`) that gave it its weapon or its version. The slot comes
+/// Why a pick is disabled in a run, in words the player reads.
+fn disabled_text(e: &LoadoutError, p: Pick) -> String {
+    match (e, p.source) {
+        (LoadoutError::Requirement(_, r @ Requirement::Attr(..)), _) => format!("Needs {}", requirement_text(r)),
+        (LoadoutError::NotInPool(_), Source::Item(_)) => "Needs its item".into(),
+        (LoadoutError::NoWeapon(_, EquipSlot::Ranged), _) => "No ranged weapon".into(),
+        (LoadoutError::NoWeapon(_, EquipSlot::Melee), _) => "No melee weapon".into(),
+        (LoadoutError::Requirement(_, Requirement::WeaponKind(_)), _) => "Needs another weapon".into(),
+        _ => "Unavailable".into(),
+    }
+}
+
+/// The Attribute requirement that disables pick `p`, which failed with `e`: its own, or that of an
+/// unusable item (`dropped`, see `usable_items`) that gave it its weapon or its version. The slot comes
 /// from the error: the weapon slot the ability uses, the slot named by `NoWeapon`, or the slot of
-/// the item that grants the version. `None` when the error has no such cause.
+/// the item that grants the version. `None` when the error has no such cause (the item was taken off,
+/// or the pick is not in the pool).
 fn disabled_by(e: &LoadoutError, p: Pick, d: &AbilityDef, dropped: &[(EquipSlot, (Attr, i32))]) -> Option<(Attr, i32)> {
     let slot = match *e {
         LoadoutError::Requirement(_, Requirement::Attr(a, n)) => return Some((a, n)),
@@ -804,6 +811,7 @@ fn sheet_core(class: ClassId, b: &Build, effects: Attributes, muted: &[Lasting])
         light,
         keystones: ks,
         sight: prof.sight,
+        traits: prof.traits.merge(def.traits),
         primary: strike.clone(),
         secondary: strike.clone(),
         fallback: strike,
@@ -828,6 +836,8 @@ pub struct AttrLine {
     /// Points bought in the Attribute shop (and the debug lift).
     pub buy: i32,
     pub items: i32,
+    /// The signed points the hero's effects (the drains) add; 0 outside a run.
+    pub effects: i32,
 }
 
 /// What the character screen shows of a build: the sheet's numbers and why the loadout may not play.
@@ -993,10 +1003,34 @@ pub fn summary(class: ClassId, b: &Build) -> SheetSummary {
             }
         }
     };
+    let unusable = usable_items(class, &used, Attributes::default()).1;
+    numbers(class, &sheet, &used, loadout_error, pool_cards(class, &used), unusable)
+}
+
+/// The live sheet of a hero in a run (#205): the numbers of `run_sheet` with the Attribute `effects`
+/// as their own column. Never fails; the picked cards of the pool carry the live abilities and the
+/// reason a pick is disabled.
+pub fn run_summary(class: ClassId, b: &Build, effects: Attributes, muted: &[Lasting]) -> SheetSummary {
+    let sheet = run_sheet(class, b, effects, muted);
+    let mut pool = pool_cards(class, b);
+    for (i, pick) in [b.loadout.primary, b.loadout.secondary].into_iter().enumerate() {
+        let live = Some(if i == 0 { sheet.primary.clone() } else { sheet.secondary.clone() });
+        match pool.iter_mut().find(|c| c.pick == pick) {
+            Some(card) => (card.ability, card.error) = (live, sheet.disabled[i].clone()),
+            // Its item was taken off: the pool no longer lists the pick, but the slot still shows it, disabled.
+            None => pool.push(PoolCard { pick, ability: live, error: sheet.disabled[i].clone(), locked: false }),
+        }
+    }
+    let unusable = usable_items_muted(class, b, effects, muted).1;
+    numbers(class, &sheet, b, None, pool, unusable)
+}
+
+/// The fields `summary` and `run_summary` share: `sheet` is the resolved sheet of `used`.
+fn numbers(class: ClassId, sheet: &Sheet, used: &Build, loadout_error: Option<String>, pool: Vec<PoolCard>, unusable: Vec<(EquipSlot, (Attr, i32))>) -> SheetSummary {
     let src = &sheet.sources;
     let attrs = Attr::ALL
         .iter()
-        .map(|&a| AttrLine { attr: a, total: sheet.attrs.get(a), base: src.base.get(a), race: src.race.get(a), class: src.kind.get(a), buy: src.buy.get(a), items: src.items.get(a) })
+        .map(|&a| AttrLine { attr: a, total: sheet.attrs.get(a), base: src.base.get(a), race: src.race.get(a), class: src.kind.get(a), buy: src.buy.get(a), items: src.items.get(a), effects: src.effects.get(a) })
         .collect();
     let mut profs: Vec<String> = Vec::new();
     for p in self::profs(class, &used.nodes) {
@@ -1018,12 +1052,8 @@ pub fn summary(class: ClassId, b: &Build) -> SheetSummary {
         profs,
         keystones: sheet.keystones.iter().collect(),
         loadout_error,
-        pool: pool_cards(class, &used),
-        unusable: usable_items(class, &used, Attributes::default())
-            .1
-            .into_iter()
-            .map(|(slot, (a, n))| UnusableItem { slot, needs: requirement_text(&Requirement::Attr(a, n)) })
-            .collect(),
+        pool,
+        unusable: unusable.into_iter().map(|(slot, (a, n))| UnusableItem { slot, needs: requirement_text(&Requirement::Attr(a, n)) }).collect(),
     }
 }
 
@@ -1344,6 +1374,14 @@ mod tests {
     fn sheet_of(class: ClassId, extra: Attributes, equip: &Equipment) -> Sheet {
         let b = Build { extra, equipment: *equip, ..Build::start(class) };
         hero_sheet(class, &b).unwrap()
+    }
+
+    #[test]
+    fn elven_ranger_sheet_swims_and_dives() {
+        let t = hero_sheet(ClassId::ElvenRanger, &Build::start(ClassId::ElvenRanger)).unwrap().traits;
+        assert!(t.swim && t.dive && !t.water_breathing && !t.unhindered);
+        let k = hero_sheet(ClassId::Paladin, &Build::start(ClassId::Paladin)).unwrap().traits;
+        assert!(!k.swim && !k.dive && !k.water_breathing && !k.unhindered);
     }
 
     /// Today's numbers of an ability at the class start: id, cooldown, damage, range, arc, speed, radius, duration.
@@ -2251,6 +2289,45 @@ mod tests {
     }
 
     #[test]
+    fn run_summary_shows_the_effects_column() {
+        let c = ClassId::Wizard;
+        let b = Build::start(c);
+        let plain = summary(c, &b);
+        assert_eq!(run_summary(c, &b, Attributes::default(), &[]).attrs, plain.attrs, "no effects: the same lines");
+        assert!(plain.attrs.iter().all(|l| l.effects == 0));
+        let live = run_summary(c, &b, drain(-2, 0, 0), &[]);
+        let (p, l) = (plain.attrs.iter().find(|l| l.attr == Attr::Str).unwrap(), live.attrs.iter().find(|l| l.attr == Attr::Str).unwrap());
+        assert_eq!((l.effects, l.total), (-2, p.total - 2));
+        assert_eq!(live.loadout_error, None);
+        let hs = run_sheet(c, &b, drain(-2, 0, 0), &[]);
+        let card = |pick| live.pool.iter().find(|x| x.pick == pick).unwrap();
+        assert_eq!(card(b.loadout.primary).ability.as_ref(), Some(&hs.primary));
+        assert_eq!(card(b.loadout.secondary).ability.as_ref(), Some(&hs.secondary));
+    }
+
+    #[test]
+    fn run_summary_keeps_a_card_for_a_pick_whose_item_is_off() {
+        let c = ClassId::Paladin;
+        let mut b = Build::start(c);
+        b.equipment = Equipment::starter(c).with(EquipSlot::Ring1, ItemId::RingOfTheMagus);
+        let pick = Pick { ability: AbilityId::MagicMissile, source: Source::Item(EquipSlot::Ring1) };
+        b.loadout.primary = pick;
+        b.equipment.set(EquipSlot::Ring1, None);
+        let live = run_summary(c, &b, Attributes::default(), &[]);
+        let card = live.pool.iter().find(|x| x.pick == pick).expect("a card for the picked ability");
+        assert_eq!(card.error.as_deref(), Some("Needs its item"));
+        assert!(card.ability.is_some() && !card.locked);
+    }
+
+    #[test]
+    fn run_summary_cards_carry_the_disabled_reason() {
+        let c = ClassId::Wizard;
+        let live = run_summary(c, &frost_shard_wizard(), Attributes::new(0, 0, 0, -2, 0, 0), &[]);
+        let card = live.pool.iter().find(|x| x.pick.ability == AbilityId::FrostShard).unwrap();
+        assert_eq!(card.error.as_deref(), Some("Needs INT 14"));
+    }
+
+    #[test]
     fn a_drain_lowers_the_numbers() {
         let c = ClassId::Barbarian;
         let b = Build::start(c);
@@ -2278,9 +2355,44 @@ mod tests {
         let int = |n| Attributes::new(0, 0, 0, n, 0, 0);
         assert_eq!(run_sheet(c, &b, int(-1), &[]).disabled, [None, None]);
         let s = run_sheet(c, &b, int(-2), &[]);
-        assert_eq!(s.disabled, [Some((Attr::Int, 14)), None]);
+        assert_eq!(s.disabled, [Some("Needs INT 14".to_string()), None]);
         assert_eq!(s.primary.id, AbilityId::FrostShard);
         assert!(s.primary.ranged);
+    }
+
+    #[test]
+    fn disabled_text_names_each_cause() {
+        let own = Pick { ability: AbilityId::Smite, source: Source::Own };
+        let item = Pick { ability: AbilityId::Smite, source: Source::Item(EquipSlot::Ring1) };
+        let attr = LoadoutError::Requirement(AbilityId::Smite, Requirement::Attr(Attr::Dex, 14));
+        assert_eq!(disabled_text(&attr, own), "Needs DEX 14");
+        assert_eq!(disabled_text(&LoadoutError::NotInPool(AbilityId::Smite), item), "Needs its item");
+        assert_eq!(disabled_text(&LoadoutError::NotInPool(AbilityId::Smite), own), "Unavailable");
+        assert_eq!(disabled_text(&LoadoutError::NoWeapon(AbilityId::Smite, EquipSlot::Ranged), own), "No ranged weapon");
+        assert_eq!(disabled_text(&LoadoutError::NoWeapon(AbilityId::Smite, EquipSlot::Melee), own), "No melee weapon");
+        assert_eq!(disabled_text(&LoadoutError::Requirement(AbilityId::Smite, Requirement::WeaponKind(&[])), own), "Needs another weapon");
+        assert_eq!(disabled_text(&LoadoutError::WrongSlot(AbilityId::Smite), own), "Unavailable");
+    }
+
+    #[test]
+    fn a_pick_whose_item_is_off_is_disabled_in_a_run() {
+        let c = ClassId::Paladin;
+        let mut b = Build::start(c);
+        b.equipment = Equipment::starter(c).with(EquipSlot::Ring1, ItemId::RingOfTheMagus);
+        b.loadout.primary = Pick { ability: AbilityId::MagicMissile, source: Source::Item(EquipSlot::Ring1) };
+        assert_eq!(run_sheet(c, &b, Attributes::default(), &[]).disabled, [None, None]);
+        b.equipment.set(EquipSlot::Ring1, None);
+        let s = run_sheet(c, &b, Attributes::default(), &[]);
+        assert_eq!(s.disabled, [Some("Needs its item".to_string()), None]);
+    }
+
+    #[test]
+    fn a_ranged_pick_without_a_ranged_weapon_is_disabled() {
+        let c = ClassId::ElvenRanger;
+        let mut b = Build::start(c);
+        b.equipment.set(EquipSlot::Ranged, None);
+        let s = run_sheet(c, &b, Attributes::default(), &[]);
+        assert_eq!(s.disabled, [Some("No ranged weapon".to_string()), None]);
     }
 
     #[test]

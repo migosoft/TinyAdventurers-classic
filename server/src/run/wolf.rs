@@ -73,6 +73,8 @@ pub fn spawn_wolf(run: &mut Run, pi: usize) -> u32 {
         sinking: None,
         burn_t: dungeon::LAVA_TICK,
         last_safe: Map::center_of(tx, ty),
+        water_t: 0.0,
+        breath_t: 0.0,
         last_hit_by: None,
         effects: Default::default(),
         effect_res: prof.effect_res,
@@ -84,6 +86,7 @@ pub fn spawn_wolf(run: &mut Run, pi: usize) -> u32 {
         grudge: Default::default(),
         wild: None,
         charm: None,
+        fell_at: None,
         companion: Some(Companion {
             escort: &WOLF_ESCORT,
             leader: owner,

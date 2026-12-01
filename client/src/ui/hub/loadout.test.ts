@@ -17,7 +17,7 @@ beforeEach(() => {
   clearTips();
 });
 const draw = (info: CharacterInfo) => {
-  el = renderLoadout({ info, atlas, send: (m) => sent.push(m), debug: false });
+  el = renderLoadout({ info, atlas, send: (m) => sent.push(m), debug: false, run: false });
   document.body.replaceChildren(el);
   return el;
 };

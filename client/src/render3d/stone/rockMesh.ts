@@ -1,12 +1,13 @@
 // The mesh of natural rock (#380 part 4), after `shape.ts`: a rock wall cell beside open ground as a grid over the cell that is fine
 // across each slope and coarse elsewhere, a column as rings, and the rock floor: two triangles a cell, finer under a puddle, and cut
 // along every crevice's piece, so a groove's edges are edges of triangles. Pure: no three.
-import { WALL_H, heightAt } from '../heights';
-import { FACE_H, FACE_W } from './format';
+import { heightAt } from '../heights';
+import { STONE_PX } from './field';
+import { FACE_W } from './format';
 import { KIND } from './grid';
 import { NONE, type Corner, type Out, type Vec3 } from './laidMesh';
-import type { SheetPlan } from './plan';
-import { BASIN_GRID, COLUMN, along, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, keyOf, sideReach, wallY, type Seg, type Shape, type Wall } from './shape';
+import { slotZ, type SheetPlan } from './plan';
+import { BASIN_GRID, COLUMN, along, columnBase, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, keyOf, sideReach, wallY, type Seg, type Shape, type Wall } from './shape';
 
 /** What the rock is meshed with: the level's shape, the sheets' plan and the chunk's ground texel of a world point. */
 export interface RockEnv { s: Shape; plan: SheetPlan; ground(x: number, z: number): Vec3 }
@@ -46,7 +47,7 @@ function pushOf(e: RockEnv, w: Wall, px: number, pz: number): [number, number] {
 function wallCorner(e: RockEnv, w: Wall, px: number, y: number, pz: number, south: boolean, east: boolean): Corner {
   const texel = (side: number, x: number, z: number, own: boolean, at: number): Vec3 => {
     const slot = e.plan.slotOf({ x, z, side: side as 0 | 1 | 2 | 3 }), u = Math.min(1, Math.max(0, own ? at : 1 - at));
-    return [slot.u + u * FACE_W, slot.v + (WALL_H - y) * (FACE_H / WALL_H), slot.layer];
+    return [slot.u + u * FACE_W, slot.v + Math.min(slot.h, Math.max(0, (heightAt(e.s.map, x, z) - y) * STONE_PX)), slotZ(slot)];
   };
   const sa = w.open[0] && w.open[1] ? (south ? 0 : 1) : w.open[1] ? 1 : w.open[0] ? 0 : south ? 0 : 1;
   const sb = w.open[2] && w.open[3] ? (east ? 2 : 3) : w.open[3] ? 3 : w.open[2] ? 2 : east ? 2 : 3;
@@ -136,7 +137,8 @@ export function rockColumn(e: RockEnv, w: Wall, out: Out): void {
   const cx = w.x + 0.5, cz = w.z + 0.5, N = COLUMN_SIDES, last = COLUMN.length - 1;
   const at = (k: number, i: number): Vec3 => {
     const ang = (i / N) * Math.PI * 2, r = columnRadius(e.s, w, k, ang);
-    return [cx + Math.cos(ang) * r, COLUMN[k][0] * w.h, cz + Math.sin(ang) * r];
+    const b = columnBase(w, ang);
+    return [cx + Math.cos(ang) * r, b + COLUMN[k][0] * (w.h - b), cz + Math.sin(ang) * r];
   };
   for (let i = 0; i < N; i++) {
     const mid = ((i + 0.5) / N) * Math.PI * 2, south = Math.sin(mid) >= 0, east = Math.cos(mid) >= 0;

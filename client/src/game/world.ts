@@ -1,12 +1,15 @@
 // Client view of the world: snapshot buffer with an adaptive interpolation
 // delay for remote entities, and prediction/reconciliation for the local player.
-import { CONST, EFFECT, EFFECTS } from '../generated/defs';
+import { CONST, EFFECT, EFFECTS, type MoveMode } from '../generated/defs';
 import type { EntSnap } from '../generated/EntSnap';
 import type { AbilityId } from '../generated/AbilityId';
 import type { Disabled } from '../ui/hud';
 import type { ResolvedAbility } from '../generated/ResolvedAbility';
 import type { Snapshot } from '../generated/Snapshot';
-import { knocked, sinking, stepMove, type MoveState, type Solid } from '../sim/collision';
+import type { SelfState } from '../generated/SelfState';
+import type { Traits } from '../generated/Traits';
+import { falling, knocked, stepMove, type MoveState, type Solid, type WaterBody } from '../sim/collision';
+import { held, headUnder, movementMode, waterState } from '../sim/water';
 import type { TileMap } from '../sim/map';
 import { isHazardKind, isProjectileKind } from './anim/defs';
 import { lookOf } from './looks';
@@ -36,6 +39,10 @@ export interface EntState {
   faces?: boolean;
   /** The head's angle relative to the body (rad), interpolated; absent in dev literals (straight ahead). */
   head?: number;
+  /** The drowning stage byte of the newer snapshot (`drownOf`); absent or 0: not in the drowning state. */
+  drown?: number;
+  /** The movement mode of the newer snapshot (`MOVE_MODE`): server-derived, like `drown`. */
+  mode: MoveMode;
 }
 
 interface TimedSnap {
@@ -136,7 +143,7 @@ export class Interpolator {
 function toState(e: EntSnap, x: number, y: number, aim: number, looks: Snapshot['looks'], animMs0 = e[7], f = 1, head = headOf(e[13])): EntState {
   // f > 1 extrapolates (a late snapshot); a shot's height never goes below the ground.
   const z = isProjectileKind(e[1]) ? Math.max(0, animMs0 + (e[7] - animMs0) * f) / 10 : 0;
-  return { id: e[0], kind: e[1], x, y, hp: e[4] / 255, anim: e[5], aim, animMs: e[7], z, flags: e[8], extra: e[9], effects: e[10], side: e[11], entangled: lookOf(looks, e[0], EFFECT.Entangled), hurtDir: hurtDirOf(e[12]), head, faces: true };
+  return { id: e[0], kind: e[1], x, y, hp: e[4] / 255, anim: e[5], aim, animMs: e[7], z, flags: e[8], extra: e[9], effects: e[10], side: e[11], entangled: lookOf(looks, e[0], EFFECT.Entangled), hurtDir: hurtDirOf(e[12]), head, drown: e[14], mode: e[15] as MoveMode, faces: true };
 }
 
 // ------------------------------------------------------------ abilities
@@ -152,9 +159,9 @@ export function abilityChoice(a: ResolvedAbility, slot: 0 | 1, inMelee: boolean)
 }
 
 /**
- * Whether a use of the slot is sent: not disabled by an Attribute drain, except a ranged
+ * Whether a use of the slot is sent: not disabled (see the reason), except a ranged
  * primary in melee, which strikes with the melee weapon (the fallback) anyway. `disabled[slot]` is
- * the Attribute requirement that fails, or null for a usable pick.
+ * the reason (text) it is disabled, or null for a usable pick.
  */
 export function slotUsable(disabled: Disabled, slot: 0 | 1, primaryRanged: boolean, inMelee: boolean): boolean {
   return disabled[slot] === null || (slot === 0 && primaryRanged && inMelee);
@@ -206,10 +213,14 @@ export function unseenShotLimit(rttMs: number, delay: number): number {
 
 // ------------------------------------------------------------ local prediction
 
+const NO_TRAITS: Traits = { phasing: false, invisibility: false, knock_immune: false, bodiless: false, breathless: false, swim: false, dive: false, water_breathing: false, unhindered: false };
+
 interface Pending {
   seq: number;
   mx: number;
   my: number;
+  /** Q was pressed with this input (toggles diving once, replayed once). */
+  dive: boolean;
   /** Dash started by this input (set after the move step, like the server). */
   dash: [number, number] | null;
   /** Cooldowns started by this input's primary / secondary ability (null: not used). */
@@ -226,7 +237,12 @@ function dashDurationOf(abilities: ResolvedAbility[]): number {
 
 /** Whether the hero may attack or use an object at all: not falling, pushed or held (the server ignores it then). */
 export function mayAct(p: Predictor): boolean {
-  return !p.sinking && !p.knocked && !p.noAct;
+  return !p.falling && !p.inDeep && !p.knocked && !p.noAct;
+}
+
+/** Whether E may be pressed: like `mayAct`, but deep water allows it with the head under (a surface swimmer's E is ignored, #459). */
+export function mayUse(p: Predictor): boolean {
+  return !p.falling && !p.knocked && !p.noAct && (!p.inDeep || p.under);
 }
 
 /** Whether the slot's cooldown has run out (the server's leeway is only for the network: the client waits for 0). */
@@ -259,7 +275,13 @@ export class Predictor {
   private charmOffY = 0;
   private pending: Pending[] = [];
   private seq = 0;
+  /** The own Revivification Ritual as predicted (#221): its slot, seconds left, and the input that pressed it. Null: none runs. */
+  ritual: { slot: 0 | 1; left: number; seq: number } | null = null;
+  private ritualStart: { slot: 0 | 1; windup: number } | null = null;
+  private ritualPress = false;
   speed: number;
+  /** From the snapshot (`me.breath`): seconds of breath, from the current CON. */
+  breath: number = CONST.BREATH;
   /** Seconds a dash lasts: the secondary's, when that is Charge. */
   private dashDuration: number;
 
@@ -270,10 +292,11 @@ export class Predictor {
     private fallback: ResolvedAbility,
     x: number,
     y: number,
+    private traits: Traits = NO_TRAITS,
   ) {
     this.speed = speed;
     this.dashDuration = dashDurationOf(abilities);
-    this.state = { x, y, dashT: 0, dashDx: 0, dashDy: 0, knockVx: 0, knockVy: 0 };
+    this.state = { x, y, dashT: 0, dashDx: 0, dashDy: 0, knockVx: 0, knockVy: 0, waterT: 0, breathT: 0, diving: false };
   }
 
   /** The hero's numbers changed (an Attribute drain started or ended): speed, abilities, melee fallback. */
@@ -289,9 +312,35 @@ export class Predictor {
     return this.state.dashT <= 0 && knocked(this.state);
   }
 
-  /** Lost to a chasm or deep water (no more moves or attacks). */
-  get sinking(): boolean {
-    return sinking(this.map, this.state);
+  /** Lost to a chasm (no more moves or attacks). */
+  get falling(): boolean {
+    return falling(this.map, this.state);
+  }
+
+  /** Its traits as the water rules read them: no swimming while held still (`held`, #460). */
+  get waterTraits(): Traits {
+    return held(this.traits, this.speedMul);
+  }
+
+  private get body(): WaterBody {
+    return { traits: this.waterTraits, breath: this.breath };
+  }
+
+  /** Head under water (a diver below, or a non-swimmer past `HEAD_UNDER`): the height `UNDER_DEPTH` for the use reach (#459). */
+  get under(): boolean {
+    return headUnder(this.state.waterT, this.state.diving, this.waterTraits);
+  }
+
+  /** How it moves: the same float flag and water state the server derives (`dashing || phasing`, the held traits). */
+  get mode(): MoveMode {
+    const dashing = this.state.dashT > 0;
+    const s = waterState(this.map.tileAt(this.state.x, this.state.y), dashing, this.state.waterT, this.state.diving, this.waterTraits);
+    return movementMode(dashing || this.traits.phasing, s, this.waterTraits);
+  }
+
+  /** In deep water: no attacks (the server ignores them), walking goes on. */
+  get inDeep(): boolean {
+    return this.state.waterT > 0;
   }
 
   /** Cooldown the server resolved for the slot (or for the melee fallback). */
@@ -299,31 +348,70 @@ export class Predictor {
     return Math.max((fallback ? this.fallback : this.abilities[slot]).cooldown * this.cdMul, CONST.MIN_COOLDOWN);
   }
 
+  /** Share of `cooldownOf(slot)` a broken ritual starts with (the server's `break_ritual`), less this input's tick. */
+  private brokenCooldown(slot: 0 | 1): number {
+    return Math.max(this.cooldownOf(slot) * 0.5 - CONST.DT * this.cdRate, 0);
+  }
+
+  /**
+   * The press of the ritual's slot: with one running it breaks it, else it starts one of `windup` s (taking effect in the
+   * next `step`). Returns the cooldown the input uses (pass it in `used`): the broken ritual's half, or 0 for a start.
+   */
+  pressRitual(slot: 0 | 1, windup: number): number {
+    if (this.ritual) {
+      this.ritualPress = true;
+      return this.brokenCooldown(slot);
+    }
+    this.ritualStart = { slot, windup };
+    return 0;
+  }
+
   /**
    * Advance one fixed step; `used` holds the cooldowns of the abilities this input
    * uses. Returns the sequence number for the input message.
    */
-  step(mx: number, my: number, dash: [number, number] | null, used: Used = [null, null]): number {
+  step(mx: number, my: number, dash: [number, number] | null, used: Used = [null, null], dive = false): number {
     this.seq++;
+    dive &&= !this.noAct; // the server ignores a dive while unable to act
     if (this.charmed) {
       // The server drives the hero and ignores this input: nothing is predicted. The (empty) input is still
       // numbered and kept, so it replays as nothing if the charm has ended when the server answers.
-      this.pending.push({ seq: this.seq, mx: 0, my: 0, dash: null, used: [null, null] });
+      this.pending.push({ seq: this.seq, mx: 0, my: 0, dive: false, dash: null, used: [null, null] });
       if (this.pending.length > 240) this.pending.shift();
       return this.seq;
     }
+    // The ritual, as the server's `apply_input` and `count_cast`: a move or a second press breaks it (half the cooldown), at its time it lands (the full one).
+    const r = this.ritual;
+    const start = this.ritualStart;
+    const pressed = this.ritualPress;
+    this.ritualStart = null;
+    this.ritualPress = false;
+    if (r) {
+      used = [used[0], used[1]];
+      if (mx !== 0 || my !== 0 || pressed) {
+        used[r.slot] ??= this.brokenCooldown(r.slot);
+        this.ritual = null;
+      } else {
+        r.left -= CONST.DT;
+        if (r.left <= 1e-9) {
+          used[r.slot] ??= Math.max(this.cooldownOf(r.slot) - CONST.DT * this.cdRate, 0); // the server sets it full, then this input's tick
+          this.ritual = null;
+        }
+      }
+    }
+    if (start) this.ritual = { slot: start.slot, left: start.windup, seq: this.seq };
     // Like the server: cooldowns tick, then the abilities of this input start theirs.
     this.cd1 = used[0] ?? Math.max(this.cd1 - CONST.DT * this.cdRate, 0);
     this.cd2 = used[1] ?? Math.max(this.cd2 - CONST.DT * this.cdRate, 0);
     // Falling or drowning: the server ignores moves and attacks from now on.
     // Pushed: it ignores them until the slide ends.
-    // The move is kept as sent, not as predicted: if the server sees no sinking
+    // The move is kept as sent, not as predicted: if the server sees no fall
     // (or a debug climb-out already happened there), it applies it.
-    this.pending.push({ seq: this.seq, mx, my, dash, used });
-    if (this.sinking) dash = null;
+    this.pending.push({ seq: this.seq, mx, my, dive, dash, used });
+    if (this.falling) dash = null;
     else {
       if (this.knocked) dash = null;
-      this.state = stepMove(this.map, this.state, mx, my, this.speed * this.speedMul, CONST.DASH_SPEED, CONST.PLAYER_RADIUS, CONST.DT, this.solids);
+      this.state = stepMove(this.map, this.state, mx, my, dive, this.speed * this.speedMul, CONST.DASH_SPEED, CONST.PLAYER_RADIUS, CONST.DT, this.solids, this.body);
     }
     if (dash) this.state = { ...this.state, dashT: this.dashDuration, dashDx: dash[0], dashDy: dash[1] };
     if (this.pending.length > 240) this.pending.shift();
@@ -343,6 +431,7 @@ export class Predictor {
     this.noAct = me.no_act;
     this.cdMul = me.cd_mul;
     this.cdRate = me.cd_rate;
+    this.breath = me.breath;
     this.noTurn = me.effects.some(([k]) => EFFECTS[k]?.no_turn);
     if (this.charmed) {
       // The charm just began: the figure moves from where it was drawn (predicted) to the interpolated server hero
@@ -352,21 +441,18 @@ export class Predictor {
         this.charmOffY = this.state.y + this.offY - drawn[1];
       }
       // The server's state as it is: no replay, no blending, its cooldowns.
-      this.pending = [];
-      this.state = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy };
-      this.offX = this.offY = 0;
-      this.lastCorrection = 0;
-      this.cd1 = me.cd1;
-      this.cd2 = me.cd2;
+      this.resetTo(me);
       return;
     }
     this.pending = this.pending.filter((p) => p.seq > snap.ack);
-    let s: MoveState = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy };
+    // The server has seen the press and runs no ritual: it broke or its target was lost; the cooldown below comes from the server.
+    if (this.ritual && snap.ack >= this.ritual.seq && me.ritual === 0) this.ritual = null;
+    let s: MoveState = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy, waterT: me.water_t, breathT: me.breath_t, diving: me.diving };
     for (const p of this.pending) {
-      if (sinking(this.map, s)) break;
+      if (falling(this.map, s)) break;
       // A push the client learned of late still voids the dashes sent during it, as on the server.
       const wasKnocked = s.dashT <= 0 && knocked(s);
-      s = stepMove(this.map, s, p.mx, p.my, this.speed * this.speedMul, CONST.DASH_SPEED, CONST.PLAYER_RADIUS, CONST.DT, this.solids);
+      s = stepMove(this.map, s, p.mx, p.my, p.dive, this.speed * this.speedMul, CONST.DASH_SPEED, CONST.PLAYER_RADIUS, CONST.DT, this.solids, this.body);
       if (p.dash && !wasKnocked) s = { ...s, dashT: this.dashDuration, dashDx: p.dash[0], dashDy: p.dash[1] };
     }
     // Control just came back: the figure was drawn from the interpolated server state, so blend from there.
@@ -401,6 +487,19 @@ export class Predictor {
     const tol = CONST.COOLDOWN_LEEWAY / 2;
     if (Math.abs(s1 - this.cd1) > tol) this.cd1 = s1;
     if (Math.abs(s2 - this.cd2) > tol) this.cd2 = s2;
+  }
+
+  /** Take the server's hero as it is: no replay, no blending, its cooldowns (charmed, or just revived: the stale inputs belong to the dead). */
+  resetTo(me: SelfState): void {
+    this.pending = [];
+    this.ritual = null;
+    this.ritualStart = null;
+    this.ritualPress = false;
+    this.state = { x: me.x, y: me.y, dashT: me.dash_t, dashDx: me.dash_dx, dashDy: me.dash_dy, knockVx: me.knock_vx, knockVy: me.knock_vy, waterT: me.water_t, breathT: me.breath_t, diving: me.diving };
+    this.offX = this.offY = 0;
+    this.lastCorrection = 0;
+    this.cd1 = me.cd1;
+    this.cd2 = me.cd2;
   }
 
   /** While charmed: the interpolated server hero (`x`, `y`) plus the decaying offset of the charm's start. */

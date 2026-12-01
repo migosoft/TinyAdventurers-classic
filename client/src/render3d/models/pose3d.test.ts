@@ -1149,6 +1149,18 @@ describe('held and lying states', () => {
     expect(p.channel).toBe(true);
     expect(p.attack).toBeNull();
   }, SLOW);
+
+  it('a channel with no known cast length is the held pose; with one it starts and ends off it', () => {
+    const m = model('wizard'), d = def('wizard');
+    const at = (animT: number, castLen?: number): number[] => flat(poseFigure(m, d, view({ anim: ANIM.Channel, animT }), 1 / 60, settled({ castLen })));
+    const held = at(0.5);
+    expect(at(0.5, undefined)).toEqual(held);
+    expect(at(0, 5)).not.toEqual(held);
+    expect(at(0, 5)).toEqual(flat(poseFigure(m, d, view({ anim: ANIM.Idle }), 1 / 60, settled())));
+    expect(at(4.99, 5)).not.toEqual(held);
+    expect(at(1, 5)).not.toEqual(at(1.6, 5));   // the hold sways
+    expect(at(1, 5)).toEqual(at(1 + 1.2, 5));   // on a fixed period
+  }, SLOW);
 });
 
 describe('finite', () => {

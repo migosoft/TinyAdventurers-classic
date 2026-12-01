@@ -4,7 +4,7 @@ import { tagText } from './tags';
 
 const names = new Map([[1, 'Ayla'], [2, 'Bo']]);
 const tags = new Map<number, [number, number]>([[50, [KIND.GoblinArcher, 3]], [51, [KIND.Chest, 2]], [52, [KIND.Knight, 1]]]);
-const ent = (id: number, kind: number, extra = 0, side = kind <= KIND.ElvenRanger ? 2 : 1) => ({ id, kind, extra, side });
+const ent = (id: number, kind: number, extra = 0, side = kind <= KIND.ElvenRanger ? 2 : 1) => ({ id, kind, extra, side, flags: 0 });
 
 describe('tagText', () => {
   it('a monster reads its kind name and number', () => {

@@ -9,8 +9,9 @@ import { isProjectileKind } from '../game/anim/defs';
 import { shotPassesThrough } from '../game/shotTargets';
 import { cosmeticPierce, ownPredictedShot, unseenShotLimit, type EntState } from '../game/world';
 import { lineOfSight } from '../sim/collision';
+import { onDeepWater } from '../sim/water';
 import { flightTime, shotZ } from '../sim/arc';
-import { arcHits, shotHits } from '../sim/hitbox';
+import { arcHits, hitRadius, shotHits } from '../sim/hitbox';
 import type { TileMap } from '../sim/map';
 import type { ShotView } from './view';
 
@@ -159,7 +160,7 @@ export class Shots {
       const neverSeen = !c.seenOnServer && c.hit.size > 0 && now - c.born > unseenShotLimit(ctx.rtt, ctx.interpDelay);
       // Shots stop at the first enemy they touch unless they are predicted to pierce it
       // (the server decides the damage), checked every 4 px like there.
-      const touched = hitWall ? null : this.touchesEnemy(c, nx, ny, nflown, ctx.ents);
+      const touched = hitWall ? null : this.touchesEnemy(c, nx, ny, nflown, ctx.ents, ctx.map);
       const hitEnemy = touched !== null && !this.passes(c, touched);
       if (c.life <= 0 || landing || hitWall || goneOnServer || neverSeen || reachedTarget || hitEnemy) {
         // The view draws a spark at a wall; a wrongly predicted pass needs none of its own: the server's `Dmg` draws one at that enemy.
@@ -177,7 +178,7 @@ export class Shots {
         // (`hidden`).
         if (hitEnemy) {
           const v = Math.hypot(c.vx, c.vy) || 1;
-          this.stoppedShots.set(c.shot, { x: touched.x, y: touched.y, dx: c.vx / v, dy: c.vy / v, past: (HITBOX[touched.kind]?.r ?? 6) + c.r });
+          this.stoppedShots.set(c.shot, { x: touched.x, y: touched.y, dx: c.vx / v, dy: c.vy / v, past: (hitRadius(touched.kind) ?? CONST.SHOT_MIN_RADIUS) + c.r });
         }
         continue;
       }
@@ -189,12 +190,13 @@ export class Shots {
   }
 
   /** The first thing the shot touches on its way to (nx, ny), skipping the enemies it passed. */
-  private touchesEnemy(c: Shot, nx: number, ny: number, nflown: number, ents: ReadonlyMap<number, EntState>): EntState | null {
+  private touchesEnemy(c: Shot, nx: number, ny: number, nflown: number, ents: ReadonlyMap<number, EntState>, map: TileMap): EntState | null {
     const steps = Math.max(1, Math.ceil(Math.hypot(nx - c.x, ny - c.y) / 4));
     for (const e of ents.values()) {
       if (e.flags & FLAG.DEAD || c.hit.has(e.id)) continue;
-      // An opened chest lets shots pass; a closed one stops them (server `stops_shots`).
+      // An opened chest lets shots pass, so does a sunken one (#459); a closed one stops them (server `stops_shots`).
       if (e.kind === KIND.Chest && e.anim !== 0) continue;
+      if ((e.kind === KIND.Chest || e.kind === KIND.Barrel) && onDeepWater(map, e.x, e.y)) continue;
       // Neutral and recruited creatures are not targets of a hero's shot.
       if (shotPassesThrough(e)) continue;
       const air = (e.flags & FLAG.AIRBORNE) !== 0;
@@ -202,8 +204,12 @@ export class Shots {
         const px = c.x + ((nx - c.x) * k) / steps;
         const py = c.y + ((ny - c.y) * k) / steps;
         // Objects have no body height (HITBOX h 0): they stop an arc at any height, as on the server.
-        const hit = c.flight === undefined || e.kind === KIND.Chest || e.kind === KIND.Barrel
-          ? shotHits(e.kind, e.x, e.y, air, px, py, c.r)
+        // Objects use their body radius, like the server's `stopping_object` (not the hit cylinder's minimum).
+        const isObject = e.kind === KIND.Chest || e.kind === KIND.Barrel;
+        const hit = isObject
+          ? Math.hypot(px - e.x, py - e.y) < HITBOX[e.kind].r + c.r
+          : c.flight === undefined
+          ? shotHits(e.kind, e.x, e.y, px, py, c.r)
           : arcHits(e.kind, e.x, e.y, air, px, py, shotZ(c.flight, c.flown + ((nflown - c.flown) * k) / steps), c.r);
         if (hit) return e;
       }

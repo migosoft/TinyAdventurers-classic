@@ -1,6 +1,7 @@
 // The 3D view of a run (#302): a `RunView` for the run session. The camera follows the own hero (or the spectated
 // teammate) or flies free, the figures and shots are cards (`Figures3d`), and the lights come from the page's parameters. The three.js
 // `View` comes and goes (a lost device), so it is attached and detached from outside.
+import type { ItemId } from '../generated/ItemId';
 import type { FrameBounds } from '../game/anim/pose';
 import { settleOwnAim } from '../run/aim';
 import { dir8 } from '../run/input';
@@ -8,9 +9,11 @@ import { NO_STATS, type PictureEv, type RunFrame, type RunView, type RunViewInit
 import { ART, followClamp, freeClamp, keysToWorld, type Cam } from './camera';
 import { RunMouse } from './input';
 import { aimGround, toCanvas } from './screen';
+import { WindowClock, type FallenView } from '../game/revive';
+import { cylinderOf, fallenCylinderOf, pickCylinder, type PickCyl } from './pick';
 import type { Overlay3d } from './overlay';
 import type { EntState } from '../game/world';
-import { Floats, layoutBars, layoutCones, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
+import { Floats, layoutBars, layoutCones, layoutDebugPaths, layoutFallen, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
 import { emptyGlows, emptyQuads, emptyShadows, fillGlows, fillQuads, fillShadows, type Dynamic } from './cards';
 import { View as SightView } from '../sim/view';
 import { Figures3d, type FigureOut, type Opener } from './figures';
@@ -34,9 +37,9 @@ import { MoverTracker, collectAirMovers } from '../game/airmovers';
 import { BrushTracker } from './brush';
 import { brushFrame } from './brushRun';
 import type { AirMover, AirShot } from '../game/airTypes';
-import { CRACK_CAP, crackOf, selectCracks, type Crack } from './air/cracks';
+import { CRACK_CAP, cracksOf, selectCracks, type Crack } from './air/cracks';
 import { sunLook } from '../game/sunmath';
-import { assignSkips,footprint, lavaTexels, lightView, movingCands, selectCasters, selectLights, staticCands, torchOf, type Carrier, type ShadowCaster } from './lights';
+import { assignSkips,footprint, lavaTexels, lightView, viewTop, movingCands, selectCasters, selectLights, staticCands, torchOf, type Carrier, type ShadowCaster } from './lights';
 import { R3D_SYSTEMS, fxLine, lightLines, skyLines, stoneLine, treeLine } from './stats';
 import { SkyClock, hourLabel, mistInputs, ovalOf, sky, startHour, sunFrame, waterSky, type Sky } from './sun';
 import { CoverField } from './cover/coverField';
@@ -55,8 +58,7 @@ import { FxPass } from './fx/pass';
 import { Shake, blastFalloff, groundShift } from './fx/shake';
 import { onOwnHero } from '../game/damage';
 import type { FrameRects } from './worldMesh';
-import { reflects, shimmers } from './params';
-import { blooms } from './params';
+import { blooms, plantShadowOf, reflects, shimmers, type R3dParams } from './params';
 import { Lava3d, type LavaCues, type LavaIn } from './lava/lava';
 
 const TILE = 16;
@@ -109,6 +111,7 @@ export class RunView3d implements RunView {
   private lastZoom = 1;
   private lastCanvas: StageCtx['canvasEl'] | null = null;
   private lastSize = { w: 0, h: 0 };
+  private lastEnts: ReadonlyMap<number, EntState> = new Map();
   private lastRect: DOMRect | null = null;
   private fast = false;
   private started = false;
@@ -125,6 +128,7 @@ export class RunView3d implements RunView {
   readonly shake = new Shake();
   private readonly shakeAt = { x: 0, y: 0 };
   private readonly shakeGround = { x: 0, z: 0 };
+  private readonly ground = { x: 0, z: 0 };
   /** The run clock of the last host frame, seconds (events are stamped with it). */
   private clockNow = 0;
   /** What the camera follows (the own hero, or the watched teammate), simulation px: a blast shakes by its distance from here. */
@@ -174,18 +178,19 @@ export class RunView3d implements RunView {
   /** The figures that scare its frogs this frame: the drawn ones the viewer sees (reused every frame). */
   private readonly frogScares: { x: number; z: number }[] = [];
   private fireflies: Fireflies | null = null;
-  // The nymph's cove (dungeon runs): its tufts and ferns as bushel spots, the bushes' casters, the pixies.
+  // The nymph's cove (dungeon runs): its tufts and ferns as bushel spots, the pixies.
   private cove: Cove3d | null = null;
   // The ground cover's heights, once the stage has set a good cover (#330); null before and after a failed one: nothing is lifted.
   private coverField: CoverField | null = null;
   private readonly groundOf = (x: number, z: number, r: number): number => this.coverField!.topAt(x, z, r, this.groundGh);
   private groundGh = 1;
-  private coveCasters: ShadowCaster[] = [];
   private readonly frames: FrameRects;
   private hourNow = 0;
   private sunPx = 0;
 
   private readonly heroNames = new Map<number, string>();
+  private readonly fallenClock = new WindowClock();
+  private readonly fallen = new Map<number, FallenView>();
   private readonly floats = new Floats();
   private readonly marks = new Marks();
 
@@ -226,7 +231,6 @@ export class RunView3d implements RunView {
       this.cove = new Cove3d(init.info.cove, frames);
       // The cove has no sun: its willow and bushes are grown trees lit by the cove's own lights; the tufts and ferns are bushels of the cover layer.
       this.forest = new Forest([this.cove.tree(), ...this.cove.bushes()], init.map, LEAF_PALETTE.Summer, this.cove.builder());
-      this.coveCasters = this.cove.casters();
     }
     this.figures = new Figures3d(init, frames, bounds);
     this.fx = new Effects3d(init.map);
@@ -411,13 +415,19 @@ export class RunView3d implements RunView {
       }
     }
     this.started = true;
+    // The cut's ground point (#347): the hero before follow clamp, lerp and shake; the free camera's own point.
+    if (c.params.free) { this.ground.x = this.cam.x; this.ground.z = this.cam.z; } else { this.ground.x = tx; this.ground.z = tz; }
     const cam: Cam = { x: this.cam.x, z: this.cam.z, pitch, yaw };
 
     this.lastCam = cam;
     this.lastPlan = c.plan;
     this.lastZoom = c.zoom;
     this.lastCanvas = c.canvasEl;
+    this.lastEnts = f.ents;
     this.lastSize = c.canvas;
+    // The revivable fallen (#221): their time ticked down, the one under a reviver's pointer lit. The camera is this frame's; the figure anchors and the canvas rect are the last frame's.
+    this.fallenClock.view(f.ents.values(), f.now, f.reviveSide === undefined ? null : this.pickedCyl(f.reviveSide)?.id ?? null, this.fallen);
+    f.fallen = this.fallen;
     // One layout read per frame, whatever the number of pointer reads; a resize shows in the next frame's rect.
     this.lastRect = c.canvasEl.getBoundingClientRect();
     // The drawn aim uses this frame's camera: whatever pointerWorld reads must be stored above this line.
@@ -469,7 +479,7 @@ export class RunView3d implements RunView {
     if (sight.mask) hiddenByPicture([cardsQ, ghostsQ], sight.mask, this.hiddenSeen, this.hidden, fo.models, fo.built);
     // The water (#345): after the figures and the hidden ids, before the effects (they draw its droplets); the drips of the air's last step ring it.
     const ws = this.waterStepIn;
-    ws.dt = dt; ws.now = c.now; ws.figs = fo.figs; ws.sinks = fo.sinks; ws.landed = this.landed; ws.hidden = this.hidden;
+    ws.dt = dt; ws.now = c.now; ws.figs = fo.figs; ws.sinks = fo.sinks; ws.swims = fo.swims; ws.landed = this.landed; ws.hidden = this.hidden;
     ws.puddles = view.stone?.marks.puddles; ws.fp = fp;
     const wo = this.water.step(ws);
     this.landed = null;
@@ -494,6 +504,7 @@ export class RunView3d implements RunView {
     c.timer.lap('plants');
     let lights: ReturnType<typeof selectLights>['list'] = [];
     let casters: ShadowCaster[] = [];
+    const top = viewTop(this.map, fp, cam);
     let lava: Float32Array | null = null;
     let darkvision: { x: number; z: number; reach: number } | null = null;
     let cracks: Crack[] = [];
@@ -506,12 +517,9 @@ export class RunView3d implements RunView {
         ...(this.cove ? this.cove.lights(c.now) : []),
         ...this.fxPass.out.lights,
       ];
-      const sel = selectLights(cands, lightView(fp, cam), focus, c.params.lcap);
+      const sel = selectLights(cands, lightView(fp, cam, top), focus, c.params.lcap);
       lights = sel.list;
-      // The cove's bushes cast only where the viewer sees them (the mask of the last frame), so an unseen plant throws no torch shadow onto seen floor.
-      const mask = this.mask;
-      const cove = this.cove ? (c.params.sight ? this.coveCasters.filter((k) => !hiddenAt(mask, k.x, k.z)) : this.coveCasters) : [];
-      casters = selectCasters(cove.length > 0 ? [...fo.casters, ...cove] : fo.casters, lights, c.params.ccap);
+      casters = selectCasters(fo.casters, lights, c.params.ccap);
       assignSkips(lights, casters);
       if (this.field.version !== this.lavaSeen) {
         this.lavaSeen = this.field.version;
@@ -527,7 +535,7 @@ export class RunView3d implements RunView {
     this.seen = seenOpeners(fo.openers, this.sightFor(f), this.hidden);
     c.timer.lap('sight');
     // The dungeon's sunlight through the ceiling (#307): the Daylight lights the viewer sees now (this frame's mask), as their cracks. A woodland and the work light have none.
-    if (!work && !skyNow) cracks = selectCracks(this.field, fp, c.params.sight ? this.mask : null, CRACK_CAP).map((l) => crackOf(l, sunLook, c.now));
+    if (!work && !skyNow) cracks = cracksOf(this.map, selectCracks(this.field, fp, c.params.sight ? this.mask : null, CRACK_CAP, sunLook, top), sunLook, c.now);
     const air = this.airFrame(f, c, fp, lights, cracks, !!skyNow);
     // The figures that walk past plants (#331): after the air, which collected the movers; `hidden` is final.
     const brush = brushFrame(this.brushTracker, f, this.airMovers, this.hidden, cam);
@@ -553,13 +561,22 @@ export class RunView3d implements RunView {
     c.timer.renderStart();
     this.drawCalls = view.draw(
       {
-        cam: drawCam, warm: this.warm, fx: { tris: this.fxPass.blend, lit: this.fxPass.lit, smoke: this.fxPass.smoke }, field: this.fieldIn(c.now), plan: c.plan, dynamic, lights, ambient, lava, lavaVersion: this.lavaVersion, darkvision, casters, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
-        see: { openers: this.seen, look: seeLook(c.params) }, sight, sun, cracks, shafts: c.params.shafts, air, brush, ...(this.forest ? { trees: this.forest.frame({ wind: c.params.wind, t: c.now }) } : {}), cover: { on: c.params.cover, gh: c.params.gh, wind: c.params.wind, t: c.now }, water: wi, lavaPool: li, wallLights: this.wallLightsIn(c.now),
+        cam: drawCam, ground: this.ground, warm: this.warm, fx: { tris: this.fxPass.blend, lit: this.fxPass.lit, smoke: this.fxPass.smoke }, field: this.fieldIn(c.now), plan: c.plan, dynamic, lights, ambient, lava, lavaVersion: this.lavaVersion, darkvision, casters, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
+        see: { openers: this.seen, look: seeLook(c.params) }, sight, sun, cracks, top, shafts: c.params.shafts, air, brush, ...(this.forest ? { trees: this.forest.frame({ wind: c.params.wind, t: c.now }) } : {}), cover: { on: c.params.cover, gh: c.params.gh, wind: c.params.wind, t: c.now }, water: wi, lavaPool: li, wallLights: this.wallLightsIn(c.now), plantShadows: this.plantShadowsIn(c.params),
       },
       c.timer,
     );
     this.paintOverlay(f, c, drawCam);
     return this.stats(c, view.meshes);
+  }
+
+  /** The cove's plant shadows of this frame (#333): the plants built so far, and the feet the viewer does not see (the mask of the last frame), which cast nothing. Null without a cove. */
+  private plantShadowsIn(p: R3dParams): FrameInput['plantShadows'] {
+    const size = plantShadowOf(p);
+    if (!this.cove || !size) return null;
+    const plants = this.cove.plants();
+    const hidden = p.sight ? plants.filter((b) => hiddenAt(this.mask, b.x, b.z)) : [];
+    return { plants, hidden, ...size };
   }
 
   /** The crystals and wall torches of this frame (reused object): a crystal whose light is off is broken (#380), a torch out (#391); a rebuilt view learns it on its first frame. */
@@ -625,11 +642,13 @@ export class RunView3d implements RunView {
     const i: LayoutIn = {
       ents: f.ents, you: f.you, anchors: this.figures.anchors, heroNames: this.heroNames, useHint: f.useHint, dark: this.hidden, zoom: c.zoom, label: c.labelZoom,
       at: (x, z, y) => toCanvas(cam, c.plan, c.zoom, x, y, z), measure: (t, k) => o.measure(t, k),
-      cones: f.cones, showCones: f.showCones,
+      cones: f.cones, showCones: f.showCones, debug: f.debug, now: f.now, fallen: f.fallen,
     };
     layoutCones(i, items); // first: under the bars and names
+    layoutDebugPaths(i, items);
     layoutBars(i, items);
     layoutHeroTags(i, items);
+    layoutFallen(i, items);
     if (this.tagOf) layoutTags(i, this.tagOf, items);
     layoutUseHint(i, items);
     this.marks.layout(i.at, c.zoom, c.labelZoom, items);
@@ -707,6 +726,30 @@ export class RunView3d implements RunView {
   shotEnded(shot: ShotView, how: 'wall' | 'enemy' | 'gone' | 'landed'): void {
     this.figures.shotEnded(shot, how);
     this.fx.shotEnded(shot, how, this.clockNow);
+  }
+
+  heroWeapons(ent: number, melee: ItemId, ranged: ItemId | null): void {
+    this.figures.heroWeapons(ent, melee, ranged);
+  }
+
+  pointerPick(fallenOfSide?: number): { x: number; y: number; r: number } | null {
+    const hit = this.pickedCyl(fallenOfSide);
+    return hit && { x: hit.x * TILE, y: hit.z * TILE, r: hit.r };
+  }
+
+  /** The cylinder under the pointer: a creature a shot can hit, or (with `fallenOfSide`) a revivable body of that side. */
+  private pickedCyl(fallenOfSide?: number): PickCyl | null {
+    const { lastCam: cam, lastPlan: plan, lastCanvas: canvas, mouse } = this;
+    if (!cam || !plan || !canvas || !mouse) return null;
+    const p = mouse.at(canvas, this.lastSize.w, this.lastSize.h, this.lastRect ?? undefined);
+    if (!p) return null;
+    const cyls: PickCyl[] = [];
+    for (const e of this.lastEnts.values()) {
+      const a = this.figures.anchors.get(e.id);
+      const c = a && (fallenOfSide === undefined ? cylinderOf(e, a) : fallenCylinderOf(e, a, fallenOfSide));
+      if (c) cyls.push(c);
+    }
+    return pickCylinder(cam, plan, this.lastZoom, p.px, p.py, cyls);
   }
 
   pointerWorld(ground = false): { x: number; y: number } | null {

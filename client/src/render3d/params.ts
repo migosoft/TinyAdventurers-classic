@@ -46,6 +46,8 @@ export interface R3dParams {
   bloom: boolean;
   /** The woodland page's brush lane (#331): the knight paces through a bush, with a pinned `t` for the same picture every time. */
   brush: boolean;
+  /** The wall cut (#347): level geometry on the camera's side of the hero lowered to a stub (tiles above the floor, 0..2). */
+  cut: boolean; stub: number; cutEdge: number;
 }
 
 /** The hour the sky pages start at (and the panel's slider shows) when the URL gives none. */
@@ -60,6 +62,7 @@ export const DEFAULTS: R3dParams = {
   sight: true, mistHigh: MIST.high, mistTop: MIST.top, mistDrift: MIST.drift, mistDay: 1,
   hour: null, hourRate: 1, wind: true, clouds: true, leaf: null, plain: false, leafRate: 1, cover: true, gh: 1,
   shafts: true, dust: true, smoke: true, embers: true, haze: true, drips: true, stir: true, draft: true, respawn: 0, refl: true, heat: true, bloom: true, brush: false,
+  cut: SEE_DEFAULTS.cut.on, stub: SEE_DEFAULTS.cut.stub, cutEdge: SEE_DEFAULTS.cut.edge,
 };
 
 /** A value clamped to min..max; a missing or unreadable one gives `dflt`. */
@@ -88,6 +91,12 @@ export function reflects(p: Pick<R3dParams, 'refl' | 'quality'>): boolean {
 /** Whether the bloom runs: the switch, and never on quality Fast (#442). */
 export function blooms(p: Pick<R3dParams, 'bloom' | 'quality'>): boolean {
   return p.bloom && p.quality !== 'fast';
+}
+
+/** The cove's plant shadow tiles (#333): null (off) with the Wall shadows switch off or on quality Fast. Tile size in px and the most tiles per frame. */
+export function plantShadowOf(p: Pick<R3dParams, 'shadows' | 'quality'>): { tile: number; cap: number } | null {
+  if (!p.shadows || p.quality === 'fast') return null;
+  return { tile: p.quality === 'high' ? 256 : 128, cap: 40 }; // first guesses from the RTX 3060 measurement, 2560x1280, cap 40: the demo cove wants 36 tiles (WebGPU High 8.1 ms mean, WebGL2 5.2 ms); tile size barely matters
 }
 
 /** Whether the heat shimmer runs: the switch, and never on quality Fast (#344). */
@@ -163,10 +172,13 @@ export function parseParams(search: string): R3dParams {
     heat: q.get('heat') === '0' ? false : DEFAULTS.heat,
     bloom: q.get('bloom') === '0' ? false : DEFAULTS.bloom,
     brush: q.get('brush') === '1',
+    cut: q.get('cut') === '0' ? false : DEFAULTS.cut,
+    stub: range(num(q.get('stub')), 0, 2, DEFAULTS.stub),
+    cutEdge: range(num(q.get('cutedge')), 0, 1, DEFAULTS.cutEdge),
   };
 }
 
-const OWN_KEYS = new Set(['pitch', 'yaw', 'quality', 'zoom', 'backend', 'shadows', 'orb', 'smooth', 'stats', 'free', 'light', 'dark', 'amb', 'lcap', 'ccap', 'dv', 'see', 'seeR', 'seeKeep', 'seeEdge', 'sight', 'mistHigh', 'mistTop', 'mistDrift', 'mistDay', 'hour', 'hourRate', 'wind', 'clouds', 'leaf', 'plain', 'leafRate', 'cover', 'gh', 'shafts', 'dust', 'smoke', 'embers', 'haze', 'drips', 'stir', 'draft', 'respawn', 'refl', 'heat', 'bloom', 'brush']);
+const OWN_KEYS = new Set(['pitch', 'yaw', 'quality', 'zoom', 'backend', 'shadows', 'orb', 'smooth', 'stats', 'free', 'light', 'dark', 'amb', 'lcap', 'ccap', 'dv', 'see', 'seeR', 'seeKeep', 'seeEdge', 'sight', 'mistHigh', 'mistTop', 'mistDrift', 'mistDay', 'hour', 'hourRate', 'wind', 'clouds', 'leaf', 'plain', 'leafRate', 'cover', 'gh', 'shafts', 'dust', 'smoke', 'embers', 'haze', 'drips', 'stir', 'draft', 'respawn', 'refl', 'heat', 'bloom', 'brush', 'cut', 'stub', 'cutedge']);
 
 /** The search string with this page's keys set or removed and every other key of `current` kept as it is (a key without a value stays without one). */
 export function toSearch(p: R3dParams, current: string): string {
@@ -213,5 +225,8 @@ export function toSearch(p: R3dParams, current: string): string {
   if (p.heat !== DEFAULTS.heat) s += '&heat=0';
   if (p.bloom !== DEFAULTS.bloom) s += '&bloom=0';
   if (p.brush !== DEFAULTS.brush) s += '&brush=1';
+  if (p.cut !== DEFAULTS.cut) s += '&cut=0';
+  if (p.stub !== DEFAULTS.stub) s += `&stub=${p.stub}`;
+  if (p.cutEdge !== DEFAULTS.cutEdge) s += `&cutedge=${p.cutEdge}`;
   return s;
 }

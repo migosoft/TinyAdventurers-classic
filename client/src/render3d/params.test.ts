@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, ZOOM_MAX, blooms, parseParams, reflects, shimmers, toSearch, wrapYaw, type R3dParams } from './params';
+import { DEFAULTS, ZOOM_MAX, blooms, parseParams, plantShadowOf, reflects, shimmers, toSearch, wrapYaw, type R3dParams } from './params';
 
 describe('reflects', () => {
   it('needs the switch and a quality above Fast', () => {
@@ -115,6 +115,7 @@ describe('toSearch', () => {
       sight: false, mistHigh: 4, mistTop: 0.6, mistDrift: 0.5, mistDay: 0.2,
       hour: 18.5, hourRate: 0, wind: false, clouds: false, leaf: 25, plain: true, leafRate: 40, cover: false, gh: 1.5,
       shafts: false, dust: false, smoke: false, embers: false, haze: false, drips: false, stir: false, draft: false, respawn: 3.5, refl: false, heat: false, bloom: false, brush: true,
+      cut: false, stub: 0.5, cutEdge: 0.3,
     };
     expect(parseParams(toSearch(p, '?r3d'))).toEqual(p);
   });
@@ -124,6 +125,19 @@ describe('toSearch', () => {
     expect(parseParams('?r3d=woodland&brush=1').brush).toBe(true);
     expect(toSearch({ ...DEFAULTS, brush: true }, '?r3d=woodland')).toBe('?r3d=woodland&brush=1');
     expect(toSearch(DEFAULTS, '?r3d=woodland&brush=1')).toBe('?r3d=woodland');
+  });
+
+  it('reads the wall cut switch and the stub, clamps the stub, and leaves defaults out of the URL (#347)', () => {
+    expect(parseParams('?r3d').cut).toBe(true);
+    expect(parseParams('?r3d&cut=0').cut).toBe(false);
+    expect(parseParams('?r3d&stub=0.5').stub).toBe(0.5);
+    expect(parseParams('?r3d&stub=9').stub).toBe(2);
+    expect(parseParams('?r3d').cutEdge).toBe(0.1);
+    expect(parseParams('?r3d&cutedge=0.3').cutEdge).toBe(0.3);
+    expect(parseParams('?r3d&cutedge=9').cutEdge).toBe(1);
+    expect(toSearch({ ...DEFAULTS, cutEdge: 0.3 }, '?r3d')).toBe('?r3d&cutedge=0.3');
+    expect(toSearch({ ...DEFAULTS, cut: false, stub: 0.5 }, '?r3d')).toBe('?r3d&cut=0&stub=0.5');
+    expect(toSearch(DEFAULTS, '?r3d&cut=0&stub=0.5')).toBe('?r3d');
   });
 
   it('reads the see-through switch and sliders, clamps them, and leaves defaults out of the URL', () => {
@@ -251,5 +265,14 @@ describe('toSearch', () => {
     expect(parseParams('?r3d&refl=bogus').refl).toBe(true);
     expect(toSearch({ ...DEFAULTS, refl: false }, '?r3d')).toBe('?r3d&refl=0');
     expect(toSearch(DEFAULTS, '?r3d&refl=0')).toBe('?r3d');
+  });
+});
+
+describe('plantShadowOf', () => {
+  it('gives the tile size by quality and nothing on Fast or with the wall shadows off (#333)', () => {
+    expect(plantShadowOf({ shadows: true, quality: 'high' })).toEqual({ tile: 256, cap: 40 });
+    expect(plantShadowOf({ shadows: true, quality: 'balanced' })).toEqual({ tile: 128, cap: 40 });
+    expect(plantShadowOf({ shadows: true, quality: 'fast' })).toBeNull();
+    expect(plantShadowOf({ shadows: false, quality: 'high' })).toBeNull();
   });
 });

@@ -83,6 +83,7 @@ super::enum_list::listed_enum! {
         ED3 = 61,
         ED4 = 62,
         WC1 = 63,
+        PL2 = 64,
     }
 }
 
@@ -185,10 +186,11 @@ pub fn def(id: NodeId) -> NodeDef {
         NodeId::WB4 => nd(NodeId::WB4, ClassId::Wizard, (0, 2), NodeKind::Unlock(AbilityId::Haste), "Haste", "Unlocks Haste (secondary).", 600, &[Requirement::Attr(Attr::Int, 15), Requirement::Attr(Attr::Wil, 14)], &[NodeId::WB5]),
         NodeId::WB5 => nd(NodeId::WB5, ClassId::Wizard, (0, 3), NodeKind::Improve(AbilityId::Haste, AbilityMod::DurationAdd(2.0)), "Lasting Haste", "Haste: +2 s.", 350, &[], &[]),
         NodeId::P0 => nd(NodeId::P0, ClassId::Paladin, (0, 0), NodeKind::Start, "Paladin", "Where the tree starts. Always owned.", 0, &[], &[NodeId::PU2, NodeId::PL1, NodeId::PR1, NodeId::PD2, NodeId::PD3]),
-        NodeId::PU2 => nd(NodeId::PU2, ClassId::Paladin, (0, -1), NodeKind::Improve(AbilityId::HolyLight, AbilityMod::DamageMul(1.25)), "Greater Light", "Holy Light: heal +25 %.", 350, &[], &[NodeId::PU3]),
+        NodeId::PU2 => nd(NodeId::PU2, ClassId::Paladin, (0, -1), NodeKind::Improve(AbilityId::HolyLight, AbilityMod::DamageMul(1.25)), "Greater Light", "Holy Light: heal and holy damage +25 %.", 350, &[], &[NodeId::PU3]),
         NodeId::PU3 => nd(NodeId::PU3, ClassId::Paladin, (0, -2), NodeKind::Unlock(AbilityId::Judgement), "Judgement", "Unlocks Judgement (primary).", 600, &[Requirement::Attr(Attr::Cha, 16)], &[NodeId::PU5]),
-        NodeId::PU5 => NodeDef { magical: true, ..nd(NodeId::PU5, ClassId::Paladin, (0, -3), NodeKind::Keystone(Keystone::Radiant), "Radiant", "Your innate abilities deal +20 % damage to Undead and Demons; you shed light 2 tiles.", 1200, &[Requirement::Attr(Attr::Cha, 17)], &[]) },
-        NodeId::PL1 => nd(NodeId::PL1, ClassId::Paladin, (-1, 0), NodeKind::Unlock(AbilityId::Purify), "Purify", "Unlocks Purify (secondary).", 500, &[Requirement::Attr(Attr::Wil, 14)], &[NodeId::PL3]),
+        NodeId::PU5 => NodeDef { magical: true, ..nd(NodeId::PU5, ClassId::Paladin, (0, -3), NodeKind::Keystone(Keystone::Radiant), "Radiant", "+20 % holy damage; you shed light 2 tiles.", 1200, &[Requirement::Attr(Attr::Cha, 17)], &[]) },
+        NodeId::PL1 => nd(NodeId::PL1, ClassId::Paladin, (-1, 0), NodeKind::Unlock(AbilityId::Purify), "Purify", "Unlocks Purify (secondary).", 500, &[Requirement::Attr(Attr::Wil, 14)], &[NodeId::PL3, NodeId::PL2]),
+        NodeId::PL2 => nd(NodeId::PL2, ClassId::Paladin, (-1, -1), NodeKind::Unlock(AbilityId::Revivification), "Revivification Ritual", "Unlocks the Revivification Ritual (secondary).", 700, &[Requirement::Attr(Attr::Cha, 16)], &[]),
         NodeId::PL3 => nd(NodeId::PL3, ClassId::Paladin, (-2, 0), NodeKind::Resist(DamageType::Magical, 0.2), "Warded", "+20 % magical resistance.", 300, &[], &[NodeId::PL4]),
         NodeId::PL4 => nd(NodeId::PL4, ClassId::Paladin, (-3, 0), NodeKind::Improve(AbilityId::Purify, AbilityMod::DurationAdd(2.0)), "Lasting Ward", "Purify: ward 3 s → 5 s.", 400, &[], &[NodeId::PL5]),
         NodeId::PL5 => nd(NodeId::PL5, ClassId::Paladin, (-4, 0), NodeKind::Keystone(Keystone::Unshaken), "Unshaken", "Sleep resistance 100 %.", 1000, &[Requirement::Attr(Attr::Wil, 16)], &[]),
@@ -309,6 +311,18 @@ mod tests {
     use crate::defs::abilities as ab;
 
     #[test]
+    fn check_buy_names_what_blocks_the_node() {
+        let (w, ok) = (ClassId::Wizard, Attributes::new(10, 10, 10, 18, 10, 10));
+        assert_eq!(check_buy(w, &[], NodeId::PU5, &ok), Err("That node is not in your tree."));
+        assert_eq!(check_buy(w, &[], NodeId::W0, &ok), Err("You already have that node."));
+        assert_eq!(check_buy(w, &[NodeId::WA2], NodeId::WA2, &ok), Err("You already have that node."));
+        assert_eq!(check_buy(w, &[], NodeId::WA3, &ok), Err("Buy a neighbouring node first."));
+        assert_eq!(check_buy(w, &[], NodeId::WA2, &Attributes::new(10, 10, 10, 14, 10, 10)), Err("A requirement of that node is not met."));
+        assert_eq!(check_buy(w, &[], NodeId::WA2, &ok), Ok(()));
+        assert_eq!(check_buy(w, &[NodeId::WA2], NodeId::WA3, &ok), Ok(()));
+    }
+
+    #[test]
     fn only_radiant_is_a_magic_node() {
         for id in NodeId::ALL {
             assert_eq!(def(id).magical, id == NodeId::PU5, "{id:?}");
@@ -317,7 +331,7 @@ mod tests {
 
     #[test]
     fn trees_have_the_spec_sizes_and_totals() {
-        for (c, n, xp) in [(ClassId::Wizard, 17, 9650), (ClassId::Paladin, 13, 7650), (ClassId::Barbarian, 15, 7950), (ClassId::ElvenRanger, 15, 7800)] {
+        for (c, n, xp) in [(ClassId::Wizard, 17, 9650), (ClassId::Paladin, 14, 8350), (ClassId::Barbarian, 15, 7950), (ClassId::ElvenRanger, 15, 7800)] {
             let t = tree(c);
             assert_eq!(t.iter().filter(|d| d.kind != NodeKind::Start).count(), n, "{c:?}");
             assert_eq!(t.iter().map(|d| d.cost).sum::<u32>(), xp, "{c:?}");
@@ -418,6 +432,19 @@ mod tests {
         assert!(check_buy(ClassId::Wizard, &[], NodeId::WC1, &a).is_err(), "needs Light Armor");
         assert_eq!(check_buy(ClassId::Wizard, &[NodeId::WB3], NodeId::WC1, &a), Ok(()));
         assert!(check_buy(ClassId::Wizard, &[NodeId::WB3], NodeId::WC1, &Attributes::new(8, 14, 12, 15, 13, 13)).is_err(), "CHA 14");
+    }
+
+    #[test]
+    fn revive_hangs_off_purify() {
+        let n = def(NodeId::PL2);
+        assert_eq!((n.class, n.pos, n.cost), (ClassId::Paladin, (-1, -1), 700));
+        assert_eq!(n.kind, NodeKind::Unlock(AbilityId::Revivification));
+        assert_eq!(n.req, &[Requirement::Attr(Attr::Cha, 16)]);
+        let a = Attributes::new(15, 8, 13, 10, 12, 16);
+        assert!(check_buy(ClassId::Paladin, &[], NodeId::PL2, &a).is_err(), "needs Purify");
+        assert_eq!(check_buy(ClassId::Paladin, &[NodeId::PL1], NodeId::PL2, &a), Ok(()));
+        assert!(check_buy(ClassId::Paladin, &[NodeId::PL1], NodeId::PL2, &Attributes::new(15, 8, 13, 10, 12, 15)).is_err(), "CHA 16");
+        assert_eq!(neighbours(NodeId::PL2), vec![NodeId::PL1]);
     }
 
     #[test]

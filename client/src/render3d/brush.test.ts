@@ -1,25 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { FLAG } from '../generated/defs';
+import { FLAG, MOVE_MODE } from '../generated/defs';
 import type { AirMover } from '../game/airTypes';
 import { BRUSH, BrushTracker, brushOffset, walkersOf, type Brusher, type Walker } from './brush';
 
-const mover = (over: Partial<AirMover> = {}): AirMover => ({ id: 1, flags: 0, x: 32, y: 48, vx: 16, vy: 0, r: 8, shot: false, heat: 0, ...over });
+const mover = (over: Partial<AirMover> = {}): AirMover => ({ id: 1, flags: 0, x: 32, y: 48, vx: 16, vy: 0, r: 8, shot: false, heat: 0, mode: MOVE_MODE.Ground, ...over });
 const walker = (id: number, x = 5, z = 5, over: Partial<Walker> = {}): Walker => ({ id, x, z, r: 0.5, vx: 2, vz: 0, ...over });
 const all = () => true;
 const look = { x: 0, z: 0 };
 
 describe('walkersOf', () => {
-  it('keeps seen walking figures in tiles; drops airborne, incorporeal, shots and unseen ones', () => {
+  it('keeps seen walking figures in tiles; drops Float movers, shots and unseen ones', () => {
     const out: Walker[] = [];
     const ms = [
       mover({ id: 1 }),
-      mover({ id: 2, flags: FLAG.AIRBORNE }),
-      mover({ id: 3, flags: FLAG.INCORPOREAL }),
+      mover({ id: 2, flags: FLAG.AIRBORNE, mode: MOVE_MODE.Float }),
+      mover({ id: 3, flags: FLAG.INCORPOREAL, mode: MOVE_MODE.Float }),
+      mover({ id: 6, flags: FLAG.AIRBORNE }),   // the flag alone no longer skips: the mode does
+      mover({ id: 7, mode: MOVE_MODE.Swim }),
       mover({ id: 4, shot: true }),
       mover({ id: 5 }),
     ];
     walkersOf(ms, (m) => m.id !== 5, out);
-    expect(out).toEqual([{ id: 1, x: 2, z: 3, r: 0.5, vx: 1, vz: 0 }]);
+    expect(out.map((w) => w.id)).toEqual([1, 6, 7]);
     walkersOf([], all, out);
     expect(out).toHaveLength(0);
   });

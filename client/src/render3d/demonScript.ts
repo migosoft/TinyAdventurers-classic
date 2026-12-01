@@ -2,7 +2,7 @@
 // the seconds into the loop: the anims and flags the server's script sends (`server/src/run/bosses/demon.rs`, `flight.rs`), for the
 // server's times (`CONST.DEMON_*`). `demonDev` is what the page itself does to the demon meanwhile (its way over the floor, a turn).
 
-import { ANIM, CONST, FLAG } from '../generated/defs';
+import { ANIM, CONST, FLAG, MOVE_MODE } from '../generated/defs';
 import type { EntState } from '../game/world';
 import { WING } from './demon/wings';
 
@@ -64,10 +64,11 @@ export function actPeriod(act: DemonAct): number {
 }
 
 const loop = (act: DemonAct, at: number): number => { const period = actPeriod(act); return at - Math.floor(at / period) * period; };
-const send = (anim: number, secs: number, flags = 0): Pick<EntState, 'anim' | 'animMs' | 'flags'> => ({ anim, animMs: secs * 1000, flags });
+/** What a run sends: an airborne demon also moves in mode Float. */
+const send = (anim: number, secs: number, flags = 0): Pick<EntState, 'anim' | 'animMs' | 'flags' | 'mode'> => ({ anim, animMs: secs * 1000, flags, mode: flags & FLAG.AIRBORNE ? MOVE_MODE.Float : MOVE_MODE.Ground });
 
 /** What a run would send for the demon `at` seconds into the act's loop (any `at`: the loop repeats): anim, animMs, flags. */
-export function demonAct(act: DemonAct, at: number): Pick<EntState, 'anim' | 'animMs' | 'flags'> {
+export function demonAct(act: DemonAct, at: number): Pick<EntState, 'anim' | 'animMs' | 'flags' | 'mode'> {
   const s = loop(act, at);
   switch (act) {
     case 'stand': return send(ANIM.Idle, s);

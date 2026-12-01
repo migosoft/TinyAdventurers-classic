@@ -224,6 +224,34 @@ describe('pondField (#360)', () => {
     expect(surfaceAt(view, x + w / 2, z + h / 2)).toBe(WATER_LEVEL);
   });
 
+  /** The largest wet mask on the landing past each end of every deck: the floor tile past its rect, beyond the half tile the deck covers (its end ramp lies here), across its width. */
+  function wetPastEnds(f: ReturnType<typeof pondField>): number {
+    let most = 0;
+    for (const d of f.decks) for (const end of [0, 1]) for (let a = 0; a <= 20; a++) for (let c = 0; c <= 10; c++) {
+      const s = 0.5 + a / 40; // tiles past the rect's end
+      const t = end ? (d.alongX ? d.x1 : d.z1) + s : (d.alongX ? d.x0 : d.z0) - s;
+      const cr = (d.alongX ? d.z0 : d.x0) + (d.alongX ? d.z1 - d.z0 : d.x1 - d.x0) * (c / 10);
+      most = Math.max(most, d.alongX ? f.wetAt(t, cr) : f.wetAt(cr, t));
+    }
+    return most;
+  }
+
+  it('a bridge lands on dry drawn ground: no drawn water past its deck ends (#449)', () => {
+    // the demo levels' bridges (a footbridge and a road bridge)
+    for (const i of [1, 3]) {
+      const { rules, pond } = level(i);
+      expect(wetPastEnds(pondField(rules, pond))).toBeLessThanOrEqual(0.5);
+    }
+    // the worst case: dry end tiles inside the pond's shape, with water around them (a footbridge over (10, 6..8) between the floor tiles (10, 5) and (10, 9))
+    const pond: PondInfo = { ...ROUND, bridges: [{ rect: [10, 6, 1, 3], along_x: false, road: false }] };
+    const rules = tilesOf(pond);
+    for (let z = 5; z <= 9; z++) rules.set(10, z, TILE_ID.Floor); // the server's bridge tiles are floor too
+    const f = pondField(rules, pond);
+    expect(wetPastEnds(f)).toBeLessThanOrEqual(0.5);
+    // the rest of the pond is still drawn: the water tile beside the landing stays wet
+    expect(f.wetAt(11.5, 9.5)).toBeGreaterThan(0.5);
+  });
+
   it('the view map turns only bridge tiles to water', () => {
     const { rules, pond } = level(1);
     const before = Uint8Array.from(rules.tiles);
@@ -255,6 +283,17 @@ describe('pondField (#360)', () => {
     expect(bedAt(m, 10.5, 10.5)).not.toBe(before[0]); // a field changes the bed ...
     setPondField(m, null);
     expect([bedAt(m, 10.5, 10.5), bedAt(m, 6.1, 10.5), walkBedAt(m, 10.5, 10.5), waterMaskAt(m, 6.1, 10.5), surfaceAt(m, 10.5, 10.5)]).toEqual(before); // ... and removing it restores the old path
+  });
+
+  it('the bed of the demo ponds is unchanged by the dungeon pools\' slope (#448)', () => {
+    const rows: string[] = [];
+    for (let i = 0; i < demo.length; i++) {
+      const { rules, pond } = level(i), f = pondField(rules, pond, pondViewMap(rules, pond));
+      let row = '';
+      for (let z = 0; z < rules.h; z += 2) for (let x = 0; x < rules.w; x += 2) row += f.depthAt(x + 0.3, z + 0.7).toFixed(4) + ' ';
+      rows.push(row);
+    }
+    expect(rows).toMatchSnapshot();
   });
 
   it('a pond without blobs or water has an empty field', () => {

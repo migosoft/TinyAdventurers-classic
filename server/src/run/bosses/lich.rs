@@ -18,7 +18,7 @@ use crate::run::ai::{move_toward, path_toward};
 use crate::run::effects::Creature;
 use crate::run::minions;
 use crate::run::Run;
-use rand::Rng;
+use rand::RngExt;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Action {
@@ -139,7 +139,6 @@ impl BossBehaviour for Lich {
             }
             let id = run.spawn_enemy(EnemyType::Disciple, pos, Some(owner));
             let mi = run.monster_idx(id).unwrap();
-            run.monsters[mi].dormant = true;
             run.monsters[mi].anim = Anim::Channel;
         }
     }
@@ -159,6 +158,13 @@ impl BossBehaviour for Lich {
             *left -= cdt;
         }
         let pos = run.monsters[bi].pos;
+        // Wading through deep water, it casts nothing: what it was about to do is dropped, it only moves.
+        let swimming = run.monsters[bi].water_t > 0.0;
+        if swimming {
+            self.action = None;
+            self.gaze = None;
+            self.aim_at = None;
+        }
 
         if let Some((action, t)) = self.action {
             let t = t - dt;
@@ -183,7 +189,7 @@ impl BossBehaviour for Lich {
                     let used = Self::cast(run, bi, id, ahead(run, bi));
                     debug_assert!(used, "the lich's script only picks what its kit has, off cooldown, with room");
                     if id == AbilityId::Nova {
-                        self.hold(id, run.rng.gen_range(0.0..LICH_NOVA_EXTRA_WAIT));
+                        self.hold(id, run.rng.random_range(0.0..LICH_NOVA_EXTRA_WAIT));
                     }
                 }
             }
@@ -197,16 +203,16 @@ impl BossBehaviour for Lich {
         // The head follows the hero; the body turns for a cast that needs it, and while it keeps its distance.
         run.monsters[bi].look_to = Some(pos.angle_to(ppos));
         let raise = kit(run, bi, AbilityId::RaiseDead);
-        if self.ready(run, bi, AbilityId::RaiseDead) && minions::room(run, bi, &raise) > 0 && face_for(run, bi, ppos, AbilityId::RaiseDead) {
+        if !swimming && self.ready(run, bi, AbilityId::RaiseDead) && minions::room(run, bi, &raise) > 0 && face_for(run, bi, ppos, AbilityId::RaiseDead) {
             self.begin(run, bi, AbilityId::RaiseDead, raise.windup);
             set_anim(run, bi, windup_anim(AbilityId::RaiseDead));
-        } else if self.ready(run, bi, AbilityId::Nova) && face_for(run, bi, ppos, AbilityId::Nova) {
+        } else if !swimming && self.ready(run, bi, AbilityId::Nova) && face_for(run, bi, ppos, AbilityId::Nova) {
             // The anim starts with the wind-up; the client fills the telegraph ring over it.
             self.begin(run, bi, AbilityId::Nova, kit(run, bi, AbilityId::Nova).windup);
             set_anim(run, bi, Anim::Slam);
         } else if let Some((s, pi)) = self.ready_spell(run, bi).filter(|&(s, pi)| {
             let at = run.players[pi].pos();
-            face_for(run, bi, at, s)
+            !swimming && face_for(run, bi, at, s)
         }) {
             self.begin(run, bi, s, kit(run, bi, s).windup);
             if s == AbilityId::StoneGaze {
@@ -217,7 +223,7 @@ impl BossBehaviour for Lich {
                 self.aim_at = Some(run.players[pi].id);
                 set_anim(run, bi, windup_anim(s));
             }
-        } else if self.ready(run, bi, AbilityId::GloomBolts) && face_for(run, bi, ppos, AbilityId::GloomBolts) {
+        } else if !swimming && self.ready(run, bi, AbilityId::GloomBolts) && face_for(run, bi, ppos, AbilityId::GloomBolts) {
             self.begin(run, bi, AbilityId::GloomBolts, kit(run, bi, AbilityId::GloomBolts).windup);
             set_anim(run, bi, windup_anim(AbilityId::GloomBolts));
         } else {
@@ -256,6 +262,7 @@ pub(crate) mod tests {
     #[test]
     fn lich_spawns_with_at_least_five_disciples_and_is_immune_until_they_die() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         assert!(living_disciples(&run) >= 5);
         let bi = boss_idx(&run).unwrap();
         let hp = run.monsters[bi].hp;
@@ -272,11 +279,11 @@ pub(crate) mod tests {
     #[test]
     fn the_lich_no_longer_heals_from_disciples() {
         let mut run = test_run(&[ClassId::Wizard], BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         assert!(living_disciples(&run) >= 5);
         let bi = boss_idx(&run).unwrap();
         let hurt = run.monsters[bi].hp - 200.0;
         run.monsters[bi].hp = hurt;
-        run.level.boss_mut().unwrap().awake = true;
         for _ in 0..120 {
             run.step();
         }
@@ -287,8 +294,8 @@ pub(crate) mod tests {
     /// A lich with its heroes (of `classes`) placed at `offs` from it, awake and facing right.
     pub(crate) fn lich_with_classes(classes: &[ClassId], offs: &[Vec2]) -> (Run, usize) {
         let mut run = test_run(classes, BossId::Lich);
+        crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
-        run.monsters[bi].dormant = false;
         run.monsters[bi].aim = 0.0;
         let at = run.monsters[bi].pos;
         for (p, off) in run.players.iter_mut().zip(offs) {

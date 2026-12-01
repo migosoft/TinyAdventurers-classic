@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { TILE_ID } from '../generated/defs';
-import { PLANT_KINDS } from '../game/vegetation';
+import { PLANT_KINDS } from './trees/kinds';
 import { BRUSH_LANE, BRUSH_LANE_PLANTS, brushWalk, DEAD_TREE, KNIGHT_START, LEAF_ROW, ROAD_ROWS, SHAPE_ROW, WILLOW, WOODLAND_H, WOODLAND_STAGE_PLANTS, WOODLAND_W, woodlandStageMap } from './woodlandMap';
 
 describe('the woodland stage map', () => {
   const map = woodlandStageMap();
 
-  it('is 40 x 26 tiles with Void beyond the edge rows', () => {
+  it('is 40 x 26 tiles with Thicket on the edge rows', () => {
     expect([map.w, map.h]).toEqual([40, 26]);
     expect([WOODLAND_W, WOODLAND_H]).toEqual([40, 26]);
     for (let x = 0; x < map.w; x++) {
-      expect(map.get(x, 0)).toBe(TILE_ID.Void);
-      expect(map.get(x, map.h - 1)).toBe(TILE_ID.Void);
+      expect(map.get(x, 0)).toBe(TILE_ID.Thicket);
+      expect(map.get(x, map.h - 1)).toBe(TILE_ID.Thicket);
     }
   });
 

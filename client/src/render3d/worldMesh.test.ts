@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { TILE_ID } from '../generated/defs';
+import { CONST, TILE_ID } from '../generated/defs';
 import { TileMap } from '../sim/map';
 import { MAP_ROWS, parseMap } from './demoMap';
 import { inDipMesh } from './dips/shape';
-import { WALL_H, heightAt } from './heights';
+import { heightAt } from './heights';
 import { CHUNK, KIND, buildChunk as buildWithKit, chunkGrid, chunksOfTile, flatSurface, type Chunk } from './worldMesh';
 import { stoneField } from './stone/field';
 import { noMarks } from './stone/place';
 import { planSheets } from './stone/plan';
+
+/** The wall height every test map is built with (the server's default). */
+const WALL_H = CONST.WALL_TOP / 16;
 
 /** `buildChunk` as the view calls it: the stone kit of the map (all laid, the plan of its layout, no marks). */
 const buildChunk = (m: TileMap, painted: boolean, cx: number, cz: number): Chunk =>
@@ -86,6 +89,17 @@ function checkFaces(rows: string[]) {
   }
   expect(faces.length).toBe(seen);
 }
+
+describe('chunk bounds (#454)', () => {
+  it('a chunk without tall cells reaches 2, the hall\'s chunk 12', () => {
+    const w = CHUNK * 2, tiles = new Uint8Array(w * CHUNK).fill(TILE_ID.Floor), wt = new Uint8Array(w * CHUNK);
+    tiles[0] = TILE_ID.Wall; wt[0] = 32;
+    tiles[CHUNK + 1] = TILE_ID.Wall; wt[CHUNK + 1] = 192;
+    const m = new TileMap(w, CHUNK, tiles, wt);
+    expect(buildChunk(m, false, 0, 0).max[1]).toBe(2);
+    expect(buildChunk(m, false, 1, 0).max[1]).toBe(12);
+  });
+});
 
 describe('buildChunk', () => {
   it('a floor cell is floor at or just below y 0, its tops facing up', () => {
@@ -299,7 +313,7 @@ describe('buildChunk', () => {
     expect(c.max[0]).toBe(20);
     expect(c.min[0]).toBe(16);
     expect(c.max[2]).toBe(5);
-    expect(c.max[1]).toBe(WALL_H);
+    expect(c.max[1]).toBe(0); // no walls: the chunk reaches no higher than the floor
     expect(c.min[1]).toBeLessThan(0); // floors lie at or below 0, a grate's shaft deepest
     for (let i = 0; i < c.world.count; i++) {
       expect(c.world.position[i * 3]).toBeLessThanOrEqual(20);

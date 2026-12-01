@@ -7,7 +7,7 @@
 //!   bytes and readable form for the client's unpack test.
 //! The protocol types themselves are exported by ts-rs (`#[ts(export)]`).
 
-use crate::collision::{step_move, MoveState, Solid};
+use crate::collision::{step_move, MoveState, Solid, WaterBody};
 use crate::defs::abilities::{self as ab, AbilityId};
 use crate::defs::attributes::Attr;
 use crate::defs::classes::{self, PLAYER_RADIUS};
@@ -21,7 +21,7 @@ use crate::fov::{Fov, PLAYER_FOV_RADIUS};
 use crate::protocol::ClassId;
 use crate::run::targets::Side;
 use crate::run::{DT, SNAPSHOT_EVERY, TICK_HZ};
-use rand::{Rng, SeedableRng};
+use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 use serde_json::json;
 use std::path::PathBuf;
@@ -113,7 +113,7 @@ fn export_defs() {
         "LICH_NOVA_WINDUP": lich_ability(AbilityId::Nova).windup,
         "LICH_NOVA_KNOCK": lich_ability(AbilityId::Nova).push,
         "LICH_NOVA_STR": lich_ability(AbilityId::Nova).push_str,
-        "SHALLOW_SPEED": crate::dungeon::SHALLOW_SPEED,
+        "WADE_SPEED": crate::dungeon::WADE_SPEED,
         "LAVA_SPEED": crate::dungeon::LAVA_SPEED,
         "FALL_TIME": crate::dungeon::FALL_TIME,
         "DROWN_TIME": crate::dungeon::DROWN_TIME,
@@ -154,14 +154,18 @@ fn export_defs() {
     });
     consts.as_object_mut().unwrap().extend(lich.as_object().unwrap().clone());
     consts.as_object_mut().unwrap().insert("AMBUSH_WARNING".into(), json!(crate::run::ambush::AMBUSH_WARNING));
-    let shots = json!({ "SHOT_HEIGHT": crate::run::entities::SHOT_HEIGHT, "GRAVITY": crate::run::entities::GRAVITY, "DRAGON_LIFT": crate::run::entities::DRAGON_LIFT });
+    let shots = json!({ "SHOT_HEIGHT": crate::run::entities::SHOT_HEIGHT, "SHOT_MIN_RADIUS": crate::run::entities::SHOT_MIN_RADIUS, "GRAVITY": crate::run::entities::GRAVITY, "DRAGON_LIFT": crate::run::entities::DRAGON_LIFT });
     consts.as_object_mut().unwrap().extend(shots.as_object().unwrap().clone());
+    let water = json!({ "HEAD_UNDER": crate::dungeon::HEAD_UNDER, "BREATH": crate::dungeon::BREATH, "BREATH_PCT": crate::dungeon::BREATH_PCT, "SWIM_SPEED": crate::dungeon::SWIM_SPEED, "UNDER_SPEED": crate::dungeon::UNDER_SPEED });
+    consts.as_object_mut().unwrap().extend(water.as_object().unwrap().clone());
+    consts.as_object_mut().unwrap().insert("WALL_TOP".into(), json!(crate::dungeon::WALL_TOP));
+    consts.as_object_mut().unwrap().insert("HALL_WALL_TOP".into(), json!(crate::dungeon::HALL_WALL_TOP));
     let hero = json!({ "VOLLEY_ARROWS": ab::VOLLEY_ARROWS, "VOLLEY_SPREAD": ab::VOLLEY_SPREAD, "HERO_REACH": classes::HERO_REACH });
     consts.as_object_mut().unwrap().extend(hero.as_object().unwrap().clone());
     let objs = json!({
         "BARREL_RADIUS": crate::defs::objects::BARREL_RADIUS, "CHEST_RADIUS": crate::defs::objects::CHEST_RADIUS, "TORCH_RADIUS": crate::defs::objects::TORCH_RADIUS, "CRYSTAL_RADIUS": crate::defs::objects::CRYSTAL_RADIUS,
         "BARREL_FUSE": crate::defs::objects::BARREL_FUSE,
-        "BARREL_BLAST_R": crate::defs::objects::BARREL_BLAST_R, "USE_REACH": crate::defs::objects::USE_REACH,
+        "BARREL_BLAST_R": crate::defs::objects::BARREL_BLAST_R, "USE_REACH": crate::defs::objects::USE_REACH, "UNDER_DEPTH": crate::defs::objects::UNDER_DEPTH,
     });
     consts.as_object_mut().unwrap().extend(objs.as_object().unwrap().clone());
     // The half size of every solid object kind, by kind id: what blocks the hero's prediction.
@@ -176,7 +180,8 @@ fn export_defs() {
     });
     let side = json!({ "Neutral": Side::Neutral as u8, "Hostile": Side::Hostile as u8, "Friendly": Side::Friendly as u8 });
     let tiles: serde_json::Map<_, _> = Tile::ALL.iter().map(|t| (format!("{t:?}"), json!(*t as u8))).collect();
-    // Shot hitboxes per monster kind (`Monster::shot_dist`): footprint radius and drawn height.
+    let move_modes: serde_json::Map<_, _> = crate::defs::kinds::MoveMode::ALL.iter().map(|m| (format!("{m:?}"), json!(*m as u8))).collect();
+    // Shot hitboxes per monster kind (`Monster::hit_radius`): body radius and drawn height (the hit cylinder).
     let mut hitbox = serde_json::Map::new();
     let monsters = enemies::EnemyType::ALL.iter().map(|&t| (enemies::def(t).kind, enemies::def(t).radius));
     let boss_defs = crate::protocol::BossId::ALL.iter().map(|&b| (bosses::def(b).kind, bosses::def(b).radius));
@@ -200,7 +205,7 @@ fn export_defs() {
         .iter()
         .map(|k| {
             let d = effects::def(*k);
-            ((*k as u8).to_string(), json!({ "positive": d.positive, "prone": d.prone, "no_turn": d.no_turn, "flees": d.flees, "duration": d.duration, "cd_rate": effects::resolve_stat(1.0, effects::Stat::CooldownRate, &[*k]) }))
+            ((*k as u8).to_string(), json!({ "positive": d.positive, "prone": d.prone, "no_turn": d.no_turn, "flees": d.flees, "name": k.name(), "text": k.text(), "duration": d.duration, "cd_rate": effects::resolve_stat(1.0, effects::Stat::CooldownRate, &[*k]) }))
         })
         .collect();
     let effect_look: serde_json::Map<_, _> = effects::EffectLook::ALL.iter().map(|l| (format!("{l:?}"), json!(*l as u8))).collect();
@@ -226,6 +231,8 @@ fn export_defs() {
          export const FLAG = {} as const;\n\n\
          export const SIDE = {} as const;\n\n\
          export const TILE_ID = {} as const;\n\n\
+         export const MOVE_MODE = {} as const;\n\n\
+         export type MoveMode = (typeof MOVE_MODE)[keyof typeof MOVE_MODE];\n\n\
          export const CONST = {} as const;\n\n\
          export const CLASSES = {} as const;\n\n\
          export const ABILITIES = {} as const;\n\n\
@@ -236,7 +243,7 @@ fn export_defs() {
          export const LIGHT_KIND = {} as const;\n\n\
          export const LIGHT: Record<number, {{ radius: number; colour: number; intensity: number; flicker: number }}> = {};\n\n\
          export const EFFECT = {} as const;\n\n\
-         export const EFFECTS: Record<number, {{ positive: boolean; prone: boolean; no_turn: boolean; flees: boolean; duration: number; cd_rate: number }}> = {};\n\n\
+         export const EFFECTS: Record<number, {{ positive: boolean; prone: boolean; no_turn: boolean; flees: boolean; name: string; text: string; duration: number; cd_rate: number }}> = {};\n\n\
          export const EFFECT_LOOK = {} as const;\n\n\
          export const RUNE_LOOK = {} as const;\n\n\
          export const ABILITY_RUNES: Partial<Record<AbilityId, {{ look: number; primary: boolean }}>> = {};\n\n\
@@ -248,6 +255,7 @@ fn export_defs() {
         p(&fl),
         p(&side),
         p(&json!(tiles)),
+        p(&json!(move_modes)),
         p(&consts),
         p(&json!(class_defs)),
         p(&json!(abilities)),
@@ -575,6 +583,7 @@ fn export_fixtures() {
     let solids = fixture_solids();
     let mut rng = ChaCha8Rng::seed_from_u64(99);
     let mut moves = Vec::new();
+    let plain = WaterBody { traits: crate::defs::races::Traits::default(), breath: crate::dungeon::BREATH };
     for case in 0..10 {
         let (tx, ty) = if case < 6 { (3, 3 + case * 2) } else { (12, 3 + (case - 6) * 4) };
         let mut s = MoveState::at(tx as f64 * TILE + 8.0, ty as f64 * TILE + 8.0);
@@ -585,12 +594,12 @@ fn export_fixtures() {
         let (mut mx, mut my) = (1i8, 0i8);
         for step in 0..400 {
             if step % 25 == 0 {
-                mx = rng.gen_range(-1..=1);
-                my = rng.gen_range(-1..=1);
+                mx = rng.random_range(-1..=1);
+                my = rng.random_range(-1..=1);
             }
             let dash = step % 97 == 50;
             if dash {
-                let a: f64 = rng.gen_range(0.0..std::f64::consts::TAU);
+                let a: f64 = rng.random_range(0.0..std::f64::consts::TAU);
                 s.dash_t = 0.18;
                 s.dash_dx = a.cos();
                 s.dash_dy = a.sin();
@@ -598,21 +607,41 @@ fn export_fixtures() {
             // A push (14-44 px, any direction) now and then, carried into terrain and walls.
             let knock = step % 97 == 20;
             if knock {
-                let a: f64 = rng.gen_range(0.0..std::f64::consts::TAU);
-                let v = crate::collision::knock_speed(rng.gen_range(14.0..44.0), DT);
+                let a: f64 = rng.random_range(0.0..std::f64::consts::TAU);
+                let v = crate::collision::knock_speed(rng.random_range(14.0..44.0), DT);
                 s.knock_vx = a.cos() * v;
                 s.knock_vy = a.sin() * v;
             }
             let pushed = [s.knock_vx, s.knock_vy];
-            s = step_move(&map, &s, mx, my, speed, ab::DASH_SPEED, PLAYER_RADIUS, DT, &solids);
+            s = step_move(&map, &s, mx, my, false, speed, ab::DASH_SPEED, PLAYER_RADIUS, DT, &solids, plain);
             inputs.push(json!({
-                "mx": mx, "my": my,
+                "mx": mx, "my": my, "dive": false,
                 "dash": if dash { json!([s.dash_dx, s.dash_dy]) } else { json!(null) },
                 "knock": if knock { json!(pushed) } else { json!(null) },
             }));
-            out.push(json!([s.x, s.y]));
+            out.push(json!([s.x, s.y, s.water_t, s.breath_t, s.diving]));
         }
-        moves.push(json!({ "start": [start.x, start.y], "speed": speed, "inputs": inputs, "out": out }));
+        moves.push(json!({ "start": [start.x, start.y], "speed": speed, "traits": plain.traits, "breath": plain.breath, "inputs": inputs, "out": out }));
+    }
+    // A Ranger walks into the pool, dives once, and stays until the breath runs out and it surfaces; later it dives
+    // again and presses Q a second time to come up (the dive is a toggle).
+    {
+        let ranger = WaterBody { traits: classes::def(ClassId::ElvenRanger).traits, breath: crate::dungeon::BREATH };
+        let (tx, ty) = (13, 6);
+        let mut s = MoveState::at(tx as f64 * TILE + 8.0, ty as f64 * TILE + 8.0);
+        let start = s;
+        let speed = 80.0;
+        let (mut inputs, mut out) = (Vec::new(), Vec::new());
+        for step in 0..400 {
+            let mx: i8 = if step < 30 { 1 } else { 0 };
+            let dive = matches!(step, 25 | 250 | 300);
+            s = step_move(&map, &s, mx, 0, dive, speed, ab::DASH_SPEED, PLAYER_RADIUS, DT, &solids, ranger);
+            inputs.push(json!({ "mx": mx, "my": 0, "dive": dive, "dash": null, "knock": null }));
+            out.push(json!([s.x, s.y, s.water_t, s.breath_t, s.diving]));
+        }
+        let dived = out.iter().filter(|o| o[4] == json!(true)).count();
+        assert!(dived > 100 && out[399][4] == json!(false), "the case dives, runs out of breath and comes up: {dived}");
+        moves.push(json!({ "start": [start.x, start.y], "speed": speed, "traits": ranger.traits, "breath": ranger.breath, "inputs": inputs, "out": out }));
     }
     let mut fov = Fov::new(map.w, map.h);
     let mut fovs = Vec::new();
@@ -699,7 +728,7 @@ fn export_fixtures() {
     }
     // Every tile's rules, so a new or changed tile fails the client's port: sight, light, walking and speed per mover.
     use crate::dungeon::Mover;
-    let movers = [("hero", Mover::Hero), ("enemy", Mover::Enemy), ("demon", Mover::Demon), ("dash", Mover::Dash)];
+    let movers = [("hero", Mover::Hero), ("enemy", Mover::Enemy), ("demon", Mover::Demon), ("dash", Mover::Dash), ("breathless", Mover::Breathless), ("swimmer", Mover::Swimmer)];
     let tile_rules: Vec<serde_json::Value> = Tile::ALL
         .iter()
         .map(|&t| {

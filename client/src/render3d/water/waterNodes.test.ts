@@ -11,7 +11,7 @@ import { FISH_AWAY, FISH_CAP, FISH_STRIDE } from '../pond/fish';
 import { PUDDLE_LEVEL } from '../stone/shape';
 import { CURRENT, DAY, FISH_LOOK, PUDDLE_GATE, STIR, ceilingMaterial, waterMaterial, type WaterMaterial } from './waterNodes';
 
-const lighting = () => makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture());
+const lighting = () => makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture());
 const water = (): WaterMaterial => waterMaterial(lighting(), makeSight(), new Texture(), { w: 4, h: 3 }, viewTowardUniform());
 const both = (): [string, NodeMaterial][] => [['water', water().material], ['ceiling', ceilingMaterial(lighting(), makeSight())]];
 
@@ -87,7 +87,7 @@ describe('the water and ceiling materials', () => {
   });
 
   describe('in daylight (#360)', () => {
-    const sunny = () => makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3 }, new Texture(), { sun: true });
+    const sunny = () => makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: true });
     const build = (l: ReturnType<typeof lighting>, daylight: boolean): WaterMaterial => waterMaterial(l, makeSight(), new Texture(), { w: 4, h: 3 }, viewTowardUniform(), { daylight });
 
     for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
@@ -244,8 +244,8 @@ describe('the water and ceiling materials', () => {
     // first 16 hex digits). A change that is meant to alter the dungeon's water (or its lighting, which is part of the text) records
     // these again; anything else must leave them alone.
     const PINNED: [Builder, string, string][] = [
-      [GLSLNodeBuilder, 'b30050d3472b1d13', 'a275636aa8d970c1'],
-      [WGSLNodeBuilder, 'd6385ed84efdaca4', '28943ee78d54c8bc'],
+      [GLSLNodeBuilder, '2996f967c9341c99', 'a275636aa8d970c1'],
+      [WGSLNodeBuilder, 'da1c45f06bb1e4d9', '28943ee78d54c8bc'],
     ];
     const sha = (s: string): string => createHash('sha256').update(s).digest('hex').slice(0, 16);
     for (const [B, frag, vert] of PINNED) {

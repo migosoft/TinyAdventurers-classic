@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KIND, SIDE } from '../generated/defs';
+import { KIND, SIDE, MOVE_MODE } from '../generated/defs';
 import { TileMap } from '../sim/map';
 import type { EntState } from '../game/world';
 import { Shots, type Shot } from './shots';
@@ -15,7 +15,7 @@ function map(): TileMap {
 const NO_ENTS = new Map<number, EntState>();
 const ctx = (m: TileMap) => ({ map: m, ents: NO_ENTS, rtt: 50, interpDelay: 0.1 });
 
-const server = (id: number, extra: number): EntState => ({ id, kind: KIND.Arrow, x: 30, y: 24, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra, effects: 0, side: 1, entangled: 0 });
+const server = (id: number, extra: number): EntState => ({ id, kind: KIND.Arrow, x: 30, y: 24, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra, effects: 0, side: 1, entangled: 0, mode: MOVE_MODE.Ground });
 
 describe('Shots', () => {
   it('a shot ends at a wall and reports it', () => {

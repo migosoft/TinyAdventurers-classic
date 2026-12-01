@@ -3,9 +3,11 @@
 //! one snapshot encoding, one damage path (`hurt_object`) and one use path.
 
 use super::Run;
+use rand::RngExt;
 use crate::defs::damage::{resolve, Damage, Resistances};
-use crate::defs::kinds::EntityKind;
+use crate::defs::kinds::{EntityKind, MoveMode};
 use crate::defs::lights::{self, LightKind};
+use crate::defs::loot;
 use crate::collision::line_of_sight;
 use crate::defs::classes::PLAYER_RADIUS;
 use crate::defs::abilities::{KNOCK_DECAY, KNOCK_MIN_SPEED};
@@ -173,8 +175,21 @@ fn break_chest(run: &mut Run, oi: usize) {
     o.gone = true;
     let (pos, r) = (o.pos, o.radius);
     run.event(Ev::Boom { x: pos.x as f32, y: pos.y as f32, r: r as f32, k: BOOM_CHEST }, Some(pos));
-    let coins = rand::Rng::gen_range(&mut run.rng, crate::defs::progression::CHEST_COINS);
+    let coins = run.rng.random_range(crate::defs::progression::CHEST_COINS);
     run.give_coins(pos, (coins as f64 * BROKEN_CHEST_SHARE).round() as u32);
+    chest_items(run, loot::CHEST_ITEM_CHANCE);
+}
+
+/// Every living hero rolls on its own for a chest item (#462): it goes into its backpack, and only it sees the notice.
+pub fn chest_items(run: &mut Run, chance: f64) {
+    for pi in 0..run.players.len() {
+        if !run.players[pi].alive || !run.rng.random_bool(chance) {
+            continue;
+        }
+        let item = loot::pick(&mut run.rng);
+        run.give_item(pi, item);
+        run.event_for(pi, Ev::Notice { text: format!("+ {}", crate::defs::items::def(item).name) });
+    }
 }
 
 /// Objects whose footprint an area attack at `at` with reach `r` touches,
@@ -183,8 +198,9 @@ pub fn objects_in(run: &Run, at: Vec2, r: f64, cone: Option<(f64, f64)>) -> Vec<
     run.objects
         .iter()
         .enumerate()
-        .filter(|(_, o)| {
-            if o.gone || o.pos.dist(at) > r + o.radius {
+        .filter(|(i, o)| {
+            // Nothing reaches an object under water from above (#459).
+            if o.gone || o.pos.dist(at) > r + o.radius || run.object_under_water(*i) {
                 return false;
             }
             match cone {
@@ -247,17 +263,20 @@ pub fn use_object(run: &mut Run, pi: usize) {
     if !p.alive || p.sinking.is_some() {
         return;
     }
-    if run.wake_teammate(pi) || super::companion::recruit(run, pi) {
+    if run.wake_teammate(pi) || super::parley::press(run, pi) {
         return;
     }
     let at = run.players[pi].pos();
+    let hero_h = run.creature_height(super::effects::Creature::Player(pi));
     let near = run
         .objects
         .iter()
         .enumerate()
-        .filter(|(_, o)| !o.gone && (matches!(&o.state, ObjState::Barrel(b) if b.sinking.is_none()) || matches!(o.state, ObjState::Torch { .. })))
+        .filter(|(_, o)| {
+            !o.gone && (matches!(&o.state, ObjState::Barrel(b) if b.sinking.is_none()) || matches!(o.state, ObjState::Torch { .. } | ObjState::Chest { opened: None }))
+        })
         .map(|(i, o)| (i, o.pos.dist(at) - o.radius - PLAYER_RADIUS))
-        .filter(|&(_, gap)| gap <= USE_REACH)
+        .filter(|&(i, gap)| in_use_reach(gap, run.object_height(i) - hero_h))
         .min_by(|a, b| a.1.total_cmp(&b.1));
     if let Some((oi, _)) = near {
         match run.objects[oi].state {
@@ -266,9 +285,21 @@ pub fn use_object(run: &mut Run, pi: usize) {
                 push_barrel(run, oi, at, str)
             }
             ObjState::Torch { light, .. } => set_torch(run, oi, !light_on(run, light)),
-            ObjState::Chest { .. } | ObjState::Crystal { .. } => {}
+            ObjState::Chest { .. } => open_chest(run, oi, pi),
+            ObjState::Crystal { .. } => {}
         }
     }
+}
+
+/// Opens a closed chest: coins for every living hero and a notice for the party.
+pub fn open_chest(run: &mut Run, oi: usize, pi: usize) {
+    let pos = run.objects[oi].pos;
+    run.objects[oi].state = ObjState::Chest { opened: Some(run.time) };
+    let coins = run.rng.random_range(crate::defs::progression::CHEST_COINS);
+    run.give_coins(pos, coins);
+    let text = format!("{} found a chest: +{coins} coins", run.players[pi].name);
+    run.event(Ev::Notice { text }, None);
+    chest_items(run, loot::CHEST_ITEM_CHANCE);
 }
 
 /// Slides a barrel straight away from `from`: `BARREL_PUSH` px by a hero of
@@ -378,7 +409,7 @@ pub fn explode_barrel(run: &mut Run, oi: usize) {
     let barrels: Vec<usize> = (0..run.objects.len())
         .filter(|&i| {
             let q = &run.objects[i];
-            i != oi && !q.gone && q.pos.dist(pos) < r + q.radius && line_of_sight(map, pos, q.pos)
+            i != oi && !q.gone && !run.object_under_water(i) && q.pos.dist(pos) < r + q.radius && line_of_sight(map, pos, q.pos)
         })
         .collect();
     for c in foes {
@@ -417,7 +448,7 @@ pub fn snap(run: &Run, o: &WorldObject) -> EntSnap {
         ObjState::Torch { side, .. } | ObjState::Crystal { side, .. } => *side as u32,
         _ => 0,
     };
-    EntSnap(o.id, o.kind as u8, o.pos.x as f32, o.pos.y as f32, 255, anim, 0.0, since, 0, extra, 0, 0, 0, 128)
+    EntSnap(o.id, o.kind as u8, o.pos.x as f32, o.pos.y as f32, 255, anim, 0.0, since, 0, extra, 0, 0, 0, 128, 0, MoveMode::Ground as u8)
 }
 
 impl Run {
@@ -596,6 +627,7 @@ mod tests {
     #[test]
     fn bosses_and_chests_never_move() {
         let mut run = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut run);
         run.objects.retain(|o| o.kind != EntityKind::Barrel);
         let bi = crate::run::bosses::boss_idx(&run).unwrap();
         let at = run.monsters[bi].pos;
@@ -733,6 +765,7 @@ mod tests {
     #[test]
     fn the_blast_hurts_a_boss_but_does_not_push_it() {
         let mut run = test_run(&[ClassId::Paladin], BossId::FireDemon);
+        crate::run::levels::boss::start(&mut run);
         run.objects.retain(|o| o.kind != EntityKind::Barrel);
         let bi = crate::run::bosses::boss_idx(&run).unwrap();
         let at = run.monsters[bi].pos;
@@ -927,6 +960,33 @@ mod tests {
     }
 
     #[test]
+    fn every_living_hero_gets_its_own_chest_item_and_only_it_sees_the_notice() {
+        let mut run = test_run(&[ClassId::Wizard, ClassId::Paladin, ClassId::Barbarian], BossId::Lich);
+        run.players[2].alive = false;
+        let mut rx: Vec<_> = (0..3)
+            .map(|pi| {
+                let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+                run.players[pi].tx = Some(tx);
+                rx
+            })
+            .collect();
+        run.events.clear();
+        chest_items(&mut run, 1.0);
+        for pi in 0..3 {
+            let found = run.players[pi].found.clone();
+            assert_eq!((found.len(), run.players[pi].inventory.iter().filter(|i| found.contains(i)).count()), if pi < 2 { (1, 1) } else { (0, 0) }, "hero {pi}");
+        }
+        super::super::visibility::send_snapshots(&mut run);
+        for pi in 0..3 {
+            let axum::extract::ws::Message::Binary(bytes) = rx[pi].try_recv().unwrap() else { panic!("a snapshot") };
+            let snap: serde_json::Value = rmp_serde::from_slice(&bytes).unwrap();
+            let notices: Vec<String> = snap[5].as_array().unwrap().iter().filter_map(|e| e[1].as_str().filter(|t| t.starts_with("+ ")).map(String::from)).collect();
+            let want: Vec<String> = run.players[pi].found.iter().map(|&i| format!("+ {}", crate::defs::items::def(i).name)).collect();
+            assert_eq!(notices, want, "hero {pi} sees only its own find");
+        }
+    }
+
+    #[test]
     fn poison_does_not_break_a_chest_and_an_opened_chest_takes_no_hits() {
         let mut run = clear_run(BossId::Lich);
         let (_, oi) = chest_at(&mut run, Vec2::new(40.0, 0.0));
@@ -947,8 +1007,9 @@ mod tests {
         let coins = run.players[0].coins;
         run.players[0].mv.x = pos.x;
         run.players[0].mv.y = pos.y;
+        use_object(&mut run, 0);
         run.step();
-        assert_eq!(run.players[0].coins, coins, "touching the remains pays nothing");
+        assert_eq!(run.players[0].coins, coins, "E at the remains pays nothing");
         assert!(run.objects.iter().all(|o| o.id != id), "and it is gone");
     }
 
@@ -985,6 +1046,55 @@ mod tests {
         use_ability(&mut run, crate::defs::abilities::AbilityId::MagicMissile, 0.0);
         step_for(&mut run, 1.0);
         assert!(run.monsters[mi].hp < hp, "it hit the monster behind");
+    }
+
+    /// A closed chest on a deep-water tile, `off` from the hero.
+    fn sunken_chest_at(run: &mut Run, off: Vec2) -> usize {
+        let (_, oi) = chest_at(run, off);
+        let (tx, ty) = Map::tile_of(run.objects[oi].pos);
+        run.layout.map.set(tx, ty, Tile::DeepWater);
+        assert!(run.object_under_water(oi));
+        oi
+    }
+
+    #[test]
+    fn a_shot_flies_over_a_sunken_chest() {
+        let mut run = clear_run(BossId::Lich);
+        let oi = sunken_chest_at(&mut run, Vec2::new(40.0, 0.0));
+        let mi = monster_at(&mut run, Vec2::new(80.0, 0.0));
+        let hp = run.monsters[mi].hp;
+        run.smarts.tier_int[0] = 99;
+        use_ability(&mut run, crate::defs::abilities::AbilityId::MagicMissile, 0.0);
+        step_for(&mut run, 1.0);
+        assert!(run.monsters[mi].hp < hp, "it hit the monster behind");
+        assert!(!run.objects[oi].gone, "the chest is untouched");
+    }
+
+    #[test]
+    fn blasts_and_strikes_leave_a_sunken_chest_whole() {
+        let mut run = clear_run(BossId::Lich);
+        let oi = sunken_chest_at(&mut run, Vec2::new(14.0, 0.0));
+        let pos = run.objects[oi].pos;
+        run.events.clear();
+        hurt_objects_in(&mut run, pos, 30.0, None, Damage::physical(5.0));
+        assert!(!run.objects[oi].gone && chest_booms(&run) == 0, "the blast broke it");
+        use_ability(&mut run, crate::defs::abilities::AbilityId::Strike, 0.0);
+        assert!(!run.objects[oi].gone && chest_booms(&run) == 0, "the strike broke it");
+    }
+
+    #[test]
+    fn a_barrel_blast_and_a_dash_leave_a_sunken_chest_whole() {
+        let mut run = clear_run(BossId::Lich);
+        let oi = sunken_chest_at(&mut run, Vec2::new(0.0, 20.0));
+        let (_, bi) = barrel_at(&mut run, Vec2::new(0.0, 28.0));
+        run.events.clear();
+        explode_barrel(&mut run, bi);
+        assert!(!run.objects[oi].gone && chest_booms(&run) == 0, "the blast broke it");
+        let hero = run.players[0].pos();
+        run.objects[oi].pos = hero;
+        run.layout.map.set(Map::tile_of(hero).0, Map::tile_of(hero).1, Tile::DeepWater);
+        crate::run::abilities::dash_contact(&mut run, crate::run::effects::Creature::Player(0));
+        assert!(!run.objects[oi].gone && chest_booms(&run) == 0, "the dash broke it");
     }
 
     #[test]

@@ -3,7 +3,12 @@ import { CONST, TILE_ID } from '../generated/defs';
 export const TILE = 16;
 
 /** Who is moving. The walking rules (`TileMap.blocks`) differ per mover. Mirrors `Mover` in server/src/dungeon/mod.rs. */
-export type Mover = 'hero' | 'enemy' | 'demon' | 'dash';
+export type Mover = 'hero' | 'enemy' | 'demon' | 'dash' | 'breathless' | 'swimmer';
+
+/** Does this tile start the water clock of a walker? Here only deep water, and not mid-dash. #346's Swim trait plugs in here. Mirrors `drowning_tile`. */
+export function drowningTile(t: number, dashing: boolean): boolean {
+  return !dashing && t === TILE_ID.DeepWater;
+}
 
 /** Which tiles stop a sight line: every opaque tile, or only the hard ones (light passes trunks and thickets). Mirrors `Blocker`. */
 export type Blocker = 'all' | 'hard';
@@ -13,13 +18,35 @@ export function isTerrain(t: number): boolean {
   return t >= TILE_ID.ShallowWater && t <= TILE_ID.Lava;
 }
 
-/** Tile grid shared by prediction, FOV and rendering. Mirrors `Map` in server/src/dungeon/mod.rs. */
+/** The server's wall_top rule: Wall and Void rise to `height` tiles (in sixteenths), every other tile is 0. */
+export function wallTopsOf(tiles: Uint8Array, height: number): Uint8Array {
+  const top = Math.round(height * 16);
+  return Uint8Array.from(tiles, (t) => (t === TILE_ID.Wall || t === TILE_ID.Void ? top : 0));
+}
+
+/** Tile grid shared by prediction, FOV and rendering. Mirrors `Map` in server/src/dungeon/mod.rs. Tiles change only through `set()`: a direct write to `tiles[]` leaves a derived `wallTop` stale. */
 export class TileMap {
+  /** Wall height per cell in sixteenths of a tile, row-major (the server's `wall_top`). */
+  readonly wallTop: Uint8Array;
+  /** Whether `wallTop` follows `set` (a dev or test map built without one); the server's bytes never change: walls are fixed for the run. */
+  private readonly derived: boolean;
+  private top: number | null = null;
+
   constructor(
     public w: number,
     public h: number,
     public tiles: Uint8Array,
-  ) {}
+    wallTop?: Uint8Array,
+  ) {
+    this.derived = wallTop === undefined;
+    this.wallTop = wallTop ?? wallTopsOf(tiles, CONST.WALL_TOP / 16);
+    if (this.wallTop.length !== w * h) throw new Error(`wall_top has ${this.wallTop.length} bytes, want ${w * h}`);
+  }
+
+  /** The tallest wall in sixteenths of a tile. */
+  get maxTop(): number {
+    return (this.top ??= this.wallTop.reduce((a, b) => Math.max(a, b), 0));
+  }
 
   get(x: number, y: number): number {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return TILE_ID.Void;
@@ -27,7 +54,12 @@ export class TileMap {
   }
 
   set(x: number, y: number, v: number): void {
-    if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.tiles[y * this.w + x] = v;
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return;
+    this.tiles[y * this.w + x] = v;
+    if (this.derived) {
+      this.wallTop[y * this.w + x] = v === TILE_ID.Wall || v === TILE_ID.Void ? CONST.WALL_TOP : 0;
+      this.top = null;
+    }
   }
 
   tileAt(px: number, py: number): number {
@@ -62,7 +94,10 @@ export class TileMap {
       case 'dash':
         return false;
       case 'hero':
-        return t === TILE_ID.DeepWater;
+        return false;
+      case 'breathless':
+      case 'swimmer':
+        return t === TILE_ID.Chasm || t === TILE_ID.Lava;
       case 'demon':
         return t === TILE_ID.DeepWater || t === TILE_ID.Chasm;
       case 'enemy':
@@ -70,11 +105,10 @@ export class TileMap {
     }
   }
 
-  /** Walking speed multiplier on this tile (a dash ignores terrain). */
+  /** Walking speed multiplier of the ground itself: lava only (a dash ignores terrain). The water's is `waterSpeed`, by traits. */
   speedFactor(px: number, py: number, mover: Mover): number {
     const t = this.tileAt(px, py);
     if (mover === 'dash') return 1;
-    if (t === TILE_ID.ShallowWater) return CONST.SHALLOW_SPEED;
     if (t === TILE_ID.Lava && mover !== 'demon') return CONST.LAVA_SPEED;
     return 1;
   }

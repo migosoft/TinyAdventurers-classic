@@ -1,6 +1,6 @@
 import { newSmokeBuf, SMOKE, Smoke, type SmokeBuf } from './smoke';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ANIM, EFFECT, KIND } from '../../generated/defs';
+import { ANIM, EFFECT, KIND, MOVE_MODE } from '../../generated/defs';
 import { FIGURES } from '../../game/anim/defs';
 import { TILE, TileMap } from '../../sim/map';
 import { newGlowBuf } from '../cards';
@@ -94,7 +94,7 @@ describe('status marks', () => {
     const plain = newOut(), vines = newOut();
     const f = (look: number): FxFrame => {
       const fr = frameOf(1, [fig(1, KIND.Paladin, bit(EFFECT.Entangled))]);
-      fr.ents = new Map([[1, { id: 1, kind: KIND.Paladin, x: 80, y: 80, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 0, entangled: look }]]);
+      fr.ents = new Map([[1, { id: 1, kind: KIND.Paladin, x: 80, y: 80, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: 0, effects: 0, side: 0, entangled: look, mode: MOVE_MODE.Ground }]]);
       return fr;
     };
     fx.frame(f(0), plain);

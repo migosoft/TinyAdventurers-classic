@@ -1,13 +1,14 @@
 import type { RunStartInfo } from './generated/RunStartInfo';
 import type { ServerMsg } from './generated/ServerMsg';
-import { api, ApiFail } from './api';
+import { api, ApiFail, toLogin } from './api';
 import type { CharacterInfo } from './generated/CharacterInfo';
 import { Net } from './net';
 import { loadAtlas, type Atlas } from './ui/atlas';
 import { showAuth } from './ui/auth';
 import { Create } from './ui/create';
 import { Hub } from './ui/hub/hub';
-import { Hud, esc } from './ui/hud';
+import { Hud } from './ui/hud';
+import { esc } from './ui/text';
 import { Lobby } from './ui/lobby';
 import { logoHeader } from './ui/logo';
 import { Roster } from './ui/roster';
@@ -16,6 +17,13 @@ import { loadFonts } from './fonts';
 import { isR3dDemo, r3dPage } from './r3dFlag';
 import './style.css';
 import './ui/screens.css';
+
+/** Back to the login form when the session has ended (a password change or logout elsewhere); true if it did. */
+async function loggedOut(): Promise<boolean> {
+  if ((await api.me().catch(() => undefined)) !== null) return false; // logged in, or the server cannot be reached
+  toLogin();
+  return true;
+}
 
 function fatal(ui: HTMLElement, msg: string): void {
   ui.innerHTML = `<div class="lobby">${logoHeader}<div class="panel">${esc(msg)}</div></div>`;
@@ -63,7 +71,10 @@ async function main(): Promise<void> {
     })());
   const open = async (c: CharacterInfo) => {
     if (session && !session.net.connected) return location.reload();
-    if (!(await ensureSession())) return fatal(ui, 'Cannot reach the game server. Is it running?');
+    if (!(await ensureSession())) {
+      if (!(await loggedOut())) fatal(ui, 'Cannot reach the game server. Is it running?');
+      return;
+    }
     const s = session!;
     roster.hide();
     create.hide();
@@ -108,6 +119,7 @@ async function startGame(ui: HTMLElement, net: Net, atlas: Atlas, onRoster: () =
     lobby.error(msg);
     hub.error(msg);
     for (const s of outer) s.error(msg);
+    void loggedOut();
   };
 
   await loadFonts();
@@ -134,6 +146,7 @@ async function startGame(ui: HTMLElement, net: Net, atlas: Atlas, onRoster: () =
       backToLobby();
     },
     backToLobby,
+    atlas,
   );
   hudForClose = hud;
   leaveRunOnClose = () => {
@@ -166,6 +179,7 @@ async function startGame(ui: HTMLElement, net: Net, atlas: Atlas, onRoster: () =
         break;
       case 'Error':
         lastError = { msg: m.msg, at: performance.now() };
+        if (gameEl.classList.contains('active')) break; // the run window shows it
         if (hub.visible) hub.error(m.msg);
         else if (outer.some((s) => s.visible)) outer.forEach((s) => s.visible && s.error(m.msg));
         else lobby.error(m.msg, m.refused);
