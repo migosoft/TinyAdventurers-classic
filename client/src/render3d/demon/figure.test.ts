@@ -3,7 +3,7 @@ import { ANIM, CONST, EFFECT, FLAG, KIND } from '../../generated/defs';
 import { builtOf, type BuiltIn } from '../built';
 import type { FigureKit } from '../models/kit';
 import { BONES, buildDemonSkin } from './body';
-import { DEMON, DEMON_DEV, DEMON_FIGURE, ICE_DEMON_FIGURE } from './figure';
+import { DEMON, DEMON_DEV, DEMON_FIGURE, ICE_DEMON_FIGURE, PAINT_OF } from './figure';
 import { SKEL } from './skeleton';
 import { setDemonSkin } from './skinFile';
 import { WING } from './wings';
@@ -112,6 +112,24 @@ describe('the demon figures', () => {
     expect(breath(CONST.DEMON_BREATH_WINDUP + 0.1)).toBe(1);
     expect(DEMON_FIGURE.draw(idle({ anim: ANIM.Breath, animT: 1.2 }), 1 / 60, m).levels[2]).toBeGreaterThan(1.5);
     expect(breath(CONST.DEMON_BREATH_WINDUP + 0.2, 1 << EFFECT.Petrified)).toBe(0);
+  });
+
+  it('hands the paint what it reads: the clock, the throat that opens with the breath and goes out after it; a held demon keeps what it showed', () => {
+    const m = DEMON_FIGURE.newMem(), O = PAINT_OF;
+    const p = DEMON_FIGURE.draw(idle(), 0.5, m).paint!;
+    expect(p.length).toBe(12);
+    expect(p[O.clock]).toBeCloseTo(0.5, 9);
+    expect([p[O.breath], p[O.chargeAt], p[O.charge]]).toEqual([0, 1, 0]);
+    DEMON_FIGURE.draw(idle({ anim: ANIM.Breath, animT: CONST.DEMON_BREATH_WINDUP - 0.1 }), 1 / 60, m);
+    expect(p[O.breath]).toBe(0);
+    expect(p[O.rune]).toBeGreaterThan(0);
+    DEMON_FIGURE.draw(idle({ anim: ANIM.Breath, animT: CONST.DEMON_BREATH_WINDUP + 1 }), 1 / 60, m);
+    expect(p[O.breath]).toBe(1);
+    const held = Array.from(DEMON_FIGURE.draw(idle({ effects: 1 << EFFECT.Frozen }), 0.3, m).paint!);
+    expect(held[O.breath]).toBe(1);
+    DEMON_FIGURE.draw(idle(), 0.3, m);
+    expect(p[O.breath]).toBeCloseTo(0.5, 6);
+    expect(p[O.clock]).toBeGreaterThan(held[O.clock]);
   });
 
   it('rest is the standing figure\'s coarse skin, upright, its crest at the figure\'s height, its feet on the floor', () => {

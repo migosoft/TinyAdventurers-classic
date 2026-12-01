@@ -26,12 +26,12 @@ const LUM = [0.299, 0.587, 0.114] as const;
 /** The brightness the bloom's bright pass measures (three's `luminance`): the spike's glow blooms where this is above 1. */
 const BLOOM_LUM = [0.2126, 0.7152, 0.0722] as const;
 /** The glow, tuned by eye against the spike: `gain` scales every emissive colour; a stone demon's is `stone`. */
-export const GLOW = { gain: 1.0, stone: 0 } as const;
+export const GLOW = { gain: 1.4, stone: 0 } as const;
 /**
  * `albedo`: the light the spike's surfaces stand in, as a factor on the paint's albedo before the film curve (tuned by eye).
  * `thin`: how much of the light behind the webbing comes through it, on the same scale (the spike's three lights are the view's here).
  */
-export const PAINT = { albedo: 0.75, thin: 0.15 } as const;
+export const PAINT = { albedo: 1.0, thin: 0.15 } as const;
 
 /** The lich's uniforms and the pose's; `levels` = [the glow's phase 0..1, the glow's gain, the face's heat, spare] (the lights of the view read them, not the paint). */
 export type DemonUniforms = LichUniforms & { pose: PoseUniforms };
