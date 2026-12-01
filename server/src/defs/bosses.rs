@@ -35,6 +35,11 @@ pub fn def(id: BossId) -> BossDef {
     }
 }
 
+/// The size of the boss's hall in tiles, `(w, h)`. First guess; the dragon's larger hall comes with its size.
+pub fn hall(_id: BossId) -> (i32, i32) {
+    (26, 20)
+}
+
 /// The recovery after each demon attack (s), shared with the client: the animation starts with the ability's
 /// wind-up (from its kit) and the strike frames play out in this short recovery. The abilities' own numbers are the kit's.
 pub const DEMON_CLAW_RECOVER: f64 = 0.3;

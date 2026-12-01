@@ -6,6 +6,7 @@
 
 use super::stone::{self, StoneLayout};
 use super::{ChestSpawn, Dungeon, Map, Rect, Room, RoomKind, Spawn, Tile, TorchSide, TorchSpawn, WallLight};
+use crate::defs::bosses;
 use crate::defs::enemies::EnemyType;
 use crate::math::Vec2;
 use crate::protocol::BossId;
@@ -15,8 +16,9 @@ use rand_chacha::ChaCha8Rng;
 use std::collections::VecDeque;
 
 pub const SIZE: i32 = 140;
-const BOSS_W: i32 = 26;
-const BOSS_H: i32 = 20;
+/// The nymph's cove, whatever the boss's hall.
+const COVE_W: i32 = 26;
+const COVE_H: i32 = 20;
 const START_SIZE: i32 = 8;
 const TARGET_ROOMS: usize = 24;
 
@@ -27,29 +29,34 @@ pub enum Liquid {
     Lava,
 }
 
-/// What a level is made of: its liquid and its stone layout.
+/// What a level is made of: its liquid and its stone layout, the boss hall's size in tiles and the
+/// boss's body width in whole tiles (the chasm gaps in its hall).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
     pub liquid: Liquid,
     pub stone: StoneLayout,
+    pub hall: (i32, i32),
+    pub body: i32,
 }
 
 impl Theme {
     /// The one place that maps a run's boss to a theme: the lich's dungeon is laid stone with
     /// water, the dragon's natural rock with water, the demon's zones of both with lava.
     pub fn for_boss(boss: BossId) -> Theme {
-        match boss {
-            BossId::FireDemon | BossId::IceDemon => Theme { liquid: Liquid::Lava, stone: StoneLayout::Zones },
-            BossId::Dragon => Theme { liquid: Liquid::Water, stone: StoneLayout::Rock },
-            BossId::Lich => Theme { liquid: Liquid::Water, stone: StoneLayout::Laid },
-        }
+        let (liquid, stone) = match boss {
+            BossId::FireDemon | BossId::IceDemon => (Liquid::Lava, StoneLayout::Zones),
+            BossId::Dragon => (Liquid::Water, StoneLayout::Rock),
+            BossId::Lich => (Liquid::Water, StoneLayout::Laid),
+        };
+        let body = (2.0 * bosses::def(boss).radius / 16.0).ceil() as i32;
+        Theme { liquid, stone, hall: bosses::hall(boss), body }
     }
 
     /// Fixtures for the generator's tests: laid stone with water or lava.
     #[cfg(test)]
-    pub const WATER: Theme = Theme { liquid: Liquid::Water, stone: StoneLayout::Laid };
+    pub const WATER: Theme = Theme { liquid: Liquid::Water, stone: StoneLayout::Laid, hall: (26, 20), body: 2 };
     #[cfg(test)]
-    pub const LAVA: Theme = Theme { liquid: Liquid::Lava, stone: StoneLayout::Laid };
+    pub const LAVA: Theme = Theme { liquid: Liquid::Lava, stone: StoneLayout::Laid, hall: (26, 20), body: 2 };
 }
 
 /// Mixed into the seed for the haunts' own random stream.
@@ -110,7 +117,8 @@ fn try_generate(rng: &mut ChaCha8Rng, theme: Theme) -> Option<Dungeon> {
     let mut map = Map::new(SIZE, SIZE);
     let mut rooms: Vec<Room> = Vec::new();
 
-    let boss = Rect { x: SIZE / 2 - BOSS_W / 2, y: 3, w: BOSS_W, h: BOSS_H };
+    let (hall_w, hall_h) = theme.hall;
+    let boss = Rect { x: SIZE / 2 - hall_w / 2, y: 3, w: hall_w, h: hall_h };
     let start = Rect { x: SIZE / 2 - START_SIZE / 2, y: SIZE - START_SIZE - 4, w: START_SIZE, h: START_SIZE };
     rooms.push(Room { rect: start, kind: RoomKind::Start });
 
@@ -122,7 +130,7 @@ fn try_generate(rng: &mut ChaCha8Rng, theme: Theme) -> Option<Dungeon> {
     let mut cove_rng = rng.clone();
     cove_rng.set_stream(14);
     let cove_rect = (0..100).find_map(|_| {
-        let r = Rect { x: cove_rng.random_range(3..SIZE - BOSS_W - 3), y: cove_rng.random_range(min_y..SIZE - BOSS_H - 3), w: BOSS_W, h: BOSS_H };
+        let r = Rect { x: cove_rng.random_range(3..SIZE - COVE_W - 3), y: cove_rng.random_range(min_y..SIZE - COVE_H - 3), w: COVE_W, h: COVE_H };
         (!start.intersects(&r, 3)).then_some(r)
     })?;
     rooms.push(Room { rect: cove_rect, kind: RoomKind::Cove });
@@ -262,10 +270,10 @@ fn try_generate(rng: &mut ChaCha8Rng, theme: Theme) -> Option<Dungeon> {
     // Chasms in the boss hall (stream 9), so knockback matters in the boss fight.
     let mut hall_rng = rng.clone();
     hall_rng.set_stream(9);
-    place_boss_chasms(&mut hall_rng, &mut map, &boss);
+    place_boss_chasms(&mut hall_rng, &mut map, &boss, theme.body);
     // The demon's hall also gets a lava pool (it walks through lava unharmed and at full speed).
     if theme.liquid == Liquid::Lava {
-        place_boss_lava(&mut hall_rng, &mut map, &boss);
+        place_boss_lava(&mut hall_rng, &mut map, &boss, theme.body);
     }
     // One ogre per run (stream 10), after the terrain so it stands on a Floor tile with safe ground around it.
     let mut ogre_rng = rng.clone();
@@ -277,7 +285,7 @@ fn try_generate(rng: &mut ChaCha8Rng, theme: Theme) -> Option<Dungeon> {
     // Barrels (stream 11), last, so they avoid every spawn, chest and the terrain.
     let mut barrel_rng = rng.clone();
     barrel_rng.set_stream(11);
-    let barrels = place_barrels(&mut barrel_rng, &map, &rooms, &spawns, &chests);
+    let barrels = place_barrels(&mut barrel_rng, &map, &rooms, &spawns, &chests, theme.body);
 
     let mut dungeon = Dungeon {
         map,
@@ -571,16 +579,20 @@ fn place_terrain(rng: &mut ChaCha8Rng, map: &mut Map, rooms: &[Room], theme: The
 
 /// Chasms in the boss hall: one or two strips along the walls and one or two
 /// pits. They keep clear of the entrance and the boss's start, leave gaps of
-/// at least three tiles around pits (the dragon is wider than two tiles), and
-/// are undone if they cut any of the hall's floor off from the entrance.
-fn place_boss_chasms(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect) {
-    let keep_clear = |x: i32, y: i32| hall_keep_clear(r, x, y);
+/// at least the boss's body (3 at least) around pits and one less beside strips,
+/// and are undone if they cut any of the hall's floor off from the entrance.
+fn place_boss_chasms(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect, body: i32) {
+    put_boss_chasms(rng, map, r, 3.max(body), 2.max(body - 1), clear_square(body));
+}
+
+fn put_boss_chasms(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect, pit_gap: i32, strip_gap: i32, clear: i32) {
+    let keep_clear = |x: i32, y: i32| hall_keep_clear(r, clear, x, y);
     let connected = |map: &Map| hall_connected(map, r);
     let strips = rng.random_range(1..=2);
     let pits = rng.random_range(1..=2);
     for k in 0..strips + pits {
         let pit = k >= strips;
-        let gap = if pit { 3 } else { 2 };
+        let gap = if pit { pit_gap } else { strip_gap };
         for _ in 0..12 {
             let cells = if pit { hall_pit(rng, r) } else { wall_strip(rng, r) };
             let fits = cells.iter().all(|&(x, y)| {
@@ -602,11 +614,16 @@ fn place_boss_chasms(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect) {
     }
 }
 
+/// Half the width of the square round the boss's start that terrain stays off.
+fn clear_square(body: i32) -> i32 {
+    3.max(body / 2 + 1)
+}
+
 /// Boss hall tiles terrain stays off: the boss's start and the entrance
 /// (canonical orientation: the entrance is at the bottom).
-fn hall_keep_clear(r: &Rect, x: i32, y: i32) -> bool {
+fn hall_keep_clear(r: &Rect, clear: i32, x: i32, y: i32) -> bool {
     let (cx, cy) = r.center();
-    (x - cx).abs() <= 3 && (y - cy).abs() <= 3 || (x - cx).abs() <= 4 && y >= r.y + r.h - 5
+    (x - cx).abs() <= clear && (y - cy).abs() <= clear || (x - cx).abs() <= 4 && y >= r.y + r.h - 5
 }
 
 /// Every safe tile of the hall can still be reached from the entrance.
@@ -618,11 +635,11 @@ fn hall_connected(map: &Map, r: &Rect) -> bool {
 /// A lava pool in the demon's hall (an oval like the rooms' pools), clear of
 /// the boss's start, the entrance and the chasms (a tile of floor between), and
 /// undone if it cuts any of the hall's floor off from the entrance.
-fn place_boss_lava(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect) {
+fn place_boss_lava(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect, body: i32) {
     for _ in 0..100 {
         let Some(cells) = pool(rng, r, Liquid::Lava) else { return };
         let fits = cells.iter().all(|&(x, y, _)| {
-            map.get(x, y) == Tile::Floor as u8 && !hall_keep_clear(r, x, y) && (-1..=1).all(|dy| (-1..=1).all(|dx| map.get(x + dx, y + dy) != Tile::Chasm as u8))
+            map.get(x, y) == Tile::Floor as u8 && !hall_keep_clear(r, clear_square(body), x, y) && (-1..=1).all(|dy| (-1..=1).all(|dx| map.get(x + dx, y + dy) != Tile::Chasm as u8))
         });
         if !fits {
             continue;
@@ -1002,7 +1019,7 @@ fn rotate(d: &mut Dungeon) {
 /// chests and enemy spawns; the boss hall gets three to five single ones
 /// away from its entrance, the boss's start and its chasms and lava. A group
 /// that would cut any floor off from the start is not placed.
-fn place_barrels(rng: &mut ChaCha8Rng, map: &Map, rooms: &[Room], spawns: &[Spawn], chests: &[ChestSpawn]) -> Vec<Vec2> {
+fn place_barrels(rng: &mut ChaCha8Rng, map: &Map, rooms: &[Room], spawns: &[Spawn], chests: &[ChestSpawn], body: i32) -> Vec<Vec2> {
     let start = rooms[0].rect.center();
     let taken: Vec<(i32, i32)> = spawns.iter().map(|s| Map::tile_of(s.pos)).chain(chests.iter().map(|c| Map::tile_of(c.pos))).collect();
     let near = |list: &[(i32, i32)], x: i32, y: i32| list.iter().any(|&(tx, ty)| (tx - x).abs() <= 1 && (ty - y).abs() <= 1);
@@ -1053,7 +1070,7 @@ fn place_barrels(rng: &mut ChaCha8Rng, map: &Map, rooms: &[Room], spawns: &[Spaw
                 let place = |x: i32, y: i32, walled: &mut Map, out: &mut Vec<(i32, i32)>| -> bool {
                     // Three tiles of plain floor all round, so a wide boss can always walk past.
                     let open = (-3..=3).all(|dy| (-3..=3).all(|dx| map.get(x + dx, y + dy) == Tile::Floor as u8));
-                    if !open || hall_keep_clear(r, x, y) || out.iter().any(|&(bx, by)| (bx - x).abs() <= 3 && (by - y).abs() <= 3) {
+                    if !open || hall_keep_clear(r, clear_square(body), x, y) || out.iter().any(|&(bx, by)| (bx - x).abs() <= 3 && (by - y).abs() <= 3) {
                         return false;
                     }
                     try_place(&[(x, y)], walled, out)
@@ -1086,6 +1103,7 @@ fn place_barrels(rng: &mut ChaCha8Rng, map: &Map, rooms: &[Room], spawns: &[Spaw
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::defs::bosses;
     use crate::dungeon::is_terrain;
 
     #[test]
@@ -1394,7 +1412,7 @@ mod tests {
         }
         let rooms = [Room { rect: start, kind: RoomKind::Start }, Room { rect: hall, kind: RoomKind::Boss }];
         for seed in 0..30 {
-            let out = place_barrels(&mut ChaCha8Rng::seed_from_u64(seed), &map, &rooms, &[], &[]);
+            let out = place_barrels(&mut ChaCha8Rng::seed_from_u64(seed), &map, &rooms, &[], &[], 2);
             assert_eq!(out.len(), 3, "seed {seed}");
         }
     }
@@ -1612,8 +1630,98 @@ mod tests {
 
     #[test]
     fn for_boss_sets_liquid_and_stone() {
-        assert_eq!(Theme::for_boss(BossId::Lich), Theme { liquid: Liquid::Water, stone: StoneLayout::Laid });
-        assert_eq!(Theme::for_boss(BossId::Dragon), Theme { liquid: Liquid::Water, stone: StoneLayout::Rock });
-        assert_eq!(Theme::for_boss(BossId::FireDemon), Theme { liquid: Liquid::Lava, stone: StoneLayout::Zones });
+        assert_eq!(Theme::for_boss(BossId::Lich), Theme { liquid: Liquid::Water, stone: StoneLayout::Laid, hall: (26, 20), body: 1 });
+        assert_eq!(Theme::for_boss(BossId::Dragon), Theme { liquid: Liquid::Water, stone: StoneLayout::Rock, hall: (26, 20), body: 3 });
+        assert_eq!(Theme::for_boss(BossId::FireDemon), Theme { liquid: Liquid::Lava, stone: StoneLayout::Zones, hall: (26, 20), body: 2 });
+    }
+
+    /// The dungeon after its quarter turn: a room's size either way round.
+    fn size_is(r: &Rect, (w, h): (i32, i32)) -> bool {
+        (r.w, r.h) == (w, h) || (r.h, r.w) == (w, h)
+    }
+
+    #[test]
+    fn the_cove_keeps_its_size_whatever_the_boss() {
+        for boss in BossId::ALL {
+            for seed in 0..10 {
+                let d = generate(seed, Theme::for_boss(boss));
+                let c = d.rooms.iter().find(|r| r.kind == RoomKind::Cove).unwrap().rect;
+                assert!(size_is(&c, (COVE_W, COVE_H)) && (COVE_W, COVE_H) == (26, 20), "{boss:?} seed {seed}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_hall_is_as_large_as_its_boss_asks() {
+        for boss in BossId::ALL {
+            let d = generate(7, Theme::for_boss(boss));
+            assert!(size_is(d.boss_hall(), bosses::hall(boss)), "{boss:?}");
+        }
+    }
+
+    /// A walled hall of plain floor at `r`, for the chasm tests.
+    fn plain_hall(r: &Rect) -> Map {
+        let mut map = Map::new(140, 140);
+        for y in r.y..r.y + r.h {
+            for x in r.x..r.x + r.w {
+                map.set(x, y, Tile::Floor);
+            }
+        }
+        map
+    }
+
+    #[test]
+    fn chasm_gaps_are_at_least_the_body() {
+        let r = Rect { x: 50, y: 3, w: 38, h: 28 };
+        let body = 6;
+        let mut with_chasm = 0;
+        for seed in 0..40u64 {
+            let mut map = plain_hall(&r);
+            place_boss_chasms(&mut ChaCha8Rng::seed_from_u64(seed), &mut map, &r, body);
+            let cells: Vec<(i32, i32)> = (r.y..r.y + r.h).flat_map(|y| (r.x..r.x + r.w).map(move |x| (x, y))).filter(|&(x, y)| map.get(x, y) == Tile::Chasm as u8).collect();
+            with_chasm += !cells.is_empty() as i32;
+            // Group the chasm cells (touching, 8 ways); a group is a pit (at most 3 across) or a strip.
+            let mut group = vec![usize::MAX; cells.len()];
+            let mut n = 0;
+            for i in 0..cells.len() {
+                if group[i] != usize::MAX { continue; }
+                let mut stack = vec![i];
+                group[i] = n;
+                while let Some(a) = stack.pop() {
+                    for b in 0..cells.len() {
+                        if group[b] == usize::MAX && (cells[a].0 - cells[b].0).abs() <= 1 && (cells[a].1 - cells[b].1).abs() <= 1 {
+                            group[b] = n;
+                            stack.push(b);
+                        }
+                    }
+                }
+                n += 1;
+            }
+            for g in 0..n {
+                let mine: Vec<_> = (0..cells.len()).filter(|&i| group[i] == g).map(|i| cells[i]).collect();
+                let (w, h) = (mine.iter().map(|c| c.0).max().unwrap() - mine.iter().map(|c| c.0).min().unwrap() + 1, mine.iter().map(|c| c.1).max().unwrap() - mine.iter().map(|c| c.1).min().unwrap() + 1);
+                let pit = w <= 3 && h <= 3;
+                let gap = if pit { body } else { body - 1 };
+                for i in (0..cells.len()).filter(|&i| group[i] != g) {
+                    assert!(mine.iter().all(|m| (m.0 - cells[i].0).abs().max((m.1 - cells[i].1).abs()) > gap), "seed {seed}: groups closer than {gap}");
+                }
+            }
+            assert!(hall_connected(&map, &r), "seed {seed}: floor cut off");
+        }
+        assert!(with_chasm >= 20, "{with_chasm} of 40 halls have a chasm");
+    }
+
+    #[test]
+    fn a_small_boss_gets_todays_hall() {
+        let r = Rect { x: 57, y: 3, w: 26, h: 20 };
+        for (body, strip_gap) in [(2, 2), (1, 2)] {
+            for seed in 0..20u64 {
+                let (mut a, mut b) = (plain_hall(&r), plain_hall(&r));
+                place_boss_chasms(&mut ChaCha8Rng::seed_from_u64(seed), &mut a, &r, body);
+                // The reference: the fixed gaps of the function before this change (3 round a pit, 2 beside a strip, a 3-tile centre).
+                put_boss_chasms(&mut ChaCha8Rng::seed_from_u64(seed), &mut b, &r, 3, strip_gap, 3);
+                assert_eq!(a.tiles, b.tiles, "body {body} seed {seed}");
+            }
+        }
     }
 }
