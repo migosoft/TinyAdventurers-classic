@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ANIM, CONST, FLAG, HITBOX, KIND } from '../../generated/defs';
 import type { BuiltIn } from '../built';
 import { onBone } from '../skin/bones';
-import { B, BONES, NECK_N, restPoints } from './body';
+import { B, BONES, BONE_DEFS, NECK_N, buildDragonSkin, hardOf, restPoints } from './body';
 import { LOOKS, type DragonKind } from './look';
 import { DRAGON_FLIGHT, dragonPose, dragonTimes, newDragonMem, type DragonPose } from './pose';
 import { dragonBones, placeDragon } from './skeleton';
@@ -159,24 +159,39 @@ describe('the dragon\'s flight', () => {
     expect(d.pose.fly, kind).toBeCloseTo(1, 3);
   }));
 
-  it('the wings stay clear of the neck and the spines over a whole beat (at least 0.2 units)', () => each((kind) => {
+  it('the wings stay clear of the neck and the spines over a whole beat (at least 0.2 units)', { timeout: 60_000 }, () => each((kind) => {
     const d = sim(kind);
     d.hover();
-    // the skin stands about `NECK` units off the neck's line and `BACK` off the back's (its spines' tips)
-    const NECK = 0.45, BACK = 0.75;
-    let neck = Infinity, back = Infinity, what = '';
+    // The real shapes of the kind. The neck's thickness about each of its stretches: the furthest a point of the (coarse) skin that
+    // hangs mostly on that stretch's bone stands off it, at rest. The spines: every thorn of `hardOf`, root to tip, carried by its bone.
+    const skin = buildDragonSkin(LOOKS[kind], 0.09).body, rest = d.set.at, joint = (b: number): V3 => [rest[b * 3], rest[b * 3 + 1], rest[b * 3 + 2]];
+    const neckBones = [...Array.from({ length: NECK_N }, (_, i) => B[`neck${i}`]), B.skull], thick = new Array<number>(NECK_N).fill(0);
+    for (let v = 0; v < skin.position.length / 3; v++) {
+      let most = 0;
+      for (let j = 1; j < 4; j++) if (skin.skinWeight[v * 4 + j] > skin.skinWeight[v * 4 + most]) most = j;
+      const i = neckBones.indexOf(skin.skinIndex[v * 4 + most]);
+      if (i < 0 || i >= NECK_N) continue;
+      thick[i] = Math.max(thick[i], toStretch([skin.position[v * 3], skin.position[v * 3 + 1], skin.position[v * 3 + 2]], joint(neckBones[i]), joint(neckBones[i + 1])));
+    }
+    const thorns = hardOf(LOOKS[kind]).filter((h) => h.kind === 'thorn');
+    expect(thorns.length, kind).toBeGreaterThan(10);
+    for (const t of thick) { expect(t, kind).toBeGreaterThan(0.15); expect(t, kind).toBeLessThan(1.2); }
+    /** A point of the rest shape as its bone carries it now, in the bones' frame (x left, z ahead), at its height in the world. */
+    const q: V3 = [0, 0, 0], carried = (bone: number, p: readonly number[]): V3 => { onBone(d.out, bone, p as V3, q); return [-q[2], q[1] + d.pose.lift, q[0]]; };
+    let neck = Infinity, spines = Infinity, what = '', where = '';
     const look = (): void => {
-      const line: V3[] = [];
-      for (let i = 0; i < NECK_N; i++) line.push(d.at(B[`neck${i}`]));
-      line.push(d.at(B.skull));
-      const spine: V3[] = [d.at(B.tail3), d.at(B.tail1), d.at(B.hips), d.at(B.trunk1), d.at(B.shoulders)];
+      const line = neckBones.map((b) => d.at(b)), segs = thorns.map((h): [V3, V3, number] => [carried(B[h.bone], h.root), carried(B[h.bone], h.tip), Math.max(h.rad[0][0], h.rad[0][1])]);
       for (const side of ['L', 'R']) {
-        const pts: [string, V3][] = [['elbow', d.at(B['wing2' + side])], ['wrist', d.at(B['wf0a' + side])]];
-        for (let i = 0; i < 4; i++) { pts.push([`knuckle${i}`, d.at(B[`wf${i}b${side}`])], [`tip${i}`, d.tip(i, side)]); }
+        const wrist = d.at(B['wf0a' + side]), pts: [string, V3][] = [['elbow', d.at(B['wing2' + side])], ['wrist', wrist]];
+        // along every finger: the wrist's half, the knuckle, the outer half, the tip
+        for (let i = 0; i < 4; i++) {
+          const k = d.at(B[`wf${i}b${side}`]), tip = d.tip(i, side), mid = (a: V3, b: V3, u: number): V3 => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+          pts.push([`finger${i} inner`, mid(wrist, k, 0.5)], [`knuckle${i}`, k], [`finger${i} third`, mid(k, tip, 0.33)], [`finger${i} outer`, mid(k, tip, 0.67)], [`tip${i}`, tip]);
+        }
         for (const [n, p] of pts) {
-          for (let i = 0; i + 1 < line.length; i++) { const v = toStretch(p, line[i], line[i + 1]) - NECK; if (v < neck) { neck = v; what = `${n}${side} neck`; } }
-          // (the elbow rides on the withers: it is the wing's root)
-          if (n !== 'elbow') for (let i = 0; i + 1 < spine.length; i++) back = Math.min(back, toStretch(p, spine[i], spine[i + 1]) - BACK);
+          for (let i = 0; i < NECK_N; i++) { const v = toStretch(p, line[i], line[i + 1]) - thick[i]; if (v < neck) { neck = v; what = `${n}${side} at neck${i}`; } }
+          // (the elbow rides on the withers between the spines: it is the wing's root)
+          if (n !== 'elbow') for (let s = 0; s < segs.length; s++) { const v = toStretch(p, segs[s][0], segs[s][1]) - segs[s][2]; if (v < spines) { spines = v; where = `${n}${side} at ${thorns[s].name} on ${thorns[s].bone}`; } }
         }
       }
     };
@@ -184,8 +199,12 @@ describe('the dragon\'s flight', () => {
     // also while it breathes and while it flies ahead and turns
     d.play(ANIM.Breath, 1.6, UP, UP, 60, look);
     d.run(1.5, 60, () => { d.inp.x += 2 * FRAME; d.inp.aim += 1.5 * FRAME; look(); });
+    // (the frames agree: a spine's root is carried to its own bone's joint, no further off than the body is thick)
+    for (const h of thorns) { const r = carried(B[h.bone], h.root), j = d.at(B[h.bone]); expect(Math.hypot(r[0] - j[0], r[1] - j[1], r[2] - j[2]), `${kind} ${h.name} on ${h.bone}`).toBeLessThan(1.6); }
+    // Measured: the neck's skin 1.27 (red), 0.99 (white), 1.29 (gold) units, nearest the elbow at the neck's root; a spine 0.96, 1.03,
+    // 0.92 units, nearest a finger's tip at a spine of the hanging tail.
     expect(neck, `${kind} ${what}`).toBeGreaterThan(0.2);
-    expect(back, kind).toBeGreaterThan(0.2);
+    expect(spines, `${kind} ${where}`).toBeGreaterThan(0.2);
   }));
 
   it('landing: the feet touch within one frame of DRAGON_LAND, the hips\' lowest point comes after it, then a second dip of less than half the first', () => each((kind) => {
@@ -237,6 +256,70 @@ describe('the dragon\'s flight', () => {
     expect(d.at(B.tail6)[1], kind).toBeLessThan(0.6);
   }));
 
+  it('a landing called off over a hole climbs back to the hover without a jump', () => each((kind) => {
+    // (the server: a landing that ends over a hole does not touch down; the phase goes back to the air, AIRBORNE stays, the next anim is Move)
+    const d = sim(kind), T = CONST.DRAGON_LAND;
+    d.hover();
+    let last = d.at(B.hips)[1], most = 0, low = Infinity, feet = Infinity;
+    const note = (): void => { const h = d.at(B.hips)[1]; most = Math.max(most, Math.abs(h - last)); low = Math.min(low, h); feet = Math.min(feet, d.feet()); last = h; };
+    d.play(ANIM.Land, T, UP, UP, 60, note);
+    const down = d.at(B.hips)[1], lift = d.pose.lift;
+    expect(lift, kind).toBeLessThan(0.05);
+    d.inp.anim = ANIM.Move;
+    d.step(FRAME); note();
+    // the next frame goes on from there: the lift and the hips have moved by a frame's worth, no more
+    expect(Math.abs(d.pose.lift - lift), kind).toBeLessThan(0.02);
+    expect(Math.abs(d.at(B.hips)[1] - down), kind).toBeLessThan(0.03);
+    d.run(4, 60, note);
+    // (the landing's own descent is the fastest the hips move: about 0.07 units a frame)
+    expect(most, kind).toBeLessThan(0.09);
+    expect(low, kind).toBeGreaterThan(down - 0.1);
+    expect(feet, kind).toBeGreaterThan(-0.02);
+    expect(d.pose.lift, kind).toBeCloseTo(LIFT[kind], 3); expect(d.pose.fly, kind).toBe(1);
+    expect(d.feet(), kind).toBeGreaterThan(1.5);
+  }));
+
+  it('no snap in the flight: body bones turn at most 15 degrees a frame and the hips\' height steps by at most a landing\'s, from take-off through hover and landing and through a landing called off', () => each((kind) => {
+    const leg = BONE_DEFS.map(([n]) => /^(blade|upperF|lowerF|wrist|footF|toesF|thigh|shin|ankle|footH|toesH)[LR]$/.test(n));
+    for (const fps of [60, 30]) {
+      const d = sim(kind), prev = Float64Array.from(d.set.wr);
+      let bone = 0, name = '', quick = 0, quickName = '', legs = 0, step = 0, last = d.at(B.hips)[1], t = 0;
+      const note = (): void => {
+        t += 1 / fps;
+        for (let b = 0; b < BONES; b++) {
+          let tr = 0;
+          for (let a = 0; a < 9; a++) tr += d.set.wr[b * 9 + a] * prev[b * 9 + a];
+          // (the ribs scale the trunk's bones: their turn is read from the third column alone)
+          const c = /^trunk/.test(BONE_DEFS[b][0]) ? d.set.wr[b * 9 + 6] * prev[b * 9 + 6] + d.set.wr[b * 9 + 7] * prev[b * 9 + 7] + d.set.wr[b * 9 + 8] * prev[b * 9 + 8] : (tr - 1) / 2;
+          // degrees a 60th of a second
+          const deg = (Math.acos(Math.max(-1, Math.min(1, c))) / DEG) * (fps / 60);
+          // (the take-off's anim is the one quick part: the wings are thrown open in its first third and beat down hard in the rest)
+          if (leg[b]) legs = Math.max(legs, deg);
+          else if (d.inp.anim === ANIM.TakeOff) { if (deg > quick) { quick = deg; quickName = `${BONE_DEFS[b][0]} at ${t.toFixed(2)} s`; } }
+          else if (deg > bone) { bone = deg; name = `${BONE_DEFS[b][0]} at ${t.toFixed(2)} s`; }
+        }
+        prev.set(d.set.wr);
+        const h = d.at(B.hips)[1];
+        step = Math.max(step, (Math.abs(h - last) * fps) / 60); last = h;
+      };
+      d.run(0.5, fps, note);
+      d.play(ANIM.TakeOff, CONST.DRAGON_TAKEOFF, 0, UP, fps, note);
+      d.run(3.5, fps, note);
+      d.play(ANIM.Land, CONST.DRAGON_LAND, UP, 0, fps, note);
+      d.run(3, fps, note);
+      d.play(ANIM.TakeOff, CONST.DRAGON_TAKEOFF, 0, UP, fps, note);
+      d.run(2.5, fps, note);
+      d.play(ANIM.Land, CONST.DRAGON_LAND, UP, UP, fps, note);
+      d.inp.anim = ANIM.Move;
+      d.run(3.5, fps, note);
+      // (15 degrees a frame at 60 fps; at 30 fps the same speed)
+      expect(bone, `${kind} ${fps}: ${name}`).toBeLessThan(15);
+      expect(quick, `${kind} ${fps} take-off: ${quickName}`).toBeLessThan(30);
+      expect(legs, `${kind} ${fps}`).toBeLessThan(30);
+      expect(step, `${kind} ${fps}`).toBeLessThan(0.09);
+    }
+  }));
+
   it('first seen in the air: the hover, no take-off replayed', () => each((kind) => {
     const fresh = (anim: number, animT: number, flags: number): ReturnType<typeof sim> => { const d = sim(kind, false); d.mem.started = false; d.inp.anim = anim; d.inp.animT = animT; d.inp.flags = flags; d.step(0); return d; };
     const d = fresh(ANIM.Idle, 0, UP);
@@ -271,8 +354,7 @@ describe('the dragon\'s flight', () => {
       if (t < W || t > W + dragonTimes(kind).channel - 0.05) return;
       const m = d.mouth(), c = d.chest();
       // (the matrices' model frame: x is ahead, z to the right)
-      // (the head is still on its way down at the blow: about level with the chest then, below it 0.15 s on)
-      expect(m[0], `${kind} at ${t}`).toBeGreaterThan(c[0] + 1); expect(m[1], `${kind} at ${t}`).toBeLessThan(c[1] + (t < W + 0.15 ? 0.5 : 0.1));
+      expect(m[0], `${kind} at ${t}`).toBeGreaterThan(c[0] + 1); expect(m[1], `${kind} at ${t}`).toBeLessThan(c[1]);
       expect(Math.abs(Math.atan2(m[2], m[0])) / DEG, `${kind} at ${t}`).toBeLessThan(5);
       expect(Math.abs(d.mem.face - d.inp.aim) / DEG, kind).toBeLessThan(5);
       expect(d.pose.jaw, kind).toBeGreaterThan(0.9); expect(d.pose.glow[2], kind).toBeGreaterThan(0.9);

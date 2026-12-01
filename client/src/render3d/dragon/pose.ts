@@ -129,7 +129,9 @@ export interface DragonMem {
    * cycles and `beat0` its value when the take-off began, `landT` s since it touched the floor (large: long ago), `landX`, `landV`
    * the body's height above its stance and its speed at the touch; `sl`, `sr`: the wings' springs (what the wings do on the ground).
    */
-  mode: number; climb: number; beat: number; beat0: number; landT: number; landX: number; landV: number; /** How far the landing had come at the touch, 0..1. */ landR: number; /** How far the wings are the beat's, and how far held for the landing (eased). */ ww: number; hold: number; sl: WingState; sr: WingState;
+  mode: number; climb: number; beat: number; beat0: number; landT: number; landX: number; landV: number; /** How far the landing had come at the touch, 0..1. */ landR: number; /** How far the wings are the beat's, and how far held for the landing (eased). */ ww: number; hold: number;
+  /** `took`: the climb began with a take-off (its crouch belongs to it). A landing called off: `backT` s since (large: none), `backR` how far the landing had come, `backH` the hips' height above where the climb puts them (NaN: to be taken). */
+  took: boolean; backT: number; backR: number; backH: number; sl: WingState; sr: WingState;
   pose: DragonPose;
 }
 
@@ -153,7 +155,7 @@ export function newDragonMem(kind: DragonKind, perTile: number): DragonMem {
     anim: ANIM.Idle, animAt: 0,
     act: 0, actT: 0, actW: 0, on: false, cut: false, old: 0, oldT: 0, oldW: 0, oldSide: 1, side: 1,
     hurtT: -1, hurtA: 0, hurtL: 0, lastHurt: false, dead: -1,
-    mode: 0, climb: 99, beat: 0, beat0: 0, landT: 99, landX: 0, landV: 0, landR: 0, ww: 0, hold: 0, sl: newWing(), sr: newWing(), pose: restPose(kind),
+    mode: 0, climb: 99, beat: 0, beat0: 0, landT: 99, landX: 0, landV: 0, landR: 0, ww: 0, hold: 0, took: true, backT: 99, backR: 0, backH: 0, sl: newWing(), sr: newWing(), pose: restPose(kind),
   };
 }
 
@@ -399,6 +401,7 @@ const LIFT: Record<DragonKind, number> = { red: HITBOX[KIND.RedDragon].lift * PE
  *   while it breathes (down at the floor ahead), `trail` units the feet are left behind per unit/s flown.
  * - `lean`: rad of pitch per unit/s flown ahead, of roll per unit/s to the side and per rad/s turned, at most `most`.
  * - `splay`: units the feet slide out (fore, hind) under a body half a unit below its stance (the crouch, the landing's give).
+ * - `back`: s over which a landing that was called off (the server found a hole under it and flies on) eases back into the hover's stance.
  * - `land`: `reach` units the legs stretch down for the floor; `fall` the descent's power (it starts slowly and arrives at speed);
  *   the wings held: `hold` how much of the held place against the beat's, `raise`, `sweep`, `twist`, `fold` of arm, hand and tips;
  *   `level` the share of the server's time from which the body levels out; `stiff` 1/s the legs take the fall up at, `deep` units
@@ -412,7 +415,7 @@ export const DRAGON_FLIGHT = {
   bob: { size: 0.34, low: 0.13, late: 0.1, pitch: 0.05, legs: 0.14, tail: 0.1, neck: 0.12, swing: 1.3, nod: 0.1, wag: 0.06 },
   hang: { pitch: -0.14, fore: [0.35, -0.3, 0.6], hind: [0.55, 0.25, 0.9], tail: 0.18, reach: 0.15, stoop: 0.15, nose: 0.25, aim: [0.55, 0.45], trail: 0.12 },
   lean: { pitch: 0.07, roll: 0.05, turn: 0.05, most: 0.25 },
-  splay: [0.4, 0.28],
+  splay: [0.4, 0.28], back: 0.7,
   land: {
     reach: 0.35, fall: 1.5, hold: 0.8, raise: [0.5, 0.62, 0.7], sweep: [0.2, 0.34, 0.44], twist: [0.2, 0.3, 0.36], fold: [0.05, 0.12, 0.16], level: 0.35,
     stiff: 10, deep: 0.36, deepAt: 0.24, up: 1.0, again: 0.35, againAt: 1.3, wide: 0.2, whip: 0.5, foldIn: 1.4, tail: 0.12,
@@ -428,6 +431,8 @@ const FL = DRAGON_FLIGHT;
  * `hold` how far they are held for the landing, `tau` s since the touch (-1: none), `deep` the stroke's reach.
  */
 const FS = { mode: 0, h: 0, lift: 0, bob: 0, late: 0, air: 0, reach: 0, drop: 0, pitch: 0, wing: 0, hold: 0, tau: -1, deep: 1 };
+/** The `t` at which `S(0, 1, t)` is `r` (0..1). */
+const unS = (r: number): number => 0.5 - Math.sin(Math.asin(1 - 2 * clamp(r, 0, 1)) / 3);
 /** The beat's rise and fall at `phase`: -1 at its lowest, 1 at its highest. */
 function bobAt(phase: number): number {
   const r = BEAT.down + FL.bob.late - FL.bob.low, u = frac(phase - FL.bob.low);
@@ -448,15 +453,20 @@ function flight(s: BuiltIn, at: number, dt: number, m: DragonMem, jump: boolean,
     m.landT = jump ? 99 : was !== MODE.ground ? 0 : Math.min(99, m.landT + dt);
     // the beat runs on while the wings are folded away, then out to the top of a stroke (quickly: nothing shows it): the next take-off starts there
     if (!jump && (m.landT < LD.foldIn || m.ww > 0)) m.beat += BEAT.rate * dt; else if (jump) m.beat = 0; else m.beat = Math.min(Math.ceil(m.beat - 1e-9), m.beat + 3 * BEAT.rate * dt);
-    m.climb = 99;
+    m.climb = 99; m.backT = 99;
   } else {
     if (mode === MODE.takeoff) {
       if (was !== MODE.takeoff || jump) m.beat0 = jump ? 0 : frac(m.beat);
       // the one hard stroke: from the top when the legs push to the bottom at the server's time
       m.climb = Math.min(at, T); m.beat = m.beat0 + (BEAT.down * Math.max(0, m.climb - G)) / (T - G);
-      labour = 1;
+      labour = 1; m.took = true; m.backT = 99;
+    } else if (mode === MODE.air && was === MODE.land && !jump) {
+      // a landing called off (the server found a hole under it and flies on): it climbs back from the height it had come down to
+      m.climb = G + FL.takeoff.climb * unS(m.pose.lift / H); m.took = false; m.backT = 0; m.backR = m.landR; m.backH = NaN;
+      labour = 1; m.beat += BEAT.rate * LB.pace * dt;
     } else {
-      // (first seen in the air: the hover; in the air with no take-off seen: it rises from where it is)
+      // (first seen in the air: the hover; in the air with no take-off seen: it rises from where it is, with no crouch)
+      if (jump) { m.took = true; m.backT = 99; } else if (was === MODE.ground) { m.took = false; m.backT = 99; } else m.backT = Math.min(99, m.backT + dt);
       m.climb = jump ? 99 : was === MODE.ground ? G : Math.min(99, m.climb + dt);
       labour = 1 - S(LB.until[0], LB.until[1], m.climb);
       if (jump) m.beat = 0; else m.beat += BEAT.rate * (1 - (1 - LB.pace) * labour) * dt;
@@ -488,17 +498,21 @@ function flight(s: BuiltIn, at: number, dt: number, m: DragonMem, jump: boolean,
     FS.drop = FL.takeoff.push + (LD.reach - FL.takeoff.push) * FS.reach;
     m.landV = ((LD.reach - from) * LD.fall) / TL;
   } else {
-    const crouch = c >= 99 ? 0 : S(0, 0.85 * G, c) * (1 - S(G, G + 0.22, c));
+    // (`back`: what is left of a landing that was called off: the legs' reach, the levelled body and the lifted tail ease away)
+    const crouch = c >= 99 || !m.took ? 0 : S(0, 0.85 * G, c) * (1 - S(G, G + 0.22, c)), back = m.backT < FL.back ? m.backR * (1 - S(0, FL.back, m.backT)) : 0;
     bobW = c >= 99 ? 1 : S(G, T, c);
     FS.lift = H * risen; FS.h = FS.lift - FL.takeoff.crouch * crouch;
-    FS.air = c >= 99 ? 1 : S(G + 0.05, T + 0.4, c); FS.wing = clamp(c / G, 0, 1);
-    FS.drop = FL.takeoff.push * (c >= 99 ? 1 : S(G - 0.05, G + 0.25, c));
+    FS.air = c >= 99 || m.backT < 99 ? 1 : S(G + 0.05, T + 0.4, c); FS.wing = clamp(c / G, 0, 1);
+    FS.reach = back; level = back; tailUp = LD.tail * back;
+    FS.drop = FL.takeoff.push * (c >= 99 ? 1 : S(G - 0.05, G + 0.25, c)) * (1 - back) + LD.reach * back;
     K.pitch += FL.takeoff.nose * crouch; K.coil += 0.3 * crouch; K.lift -= 0.1 * crouch;
     // (no landing seen: it comes down from where it is, at no speed)
     m.landV = 0;
   }
   FS.bob = bobW * size * bobAt(m.beat); FS.late = bobW * size * bobAt(m.beat - FL.bob.legs);
   FS.h += FS.bob;
+  // (a landing called off: the hips go on from the height they had, and what is between eases away)
+  if (m.backT < FL.back) { if (Number.isNaN(m.backH)) m.backH = m.landX - FS.h; FS.h += m.backH * (1 - S(0, FL.back, m.backT)); }
   // what the touch starts from: the height and how far the landing had come
   if (mode !== MODE.ground) { m.landX = FS.h; m.landR = FS.reach; }
   // the wings' share of the beat and their hold never jump: they go where the moment asks no faster than wings open and fold
@@ -515,9 +529,9 @@ function flight(s: BuiltIn, at: number, dt: number, m: DragonMem, jump: boolean,
   K.roll += a * (1 - level) * clamp(-side * FL.lean.roll - m.faceV * FL.lean.turn, -most, most);
   // the neck hangs forward and looks down, and nods after the body; the tail hangs and swings after it
   // (how far each is behind the body in the beat's rise and fall: about -1.5..1.5)
-  const neck = bobW * (bobAt(m.beat - FL.bob.neck) - bobAt(m.beat)) * FL.bob.nod, tail = bobW * (bobAt(m.beat - FL.bob.tail) - bobAt(m.beat)) * FL.bob.wag;
-  // (breathing in the air the neck is the breath's own, aimed down at the floor ahead)
+  // (breathing in the air the neck is the breath's own, aimed down at the floor ahead and held there: it does not nod)
   const breath = clamp(K.ahead, 0, 1), calm = 1 - breath;
+  const neck = calm * bobW * (bobAt(m.beat - FL.bob.neck) - bobAt(m.beat)) * FL.bob.nod, tail = bobW * (bobAt(m.beat - FL.bob.tail) - bobAt(m.beat)) * FL.bob.wag;
   K.reach += a * (FL.hang.reach * calm + FL.hang.aim[0] * breath) + neck; K.stoop += a * FL.hang.stoop * calm; K.head += a * (FL.hang.nose * calm + FL.hang.aim[1] * breath) - 0.8 * neck;
   // (`K.lift` + bends the tail's root down and its outer part up: a hanging tail)
   K.lift += a * (1 - FS.reach) * FL.hang.tail - tailUp + tail;
