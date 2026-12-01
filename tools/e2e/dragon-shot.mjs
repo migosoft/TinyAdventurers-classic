@@ -2,7 +2,8 @@
 // four sides, the circles, and a lost device (the built layer's drawn count before and after equal, for each kind). Every page is pinned
 // (`&at=<s>` into the act's loop, which pins `&t=3`), so a shot is the same picture every time. Fails on a console error, a "3D model <key>: ..." /
 // "built figure <key>: ..." / "skin ..." warning, a shader warning, a device-lost warning (but in the `lose` run) and a page whose
-// `window.__r3d.built` stays below the expected count.// Usage: node dragon-shot.mjs [baseUrl] [outDir] [mode]     mode: webgl (default) or webgpu
+// `window.__r3d.built` stays below the expected count.
+// Usage: node dragon-shot.mjs [baseUrl] [outDir] [mode]     mode: webgl (default) or webgpu
 // Env: BROWSER (the executable), GPU=1 (a visible window on the real GPU, gpu.mjs), HEADED=1, READBACK=1 is always on (saves
 //      <name>-readback.png), R3D_W / R3D_H (1280x768), ONLY=<regex> (only shots whose name matches), HIDE=0 (keep the panel on),
 //      ZOOM (default 3), KIND=red|white|gold|all (default all: every shot is taken for each kind, named <kind>-<shot>; `three` is taken once).

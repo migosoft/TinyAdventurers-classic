@@ -7,7 +7,7 @@
 // The paint's colours are as the view shows them: the albedo goes to the light as it is. A glow is added after the light and its
 // shoulder, as it is, so a glow above 1 blooms (the view's bloom, off at quality Fast).
 import { DoubleSide, MeshBasicNodeMaterial, Matrix4, Vector4 } from 'three/webgpu';
-import { Fn, attribute, cameraWorldMatrix, dot, faceDirection, float, max, normalize, select, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraWorldMatrix, dot, faceDirection, float, max, normalize, select, uniform, uniformArray, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import type { Lighting } from '../lightNodes';
 import type { Sight } from '../sightNodes';
 import { FIGURE_SHADE, keepOf, type FigureShared } from '../models/nodes';
@@ -63,12 +63,13 @@ export function dragonMaterials(o: { lighting: Lighting; sight: Sight; shared: F
       const back: N = s.thin ? max(lighting.lightAt(p.P, Nn.negate(), 0, opts).rgb, 0).toVar('dragonBack') : null;
       // as the models: the tint multiplies the albedo, a stone albedo is its luminance and untinted
       // a metal skin's sheen (gold's; the others' paint hands none): colour the light falls on, so it is dark in the dark
-      const shown: N = s.sheen ? sheened(s.albedo, s.sheen, Nn, cameraWorldMatrix.mul(vec4(0, 0, -1, 0)).xyz, pal).toVar('dragonSheen') : s.albedo;
+      // (the camera's forward way is the same for every pixel: worked out per vertex)
+      const shown: N = s.sheen ? sheened(s.albedo, s.sheen, Nn, varying(cameraWorldMatrix.mul(vec4(0, 0, -1, 0)).xyz), pal).toVar('dragonSheen') : s.albedo;
       const finished: N = lighting.finish(select(isStone, vec3(dot(s.albedo, vec3(...LUM))), shown.mul(tint.xyz)), lit);
       const glow: N = select(isStone, float(GLOW.stone), float(GLOW.gain)).toVar('dragonGlow');
-      // the kind's own light on its paint (the white dragon's cold; 0 for the others), whatever the room's light is
-      const cold: N = s.albedo.mul(vec3(...pal.cold)).toVar('dragonCold');
-      const lights: N = (back ? s.emit.add(lighting.shoulder(s.thin.mul(back).mul(THIN))) : s.emit).add(cold);
+      // the kind's own light on its paint (the white dragon's cold; the others have none), whatever the room's light is
+      const through: N = back ? s.emit.add(lighting.shoulder(s.thin.mul(back).mul(THIN))) : s.emit;
+      const lights: N = pal.cold.some((c) => c !== 0) ? through.add(s.albedo.mul(vec3(...pal.cold)).toVar('dragonCold')) : through;
       const colour: N = finished.add(lights.mul(glow));
       // one invalid pixel (a NaN) is smeared by the bloom into a big black box: never let one out (a NaN compares false)
       const safe: N = select(dot(colour, colour).lessThan(1e8), colour, vec3(0)).toVar('dragonSafe');

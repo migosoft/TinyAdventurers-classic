@@ -250,15 +250,19 @@ describe('the dragon materials', () => {
 
       it('the white dragon\'s cold light is part of the glow: every part has it, a stone dragon none', () => {
         const o = make('white');
-        PARTS.forEach((k) => {
+        PARTS.forEach((k, i) => {
           const f = fragment(B, o[k], { compare: true, geometry: geometryOf(skin[k]) });
           expect(f, k).toMatch(/dragonCold/);
+          expect(built[i].f, `red ${k}`).not.toMatch(/dragonCold/);
           // it stands in the one sum the glow's factor multiplies (0 for stone)
           expect(f.split('\n').filter((l) => /\* vec3(<f32>)?\( dragonGlow \)/.test(l)).length, k).toBe(1);
           const sum = f.split('\n').find((l) => /\* vec3(<f32>)?\( dragonGlow \)/.test(l))!;
           expect(sum, k).toMatch(/dragonCold/);
         });
         o.dispose();
+        const g = make('gold');
+        for (const k of PARTS) expect(fragment(B, g[k], { compare: true, geometry: geometryOf(skin[k]) }), `gold ${k}`).not.toMatch(/dragonCold/);
+        g.dispose();
       });
 
       it('gold\'s sheen is part of the colour the light falls on, never of the glow; red and white have no such code', () => {
@@ -270,6 +274,9 @@ describe('the dragon materials', () => {
           expect(f.split('\n').find((l) => /\* vec3(<f32>)?\( dragonGlow \)/.test(l))!, k).not.toMatch(/dragonSheen/);
           // it reads the camera's direction, and no derivative or texture of its own in a branch
           expect(readsInBranches(f).filter((l) => DERIVATIVE.test(l)), k).toEqual([]);
+          // the camera's forward way is worked out in the vertex stage, not per pixel
+          expect(f, k).not.toMatch(/cameraWorldMatrix \*/);
+          expect(vertex(B, o[k], { compare: true, geometry: geometryOf(skin[k]) }), k).toMatch(/cameraWorldMatrix \*/);
           expect(built[i].f, `red ${k}`).not.toMatch(/dragonSheen/);
         });
         o.dispose();
