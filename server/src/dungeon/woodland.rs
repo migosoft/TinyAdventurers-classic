@@ -793,7 +793,25 @@ fn place_river(map: &mut Map, plan: &RiverPlan, shape: RiverLine, by: i32, road0
     if !(rect.y..rect.y + rect.h).all(|y| (rect.x..rect.x + rect.w).all(|x| map.get(x, y) == Tile::Road as u8)) {
         return None;
     }
-    let river = River { shape, seed: plan.seed, ford: None, ends, bridge: Bridge { rect, along_x: true, road: true, kind: BridgeKind::Stone, gaps: vec![] } };
+    // the parapets: the rows above and below the deck over the water are Barrier, but for the broken parts (1 to 3
+    // gaps of 1 or 2 tiles over the channel, a gap that would touch another is dropped)
+    let centre = shape.line[by as usize].round() as i32;
+    let mut gaps: Vec<(i32, i32)> = vec![];
+    for &(below, off, len) in &plan.gaps {
+        let y = by + if below { 2 } else { -2 };
+        let xs = centre - 1 + off..centre - 1 + off + len;
+        if !xs.clone().any(|x| gaps.iter().any(|g| g.1 == y && (g.0 - x).abs() <= 1)) {
+            gaps.extend(xs.map(|x| (x, y)));
+        }
+    }
+    for y in [by - 2, by + 2] {
+        for x in rect.x + 1..rect.x + rect.w - 1 {
+            if !gaps.contains(&(x, y)) {
+                map.set(x, y, Tile::Barrier);
+            }
+        }
+    }
+    let river = River { shape, seed: plan.seed, ford: None, ends, bridge: Bridge { rect, along_x: true, road: true, kind: BridgeKind::Stone, gaps } };
     all_reached(map, road0).then_some((river, beyond))
 }
 
@@ -1948,7 +1966,7 @@ mod tests {
             let Some(r) = &w.river else { return };
             let deck = r.bridge.rect;
             for y in r.ends.0 + 1..r.ends.1 {
-                let wet = (0..WOODLAND_W).any(|x| river_tile(r, x, y) && (is_water(l, x, y) || l.map.get(x, y) == Tile::Road as u8));
+                let wet = (0..WOODLAND_W).any(|x| river_tile(r, x, y) && (is_water(l, x, y) || [Tile::Road as u8, Tile::Barrier as u8].contains(&l.map.get(x, y))));
                 assert!(wet, "seed {seed}: no river water in row {y}");
             }
             // the bridge is the only way over: without its deck the far bank is not reached
@@ -1991,6 +2009,70 @@ mod tests {
             for y in 0..r.shape.line.len() - 1 {
                 assert!((r.shape.line[y + 1] - r.shape.line[y]).abs() <= 0.141, "seed {seed}: row {y}");
             }
+        });
+    }
+
+    #[test]
+    fn the_river_is_straight_under_the_bridge() {
+        each(|seed, _, w| {
+            let Some(r) = &w.river else { return };
+            let by = deck_row(r) as usize;
+            assert!(r.shape.line[by - 2..=by + 2].iter().all(|&c| c == r.shape.line[by]), "seed {seed}");
+        });
+    }
+
+    #[test]
+    fn the_road_is_level_on_the_bridge() {
+        each(|seed, _, w| {
+            let Some(r) = &w.river else { return };
+            let d = r.bridge.rect;
+            for x in d.x..d.x + d.w {
+                assert_eq!(w.road[x as usize], deck_row(r) as f64, "seed {seed}: column {x}");
+            }
+        });
+    }
+
+    #[test]
+    fn the_bridge_is_the_roads_three_rows_with_a_dry_end() {
+        each(|seed, l, w| {
+            let Some(r) = &w.river else { return };
+            let (b, d) = (&r.bridge, r.bridge.rect);
+            assert!(b.kind == BridgeKind::Stone && b.road && b.along_x && d.h == 3, "seed {seed}");
+            assert!(tiles_of(d).all(|(x, y)| l.map.get(x, y) == Tile::Road as u8), "seed {seed}: the deck is not road");
+            for y in d.y..d.y + 3 {
+                assert!([d.x - 1, d.x + d.w].iter().all(|&x| l.map.get(x, y) == Tile::Road as u8), "seed {seed}: the road does not go on past the deck");
+            }
+            // the end columns are dry ground (not water, not a parapet)
+            for x in [d.x, d.x + d.w - 1] {
+                for y in [d.y - 1, d.y + 3] {
+                    assert!(!is_water(l, x, y) && l.map.get(x, y) != Tile::Barrier as u8, "seed {seed}: the deck's end at {x},{y} is not dry");
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn parapets_are_barrier_except_the_gaps() {
+        each(|seed, l, w| {
+            let Some(r) = &w.river else { return };
+            let d = r.bridge.rect;
+            let mut runs = 0;
+            for y in [d.y - 1, d.y + 3] {
+                let mut run = 0;
+                for x in d.x + 1..d.x + d.w - 1 {
+                    if r.bridge.gaps.contains(&(x, y)) {
+                        assert_eq!(l.map.get(x, y), Tile::DeepWater as u8, "seed {seed}: the gap at {x},{y} is not over the channel");
+                        run += 1;
+                        assert!(run <= 2, "seed {seed}: a gap of {run}");
+                    } else {
+                        assert_eq!(l.map.get(x, y), Tile::Barrier as u8, "seed {seed}: no parapet at {x},{y}");
+                        runs += (run > 0) as i32;
+                        run = 0;
+                    }
+                }
+                runs += (run > 0) as i32;
+            }
+            assert!((1..=3).contains(&runs), "seed {seed}: {runs} gaps");
         });
     }
 
