@@ -10,7 +10,7 @@ import { isQuality, pickZoom, renderPlan, type RenderPlan } from './quality';
 import { browserStore, loadQuality, saveQuality, type QualityStore } from './qualityPref';
 import { frameDt } from './scene';
 import { onCanvas } from './input';
-import { WheelZoom, labelZoom, zoomLimits } from './zoom';
+import { WheelZoom, labelZoom, zoomLimits, type ZoomCue } from './zoom';
 import { createRecovery, type Recovery } from './recover';
 import { trailingWriter } from './urlWriter';
 import { createView, RendererInitError, type Assets, type View, type WorldInput } from './view';
@@ -100,6 +100,8 @@ export interface Host {
   /** A dev page's own buttons in the panel (the sunlight page's crack keys, #307); `syncPageButtons` after the page changed them by key. */
   setPageButtons(list: PageButton[]): void;
   syncPageButtons(): void;
+  /** A camera cue (#377): eases the wheel zoom out once. Nothing without a wheel zoom (the dev pages) or while the URL or the panel sets the zoom. */
+  cue(c: ZoomCue): void;
   stop(): void;
 }
 
@@ -345,6 +347,9 @@ export async function startHost(
     setAirDev: (on) => panel.setAirDev(on),
     setPageButtons: (list) => panel.setPageButtons(list),
     syncPageButtons: () => panel.syncPageButtons(),
+    cue: (c) => {
+      if (params.zoom === null) wheelZoom?.cue(c);
+    },
     stop: () => stop(),
   };
 

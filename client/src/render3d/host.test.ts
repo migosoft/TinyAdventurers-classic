@@ -423,6 +423,20 @@ describe('startHost: the mouse wheel zoom', () => {
     host.stop();
   });
 
+  it('cue: eases a play run out, and is ignored while params.zoom is set (#377)', async () => {
+    const a = await begin('play');
+    expect(window.__r3d!.zoom).toBe(7);
+    a.host.cue({ tiles: 24, secs: 1.5 });
+    frames(120);
+    expect(window.__r3d!.zoom).toBeCloseTo(1920 / (16 * 24), 6);
+    a.host.stop();
+    const b = await begin('run', '?zoom=4');
+    b.host.cue({ tiles: 24, secs: 1.5 });
+    frames(120);
+    expect(window.__r3d!.zoom).toBe(4);
+    b.host.stop();
+  });
+
   it('run: the wheel works too', async () => {
     const { host, canvas } = await begin('run');
     const start = window.__r3d!.zoom;

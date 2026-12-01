@@ -45,6 +45,8 @@ The walls between the camera and your hero are drawn low so you can see the room
 | **Mouse wheel** | Zoom in and out, from about 6 to about 28 tiles across. Every run starts at the default zoom. Zooming out shows only what your hero can see. |
 | **Middle mouse button, drag** | Turn the camera freely; dragging right turns it the same way as Z. When you let go it snaps to the nearest 45°. |
 
+When a dragon wakes, the view pulls back once so you can see the whole beast. Turn the wheel and the zoom is yours again at once.
+
 The keys sit in the same place on every keyboard layout: on a German (QWERTZ) keyboard they are Y, X and C. While you drag, the aim follows the way you walk. The help line at the bottom shows the keys with your layout's letters. When the pointer is on an enemy, your shot (or Fireball) flies at that enemy. Away from enemies the mouse aims at the point in front of your hero at weapon height. Even the smallest enemies are about as wide as a goblin for shots. Health bars, names, damage numbers and hints are drawn sharp over the picture at any quality setting.
 
 **Quality.** In the Esc menu, **Settings** has a **Quality** choice: **High**, **Balanced** (the default) or **Fast**. It decides how finely the picture is drawn: High draws at the screen's full resolution, Balanced and Fast draw a coarser picture that is scaled up, and Fast also leaves out the water's reflections and the lava's heat shimmer. Pick a lower quality if the game runs choppily. The change applies at once, and the game remembers it in this browser.
