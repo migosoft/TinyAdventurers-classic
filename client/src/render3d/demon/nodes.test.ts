@@ -105,6 +105,10 @@ describe('the demon materials', () => {
         expect(body).toMatch(/demonReliefIce/);
         expect(body).not.toMatch(/demonRelief\b/);
         expect(fire).not.toMatch(/demonReliefIce|demonHeightIce/);
+        // the sheen is the ice skin's alone
+        expect(body).toMatch(/demonSheen/);
+        for (const b of built) expect(b.f, b.k).not.toMatch(/demonSheen/);
+        SKIN_PARTS.forEach((k, i) => expect(/demonSheen/.test(fs[i]), k).toBe(k === 'body' || k === 'tail' || k === 'tubes'));
         // the paint differs in every painted part, not in the plain iron
         SKIN_PARTS.forEach((k, i) => expect(fs[i] === built[i].f, k).toBe(k === 'iron'));
         // the crystals: the blended draw is the skin's paint with the crystal's alpha, the depth draw paints nothing

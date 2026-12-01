@@ -139,6 +139,8 @@ const heightOf = (ice: boolean): ((...a: N[]) => N) => fn(ice ? 'demonHeightIce'
   const cutRock: N = rock.sub(cut.mul(one(info.y)));
   return mix(mix(mix(cutRock, streak.mul(0.5), info.y.mul(0.55)), hornH, oh), wr.mul(0.7), leather).mul(0.013).mul(one(step(0.9, info.y.mul(info.w))));
 });
+/** Tuned by eye: the sheen of the ice demon's horn and leather, and how much of it frost and breaks take from a block. */
+const SHEEN_REST = 0.3, SHEEN_FROST = 0.75;
 const mirrored = (p: N): N => vec3(abs(p.x), p.y, p.z);
 const reliefOf = (ice: boolean, height: (...a: N[]) => N): ((...a: N[]) => N) => fn(ice ? 'demonReliefIce' : 'demonRelief', 'float', [['p0', 'vec3'], ['info', 'vec4']], ([p0, info]) => height(p0, info, cells(p0), hornAt(mirrored(p0))));
 const HEIGHT = { fire: heightOf(false), ice: heightOf(true) };
@@ -254,5 +256,7 @@ export function paintSkin(p: N, info: N, st: N, pose: PoseUniforms, ice = false)
     albedo: mix(mix(other, blockC, body), cryC, cry),
     emit: emit.mul(mix(1, 0.6, body)).add(vec3(0.9, 0.5, 0.14).mul(cry.mul(0.3).mul(facet.mul(0.8).add(0.5)))),
     hx, hy, clear: cry,
+    // how smooth the point is, after the spike's roughness: the blocks' clear middles and the crystals most, frost, breaks and the rest little
+    sheen: mix(mix(float(SHEEN_REST), one(max(rimI, brk).mul(SHEEN_FROST)), body), 1, cry),
   };
 }

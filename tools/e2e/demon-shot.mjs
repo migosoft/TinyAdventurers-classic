@@ -6,7 +6,8 @@
 // Usage: node demon-shot.mjs [baseUrl] [outDir] [mode]     mode: webgl (default) or webgpu
 // Env: BROWSER (the executable), GPU=1 (a visible window on the real GPU with the notebook's start line, gpu.mjs), HEADED=1,
 //      READBACK=1 (also saves <name>-readback.png: the frame re-drawn off-screen and read back; a WebGPU canvas capture may be black),
-//      R3D_W / R3D_H (1280x768), ONLY=<regex> (only shots whose name matches), HIDE=0 (keep the panel on), ZOOM (default 4).
+//      R3D_W / R3D_H (1280x768), ONLY=<regex> (only shots whose name matches), HIDE=0 (keep the panel on), ZOOM (default 4),
+//      KIND=ice (the ice demon; in `two` the second one stays the fire demon).
 import { mkdirSync } from 'node:fs';
 import { launch, gpuOn, printGpu } from './gpu.mjs';
 import { VIEWPORT, saveReadback, watchPage } from './r3d-page.mjs';
@@ -48,6 +49,7 @@ shots.push({ name: 'two', q: `&two=1&act=claws&at=0.6${T}`, built: 2 });
 const b = await launch(mode);
 // GPU=1 launches one start line for both modes: the page's own `backend` parameter then picks WebGL2 (webgl) or WebGPU (auto).
 const backend = mode === 'webgl' ? '&backend=webgl' : '';
+const kind = process.env.KIND === 'ice' ? '&kind=ice' : '';
 const errs = [];
 
 /** A new page on the demon page with `q`; its console problems go to `errs` tagged with `tag` (the loss run expects device-lost noise). */
@@ -57,7 +59,7 @@ async function open(q, tag, zoomOf = zoom, lose = false) {
   watchPage(p, tag, mine, () => lose);
   p.on('console', (m) => m.type() === 'warning' && /shader|uniform|validation|WGSL/i.test(m.text()) && mine.push(`${tag}: ${m.text()}`));
   p._mine = mine;
-  await p.goto(`${base}?r3d=demon&zoom=${zoomOf}${backend}${q}`);
+  await p.goto(`${base}?r3d=demon&zoom=${zoomOf}${backend}${kind}${q}`);
   await p.waitForFunction(() => window.__r3d?.frames > 10, null, { timeout: 40000 });
   await p.waitForFunction(() => window.__r3d?.built >= 1, null, { timeout: 60000 });
   return p;

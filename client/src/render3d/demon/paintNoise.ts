@@ -7,7 +7,7 @@ import { Fn, If, Loop, dot, float, floor, fract, mix, sin, smoothstep, sqrt, vec
 type N = any;
 
 /** What a part's paint hands to the light: linear colours as the spike has them. `hx`, `hy`: the relief's steps to the next pixel. */
-export interface Painted { albedo: N; emit: N; hx?: N; hy?: N; /** The colour of the light that comes through from behind. */ thin?: N; /** False where the part is cut away. */ keep?: N; /** 0..1: how much of an ice crystal the point is (it is drawn see-through). */ clear?: N }
+export interface Painted { albedo: N; emit: N; hx?: N; hy?: N; /** The colour of the light that comes through from behind. */ thin?: N; /** False where the part is cut away. */ keep?: N; /** 0..1: how much of an ice crystal the point is (it is drawn see-through). */ clear?: N; /** 0..1: how much of the ice's sheen the point shows. */ sheen?: N }
 /** `life`: clock s, fold, billow, breath; `beat`: heart beats, the charge's place, the charge's strength, rune; `gaze`: x, y, squint. */
 export interface PoseUniforms { life: { value: Vector4 }; beat: { value: Vector4 }; gaze: { value: Vector4 } }
 

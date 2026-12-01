@@ -7,7 +7,7 @@
 // colour as it is. `shown` is that curve, so the spike's numbers stay as they are: an albedo goes through it before the view's light
 // multiplies it, and a glow is added as what it changes in the shown colour, times its own brightness where that is above 1 (the bloom).
 import { DoubleSide, MeshBasicNodeMaterial, Matrix4, Vector4 } from 'three/webgpu';
-import { Fn, abs, attribute, cross, dFdx, dFdy, dot, faceDirection, float, max, mix, normalize, pow, select, sign, step, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, abs, attribute, cameraWorldMatrix, cross, dFdx, dFdy, dot, faceDirection, float, max, mix, normalize, pow, select, sign, step, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { ACES, LUM as FILM_LUM } from '../film';
 import type { Lighting } from '../lightNodes';
 import type { Sight } from '../sightNodes';
@@ -35,6 +35,8 @@ export const GLOW = { gain: 1.4, stone: 0 } as const;
 export const PAINT = { albedo: 1.0, thin: 0.15 } as const;
 /** The ice demon: `crystal` the alpha of its see-through crystals (tuned by eye), `gate` the alpha below which their fragment is dropped. */
 export const ICE = { crystal: 0.7, gate: 0.02 } as const;
+/** The ice demon's sheen (not in the spike, whose renderer has highlights; tuned by eye): its colour in linear light, how bright, and how narrow the rim is. */
+export const SHEEN = { tint: [0.5, 0.78, 1], level: 0.5, pow: 2.5 } as const;
 
 /** The lich's uniforms and the pose's; `levels` = [the glow's phase 0..1, the glow's gain, the face's heat, spare] (the lights of the view read them, not the paint). */
 export type DemonUniforms = LichUniforms & { pose: PoseUniforms };
@@ -143,7 +145,12 @@ export function demonMaterials(o: { lighting: Lighting; sight: Sight; shared: Fi
       const glow: N = select(isStone, float(GLOW.stone), float(GLOW.gain)).toVar('demonGlow');
       const warm: N = back ? s.emit.add(s.thin.mul(back).mul(PAINT.thin)) : s.emit;
       // the ice demon's glow is the fire's with red and blue swapped (the spike's patch does it to the skin and the sheets, after the light from behind)
-      const emit: N = (ice && part !== 'blade' && part !== 'iron' ? warm.zyx.mul(vec3(0.75, 1, 1.1)) : warm).mul(glow).toVar();
+      const cold: N = ice && part !== 'blade' && part !== 'iron' ? warm.zyx.mul(vec3(0.75, 1, 1.1)) : warm;
+      // the ice's sheen (the view has no highlights, the spike's ice is all highlights): a cold rim where the surface turns from the camera, as bright as the light there
+      const sheen: N = s.sheen
+        ? vec3(...SHEEN.tint).mul(s.sheen.mul(float(1).sub(abs(dot(Nn, cameraWorldMatrix.mul(vec4(0, 0, -1, 0)).xyz))).pow(SHEEN.pow)).mul(lum(max(lit.rgb, 0)).min(1)).mul(SHEEN.level)).toVar('demonSheen')
+        : null;
+      const emit: N = (sheen ? cold.add(sheen) : cold).mul(glow).toVar();
       // what the glow adds to the colour the spike would show there, kept above 1 where the glow itself is (that is what blooms)
       // against the untinted albedo: a tint (a telegraph, a chill) colours the surface, not how much the glow adds
       const under: N = linear.mul(pow(max(lit.rgb, 0), vec3(2.2))).toVar();
