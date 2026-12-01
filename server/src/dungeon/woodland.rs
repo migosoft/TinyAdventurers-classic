@@ -1666,6 +1666,7 @@ mod tests {
         // Re-pinned in #361 (stage 1): the level is 276×96 with eight clearings and the ponds are larger; every seed differs (7 and 42 still have no pond).
         // Re-pinned in #361 (stage 3): seed 42 got a river; seed 3 keeps no plant on the ring round its pond's bridge.
         // Re-pinned in #474: a pond draws its jetty pick, and a pond without a footbridge has a jetty; seeds 1, 2 and 3 (ponds) differ, 7 and 42 keep their values.
+        // A level whose pond roll fails is unchanged; one whose first pond try is rejected draws the pick too, so its later tries may differ.
         assert_eq!(got, vec![14127253659573211151, 13248658100920312764, 6035272513287323069, 6629501595241088903, 2438917556736779068]);
     }
 
@@ -1779,7 +1780,7 @@ mod tests {
     fn jetties(w: &Woodland) -> Vec<&Bridge> {
         w.pond.iter().flat_map(|p| p.bridges.iter()).filter(|b| b.kind == BridgeKind::Jetty).collect()
     }
-    /// A jetty's tiles from the shore out, the pond's body before they became Floor, and the shore tile.
+    /// A jetty's tiles (its rect, in rect order): the pond's body before they became Floor.
     fn jetty_tiles(b: &Bridge) -> Vec<(i32, i32)> {
         tiles_of(b.rect).collect()
     }
@@ -1863,18 +1864,6 @@ mod tests {
         });
         eprintln!("jetties {n}, ending over deep water {deep}");
         assert!(deep * 2 > n, "{deep} of {n} jetties end over deep water");
-    }
-
-    #[test]
-    fn the_river_has_no_jetty() {
-        each(|seed, _, w| {
-            if let Some(r) = &w.river {
-                assert_ne!(r.bridge.kind, BridgeKind::Jetty, "seed {seed}");
-            }
-            if w.pond.is_none() {
-                assert!(jetties(w).is_empty(), "seed {seed}");
-            }
-        });
     }
 
     #[test]

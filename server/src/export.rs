@@ -840,7 +840,7 @@ fn pond_demo_levels() -> Vec<(crate::dungeon::Layout, crate::dungeon::woodland::
     // Level 6 is the first pond with a jetty running east-west (#474; since the jetty rule, levels 0 to 2 have one too, all three
     // running north-south: 0 is a pond with nothing but a jetty).
     let wanted: [fn(&Woodland) -> bool; 7] = [
-        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && p.bridges.iter().all(|b| b.kind == crate::dungeon::woodland::BridgeKind::Jetty)),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && !p.bridges.is_empty() && p.bridges.iter().all(|b| b.kind == crate::dungeon::woodland::BridgeKind::Jetty)),
         // exclusive cases (#431: with more footbridges the first match was one seed for all three)
         |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().all(|s| s.inflow) && p.streams.iter().any(|s| s.inflow) && p.bridges.iter().any(|b| b.road) && p.bridges.iter().all(|b| b.road || b.kind == crate::dungeon::woodland::BridgeKind::Jetty)),
         |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.inflow) && p.streams.iter().any(|s| !s.inflow) && p.bridges.iter().all(|b| b.road || b.kind == crate::dungeon::woodland::BridgeKind::Jetty)),

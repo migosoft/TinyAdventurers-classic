@@ -50,7 +50,7 @@ export const RAIL_Y = 0.26;
 const RAIL_POST = 0.05, RAIL_R = 0.028, RAIL_VARY = 0.018, RAIL_PAST = 0.07;
 
 export type V3 = [number, number, number];
-export const add = (a: V3, b: V3, s = 1): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+const add = (a: V3, b: V3, s = 1): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
 export const rgbOf = (c: number): V3 => [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
 export const blend = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];

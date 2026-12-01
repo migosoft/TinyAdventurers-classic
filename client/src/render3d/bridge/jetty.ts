@@ -16,7 +16,7 @@ export const JETTY = {
   /** One gap in `wide` is a wide one (least, most): a plank has shrunk or shifted. */
   wide: 0.16, wideGap: [0.04, 0.06],
   /** One plank in `askew` is turned as far as its gap allows without closing it (this share of the gap at its end; the others at most 0.4, as a bridge's). */
-  askew: 0.2, askewBy: 0.85,
+  askew: 0.2, askewBy: 0.5, // half the gap is the plank's own side of it: more would cut into its neighbour
   /** A plank's top lies up to `drop` under the deck's height, and one end up to `tilt` (a slope) lower than the other: slightly uneven, never above the deck. */
   drop: 0.008, tilt: 0.014,
   /** Pairs of posts: about this many tiles apart; the pair at the tip stands this far inside it. */
