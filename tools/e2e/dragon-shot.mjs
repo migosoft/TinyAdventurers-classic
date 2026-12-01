@@ -20,7 +20,8 @@ mkdirSync(out, { recursive: true });
 
 // The acts: [name, first s, last s] of the act's loop (the kit's times: dragonScript.ts).
 // (the walk: on its way out at 1.5 s, arrived and turning round at 3.6 s, on its way back at 5.7 s)
-const STRIPS = [['stand', 0, 3], ['walk', 1.5, 5.7],['bite', 0, 0.9], ['claw', 0, 0.7], ['tail', 0, 0.9], ['breath', 0, 2.2], ['ball', 0, 0.95], ['takeoff', 0.2, 2.4], ['hover', 0, 3], ['hoverbreath', 0, 2.2], ['land', 0.8, 3], ['hurt', 0, 0.2], ['dead', 0, 3]];
+const STRIPS = [['stand', 0, 3], ['walk', 1.5, 5.7],['bite', 0.3, 0.6], ['claw', 0.25, 0.55], ['tail', 0.2, 0.6], ['breath', 0.5, 1.5], ['ball', 0.4, 0.8], ['takeoff', 0.2, 2.4], ['hover', 0, 3], ['hoverbreath', 0, 2.2], ['land', 0.8, 3], ['hurt', 0.05, 0.35], ['dead', 1, 4]];
+// (the attacks: drawn back, the blow (the middle instant is the wind-up's end), the weight coming down after it; `dead` stands 0.5 s first)
 const N = 3;
 const at = (a, b, n, i) => (a + ((b - a) * i) / (n - 1)).toFixed(2);
 const T = '&t=3';

@@ -53,7 +53,15 @@ export const RULES = {
   tailFloor: 0.42, eye: 0.2,
   jaw: 0.56, ribs: [[0.02, 0.012], [0.05, 0.03], [0.045, 0.028]], blade: 0.22, toes: 0.3,
   fold: { leg: [0.42, 0.3], arm: [0, 0, 0], elbow: [0, 0, 0], in: [0.05, 0.07, 0.09, 0.1], lift: [0, 0, 0, 0], curl: [0.3, 0.26, 0.22, 0.16], droop: [-0.2, -0.14, -0.08, 0] },
+  open: { arm: 1.0, elbow: 2.0, fan: [2.3, 1.9, 1.5, 1.05] },
+  floor: { neck: 0.3, snout: 0.24, wing: 0.06 },
 } as const;
+// `open` (task 11, a first version for the rearing and the death; the flight of task 12 judges it): what a wing part's `fold` 0 adds
+// (left wing, yaw): the arm out and back, the forearm out and ahead, the fingers fanned from the leading edge to the body.
+// `floor`: the height the neck's joints, the snout and the wing's joints and tips are kept above (a neck or a wing laid down lies on the floor).
+
+/** The snout's end from the skull's joint (the mouth's rest point, a little lower: the jaw's underside): the head is every kind's. */
+const SNOUT: V = (() => { const m = restPoints(LOOKS.red).mouth, s = placeOf('red', 'skull'); return [m[0] - s[0], m[1] - s[1] - 0.12, m[2] - s[2]]; })();
 
 // ---------------------------------------------------------------- per bone tables (names and parents are every kind's)
 const R_HIPS = 1, R_TRUNK = 2, R_NECK = 3, R_SKULL = 4, R_JAW = 5, R_TAIL = 6, R_LEG = 7, R_DONE = 8, R_W1 = 9, R_W2 = 10, R_WFA = 11, R_WFB = 12, R_EYE = 13;
@@ -124,6 +132,41 @@ function leg(bs: BoneSet, a: number, carrier: number, pose: DragonPose, k: numbe
   for (let i = 0; i < 9; i++) wr[toes * 9 + i] = RF[i];
 }
 
+/**
+ * Keeps a bone's far end (`ex`, `ey`, `ez` from its joint, in its own frame) above `floor`: the bone is turned up about the level
+ * line across it by what is missing. What it carries goes with it, so a neck or a wing asked far below the floor lies along it.
+ */
+function keepUp(bs: BoneSet, i: number, ex: number, ey: number, ez: number, floor: number): void {
+  const { wp, wr } = bs, o = i * 9;
+  const vx = wr[o] * ex + wr[o + 3] * ey + wr[o + 6] * ez, vy = wr[o + 1] * ex + wr[o + 4] * ey + wr[o + 7] * ez, vz = wr[o + 2] * ex + wr[o + 5] * ey + wr[o + 8] * ez;
+  const need = floor - wp[i * 3 + 1];
+  if (vy >= need) return;
+  const len = Math.hypot(vx, vy, vz), flat = Math.hypot(vx, vz);
+  if (flat < 1e-6 || len < 1e-6) return;
+  about(-vz / flat, 0, vx / flat, Math.asin(Math.min(1, need / len)) - Math.asin(Math.max(-1, vy / len)), RF);
+  mul3(RF, 0, wr, o, TMP);
+  for (let a = 0; a < 9; a++) wr[o + a] = TMP[a];
+}
+
+/**
+ * The same for a bone of the neck or the head: it is turned about its own level left axis and always forward and up, so a head that
+ * hangs straight down (or past it) is lifted the same way from one frame to the next.
+ */
+function keepUpAhead(bs: BoneSet, i: number, ex: number, ey: number, ez: number, floor: number): void {
+  const { wp, wr } = bs, o = i * 9;
+  const vx = wr[o] * ex + wr[o + 3] * ey + wr[o + 6] * ez, vy = wr[o + 1] * ex + wr[o + 4] * ey + wr[o + 7] * ez, vz = wr[o + 2] * ex + wr[o + 5] * ey + wr[o + 8] * ez;
+  const need = floor - wp[i * 3 + 1];
+  if (vy >= need) return;
+  // the level left axis (ax, 0, az) and the level way ahead across it (-az, 0, ax)
+  const al = Math.hypot(wr[o], wr[o + 2]);
+  if (al < 1e-6) return;
+  const ax = wr[o] / al, az = wr[o + 2] / al, ahead = -vx * az + vz * ax, r = Math.hypot(ahead, vy);
+  if (r < 1e-6) return;
+  about(ax, 0, az, Math.atan2(vy, ahead) - Math.asin(Math.min(1, need / r)), RF);
+  mul3(RF, 0, wr, o, TMP);
+  for (let a = 0; a < 9; a++) wr[o + a] = TMP[a];
+}
+
 /** Places every bone for the pose: `out` (BONES x 16) holds the matrices. */
 export function placeDragon(bs: BoneSet, pose: DragonPose, out: Float32Array): void {
   const { wp, wr, at, off, parent } = bs, F = RULES.fold;
@@ -142,11 +185,12 @@ export function placeDragon(bs: BoneSet, pose: DragonPose, out: Float32Array): v
     else if (role === R_EYE) { y = pose.gaze[0] * RULES.eye; x = pose.gaze[1] * RULES.eye; }
     else if (role === R_LEG && n < 2) x = -RULES.blade * (pose.feet[n * 4 + 2] - at[(i + 5) * 3 + 2] - pose.root[2]);
     else if (role >= R_W1 && role <= R_WFB) {
-      const w = pose.wings[side > 0 ? 0 : 1];
-      if (role === R_W1) { x = F.arm[0] - w.arm.pitch; y = side * (F.arm[1] + w.arm.sweep); z = side * (F.arm[2] + w.arm.raise); }
-      else if (role === R_W2) { x = F.elbow[0]; y = side * F.elbow[1]; z = side * (F.elbow[2] + w.hand.raise - w.arm.raise); }
-      else if (role === R_WFA) { x = F.lift[n]; y = side * F.in[n]; z = side * 0.5 * (w.tips.raise - w.hand.raise); }
-      else { x = F.droop[n]; y = side * F.curl[n]; z = side * 0.5 * (w.tips.raise - w.hand.raise); }
+      // each part opens with its own `fold` (the arm first, the tips last): the tuck of the folded wing goes as the wing opens
+      const w = pose.wings[side > 0 ? 0 : 1], O = RULES.open, tips = Math.min(1, Math.max(0, w.tips.fold));
+      if (role === R_W1) { x = F.arm[0] - w.arm.pitch; y = side * (F.arm[1] + w.arm.sweep - O.arm * (1 - w.arm.fold)); z = side * (F.arm[2] + w.arm.raise); }
+      else if (role === R_W2) { x = F.elbow[0]; y = side * (F.elbow[1] + O.elbow * (1 - w.hand.fold)); z = side * (F.elbow[2] + w.hand.raise - w.arm.raise); }
+      else if (role === R_WFA) { x = F.lift[n]; y = side * (F.in[n] * tips - O.fan[n] * (1 - w.tips.fold)); z = side * 0.5 * (w.tips.raise - w.hand.raise); }
+      else { x = F.droop[n] * tips; y = side * F.curl[n] * tips; z = side * 0.5 * (w.tips.raise - w.hand.raise); }
     }
     euler(x, y, z, LOCAL);
     if (p < 0) {
@@ -175,6 +219,12 @@ export function placeDragon(bs: BoneSet, pose: DragonPose, out: Float32Array): v
         for (let a = 0; a < 9; a++) wr[o + a] = TMP[a];
       }
     }
+    // the neck, the head and the wings lie on the floor, never in it
+    if (role === R_NECK) keepUpAhead(bs, i, off[q + 3], off[q + 4], off[q + 5], RULES.floor.neck);
+    else if (role === R_SKULL) keepUpAhead(bs, i, SNOUT[0], SNOUT[1], SNOUT[2], RULES.floor.snout);
+    else if (role === R_W1 || role === R_W2) keepUp(bs, i, off[q + 3], off[q + 4], off[q + 5], RULES.floor.wing);
+    else if (role === R_WFA) keepUp(bs, i, off[q + 12], off[q + 13], off[q + 14], RULES.floor.wing);
+    else if (role === R_WFB) keepUp(bs, i, off[q] * 1.22, off[q + 1] * 1.22, off[q + 2] * 1.22, RULES.floor.wing);
     if (role === R_LEG) {
       // a foreleg: the blade carries the upper leg's joint, and the shoulders the elbow's side; a hind leg starts at the thigh itself
       if (n < 2) { placeBone(bs, i + 1, i); leg(bs, i + 1, p, pose, n); } else leg(bs, i, p, pose, n);

@@ -83,6 +83,8 @@ export interface BuiltFigure {
   outline?: string;
   /** How much larger than the shared frame this figure's outline is drawn (default 1: the dragons of other sizes share the red one's). */
   outlineScale?: number;
+  /** Its pose shows its death (it sinks and lies there): it is drawn for as long as its entity is sent with `FLAG.DEAD`. Absent: a dead one is not drawn. */
+  lies?: boolean;
   newMem(): unknown;
   draw(s: BuiltIn, dt: number, mem: unknown): BuiltDrawn;
   /** The rest pose's body without loose parts, for the lamp outline. */

@@ -126,14 +126,14 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
       state.head = opts.lookSet || !free ? opts.look : Math.max(-HEAD, Math.min(HEAD, Math.atan2(Math.sin(toKnight - state.aim), Math.cos(toKnight - state.aim))));
     },
     ents(t) {
-      const sent = dragonScript(state.act, actClock(t));
-      // `&rest=` moves the walk's standing time: the anim follows the path the stage walks
-      if (state.act === 'walk') sent.anim = state.moving ? ANIM.Move : ANIM.Idle;
       return {
         drain: null,
         ents: shown().map((k): EntState => {
-          const pl = placeOf(k);
-          return fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, pl.x + state.ox, pl.z + state.oz, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: state.head, effects: sent.effects });
+          // each kind is sent its own kit's times
+          const pl = placeOf(k), sent = dragonScript(state.act, actClock(t), k);
+          // `&rest=` moves the walk's standing time: the anim follows the path the stage walks
+          if (state.act === 'walk') sent.anim = state.moving ? ANIM.Move : ANIM.Idle;
+          return fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, pl.x + state.ox, pl.z + state.oz, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: state.head, effects: sent.effects, hurtDir: sent.hurtDir });
         }),
       };
     },

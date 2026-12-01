@@ -1,6 +1,6 @@
 // The dragon's pose (#377): what its body does this frame, from what a run sends (the place, the aim, the head's angle, the anim).
-// In task 10 the ground: the stance, the breathing, the walk, the stepped turn and the head following its target. The attacks, the
-// flight, the flinch and the death are tasks 11 to 13 (until then every anim shows the stance or the walk).
+// The ground (task 10): the stance, the breathing, the walk, the stepped turn and the head following its target. On top of it (task
+// 11): the attacks (bite, claw, tail whip, breath, ball), the flinch when hit and the death. The flight is task 12.
 //
 // The rule over all of it (the user: "weight in every movement"): nothing starts or stops at once. The body follows its entity through
 // a spring, so it eases into a walk and comes to rest after it; the facing turns at most as fast as the feet can step round; the
@@ -11,7 +11,7 @@
 // Pure and deterministic: time comes in as `dt`, everything else is in the memory. Angles are the builder's (skeleton.ts): yaw + to the
 // dragon's left, pitch + nose down, roll + the left side up. Lengths are builder units.
 import type { BuiltIn } from '../built';
-import { ANIM, EFFECT } from '../../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG } from '../../generated/defs';
 import { has } from '../../game/effectBits';
 import { NECK_N, TAIL_N, TRUNK_N } from './body';
 import type { DragonKind } from './look';
@@ -113,6 +113,16 @@ export interface DragonMem {
   head: number; headV: number; neckA: number; neckV: number; nod: number; speed: number; /** The head's lead into the body's turn. */ lead: number;
   tailH: Float32Array; tailV: Float32Array; wl: WingTarget; wr: WingTarget;
   anim: number; animAt: number;
+  /**
+   * The attacks: `act` the one that runs (an `ACT`, 0 none), `actT` its clock (the server's `animT` while its anim is sent, the
+   * figure's own afterwards), `actW` its weight, `on` whether its anim is still sent, `cut` whether it was broken off before its blow;
+   * `old`, `oldT`, `oldW`, `oldSide`: the one before, fading out under a new one. `side`: the foreleg that rakes (1 left, -1 right).
+   */
+  act: number; actT: number; actW: number; on: boolean; cut: boolean; old: number; oldT: number; oldW: number; oldSide: number; side: number;
+  /** The flinch: its clock (-1: none) and the blow's way against the facing (ahead, to the left). */
+  hurtT: number; hurtA: number; hurtL: number; lastHurt: boolean;
+  /** Seconds it has been dead (-1: alive). */
+  dead: number;
   pose: DragonPose;
 }
 
@@ -133,7 +143,9 @@ export function newDragonMem(kind: DragonKind, perTile: number): DragonMem {
     walk: REST_PHASE, rate: 0, need: false, plant: new Float64Array(12), swung: new Float64Array(4), air: new Uint8Array(4),
     head: 0, headV: 0, neckA: 0, neckV: 0, nod: 0, speed: 0, lead: 0,
     tailH: new Float32Array(TAIL_N * 2), tailV: new Float32Array(TAIL_N * 2), wl: { ...WING.rest }, wr: { ...WING.rest },
-    anim: ANIM.Idle, animAt: 0, pose: restPose(kind),
+    anim: ANIM.Idle, animAt: 0,
+    act: 0, actT: 0, actW: 0, on: false, cut: false, old: 0, oldT: 0, oldW: 0, oldSide: 1, side: 1,
+    hurtT: -1, hurtA: 0, hurtL: 0, lastHurt: false, dead: -1, pose: restPose(kind),
   };
 }
 
@@ -163,6 +175,173 @@ export function chainStep(links: Float32Array, vel: Float32Array, rootYaw: numbe
     const r = r0 + ((r1 - r0) * (i >> 1)) / (count / 2 - 1), to = i < 2 ? (i === 0 ? rootYaw : rootPitch) : links[i - 2];
     vel[i] += (r * r * (to - links[i]) - damp * r * vel[i]) * h;
     links[i] += vel[i] * h;
+  }
+}
+
+// ---------------------------------------------------------------- the attacks, the flinch and the death (task 11)
+// Each attack is a pure function of the seconds into its anim (the server's `animT`: the anim starts with the wind-up and the blow
+// falls at the wind-up's end), laid on top of the ground pose. So a dragon first seen in the middle of a bite shows that moment, and
+// a lost snapshot loses nothing. When the anim is no longer sent the figure runs the clock on itself, so the weight that was thrown
+// comes back to rest in its own time; an attack broken off before its blow fades where it stands and never strikes.
+
+/** The kit's times of a kind (s): the wind-ups, the breath's channel and the time the ball's pose is held before it leaves (`FIREBALL_POSE`, dragon.rs). */
+export interface DragonTimes { bite: number; claw: number; tail: number; breath: number; channel: number; ball: number }
+const BALL_POSE = 0.6;
+const RED_TIMES: DragonTimes = { bite: CONST.DRAGON_BITE_WINDUP, claw: CONST.DRAGON_CLAW_WINDUP, tail: CONST.DRAGON_TAIL_WINDUP, breath: CONST.DRAGON_BREATH_WINDUP, channel: CONST.DRAGON_BREATH_TIME, ball: BALL_POSE };
+const TIMES: Record<DragonKind, DragonTimes> = {
+  red: RED_TIMES, gold: RED_TIMES,
+  white: { bite: CONST.WHITE_DRAGON_BITE_WINDUP, claw: CONST.WHITE_DRAGON_CLAW_WINDUP, tail: CONST.WHITE_DRAGON_TAIL_WINDUP, breath: CONST.WHITE_DRAGON_BREATH_WINDUP, channel: CONST.DRAGON_BREATH_TIME, ball: BALL_POSE },
+};
+/** The kind's own times, from the server's exports (gold has no kit: the red one's). */
+export const dragonTimes = (kind: DragonKind): DragonTimes => TIMES[kind];
+
+export const ACT = { none: 0, bite: 1, claw: 2, tail: 3, breath: 4, ball: 5 } as const;
+const actOf = (anim: number): number => (anim === ANIM.Bite ? ACT.bite : anim === ANIM.Melee ? ACT.claw : anim === ANIM.Tail ? ACT.tail : anim === ANIM.Breath ? ACT.breath : anim === ANIM.Windup ? ACT.ball : ACT.none);
+
+/**
+ * Every tuning number of the attacks (rad, units, seconds; first guesses judged on strips of `?r3d=dragon`).
+ * - `coil`, `reach`, `rear`: what the neck's joints take (pitch, + nose down) of a draw back into a tight S, of a stretch forward and
+ *   down, and of a rearing up.
+ * - `close`: 1/s the drawn facing closes on the aim while an attack's anim is sent (the hits go along the aim); `fade`: 1/s a broken-off
+ *   attack fades at, `over`: 1/s an attack fades under the next one.
+ * - `bite`: `lunge` s before the blow the head leaves; `coilBy` share of the wind-up the neck is drawn back by; how much `coil` and
+ *   `reach`; `recoil` share of the reach the head gives back at once, `back` s until it is home; `trunk`, `sit`: units the body follows
+ *   the head and sits back before; `dip`; `jaw`; `tail` the tail's lift as counterweight; `wings`.
+ * - `claw`: `rear` the trunk's pitch up, `up`, `shift` to the standing side, `roll`, `lunge`; the paw: `pawUp`, `pawOut`, `pawBack`,
+ *   `pawFar` (how far ahead it rakes), `swipe` s the rake takes, `hitY` its height at the blow as a share of `pawUp`, `drag` s it is
+ *   drawn back over the floor; the neck's `neckRear`, `neckCoil`, `neckReach`; `jaw`; the wings' `open`, `wingUp`; `tail` its swing to the standing side.
+ * - `tail`: `hips` their turn, `over` how much further they whip back; the tail's sweep: `sweep` rad over all joints each way,
+ *   `past` how much further it whips than it coiled, `lag` s the tip is behind the root, `early`, `late` s around the blow the whip
+ *   takes at the root, `lift`, `home` s until it lies again.
+ * - `breath`: `ribs` on top of a full breath; `coil`, `rear` while it fills; `drop` s before the blow the neck goes down, `reach`,
+ *   `head` (the skull levelled), `jawT` s the jaws take; `low`, `pitch` the chest's; `shake` rad at `hum` rad/s; `press` units it leans
+ *   in while it channels; the wings' `open`, `wingUp`; `out` s to come back.
+ * - `ball`: `rear` the trunk's pitch up onto the hind legs, `sit`, `back`; the forefeet `feetUp`, `feetTuck`, `feetTip`; `neckRear`,
+ *   `coil`; `snap` s the head takes forward, `reach`, `head`; `land` the dip when the forefeet come down, `open`, `wingUp`.
+ * - `hurt`: `in`, `len` s; the neck's `yaw`, `fwd`, `back`; `body` units.
+ * - `dead`: `sink` units, `roll`, `splay` the feet's slide out (fore, hind), `neck` (a `reach` far past the floor: it is laid on it),
+ *   `turn` the neck's yaw, `cheek` the skull's roll, `jaw`, `wingDown`, `glow` s until every glow is out.
+ * - `glow`: what glows in a living dragon at rest: belly (and how much of it the breath moves), throat, eyes.
+ */
+export const DRAGON_ATTACK = {
+  coil: [-0.3, -0.26, -0.12, 0.06, 0.2, 0.24, 0.12, 0.06],
+  reach: [0.42, 0.36, 0.26, 0.1, -0.12, -0.24, -0.22, -0.14],
+  rear: [-0.2, -0.2, -0.16, -0.1, -0.02, 0.06, 0.1, 0.1],
+  stoop: [0, 0.05, 0.15, 0.3, 0.35, 0.3, 0.15, 0.05],
+  lay: [0.55, 0.5, 0.4, 0.1, -0.25, -0.35, -0.3, -0.2],
+  close: 14, fade: 6, over: 5,
+  bite: { lunge: 0.11, coilBy: 0.62, coil: 1, stoop: 0.76, reach: 0.32, nose: -0.5, recoil: 0.4, back: 0.95, trunk: 0.3, sit: 0.2, dip: 0.08, jaw: 0.9, tail: 0.12, wings: 0.2, head: 0.25 },
+  claw: { rear: 0.2, up: 0.08, shift: 0.22, roll: 0.09, lunge: 0.35, pawUp: 1.3, pawOut: 0.35, pawBack: 0.25, pawFar: 1.5, swipe: 0.19, hitY: 0.5, drag: 0.5, neckRear: 0.7, neckCoil: 0.6, neckReach: 0.45, jaw: 0.55, open: 0.15, wingUp: 0.4, tail: 0.3, land: 0.06 },
+  tail: { hips: 0.28, over: 1.3, sweep: 1.6, past: 1.15, lag: 0.07, early: 0.115, late: 0.125, lift: 0.1, home: 1.0 },
+  breath: { ribs: 0.8, coil: 0.55, rear: 0.5, drop: 0.2, reach: 0.8, head: -0.25, jawT: 0.12, low: 0.1, pitch: 0.05, shake: 0.02, hum: 53, press: 0.1, open: 0.22, wingUp: 0.3, out: 0.8, tail: 0.1 },
+  ball: { rear: 0.5, sit: 0.1, back: 0.15, feetUp: 0.75, feetTuck: 0.3, feetTip: 0.5, neckRear: 0.9, coil: 0.5, snap: 0.1, reach: 0.4, head: 0.1, land: 0.11, open: 0.2, wingUp: 0.4, jaw: 0.4 },
+  hurt: { in: 0.05, len: 0.4, yaw: 0.5, fwd: 0.3, back: 0.35, body: 0.05 },
+  dead: { sink: 0.5, roll: 0.14, splay: [0.45, 0.3], neck: 1.3, turn: 0.5, cheek: 0.5, jaw: 0.3, wingDown: 0.9, glow: 1.5 },
+  glow: { belly: 0.3, breath: 0.1, throat: 0.1, eyes: 1 },
+} as const;
+const A = DRAGON_ATTACK;
+
+/**
+ * What the attacks, the flinch and the death add to the ground pose this frame (a scratch, zeroed every frame): the hips' shift and
+ * turn, `bend`, `arch` (the spine's yaw and pitch, over its joints), the neck's `coil`, `reach`, `rear` and `nyaw`, the skull's
+ * `head` (pitch) and `cheek` (roll), `jaw`, `ahead` (how much the head gives up its look for the aim), the tail's `lift` and `tyaw`
+ * (its root's target), the wings' `open` and `raise` (left, right), `ribs`, the glows, `still` (the breath stops).
+ */
+const K = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, bend: 0, arch: 0, coil: 0, reach: 0, rear: 0, stoop: 0, lay: 0, nyaw: 0, head: 0, cheek: 0, jaw: 0, ahead: 0, lift: 0, tyaw: 0, openL: 0, openR: 0, raiseL: 0, raiseR: 0, ribs: 0, belly: 0, throat: 0, mouth: 0, still: 0 };
+type Scratch = typeof K;
+const K_KEYS = Object.keys(K) as (keyof Scratch)[];
+/** Per foot: x, y, z, the tip's angle, added to its place; `KC`: how far it is drawn onto the body's middle line (0..1). `KT`: the tail joints' keyed yaw. */
+const KF = new Float64Array(16), KC = new Float64Array(4), KT = new Float64Array(TAIL_N);
+function clearK(): void { for (let i = 0; i < K_KEYS.length; i++) K[K_KEYS[i]] = 0; KF.fill(0); KC.fill(0); KT.fill(0); }
+
+/** A soft bump of height 1 at `at`, `wide` s to either side. */
+const bump = (x: number, at: number, wide: number): number => { const u = (x - at) / wide; return Math.exp(-u * u); };
+/** 0 before `a`, 1 from `b`, arriving at full speed (a blow), by the power `p`. */
+const strike = (a: number, b: number, x: number, p: number): number => Math.pow(clamp((x - a) / (b - a), 0, 1), p);
+/** What a blow gives back at once: 0 at the blow, soon `1`. */
+const give = (after: number): number => (after <= 0 ? 0 : 1 - Math.exp(-after * 22));
+
+/** The seconds into an attack at which its blow falls, and how long its motion runs in all. */
+function blowAt(kind: DragonKind, act: number): number {
+  const T = TIMES[kind];
+  return act === ACT.bite ? T.bite : act === ACT.claw ? T.claw : act === ACT.tail ? T.tail : act === ACT.breath ? T.breath : T.ball;
+}
+function endOf(kind: DragonKind, act: number): number {
+  const W = blowAt(kind, act);
+  return act === ACT.bite ? W + 1.05 : act === ACT.claw ? W + 1 : act === ACT.tail ? W + A.tail.home + 0.2 : act === ACT.breath ? W + TIMES[kind].channel + A.breath.out : W + 1.2;
+}
+
+/** Adds attack `act` at `t` seconds, weighted `w`, to the scratch. `side`: the raking foreleg. */
+function attack(kind: DragonKind, act: number, t: number, w: number, side: number): void {
+  const W = blowAt(kind, act);
+  if (act === ACT.bite) {
+    const B = A.bite, from = W - B.lunge, drawn = S(0, B.coilBy * W, t) * (1 - S(from, W - B.lunge * 0.3, t));
+    // (after the blow the head stays down a moment and gives back some of its reach at once: the body's weight arrives behind it)
+    const home = 1 - S(0.15, B.back, t - W), hit = t <= W ? strike(from, W, t, 2.4) : home, out = t <= W ? hit : (1 - B.recoil * give(t - W)) * home;
+    const follow = S(from, W + 0.14, t) * (1 - S(W + 0.3, W + 1, t));
+    // it strikes down at what stands before it: the neck arches over (`stoop`) and leans out (`reach`), the nose kept ahead of the skull
+    K.coil += w * B.coil * drawn; K.stoop += w * B.stoop * hit; K.reach += w * B.reach * out;
+    K.head += w * (-B.head * drawn + B.nose * hit);
+    // the jaws gape through the wind-up and are shut at the blow
+    K.jaw += w * B.jaw * S(0.3 * W, W - B.lunge, t) * (1 - S(W - 0.045, W, t));
+    K.z += w * (B.trunk * follow - B.sit * drawn); K.y -= w * B.dip * (bump(t, W + 0.13, 0.11) + 0.6 * drawn);
+    K.pitch += w * (0.05 * follow - 0.04 * drawn); K.lift += w * B.tail * follow;
+    K.raiseL += w * B.wings * (0.5 * drawn + bump(t, W + 0.05, 0.12)); K.raiseR += w * B.wings * (0.5 * drawn + bump(t, W + 0.05, 0.12));
+    K.ahead += w * S(0, 0.18, t) * (1 - S(W + 0.35, W + 0.9, t));
+  } else if (act === ACT.claw) {
+    const C = A.claw, up = S(0, 0.55 * W, t), down = S(W - 0.02, W + 0.16, t), rr = up * (1 - down), after = t - W;
+    K.pitch -= w * C.rear * rr; K.y += w * (C.up * rr - C.land * bump(t, W + 0.2, 0.1));
+    K.x -= w * side * C.shift * up * (1 - S(W + 0.1, W + 0.6, t)); K.roll += w * side * C.roll * rr;
+    K.z += w * C.lunge * S(W - 0.1, W + 0.08, t) * (1 - S(W + 0.25, W + 0.8, t));
+    K.rear += w * C.neckRear * rr; K.coil += w * C.neckCoil * rr;
+    K.reach += w * C.neckReach * S(W - 0.08, W + 0.06, t) * (1 - S(W + 0.2, W + 0.7, t));
+    K.jaw += w * C.jaw * S(0.5 * W, W, t) * (1 - S(W + 0.15, W + 0.5, t));
+    // the paw: lifted out and back, raked forward onto the middle line at the blow, down, and drawn back over the floor to where it stood
+    const f = side > 0 ? 0 : 4, lift = S(0.02, 0.5 * W, t), hit = t <= W ? strike(W - C.swipe, W, t, 1.8) : 1;
+    const home = after <= 0 ? 1 : (1 - 0.25 * give(after)) * (1 - S(0.1, C.drag, after));
+    KF[f] += w * side * C.pawOut * lift * (1 - hit);
+    KF[f + 1] += w * C.pawUp * lift * (1 - (1 - C.hitY) * hit) * (1 - S(0, 0.07, after));
+    KF[f + 2] += w * (-C.pawBack * lift * (1 - hit) + C.pawFar * hit * home);
+    KF[f + 3] += w * 0.5 * lift * (1 - hit);
+    KC[f >> 2] += w * hit * (after <= 0 ? 1 : 1 - S(0.05, C.drag, after));
+    const flare = rr, beat = bump(t, W + 0.05, 0.1);
+    K.openL += w * C.open * flare * (side > 0 ? 1 : 0.7); K.openR += w * C.open * flare * (side > 0 ? 0.7 : 1);
+    K.raiseL += w * (C.wingUp * flare - 0.15 * beat); K.raiseR += w * (C.wingUp * flare - 0.15 * beat);
+    K.tyaw += w * side * C.tail * up * (1 - S(W, W + 0.6, t));
+  } else if (act === ACT.tail) {
+    const T = A.tail, turn = S(0, 0.45 * W, t) - (1 + T.over) * S(0.45 * W, 0.95 * W, t) + T.over * S(W + 0.05, W + 0.7, t);
+    K.yaw += w * T.hips * turn; K.bend -= w * T.hips * turn;
+    K.y -= w * 0.05 * S(0, 0.5 * W, t) * (1 - S(W, W + 0.5, t));
+    K.lift += w * T.lift * S(0.3 * W, W - 0.05, t) * (1 - S(W + 0.12, W + 0.5, t));
+    // the sweep runs out along the tail: each joint does what the root did, later
+    for (let i = 0; i < TAIL_N; i++) {
+      const at = t - (T.lag * i) / (TAIL_N - 1);
+      KT[i] += (w * T.sweep * (S(0, 0.5 * W, at) - (1 + T.past) * S(W - T.early, W + T.late, at) + T.past * S(W + 0.25, W + T.home, at))) / TAIL_N;
+    }
+  } else if (act === ACT.breath) {
+    const R = A.breath, D = TIMES[kind].channel, fill = S(0, 0.7 * W, t), spent = S(W, W + D, t), end = S(W + D, W + D + R.out, t);
+    const up = fill * (1 - S(W - R.drop, W - 0.04, t)), low = S(W - R.drop, W, t) * (1 - end), on = t > W && t < W + D ? 1 : 0;
+    // (the ribs are widest before the head goes down: a little air goes with the drop)
+    K.ribs += w * R.ribs * fill * (1 - 0.15 * S(W - R.drop, W, t)) * (1 - spent);
+    K.coil += w * R.coil * up; K.rear += w * R.rear * up; K.reach += w * R.reach * low; K.head += w * R.head * low;
+    K.jaw += w * (t <= W ? strike(W - R.jawT, W, t, 1.6) : 1 - S(W + D, W + D + 0.35, t));
+    K.y += w * (0.06 * up - R.low * low); K.pitch += w * (R.pitch * low - 0.04 * up); K.z += w * (R.press * spent * (1 - end) - 0.08 * up);
+    K.cheek += w * R.shake * Math.sin(t * R.hum) * on; K.lift += w * R.tail * low;
+    const mantle = S(0.3 * W, W, t) * (1 - end);
+    K.openL += w * R.open * mantle; K.openR += w * R.open * mantle; K.raiseL += w * R.wingUp * mantle; K.raiseR += w * R.wingUp * mantle;
+    K.belly += w * S(0.05, 0.45 * W, t) * (1 - 0.5 * spent) * (1 - end); K.throat += w * S(0.35 * W, 0.9 * W, t) * (1 - end);
+    K.mouth += w * S(W - 0.06, W, t) * (1 - S(W + D, W + D + 0.25, t));
+    K.ahead += w * S(0, 0.2, t) * (1 - end);
+  } else if (act === ACT.ball) {
+    const L = A.ball, up = S(0.02, 0.7 * W, t), rr = up * (1 - S(W - 0.06, W + 0.14, t)), feet = up * (1 - S(W - 0.04, W + 0.12, t)), after = t - W;
+    K.pitch -= w * L.rear * rr; K.y -= w * (L.sit * rr + L.land * bump(t, W + 0.17, 0.09) - 0.03 * bump(t, W + 0.42, 0.12)); K.z -= w * L.back * rr;
+    for (let f = 0; f < 8; f += 4) { KF[f + 1] += w * L.feetUp * feet; KF[f + 2] -= w * L.feetTuck * feet; KF[f + 3] += w * L.feetTip * feet; }
+    const held = up * (1 - S(W - L.snap, W - 0.01, t)), spit = after <= 0 ? strike(W - L.snap, W, t, 2) : (1 - 0.25 * give(after)) * (1 - S(0.2, 0.8, after));
+    K.rear += w * L.neckRear * held; K.coil += w * L.coil * held; K.reach += w * L.reach * spit; K.head += w * L.head * (spit - held);
+    K.jaw += w * (after <= 0 ? L.jaw * S(0.3 * W, W - L.snap, t) + (1 - L.jaw) * strike(W - L.snap, W, t, 1.5) : 1 - S(0.08, 0.4, after));
+    K.openL += w * L.open * rr; K.openR += w * L.open * rr; K.raiseL += w * L.wingUp * rr; K.raiseR += w * L.wingUp * rr;
+    K.belly += w * S(0, 0.4 * W, t) * (1 - S(0, 0.5, after)); K.throat += w * S(0.25 * W, 0.8 * W, t) * (1 - S(0.05, 0.4, after));
+    K.mouth += w * S(W - 0.08, W, t) * (1 - S(0.02, 0.3, after));
   }
 }
 
@@ -201,12 +380,70 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   if (!(dt >= 0)) dt = 0;
   m.t += dt;
   if (first || s.anim !== m.anim) { m.anim = s.anim; m.animAt = m.t; }
-  const look = s.look === null ? 0 : clamp(wrap(s.look - (jump ? s.aim : m.face)), -P.look.max, P.look.max);
+
+  // ---------------------------------------------------------------- the attacks, the flinch, the death: what they add this frame
+  clearK();
+  const deadNow = (s.flags & FLAG.DEAD) !== 0, id = deadNow ? ACT.none : actOf(s.anim);
+  // (a dragon first seen dead lies there at once)
+  m.dead = !deadNow ? -1 : jump ? 60 : m.dead < 0 ? 0 : m.dead + dt;
+  if (jump) { m.old = ACT.none; m.act = id; m.actT = s.animT; m.actW = id ? 1 : 0; m.on = id !== ACT.none; m.cut = false; if (id === ACT.claw && first) m.side = -m.side; }
+  else if (id !== ACT.none && (!m.on || id !== m.act || s.animT < m.actT - 0.05)) {
+    // a new attack: the one before fades under it and runs on
+    if (m.act !== ACT.none && m.actW > 0) { m.old = m.act; m.oldT = m.actT; m.oldW = m.actW; m.oldSide = m.side; }
+    m.act = id; m.actT = s.animT; m.actW = 1; m.on = true; m.cut = false;
+    if (id === ACT.claw) m.side = -m.side;
+  } else if (id !== ACT.none) m.actT = Math.max(m.actT, s.animT);
+  else if (m.act !== ACT.none) {
+    if (m.on) {
+      // its anim is no longer sent: before the blow it was broken off; a breath that ends early goes straight to its end
+      m.on = false; m.cut = m.actT < blowAt(m.kind, m.act) || deadNow;
+      if (m.act === ACT.breath && !m.cut) m.actT = Math.max(m.actT, blowAt(m.kind, m.act) + TIMES[m.kind].channel);
+    }
+    if (deadNow) m.cut = true;
+    if (m.cut) m.actW -= dt * A.fade; else m.actT += dt;
+    if (m.actW <= 0 || m.actT >= endOf(m.kind, m.act)) { m.act = ACT.none; m.actW = 0; }
+  }
+  if (m.old !== ACT.none) { m.oldT += dt; m.oldW -= dt * A.over; if (m.oldW <= 0) m.old = ACT.none; }
+  if (m.act !== ACT.none) attack(m.kind, m.act, m.actT, S(0, 1, m.actW), m.side);
+  if (m.old !== ACT.none) attack(m.kind, m.old, m.oldT, S(0, 1, m.oldW), m.oldSide);
+
+  // the flinch: head and neck go the way the blow travelled, the body a tenth of it; a blow without a direction is not told
+  const hurtNow = (s.flags & FLAG.HURT) !== 0;
+  if (hurtNow && !m.lastHurt && !first && !deadNow) {
+    m.hurtT = s.hurtDir === null ? -1 : 0;
+    // (not told which way: from the front)
+    const rel = (s.hurtDir ?? m.face + Math.PI) - m.face;
+    m.hurtA = Math.cos(rel); m.hurtL = -Math.sin(rel);
+  } else if (m.hurtT >= 0) m.hurtT += dt;
+  if (m.hurtT >= A.hurt.len || jump) m.hurtT = -1;
+  m.lastHurt = hurtNow;
+  if (m.hurtT >= 0) {
+    const H = A.hurt, k = S(0, H.in, m.hurtT) * (1 - S(H.in, H.len, m.hurtT));
+    K.nyaw += H.yaw * k * m.hurtL; K.x += H.body * k * m.hurtL; K.z += H.body * k * m.hurtA;
+    if (m.hurtA > 0) K.reach += H.fwd * k * m.hurtA; else { K.coil -= H.back * k * m.hurtA; K.head += 0.2 * k * m.hurtA; }
+    K.raiseL += 0.08 * k; K.raiseR += 0.08 * k;
+  }
+
+  // the death: the legs give, hips first, the wings slide open onto the floor, the neck falls last
+  let alive = 1;
+  if (m.dead >= 0) {
+    const D = A.dead, d = m.dead, hind = S(0, 0.7, d), fore = S(0.25, 1, d), fall = Math.pow(S(0.75, 1.55, d), 1.6), wide = S(0.2, 1.3, d);
+    alive = 1 - S(0, D.glow, d);
+    K.y -= D.sink * 0.5 * (hind + fore); K.pitch += (D.sink * 0.5 * (fore - hind)) / 1.83; K.roll += D.roll * S(0.3, 1.2, d);
+    for (let i = 0; i < 4; i++) KF[i * 4] += (i % 2 === 0 ? 1 : -1) * D.splay[i >> 1] * S(0.1, 0.9, d);
+    K.rear += 0.25 * S(0, 0.4, d) * (1 - fall); K.lay += D.neck * fall; K.nyaw += D.turn * fall;
+    K.cheek += D.cheek * S(1.3, 1.8, d); K.jaw += D.jaw * S(1.4, 1.9, d);
+    K.openL += wide; K.openR += wide; K.raiseL -= D.wingDown * S(0.4, 1.4, d); K.raiseR -= D.wingDown * S(0.4, 1.4, d);
+    K.ahead += S(0, 0.5, d); K.still += S(0, 0.6, d);
+  }
+
+  const look = s.look === null ? 0 : (1 - clamp(K.ahead, 0, 1)) * clamp(wrap(s.look - (jump ? s.aim : m.face)), -P.look.max, P.look.max);
 
   // ---------------------------------------------------------------- the body's place and facing, and the gait's phase
   let dPhase = 0, now = 0;
   if (jump) {
-    m.turn += wrap(s.aim - m.face);
+    // (kept within a half turn here too: the tail's headings are set anew below)
+    m.turn = wrap(m.turn + wrap(s.aim - m.face));
     m.face = wrap(s.aim); m.faceV = 0; m.bx = ex; m.bz = ez; m.bvx = m.bvz = 0; m.walk = REST_PHASE; m.rate = 0; m.need = false; m.speed = 0;
     m.head = m.neckA = look; m.headV = m.neckV = 0; m.nod = 0;
     for (let i = 0; i < 4; i++) { placeFor(m, i, ex, ez, m.face); m.plant.set(AT, i * 3); m.air[i] = 0; }
@@ -222,6 +459,8 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
     let turned = m.faceV * dt;
     if (turned * err < 0 || Math.abs(turned) > off) { turned = turned * err < 0 ? 0 : err; m.faceV = 0; }
     m.face = wrap(m.face + turned); m.turn += turned;
+    // while an attack's anim is sent the body closes what is left to the aim, twisting over its planted feet: the blow goes along the aim
+    if (m.on) { const rest = wrap(s.aim - m.face) * (1 - Math.exp(-dt * A.close)); m.face = wrap(m.face + rest); m.turn += rest; }
     // the unwrapped angle is kept small: a whole turn is taken off it and off the tail's headings, which lie against it
     if (Math.abs(m.turn) > Math.PI) { const whole = Math.sign(m.turn) * TAU; m.turn -= whole; for (let i = 0; i < TAIL_N; i++) m.tailH[i * 2] += whole; }
     const ox = m.bx, oz = m.bz;
@@ -268,22 +507,25 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
     }
     // into the model's frame: the entity's place, the body's facing
     const dx = m.plant[q] - ex, dz = m.plant[q + 1] - ez;
-    pose.feet[f] = dx * sf - dz * cf; pose.feet[f + 1] = y; pose.feet[f + 2] = dx * cf + dz * sf; pose.feet[f + 3] = tip;
+    // (an attack lifts a foot off its place and brings it back; a raking paw is drawn onto the middle line)
+    pose.feet[f] = (dx * sf - dz * cf + KF[f]) * (1 - Math.min(1, KC[i])); pose.feet[f + 1] = y + KF[f + 1]; pose.feet[f + 2] = dx * cf + dz * sf + KF[f + 2]; pose.feet[f + 3] = tip + KF[f + 3];
     pose.feetYaw[i] = -wrap(m.plant[q + 2] - m.face);
   }
   m.need = need;
 
   // ---------------------------------------------------------------- the trunk: the weight on the footfalls, the swing of the spine
-  const br = 0.5 - 0.5 * Math.cos((TAU * m.t) / P.breath.every);
+  // (a dead dragon does not breathe; the breath attack fills the ribs past a resting breath)
+  const quiet = 1 - Math.min(1, K.still), br0 = (0.5 - 0.5 * Math.cos((TAU * m.t) / P.breath.every)) * quiet, br = br0 + K.ribs;
   // a fore foot lands at `swing` of its half cycle, its pair's hind foot `lag` later; the body is lowest `late` after
   const w2 = frac(2 * ph), dS = W.shoulders * dip(w2, 2 * (G.swing + W.late)) * g, dH = W.hips * dip(w2, 2 * (G.swing + G.lag + W.late)) * g;
   const sway = Math.sin(TAU * (ph - W.swayAt)) * W.sway * g, trunkLen = 1.83;
   const R = pose.root, dbx = m.bx - ex, dbz = m.bz - ez, low = P.stance.low + W.low * g + dH - P.breath.hips * br;
-  R[0] = dbx * sf - dbz * cf; R[1] = -low; R[2] = dbx * cf + dbz * sf;
-  R[3] = sway; R[4] = P.stance.pitch + (dS - dH) / trunkLen; R[5] = W.roll * Math.sin(TAU * (ph - W.swayAt - 0.1)) * g;
+  const walkRoll = W.roll * Math.sin(TAU * (ph - W.swayAt - 0.1)) * g;
+  R[0] = dbx * sf - dbz * cf + K.x; R[1] = -low + K.y; R[2] = dbx * cf + dbz * sf + K.z;
+  R[3] = sway + K.yaw; R[4] = P.stance.pitch + (dS - dH) / trunkLen + K.pitch; R[5] = walkRoll + K.roll;
   // the shoulders swing against the hips; the neck's root gives the swing back, so the head keeps its line
   for (let i = 0; i <= TRUNK_N; i++) {
-    pose.spine[i * 3] = (-2 * sway) / (TRUNK_N + 1); pose.spine[i * 3 + 1] = P.stance.spine[i]; pose.spine[i * 3 + 2] = i === TRUNK_N ? -R[5] : 0;
+    pose.spine[i * 3] = (-2 * sway + K.bend) / (TRUNK_N + 1); pose.spine[i * 3 + 1] = P.stance.spine[i] + K.arch / (TRUNK_N + 1); pose.spine[i * 3 + 2] = i === TRUNK_N ? -walkRoll : 0;
   }
   // the neck catches the trunk's pitch late: the head dips after the shoulders and comes up after them
   const pitch = R[4] - P.stance.pitch;
@@ -296,31 +538,40 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   const turnLead = m.lead;
   for (let i = 0; i < NECK_N; i++) {
     const a = m.neckA + (m.head - m.neckA) * (i / (NECK_N - 1));
-    pose.neck[i * 2] = -L.shares[i] * a + (i < 3 ? lateSway / 3 : 0) + turnLead / NECK_N;
-    pose.neck[i * 2 + 1] = P.neck[i] + (i < 3 ? (-m.nod * 0.8 - lean) / 3 : 0) + (i < 4 ? L.dip * Math.abs(a) : -L.dip * 0.6 * Math.abs(a));
+    pose.neck[i * 2] = -L.shares[i] * a + (i < 3 ? lateSway / 3 : 0) + turnLead / NECK_N + K.nyaw / NECK_N;
+    pose.neck[i * 2 + 1] = P.neck[i] + (i < 3 ? (-m.nod * 0.8 - lean) / 3 : 0) + (i < 4 ? L.dip * Math.abs(a) : -L.dip * 0.6 * Math.abs(a))
+      + K.coil * A.coil[i] + K.reach * A.reach[i] + K.rear * A.rear[i] + K.stoop * A.stoop[i] + K.lay * A.lay[i];
   }
-  pose.head[0] = -L.shares[NECK_N] * m.head; pose.head[1] = P.head + lean * 0.5; pose.head[2] = L.roll * (m.head - m.neckA);
+  pose.head[0] = -L.shares[NECK_N] * m.head; pose.head[1] = P.head + lean * 0.5 + K.head; pose.head[2] = L.roll * (m.head - m.neckA) + K.cheek;
   // the eyes are there first: they turn at once (eased over a few frames), the head follows and they come back to its middle
   const eyes = clamp(-(look - m.head) / L.eyes, -1, 1);
   pose.gaze[0] = jump ? eyes : pose.gaze[0] + (eyes - pose.gaze[0]) * (1 - Math.exp(-dt * L.eyeRate)); pose.gaze[1] = 0;
 
   // ---------------------------------------------------------------- the tail: a chain behind the hips' heading; the loose curve it lies in
-  const T = P.tail, hipsYaw = -m.turn + sway * T.drive, tailPitch = -pitch;
+  const T = P.tail, hipsYaw = -m.turn + sway * T.drive + K.tyaw, tailPitch = -pitch;
   if (jump) { for (let i = 0; i < TAIL_N; i++) { m.tailH[i * 2] = hipsYaw; m.tailH[i * 2 + 1] = tailPitch; } m.tailV.fill(0); }
   else chainStep(m.tailH, m.tailV, hipsYaw, tailPitch, dt);
   const sink = low / T.floor[2];
   for (let i = 0; i < TAIL_N; i++) {
     const before = i === 0 ? -m.turn + sway : m.tailH[i * 2 - 2], beforeP = i === 0 ? 0 : m.tailH[i * 2 - 1], u = i / (TAIL_N - 1), fromTip = TAIL_N - 1 - i;
     const stir = fromTip < T.stir[1] ? T.stir[0] * (1 - fromTip / T.stir[1]) * Math.sin((TAU * m.t) / P.breath.every - 1 - fromTip * T.stir[2]) : 0;
-    pose.tail[i * 2] = clamp(m.tailH[i * 2] - before, -T.max, T.max) + T.curve[0] * Math.sin(TAU * T.curve[1] * u + T.curve[2]) + stir;
-    pose.tail[i * 2 + 1] = clamp(m.tailH[i * 2 + 1] - beforeP, -T.max, T.max) + (i === T.floor[0] ? -sink : i === T.floor[1] ? sink : 0);
+    // (a whip's keyed sweep lies on top; a lifted tail rises at its root and levels out further back)
+    pose.tail[i * 2] = clamp(m.tailH[i * 2] - before, -T.max, T.max) + T.curve[0] * Math.sin(TAU * T.curve[1] * u + T.curve[2]) + stir * quiet + KT[i];
+    pose.tail[i * 2 + 1] = clamp(m.tailH[i * 2 + 1] - beforeP, -T.max, T.max) + (i === T.floor[0] ? -sink : i === T.floor[1] ? sink : 0) + (i < 3 ? -K.lift : i >= 7 && i < 10 ? K.lift * 0.6 : 0);
   }
 
   // ---------------------------------------------------------------- the wings: folded, lifted by the breath, sinking on a footfall
-  const raise = P.breath.wings * br - W.wings * dip(w2, 2 * (G.swing + W.late) + 0.12) * g;
-  m.wl.raise = m.wr.raise = raise;
+  const raise = P.breath.wings * br0 - W.wings * dip(w2, 2 * (G.swing + W.late) + 0.12) * g;
+  m.wl.raise = raise + K.raiseL; m.wr.raise = raise + K.raiseR;
+  m.wl.fold = 1 - clamp(K.openL, 0, 1); m.wr.fold = 1 - clamp(K.openR, 0, 1);
   wingStep(pose.wings[0], m.wl, jump ? 1 : dt); wingStep(pose.wings[1], m.wr, jump ? 1 : dt);
 
-  pose.breathe = br; pose.jaw = 0; pose.fly = 0; pose.beat = 0; pose.billow = 0; pose.lift = 0;
+  // ---------------------------------------------------------------- the glows: the embers at rest, the breath's fire rising, all out in death
+  const GL = A.glow;
+  pose.glow[0] = alive * clamp(GL.belly + GL.breath * br0 + (1 - GL.belly) * K.belly, 0, 1);
+  pose.glow[1] = alive * clamp(GL.throat + (1 - GL.throat) * K.throat, 0, 1);
+  pose.glow[2] = alive * clamp(K.mouth, 0, 1); pose.glow[3] = alive * GL.eyes;
+
+  pose.breathe = br; pose.jaw = clamp(K.jaw, 0, 1); pose.fly = 0; pose.beat = 0; pose.billow = 0; pose.lift = 0;
   return pose;
 }

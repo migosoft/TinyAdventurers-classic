@@ -48,7 +48,7 @@ function newMem(kind: DragonKind): () => DragonFigMem {
 }
 
 function drawOf(kind: DragonKind): BuiltFigure['draw'] {
-  const p = restPoints(LOOKS[kind]), eyeR: V3 = [-p.eye[0], p.eye[1], p.eye[2]], eyes: V3 = [0, p.eye[1], p.eye[2]], hand = placeOf(kind, 'toesFR');
+  const p = restPoints(LOOKS[kind]), eyeR: V3 = [-p.eye[0], p.eye[1], p.eye[2]], eyes: V3 = [0, p.eye[1], p.eye[2]], hand = placeOf(kind, 'toesFR'), handL = placeOf(kind, 'toesFL');
   return (s: BuiltIn, dt: number, memory: unknown): BuiltDrawn => {
     const m = memory as DragonFigMem, d = m.drawn, a = d.anchors;
     const held = has(s.effects, EFFECT.Petrified) || has(s.effects, EFFECT.Frozen);
@@ -58,7 +58,9 @@ function drawOf(kind: DragonKind): BuiltFigure['draw'] {
       placeDragon(m.set, pose, m.bones);
       m.built = true;
       const b = m.bones;
-      onBone(b, B.toesFR, hand, a.hand); onBone(b, B.jaw, p.mouth, a.mouth!); onBone(b, B.trunk2, p.chest, a.chest!);
+      // the hand is the forefoot that rakes (the claws alternate)
+      if (m.mem.side > 0) onBone(b, B.toesFL, handL, a.hand); else onBone(b, B.toesFR, hand, a.hand);
+      onBone(b, B.jaw, p.mouth, a.mouth!); onBone(b, B.trunk2, p.chest, a.chest!);
       onBone(b, B.skull, p.eye, a.eyeL!); onBone(b, B.skull, eyeR, a.eyeR!); onBone(b, B.skull, eyes, a.eyes!);
     }
     d.yaw = m.mem.face;
@@ -97,7 +99,7 @@ export function dragonFigure(kind: DragonKind): BuiltFigure {
     key: KEYS[kind], picture: null,
     ...(kind === 'red' ? {} : { outline: 'dragon', outlineScale: unit / unitOf('red') }),
     // the model's own standing head height, not the server's hit height (the bar, the status marks and the muzzle hang on it)
-    unit, top, hem: hit.r,
+    unit, top, hem: hit.r, lies: true,
     newMem: newMem(kind), draw: drawOf(kind), rest: restOf(kind),
     // starts loading this kind's skin (once) and says when it is there
     ready: () => dragonSkin(kind) !== null,

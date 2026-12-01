@@ -1059,7 +1059,8 @@ export class Figures3d {
   private drawBuilt(e: EntState, f: RunFrame, cam: Cam, out: FigureOut, b: BuiltFigure): boolean {
     const { s, fig, dashing, mode, start } = this.figOf(e, f, FIGURES[e.kind]);
     const d = fig.def;
-    const pose = figurePose(builtDef(d), { ...s, screenAim: screenAim(cam.yaw, s.aim) }, f.dt, fig.mem, this.bounds);
+    // (a built figure whose own pose shows its death stays drawn while it is dead: the card pose is asked as for a living one)
+    const pose = figurePose(builtDef(d), { ...s, flags: b.lies ? (s.flags ?? 0) & ~FLAG.DEAD : s.flags, screenAim: screenAim(cam.yaw, s.aim) }, f.dt, fig.mem, this.bounds);
     const top = b.top;
     const foot = this.figFoot(e, s, f, { mode, start }, top / TILE);
     fig.body = null;
