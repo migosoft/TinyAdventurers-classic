@@ -18,6 +18,9 @@ export type WireKind = PlantKind | 'willow';
 /** Index = wire id; the server's `PlantKind` (woodland.rs) has the same order. A dead tree is not a kind: it is looked up as 'bare' (`plantLook`). */
 export const PLANT_KINDS: readonly WireKind[] = ['round', 'wide', 'tall', 'conifer', 'bush', 'willow'];
 
+/** Index = wire id of `BridgeInfo.kind`; the server's `BridgeKind` (woodland.rs) has the same order. */
+export const BRIDGE_KINDS = ['wood', 'stone'] as const;
+
 /** The look a plant has: the bare tree when it is dead, else its kind. */
 export function plantLook(p: PlantInfo): WireKind {
   return p[7] ? 'bare' : PLANT_KINDS[p[0]];

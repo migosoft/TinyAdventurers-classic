@@ -219,6 +219,7 @@ fn export_defs() {
         .collect();
     let leaf_palette: serde_json::Map<_, _> = crate::defs::foliage::LeafPalette::ALL.iter().map(|k| (format!("{k:?}"), json!(*k as u8))).collect();
     let plant_kind: serde_json::Map<_, _> = crate::dungeon::woodland::PlantKind::ALL.iter().map(|k| (format!("{k:?}"), json!(*k as u8))).collect();
+    let bridge_kind: serde_json::Map<_, _> = crate::dungeon::woodland::BridgeKind::ALL.iter().map(|k| (format!("{k:?}"), json!(*k as u8))).collect();
     assert_eq!(anims.get("Summon"), Some(&json!(16)));
     assert_eq!(consts["MINION_WINDUP"], json!(0.7));
     assert_eq!(consts["LICH_GLOOM_WINDUP"], json!(0.5));
@@ -249,6 +250,7 @@ fn export_defs() {
          export const ABILITY_RUNES: Partial<Record<AbilityId, {{ look: number; primary: boolean }}>> = {};\n\n\
          export const LEAF_PALETTE = {} as const;\n\n\
          export const PLANT_KIND = {} as const;\n\n\
+         export const BRIDGE_KIND = {} as const;\n\n\
          export const ENEMY_KINDS = {} as const;\n\n{}",
         p(&json!(kinds)),
         p(&json!(anims)),
@@ -272,6 +274,7 @@ fn export_defs() {
         p(&json!(ability_runes)),
         p(&json!(leaf_palette)),
         p(&json!(plant_kind)),
+        p(&json!(bridge_kind)),
         p(&json!(enemy_kinds())),
         crate::run::rules_log::tags::export_tag_names(),
     );
@@ -831,17 +834,21 @@ fn export_woodland_demo() {
 /// bridge, an inflow and an outflow, and a bridge over the pond.
 #[cfg(test)]
 fn pond_demo_levels() -> Vec<(crate::dungeon::Layout, crate::dungeon::woodland::Woodland)> {
-    use crate::dungeon::woodland::Pond;
-    let wanted: [fn(&Pond) -> bool; 4] = [
-        |p| p.streams.is_empty() && p.bridges.is_empty(),
+    use crate::dungeon::woodland::Woodland;
+    // Levels 0 to 3 are pond-only (no river: the client's pond tests assume it), 4 to 6 have the river (#361).
+    let wanted: [fn(&Woodland) -> bool; 7] = [
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && p.bridges.is_empty()),
         // exclusive cases (#431: with more footbridges the first match was one seed for all three)
-        |p| p.streams.iter().all(|s| s.inflow) && p.streams.iter().any(|s| s.inflow) && p.bridges.iter().any(|b| b.road) && p.bridges.iter().all(|b| b.road),
-        |p| p.streams.iter().any(|s| s.inflow) && p.streams.iter().any(|s| !s.inflow) && p.bridges.iter().all(|b| b.road),
-        |p| p.streams.is_empty() && p.bridges.iter().any(|b| !b.road),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().all(|s| s.inflow) && p.streams.iter().any(|s| s.inflow) && p.bridges.iter().any(|b| b.road) && p.bridges.iter().all(|b| b.road)),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.inflow) && p.streams.iter().any(|s| !s.inflow) && p.bridges.iter().all(|b| b.road)),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && p.bridges.iter().any(|b| !b.road)),
+        |w| w.river.as_ref().is_some_and(|r| r.ford.is_none()),
+        |w| w.river.as_ref().is_some_and(|r| r.ford.is_some()),
+        |w| w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.to_river)),
     ];
     wanted
         .iter()
-        .map(|want| (1..=2000u64).map(crate::dungeon::woodland::generate).find(|(_, w)| w.pond.as_ref().is_some_and(want)).expect("a seed for every pond case"))
+        .map(|want| (1..=4000u64).map(crate::dungeon::woodland::generate).find(|(_, w)| want(w)).expect("a seed for every pond case"))
         .collect()
 }
 
@@ -853,6 +860,7 @@ fn pond_demo_levels() -> Vec<(crate::dungeon::Layout, crate::dungeon::woodland::
 fn export_bindings_pond_shape_fixture() {
     let ponds: Vec<serde_json::Value> = pond_demo_levels()
         .iter()
+        .take(4) // the river levels may have no pond
         .map(|(_, w)| {
             let p = w.pond.as_ref().unwrap();
             let (x0, x1) = (p.blobs.iter().map(|b| b.cx - b.rx).fold(f64::MAX, f64::min) - 3.0, p.blobs.iter().map(|b| b.cx + b.rx).fold(f64::MIN, f64::max) + 3.0);
