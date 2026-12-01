@@ -1,6 +1,7 @@
 // Port of server/src/dungeon/water.rs: the water rules every creature shares (#346). Keep it operation-for-operation identical.
 import { CONST, MOVE_MODE, TILE_ID, type MoveMode } from '../generated/defs';
 import type { Traits } from '../generated/Traits';
+import { wobble } from '../render3d/pond/pondShape'; // the river's bank wobbles like the pond's: one noise, one port
 
 export type WaterState = 'dry' | 'wading' | 'swimming' | 'under';
 
@@ -52,6 +53,52 @@ export function movementMode(float: boolean, s: WaterState, tr: Traits): MoveMod
 /** Can the hero use a thing `flatGap` away (edge to edge) and `dh` higher? Same formula as the server's `in_use_reach`. */
 export function inUseReach(flatGap: number, dh: number): boolean {
   return Math.hypot(Math.max(flatGap, 0), dh) <= CONST.USE_REACH;
+}
+
+/** The river's tables, one entry per map row (`RiverInfo`): centre line and half width in tiles, `flow` 1 south, -1 north. */
+export interface RiverLine {
+  line: readonly number[];
+  half: readonly number[];
+  flow: number;
+}
+
+/** px/s, as the server's `CURRENT_SPEED`. */
+export const CURRENT_SPEED = 32;
+
+/** Port of `table_at`: linear between row middles, clamped at both ends. */
+function tableAt(table: readonly number[], y: number): number {
+  const p = Math.min(Math.max(y - 0.5, 0), table.length - 1);
+  const i = Math.floor(p);
+  const next = Math.min(i + 1, table.length - 1);
+  return table[i] + (table[next] - table[i]) * (p - i);
+}
+
+export function lineAt(r: RiverLine, y: number): number {
+  return tableAt(r.line, y);
+}
+
+export function halfAt(r: RiverLine, y: number): number {
+  return tableAt(r.half, y);
+}
+
+export function riverPlain(r: RiverLine, x: number, y: number): number {
+  return halfAt(r, y) - Math.abs(x - lineAt(r, y));
+}
+
+export function riverInside(r: RiverLine, seed: number, x: number, y: number): number {
+  return riverPlain(r, x, y) + wobble(seed, x, y);
+}
+
+/** Port of `current_at`: the river's push at (x, y) in tiles, px/s; zero unless the tile is deep water inside the river's span. */
+export function currentAt(r: RiverLine, tile: number, x: number, y: number): [number, number] {
+  if (tile !== TILE_ID.DeepWater || Math.abs(x - lineAt(r, y)) > halfAt(r, y)) return [0, 0];
+  const last = r.line.length - 1;
+  const row = Math.min(Math.max(Math.floor(y), 0), last);
+  const lo = Math.max(row - 1, 0);
+  const hi = Math.min(row + 1, last);
+  const d = hi > lo ? (r.line[hi] - r.line[lo]) / (hi - lo) : 0;
+  const k = (r.flow * CURRENT_SPEED) / Math.sqrt(d * d + 1);
+  return [d * k, k];
 }
 
 /** Is the point over deep water (where objects lie sunken)? */

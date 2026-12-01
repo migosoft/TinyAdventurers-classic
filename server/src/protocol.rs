@@ -247,6 +247,19 @@ pub struct WoodlandInfo {
     pub pond: Option<PondInfo>,
     /// The road's centre line in tiles, one value per column (#430).
     pub road: Vec<f64>,
+    /// The river's line, if the seed has one (#361).
+    pub river: Option<RiverInfo>,
+}
+
+/// The river as far as the rules need it (task 3.4: the current): the centre line and half width of every row in
+/// tiles, and the flow (1 south, -1 north). The client's `sim/water.ts` computes the current from these tables.
+/// shortcut: seed, ford, ends and the bridge are not sent yet, the water field of task 3.5/3.6 adds them.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct RiverInfo {
+    pub line: Vec<f64>,
+    pub half: Vec<f64>,
+    pub flow: i8,
 }
 
 /// A stream in flow order: points in px; `inflow` runs into the pond, else out of it.
@@ -304,6 +317,7 @@ impl From<&crate::dungeon::woodland::Woodland> for WoodlandInfo {
             sun: SunInfo::from(w.sun),
             palette: w.palette as u8,
             road: w.road.clone(),
+            river: w.river.as_ref().map(|r| RiverInfo { line: r.shape.line.clone(), half: r.shape.half.clone(), flow: r.shape.flow }),
             pond: w.pond.as_ref().map(|p| PondInfo {
                 seed: p.seed,
                 blobs: p.blobs.iter().map(|b| [b.cx, b.cy, b.rx, b.ry]).collect(),

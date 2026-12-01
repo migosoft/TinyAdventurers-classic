@@ -19,7 +19,7 @@ export function lattice(seed: number, ix: number, iy: number): number {
   return ((h >>> 0) / 4294967295) * 2 - 1;
 }
 
-function wobble(seed: number, x: number, y: number): number {
+export function wobble(seed: number, x: number, y: number): number {
   const u = x / WOBBLE_WAVE, v = y / WOBBLE_WAVE;
   const ix = Math.floor(u), iy = Math.floor(v), fx = u - ix, fy = v - iy;
   const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);

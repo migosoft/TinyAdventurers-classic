@@ -32,6 +32,26 @@ describe('collision port', () => {
   });
 });
 
+describe('the river\'s current in stepMove (#361)', () => {
+  it('matches the server step for step: a swimmer, a drowning hero, a push, a dash, a parapet', () => {
+    const rc = fixtures.riverCase;
+    const rmap = new TileMap(rc.w, rc.h, Uint8Array.from(rc.tiles));
+    rmap.river = rc.river;
+    expect(rmap.river).not.toBeNull();
+    expect(rc.moves).toHaveLength(2);
+    for (const c of rc.moves) {
+      let s: MoveState = { x: c.start[0], y: c.start[1], dashT: 0, dashDx: 0, dashDy: 0, knockVx: 0, knockVy: 0, waterT: 0, breathT: 0, diving: false };
+      c.inputs.forEach((inp, i) => {
+        if (inp.dash) s = { ...s, dashT: 0.18, dashDx: inp.dash[0], dashDy: inp.dash[1] };
+        if (inp.knock) s = { ...s, knockVx: inp.knock[0], knockVy: inp.knock[1] };
+        s = stepMove(rmap, s, inp.mx, inp.my, inp.dive, c.speed, fixtures.dashSpeed, fixtures.radius, fixtures.dt, [], { traits: c.traits, breath: c.breath });
+        expect([s.x, s.y, s.waterT, s.breathT, s.diving]).toEqual(c.out[i]);
+      });
+      expect(c.out.some((o) => (o[2] as number) > 0)).toBe(true);
+    }
+  });
+});
+
 describe('fov port', () => {
   it('matches the server visible set', () => {
     const fov = new Fov(map.w, map.h);
