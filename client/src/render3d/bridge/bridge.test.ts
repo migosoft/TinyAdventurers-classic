@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BufferAttribute, BufferGeometry, DataTexture, GLSLNodeBuilder, Texture, WGSLNodeBuilder } from 'three/webgpu';
+import { BRIDGE_KIND } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
 import { makeLighting } from '../lightNodes';
 import { DECK_Y, pondFieldOf, type Deck, type PondField } from '../pond/pondField';
@@ -146,6 +147,9 @@ describe('bridgesOf', () => {
   });
   it('one bridge a deck', () => {
     expect(bridgesOf({ decks: ALL } as PondField).length).toBe(3);
+  });
+  it('the river\'s stone bridge has no wooden model (#361)', () => {
+    expect(bridgesOf({ decks: [...ALL, { ...ROAD, kind: BRIDGE_KIND.Stone }] } as PondField).length).toBe(3);
   });
 });
 

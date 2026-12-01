@@ -50,7 +50,12 @@ export interface PondField {
   seed: number;
   /** The tiles the field's grids cover: all the drawn water lies inside. */
   box: { x0: number; z0: number; x1: number; z1: number };
+  /** Only on a field joined with a river's: the pond's own field (null: the woodland has no pond), which the pond's fish and life are built for (`pondOf`). */
+  own?: PondField | null;
 }
+
+/** The field the pond's fish and life are built for: a plain field is its own pond's; a joined one names it (none: undefined). */
+export const pondOf = (f: PondField | undefined): PondField | undefined => (f && f.own !== undefined ? f.own ?? undefined : f);
 
 export const DECK_Y = 0.14; // tiles above the ground // balancing
 const SHORE_SHALLOW = 0.5, SHORE_SHELF = 3; // tiles from the shore where the bed is SHALLOW_BED, and where the shelf has reached its depth // balancing
@@ -388,10 +393,11 @@ const within = (b: PondField['box'], x: number, z: number): boolean => x >= b.x0
 /**
  * One field answering for several bodies (a pond, a river): each read is made from the fields whose grids hold the point, which are
  * the only ones with an answer there. Wet: `1 - (1-a)(1-b)`; shore, depth and body the largest; bank the smallest; the current the
- * stronger; a deck the first. One field is returned as it is. At least one.
+ * stronger; a deck the first. One field is returned as it is, unless `own` is given: the pond's own field among them (`PondField.own`;
+ * null: none, the fields are a river's). At least one.
  */
-export function joinFields(fields: PondField[]): PondField {
-  if (fields.length === 1) return fields[0];
+export function joinFields(fields: PondField[], own?: PondField | null): PondField {
+  if (fields.length === 1 && own === undefined) return fields[0];
   const at = (x: number, z: number): PondField[] => fields.filter((f) => within(f.box, x, z));
   const most = (read: (f: PondField) => (x: number, z: number) => number) => (x: number, z: number): number => Math.max(0, ...at(x, z).map((f) => read(f)(x, z)));
   return {
@@ -400,7 +406,7 @@ export function joinFields(fields: PondField[]): PondField {
     bankAt: (x, z) => { const fs = at(x, z); return fs.length ? Math.min(...fs.map((f) => f.bankAt(x, z))) : MARGIN; },
     flowAt: (x, z) => at(x, z).reduce((best, f) => { const v = f.flowAt(x, z); return v.s > best.s ? v : best; }, { x: 0, z: 0, s: 0 }),
     deckAt: (x, z) => { for (const f of fields) { const d = f.deckAt(x, z); if (d !== null) return d; } return null; },
-    mouths: fields.flatMap((f) => f.mouths), decks: fields.flatMap((f) => f.decks), seed: fields[0].seed,
+    mouths: fields.flatMap((f) => f.mouths), decks: fields.flatMap((f) => f.decks), seed: fields[0].seed, own,
     box: { x0: Math.min(...fields.map((f) => f.box.x0)), z0: Math.min(...fields.map((f) => f.box.z0)), x1: Math.max(...fields.map((f) => f.box.x1)), z1: Math.max(...fields.map((f) => f.box.z1)) },
   };
 }

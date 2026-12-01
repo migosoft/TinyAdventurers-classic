@@ -4,6 +4,7 @@
 // seeded from the deck's place, so a bridge looks the same every time. Built once per deck, like the torch holders (torch.ts), but with
 // its own streams: no `warm`, no `foot` (a bridge reads the sight at its own point), and `grain` for the wood the material paints.
 // Pure numbers; every one a first guess until the look is judged.
+import { BRIDGE_KIND } from '../../generated/defs';
 import type { Deck, PondField } from '../pond/pondField';
 import { faceNormal } from '../stone/crystals';
 
@@ -185,7 +186,7 @@ export function buildBridge(deck: Deck): BridgeArrays {
   return { position: new Float32Array(position), normal: new Float32Array(normal), colour: new Float32Array(colour), grain: new Float32Array(grain), index: Uint32Array.from({ length: count }, (_, i) => i) };
 }
 
-/** The bridges of a map's pond, one a deck; none without a pond. */
+/** The wooden bridges of a map's water, one a deck; none without water. The river's stone bridge has no model yet (#361). */
 export function bridgesOf(field: PondField | undefined): BridgeArrays[] {
-  return field ? field.decks.map(buildBridge) : [];
+  return field ? field.decks.filter((d) => d.kind !== BRIDGE_KIND.Stone).map(buildBridge) : [];
 }

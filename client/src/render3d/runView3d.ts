@@ -48,7 +48,7 @@ import type { BushelSpot } from './cover/source';
 import { Forest, TREE_BUDGET_MS } from './trees/forest';
 import { treeSpecOf } from './trees/spec';
 import { Critters3d } from './critters3d';
-import { pondFieldOf } from './pond/pondField';
+import { pondFieldOf, pondOf } from './pond/pondField';
 import { PondLife, plantFeet } from './pond/pondLife';
 import { Fireflies } from './fireflies';
 import { Cove3d } from './cove3d';
@@ -224,7 +224,7 @@ export class RunView3d implements RunView {
       // The trees are grown by `step` a few per frame; the forest outlives a lost device (the view re-reads every chunk).
       this.forest = new Forest(wl.plants.map(treeSpecOf), init.map, wl.palette);
       this.critters = new Critters3d(init.map, wl.seed);
-      const pond = pondFieldOf(init.map);
+      const pond = pondOf(pondFieldOf(init.map));
       if (pond) this.pondLife = new PondLife(pond, pond.seed, plantFeet(wl.plants));
       this.fireflies = new Fireflies(wl.seed);
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TILE_ID } from '../../generated/defs';
+import { BRIDGE_KIND, TILE_ID } from '../../generated/defs';
 import type { PondInfo } from '../../generated/PondInfo';
 import demo from '../../generated/pond-demo.json';
 import { TileMap } from '../../sim/map';
@@ -8,7 +8,11 @@ import { TileMap } from '../../sim/map';
 const POND_LEVELS = 4;
 import { DEEP_BED, SHALLOW_BED, bedAt, inDipMesh, isWater, surfaceAt, walkBedAt, waterMaskAt, WATER_LEVEL } from '../dips/shape';
 import { waterCell } from '../water/waterMesh';
-import { DECK_Y, DEEP_MIN, SHELF_BED, pondField, pondViewMap, setPondField } from './pondField';
+import type { RiverInfo } from '../../generated/RiverInfo';
+import type { WoodlandInfo } from '../../generated/WoodlandInfo';
+import { currentAt } from '../../sim/water';
+import { DECK_Y, DEEP_MIN, SHELF_BED, joinFields, pondField, pondOf, pondViewMap, riverField, setPondField, waterViewMap } from './pondField';
+import { riverInsideAt } from './riverShape';
 import { inside } from './pondShape';
 
 const NONE: PondInfo = { seed: 1, blobs: [], streams: [], bridges: [] };
@@ -347,5 +351,124 @@ describe('the pond demos\' field is pinned before the water field refactor (#361
       rows.push(out.join('\n'));
     }
     expect(rows).toMatchSnapshot();
+  });
+});
+
+/** Demo levels 4 to 6: a river (a ford on 5, a pond whose outflow ends in it on 6) and a pond, as the server made them. */
+const riverLevel = (i: number) => {
+  const l = demo[i], wl = l.woodland as unknown as WoodlandInfo, rules = new TileMap(l.w, l.h, Uint8Array.from(l.tiles));
+  const view = waterViewMap(rules, wl), river = wl.river as RiverInfo;
+  return { rules, view, wl, river, f: riverField(river, view) };
+};
+
+describe('the river\'s water field (#361)', () => {
+  it('the drawn shore is the shape\'s zero line and lies within 1 tile of a water tile', () => {
+    for (const i of [4, 5, 6]) {
+      const { view, river, f } = riverLevel(i), shape = riverInsideAt(river);
+      for (let z = 5; z < 90; z += 0.77) for (let x = f.box.x0 + 3; x < f.box.x1 - 3; x += 0.43) {
+        const v = shape(x, z);
+        if (v > 0.15 && toWaterTile(view, x, z) === 0) expect(f.wetAt(x, z)).toBeGreaterThan(0.5);
+        if (v < -0.15) expect(f.wetAt(x, z)).toBeLessThan(0.5);
+        if (f.wetAt(x, z) > 0.5) expect(toWaterTile(view, x, z)).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
+  it('deep tiles are deep, the ford\'s rows stay at shelf depth', () => {
+    for (const i of [4, 5, 6]) {
+      const { view, river, f } = riverLevel(i);
+      for (let z = 0; z < view.h; z++) for (let x = f.box.x0; x <= f.box.x1; x++) {
+        if (view.get(x, z) === TILE_ID.DeepWater) expect(f.depthAt(x + 0.5, z + 0.5)).toBeGreaterThanOrEqual(DEEP_MIN - 0.02);
+      }
+      if (river.ford) {
+        const [f0, len] = river.ford;
+        for (let z = f0 + 1; z < f0 + len - 1; z++) for (let x = f.box.x0; x <= f.box.x1; x++) {
+          if (view.get(x, z) === TILE_ID.ShallowWater) expect(f.depthAt(x + 0.5, z + 0.5)).toBeLessThanOrEqual(SHELF_BED);
+        }
+      }
+    }
+    expect(riverLevel(5).river.ford).not.toBeNull();
+  });
+
+  it('the current is the rules\' tangent at full strength over the channel, fades across the shallows, is 0 in the ford and runs on under the deck', () => {
+    for (const i of [4, 5, 6]) {
+      const { rules, view, river, f } = riverLevel(i), [, by, , bh] = river.bridge.rect;
+      let channel = 0, shallow = 0, under = 0;
+      for (let z = 14; z < 71; z++) for (let x = f.box.x0; x <= f.box.x1; x++) {
+        const [cx, cz] = currentAt(river, rules.get(x, z), x + 0.5, z + 0.5), v = f.flowAt(x + 0.5, z + 0.5);
+        const onDeck = z >= by && z < by + bh;
+        if (rules.get(x, z) === TILE_ID.DeepWater && (cx || cz)) {
+          const l = Math.hypot(cx, cz);
+          expect(v.s).toBeGreaterThan(0.9); expect(v.x).toBeCloseTo(cx / l, 6); expect(v.z).toBeCloseTo(cz / l, 6); channel++;
+        }
+        if (view.get(x, z) === TILE_ID.ShallowWater && toDeepTile(view, x + 0.5, z + 0.5) >= 1.5) { expect(v.s).toBeLessThan(0.02); shallow++; }
+        if (onDeck && view.get(x, z) === TILE_ID.DeepWater) { expect(f.deckAt(x + 0.5, z + 0.5)).toBe(DECK_Y); expect(v.s).toBeGreaterThan(0.9); under++; }
+      }
+      expect(channel).toBeGreaterThan(100);
+      expect(shallow).toBeGreaterThan(20);
+      expect(under).toBeGreaterThan(6);
+      if (river.ford) for (let z = river.ford[0] + 1; z < river.ford[0] + river.ford[1] - 1; z++) for (let x = f.box.x0; x <= f.box.x1; x++) expect(f.flowAt(x + 0.5, z + 0.5).s).toBe(0);
+    }
+  });
+
+  it('the deck is DECK_Y over the stone bridge, flat, and nothing elsewhere', () => {
+    const { river, f } = riverLevel(4), [bx, by, bw, bh] = river.bridge.rect;
+    expect(f.decks).toHaveLength(1);
+    expect(f.decks[0]).toMatchObject({ road: true, kind: BRIDGE_KIND.Stone, y: DECK_Y });
+    for (let k = 0; k <= 10; k++) expect(f.deckAt(bx + (bw * k) / 10, by + (bh * (k % 5)) / 5)).toBe(DECK_Y);
+    expect(f.deckAt(bx + bw / 2, by - 1.5)).toBeNull();
+    expect(f.deckAt(bx - 1, by + 1)).toBeNull();
+  });
+
+  it('the view map has water under the deck, the parapets and the Barrier rows, deep where the channel is, and changes nothing else', () => {
+    for (const i of [4, 5, 6]) {
+      const { rules, view, wl, river } = riverLevel(i), [, by, , bh] = river.bridge.rect;
+      const rows = new Set([by - 1, by, by + 1, by + 2, by + bh, ...river.ends]);
+      const pondBridge = (x: number, z: number): boolean => (wl.pond?.bridges ?? []).some(({ rect: [bx, bz, bw, bh2] }) => x >= bx && x < bx + bw && z >= bz && z < bz + bh2);
+      for (let z = 0; z < rules.h; z++) for (let x = 0; x < rules.w; x++) if (!rows.has(z) && !pondBridge(x, z)) expect(view.get(x, z)).toBe(rules.get(x, z));
+      for (const z of rows) {
+        for (const x of [-2, 0, 2].map((d) => Math.round(river.line[z]) + d)) expect(view.get(x, z)).toBe(TILE_ID.DeepWater);
+        const dry = Math.round(river.line[z] + river.half[z]) + 3; // beside the river nothing was water
+        expect(isWater(view.get(dry, z))).toBe(isWater(rules.get(dry, z)));
+      }
+      expect(rules.get(Math.round(river.line[by + 1]), by + 1)).toBe(TILE_ID.Road); // the rules keep the deck
+      expect(view.get(river.bridge.rect[0], by + 1)).toBe(rules.get(river.bridge.rect[0], by + 1)); // the dry end of the deck stays
+    }
+  });
+
+  it('a brook that ends in the river has a second mouth at its last point', () => {
+    const { view, wl } = riverLevel(6), pond = wl.pond!, f = pondField(riverLevel(6).rules, pond, view);
+    const last = pond.streams.find((s) => s.river)!.points.at(-1)!;
+    expect(f.mouths).toHaveLength(2);
+    expect(f.mouths.some((m) => Math.hypot(m.x - last[0] / 16, m.z - last[1] / 16) < 1e-9)).toBe(true);
+    expect(pondField(riverLevel(5).rules, riverLevel(5).wl.pond!, riverLevel(5).view).mouths).toHaveLength(1); // an inflow only
+  });
+
+  it('joined fields answer as the fields do; one field joins to itself', () => {
+    const { rules, view, wl, river } = riverLevel(6), own = pondField(rules, wl.pond!, view), rf = riverField(river, view);
+    expect(joinFields([own])).toBe(own);
+    const j = joinFields([own, rf], own);
+    expect(pondOf(j)).toBe(own);
+    expect(pondOf(joinFields([rf], null))).toBeUndefined();
+    expect(j.mouths).toHaveLength(2);
+    expect(j.decks).toHaveLength(own.decks.length + 1);
+    for (let z = 0; z < rules.h; z += 3.1) for (let x = 0; x < rules.w; x += 1.7) {
+      const [a, b] = [own, rf];
+      expect(j.wetAt(x, z)).toBeCloseTo(1 - (1 - a.wetAt(x, z)) * (1 - b.wetAt(x, z)), 12);
+      expect(j.shoreAt(x, z)).toBe(Math.max(a.shoreAt(x, z), b.shoreAt(x, z)));
+      expect(j.depthAt(x, z)).toBe(Math.max(a.depthAt(x, z), b.depthAt(x, z)));
+    }
+    // the river's water is answered with the river's own numbers
+    const { box } = rf, x = Math.round(river.line[40]) + 0.5;
+    expect(j.shoreAt(x, 40.5)).toBe(rf.shoreAt(x, 40.5));
+    expect(j.bankAt(2, 2)).toBeGreaterThan(2);
+    expect(box.z1).toBeGreaterThan(box.z0);
+  });
+
+  it('a woodland without water has no view map change and no river field to join', () => {
+    const l = demo[1], rules = new TileMap(l.w, l.h, Uint8Array.from(l.tiles));
+    const dry = waterViewMap(rules, { pond: null, river: null });
+    expect(dry.tiles).toEqual(rules.tiles);
+    expect(dry).not.toBe(rules);
   });
 });

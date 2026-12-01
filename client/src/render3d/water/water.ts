@@ -6,7 +6,7 @@ import type { TileMap } from '../../sim/map';
 import type { DrawnFig } from '../fx/types';
 import type { Footprint } from '../lights';
 import { Fish } from '../pond/fish';
-import type { PondField } from '../pond/pondField';
+import { pondOf, type PondField } from '../pond/pondField';
 import type { Puddle } from '../stone/place';
 import { DROP, RIPPLE_CAP, RIPPLE_LIFE, Ripples, mouthRings, puddleDrops } from './ripples';
 
@@ -98,7 +98,8 @@ export class Water3d {
 
   /** `pond`: the map's pond field (#360), whose mouths ring and whose deep water holds fish; a map without one has neither. */
   constructor(private readonly map: TileMap, private readonly rng: () => number = Math.random, private readonly pond: PondField | undefined = pondFieldOf(map)) {
-    const fish = pond ? new Fish(pond, pond.seed) : null;
+    const own = pondOf(pond); // the river's deep water holds no fish yet
+    const fish = own ? new Fish(own, own.seed) : null;
     this.fish = fish && fish.count > 0 ? fish : null;
   }
 

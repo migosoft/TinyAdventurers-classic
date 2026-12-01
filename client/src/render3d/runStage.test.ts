@@ -15,12 +15,13 @@ import { startHost, type Host, type StageCtx } from './host';
 import { DEFAULTS, type R3dParams } from './params';
 import { renderPlan } from './quality';
 import { toCanvas } from './screen';
-import { pondFieldOf } from './pond/pondField';
+import { pondFieldOf, pondOf } from './pond/pondField';
 import { createRunStage, newRun, stepInput } from './runStage';
 import { R3D_SYSTEMS } from './stats';
 import { GroundTooLargeError, type Assets, type View } from './view';
 import type { RunStartInfo } from '../generated/RunStartInfo';
 import type { PondInfo } from '../generated/PondInfo';
+import type { RiverInfo } from '../generated/RiverInfo';
 
 const ROWS = ['#####', '#...#', '#####'];
 const BIG = Array.from({ length: 40 }, () => '.'.repeat(40));
@@ -139,6 +140,22 @@ describe('the run stage', () => {
     expect(pondFieldOf(run.session.map)).toBeUndefined();
     expect(stage.world.map.get(1, 1)).toBe(TILE_ID.ShallowWater);
     expect(run.session.map.get(1, 1)).toBe(TILE_ID.Floor);
+  });
+
+  it('a river alone gets a field with its stone deck on a view copy, and no pond for the life (#361)', () => {
+    const rows = Array.from({ length: 9 }, () => '#.....#');
+    const river: RiverInfo = {
+      seed: 5, line: Array(9).fill(3.5), half: Array(9).fill(1.4), flow: 1, ford: null, ends: [0, 8],
+      bridge: { rect: [1, 3, 5, 3], along_x: true, road: true, kind: 1, gaps: [] },
+    };
+    const { stage, run } = setup(rows, { woodland: { ...WOODLAND!, river } });
+    const field = pondFieldOf(stage.world.map)!;
+    expect(stage.world.map).not.toBe(run.session.map);
+    expect(field.decks).toHaveLength(1);
+    expect(field.deckAt(3.5, 4.5)).not.toBeNull();
+    expect(pondOf(field)).toBeUndefined();
+    expect(pondFieldOf(run.session.map)).toBeUndefined();
+    expect(run.session.map.get(3, 1)).toBe(TILE_ID.Floor);
   });
 
   it('a woodland run is painted on a green clear colour', () => {

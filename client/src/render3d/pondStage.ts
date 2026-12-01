@@ -24,7 +24,7 @@ import { DEFAULT_HOUR, reflects, type R3dParams } from './params';
 import { blooms } from './params';
 import { walkBedAt } from './dips/shape';
 import { roadEdge, setRoadEdge } from '../game/woodland/road';
-import { pondField, pondViewMap, setPondField, type PondField } from './pond/pondField';
+import { joinFields, pondField, riverField, setPondField, waterViewMap, type PondField } from './pond/pondField';
 import { PondLife, plantFeet } from './pond/pondLife';
 import { seenOpeners } from './openers';
 import { seeLook } from './seeThrough';
@@ -81,10 +81,10 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
   const pond = wl.pond as PondInfo;
   const rules = new TileMap(level.w, level.h, Uint8Array.from(level.tiles));
   // The view draws a copy (a bridge's tiles are water) with the pond's field, as a run does.
-  const map = pondViewMap(rules, pond);
-  const field = pondField(rules, pond);
-  setPondField(map, field);
-  setRoadEdge(map, roadEdge(wl.road, pond.bridges, wl.seed));
+  const map = waterViewMap(rules, wl);
+  const field = pondField(rules, pond, map); // the pond's own: its life, its middle and its bridge
+  setPondField(map, wl.river ? joinFields([field, riverField(wl.river, map)], field) : field);
+  setRoadEdge(map, roadEdge(wl.road, [...pond.bridges, ...(wl.river ? [wl.river.bridge] : [])], wl.seed));
   const life = new PondLife(field, field.seed, plantFeet(wl.plants));
   const scene: PondScene = { field, life, step: (dt, figs) => life.step(dt, figs), push: (...a) => life.push(...a) };
   // `scare=from,to`: the seconds between which the knight counts for the frogs.
