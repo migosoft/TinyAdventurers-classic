@@ -88,33 +88,53 @@ export function shotTris(out: FxOut, ctx: FxCtx, kind: number, x: number, y: num
 /** The server starts a shot this far ahead of its owner's middle, on the ground line (`spawn_shot`, abilities.rs: 6 px). */
 const SPAWN_AHEAD = 6 / TILE;
 /**
- * Where a glowing shot at (x, z) tiles flying along `dir` is drawn: at its own place, `SHOT_LIFT` up, unless its owner names a muzzle
- * (`DrawnFig.muzzle`: a built dragon's mouth, far ahead of and above its middle, where the server starts the shot). Then it is born in
+ * What a shot keeps of the frame it was first seen in (tiles): the start point the server gave it (`sx`, `sz`: `SPAWN_AHEAD` ahead of
+ * its owner's middle then) and the offset of its owner's muzzle from that point then. The owner may turn, look round, walk or take
+ * off afterwards: the shot's drawn path does not follow it.
+ */
+export interface Launch { sx: number; sz: number; ox: number; oy: number; oz: number }
+/** The launch of a shot flying along `dir`, first seen now, whose owner is `owner`; null: no owner in the frame, or one without a muzzle. */
+export function launchOf(dir: number, owner: { x: number; z: number; muzzle?: V3 } | undefined): Launch | null {
+  const m = owner?.muzzle;
+  if (!m) return null;
+  const sx = owner.x + Math.cos(dir) * SPAWN_AHEAD, sz = owner.z + Math.sin(dir) * SPAWN_AHEAD;
+  return { sx, sz, ox: m[0] - sx, oy: m[1] - SHOT_LIFT, oz: m[2] - sz };
+}
+/**
+ * Where a glowing shot at (x, z) tiles is drawn: at its own place, `SHOT_LIFT` up, unless it has a launch (its owner named a muzzle,
+ * `DrawnFig.muzzle`: a built dragon's mouth, far ahead of and above its middle, where the server starts the shot). Then it is born in
  * the muzzle and joins its own path over twice the muzzle's distance from the start: the muzzle's offset from the start point is added,
  * fading by the square of what is left of that way, so the shot only ever flies forward and down. Writes `out` and returns it.
  */
-export function launched(x: number, z: number, dir: number, owner: { x: number; z: number; muzzle?: V3 } | undefined, out: MV3): MV3 {
+export function launched(x: number, z: number, l: Launch | null | undefined, out: MV3): MV3 {
   out[0] = x; out[1] = SHOT_LIFT; out[2] = z;
-  const m = owner?.muzzle;
-  if (!m) return out;
-  const sx = owner.x + Math.cos(dir) * SPAWN_AHEAD, sz = owner.z + Math.sin(dir) * SPAWN_AHEAD;
-  const ox = m[0] - sx, oy = m[1] - SHOT_LIFT, oz = m[2] - sz, way = 2 * Math.hypot(ox, oy, oz);
-  const left = 1 - Math.min(1, Math.hypot(x - sx, z - sz) / (way || 1)), k = left * left;
-  out[0] += ox * k; out[1] += oy * k; out[2] += oz * k;
+  if (!l) return out;
+  const way = 2 * Math.hypot(l.ox, l.oy, l.oz), left = 1 - Math.min(1, Math.hypot(x - l.sx, z - l.sz) / (way || 1)), k = left * left;
+  out[0] += l.ox * k; out[1] += l.oy * k; out[2] += l.oz * k;
   return out;
 }
 const at: MV3 = [0, 0, 0];
 
-/** Draws the shots of the frame: the server's projectile entities (unless hidden) and the own predicted shots. */
-export function drawShots(out: FxOut, f: FxFrame): void {
+/**
+ * Draws the shots of the frame: the server's projectile entities (unless hidden) and the own predicted shots. `launches` holds each
+ * server shot's launch by its id from the first frame it is in the frame's entities until it is gone (so it never holds more than
+ * the shots in flight).
+ */
+export function drawShots(out: FxOut, f: FxFrame, launches: Map<number, Launch | null>): void {
   const ctx = f.ctx;
+  for (const id of launches.keys()) if (!f.ents.has(id)) launches.delete(id);
   for (const e of f.ents.values()) {
-    if (!isProjectileKind(e.kind) || f.hiddenShots.has(e.id)) continue;
-    // the owner's id is the high half of a shot's `extra` (snapshot.rs); only a figure with a muzzle changes where its shot is drawn
-    const id = e.extra >>> 16;
-    let owner: DrawnFig | undefined;
-    for (let i = 0; i < f.figs.length; i++) if (f.figs[i].muzzle && (f.figs[i].id & 0xffff) === id) { owner = f.figs[i]; break; }
-    launched(e.x / TILE, e.y / TILE, e.aim, owner, at);
+    if (!isProjectileKind(e.kind)) continue;
+    let l = launches.get(e.id);
+    if (l === undefined) {
+      // the owner's id is the high half of a shot's `extra` (snapshot.rs); only a figure with a muzzle changes where its shot is drawn
+      const id = e.extra >>> 16;
+      let owner: DrawnFig | undefined;
+      for (let i = 0; i < f.figs.length; i++) if (f.figs[i].muzzle && (f.figs[i].id & 0xffff) === id) { owner = f.figs[i]; break; }
+      launches.set(e.id, (l = launchOf(e.aim, owner)));
+    }
+    if (f.hiddenShots.has(e.id)) continue;
+    launched(e.x / TILE, e.y / TILE, l, at);
     shotTris(out, ctx, e.kind, at[0], at[1], at[2], e.aim, ctx.now, e.id);
   }
   for (const s of f.shots) shotTris(out, ctx, s.kind, s.x / TILE, SHOT_LIFT, s.y / TILE, Math.atan2(s.vy, s.vx), ctx.now, s.shot);

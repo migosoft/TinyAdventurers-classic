@@ -12,7 +12,7 @@ import type { Footprint } from '../lights';
 import type { WaterCues } from '../water/water';
 import type { LavaCues } from '../lava/lava';
 import { BURST_MAX, castMode, newChannel, newRune, WINK, type RuneRec } from './runes';
-import { drawShots } from './shots';
+import { drawShots, type Launch } from './shots';
 import { ANIM } from '../../generated/defs';
 import { FrameShots } from './frameShots';
 import { FX_CAST_CAP, FX_KIND_CAP, type DrawnFig, type FxCtx, type FxOut, type MimicCue, type StuckShot } from './types';
@@ -193,6 +193,8 @@ export class Effects3d {
   private pendN = 0;
   /** The last one-shot action of each figure that was given its spark: its anim and when it began (the run's clock). */
   readonly actions = new Map<number, { anim: number; start: number; seen: number }>();
+  /** The launch of each server shot in flight, by its id (`drawShots`): kept from its first frame, dropped when it is gone. */
+  readonly launches = new Map<number, Launch | null>();
   private pruned = 0;
   /** The arrows, bolts and axes in flight (#407): their short histories. */
   readonly frameShots = new FrameShots();
@@ -333,7 +335,7 @@ export class Effects3d {
     g.position.length = 0; g.uv.length = 0; g.color.length = 0; g.foot.length = 0; g.n = 0;
     const now = input.ctx.now, recs = this.recs;
     // the glowing shots in flight (hidden ones draw nothing)
-    drawShots(out, input);
+    drawShots(out, input, this.launches);
     // arrows, bolts and the axe, flying and stuck
     this.frameShots.draw(out, input);
     this.you = input.you;

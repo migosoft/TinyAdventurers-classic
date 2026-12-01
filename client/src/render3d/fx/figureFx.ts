@@ -156,20 +156,21 @@ function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
   const d = f.def;
   if (!d.mouth) return;
   const ctx = frame.ctx, T = out.tris, windup = d.windups?.[ANIM.Breath] ?? 0, m = f.mouth, cold = f.temper === -1, cols = cold ? FROST : FIRE;
-  // a large breather's breath (`breath.size`): more and larger motes in a jet that is white-hot at the mouth (`BREATH`)
-  const big = d.breath?.size, size = big ?? 1;
+  // A built figure's large breath (`DrawnFig.breath`, the dragon's): more and larger motes in a jet that is white-hot at the mouth and
+  // begins there (`BREATH`). A card, a model and a built figure without it (the demons) have the plain breath, unchanged.
+  const big = f.breath, size = big ?? 1;
   if (f.anim === ANIM.Breath && f.animT >= windup) {
     if (!m) return;
     // (a breath `size` times as large fills `size` squared times the room)
     const t0 = f.animT - windup, n = Math.max(4, Math.round(40 * ctx.detail * size * size)), R = (d.breath?.reach ?? 115) / TILE;
-    // The cone begins where the mouth is: no mote flies back to a point behind a mouth that is far ahead of the body (a built dragon's).
-    const ca = Math.cos(f.aim), sa = Math.sin(f.aim), near = Math.max(0.35 * R, Math.min(0.9 * R, (m[0] - f.x) * ca + (m[2] - f.z) * sa));
+    // The large breath's cone begins where the mouth is: no mote flies back to a point behind a mouth that is far ahead of the body.
+    const near = big ? Math.max(0.35 * R, Math.min(0.9 * R, (m[0] - f.x) * Math.cos(f.aim) + (m[2] - f.z) * Math.sin(f.aim))) : 0;
     for (let i = 0; i < n; i++) {
       // each mote is born at its own moment within its first life (the breath builds up from the mouth), then repeats
       const sd = f.id * 977 + i, life = 0.45 + hash3(sd, 0, 1) * 0.25, t = t0 - hash3(sd, 0, 2) * life;
       if (t < 0) continue;
       const cyc = Math.floor(t / life), ph = t / life - cyc;
-      const spread = (hash3(sd, cyc, 3) * 2 - 1) * 0.38, reach = near + hash3(sd, cyc, 4) * (R - near);
+      const spread = (hash3(sd, cyc, 3) * 2 - 1) * 0.38, far = hash3(sd, cyc, 4), reach = big ? near + far * (R - near) : (0.35 + far * 0.65) * (d.breath?.reach ?? 115) / TILE;
       const gx = f.x + Math.cos(f.aim + spread) * reach, gz = f.z + Math.sin(f.aim + spread) * reach;
       const y = m[1] + (0.05 - m[1]) * ph * ph;
       rgbIn(cols[hash3(sd, cyc, 5) < 0.5 ? 0 : 1], c0);

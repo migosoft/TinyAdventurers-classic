@@ -11,7 +11,7 @@
 // `&fx=frozen|chilled|stone`: the dragons are sent with that effect (the stone paint, the chill's tint, the frozen hold).
 // `&three=1&row=1`: the three side by side where the torches reach all of them (add `&face=90&light=game`).
 // `&seam=spike`: the belly's seams glow only as far round as the look spike's did (ours reach further, paintSkin.ts).
-// `&act=ball` also sends the ball as the server does (it is drawn leaving the mouth); `&act=died` is the death as a run sends it: `Died`
+// `&act=ball` also sends the ball as the server does (it is drawn leaving the mouth; `&turn=<deg>`: the dragon turns away once it has left); `&act=died` is the death as a run sends it: `Died`
 // once, then no entity until the loop starts again (the body stays: `Figures3d`), where `&act=dead` keeps sending the dead entity.
 // Readouts: `window.__r3d.built` and `window.__r3d.dragonMs`.
 import { ANIM, CONST, EFFECT, HITBOX, KIND, SIDE } from '../generated/defs';
@@ -49,7 +49,7 @@ const SPOT = { dx: -4, gap: 4.5, three: { dx: -3, dz: 3.5 }, row: { gap: 6.5, dz
 
 export const dragonMap = (): ReturnType<typeof hallMap> => hallMap([]);
 
-export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean; /** The walk's standing time at an end (s). */ rest: number; /** Tiles the knight starts ahead of the dragon's centre (east, or along `&face=`); null: the hall's own place. */ hero: number | null; /** The effect bits the dragons are sent with (`&fx=`). */ effects: number; /** How far round the belly's seams glow (`&seam=spike`: the look spike's band). */ seam: keyof typeof SEAM_REACH; /** With `three`: side by side between the torches (`&row=1`). */ row: boolean }
+export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean; /** The walk's standing time at an end (s). */ rest: number; /** Tiles the knight starts ahead of the dragon's centre (east, or along `&face=`); null: the hall's own place. */ hero: number | null; /** The effect bits the dragons are sent with (`&fx=`). */ effects: number; /** How far round the belly's seams glow (`&seam=spike`: the look spike's band). */ seam: keyof typeof SEAM_REACH; /** With `three`: side by side between the torches (`&row=1`). */ row: boolean; /** `&act=ball&turn=<deg>`: the dragon turns that far away once its ball has left (rad; 0: it does not). */ turn: number }
 const FX: Record<string, number> = { frozen: 1 << EFFECT.Frozen, chilled: 1 << EFFECT.Chilled, stone: 1 << EFFECT.Petrified };
 /** The furthest the head turns after the knight (rad): the dragon's neck, as the server has it. */
 const HEAD = (120 * Math.PI) / 180;
@@ -63,7 +63,7 @@ export function parseDragon(search: string): DragonOpts {
   return {
     kind: KINDS.includes(kind) ? kind : 'red', three: q.get('three') === '1', act: DRAGON_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'),
     face: face === null ? null : (face * Math.PI) / 180, look: look === null ? 0 : (look * Math.PI) / 180, lookSet: look !== null, slow: slow !== null && slow > 0 ? slow : 1, circles: q.get('circles') === '1', rest: Math.max(0, num('rest') ?? WALK.rest), hero: num('hero'),
-    effects: FX[q.get('fx') ?? ''] ?? 0, seam: q.get('seam') === 'spike' ? 'spike' : 'ours', row: q.get('row') === '1',
+    effects: FX[q.get('fx') ?? ''] ?? 0, seam: q.get('seam') === 'spike' ? 'spike' : 'ours', row: q.get('row') === '1', turn: ((num('turn') ?? 0) * Math.PI) / 180,
   };
 }
 
@@ -101,7 +101,7 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
   const opts = parseDragon(search), q = new URLSearchParams(search);
   const at = { x: HALL_CENTRE.x + SPOT.dx, z: HALL_CENTRE.z };
   /** `ox`, `oz`: how far the walking dragon is from its spot (tiles); `head`: the head's angle off the body's. */
-  const state = { act: opts.act, origin: 0, kind: opts.kind, three: opts.three, aim: opts.face ?? 0, ox: 0, oz: 0, head: opts.look, moving: true, turned: false, /** The death (`died`) whose `Died` was sent: the act's start and the loop's turn; null while the dragons live. */ died: null as string | null };
+  const state = { act: opts.act, origin: 0, kind: opts.kind, three: opts.three, aim: opts.face ?? 0, ox: 0, oz: 0, head: opts.look, moving: true, turned: false, /** The death (`died`) whose `Died` was sent: the act's start and the loop's turn; null while the dragons live. */ died: null as string | null, /** Where and along which aim each kind's ball in flight was fired. */ fired: new Map<DragonKind, { x: number; z: number; aim: number }>() };
   BUILT_AS.set(ID.gold, DRAGON_FIGURES.gold);
   seamReach.value.fromArray(SEAM_REACH[opts.seam]);
   const shown = (): readonly DragonKind[] => (state.three ? KINDS : [state.kind]);
@@ -136,7 +136,11 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
         const way = opts.face ?? 0, path = walkPath(actClock(t), opts.rest), along = path.along - WALK.far / 2;
         state.ox = Math.cos(way) * along; state.oz = Math.sin(way) * along; state.aim = way + (path.back ? Math.PI : 0);
         state.moving = path.moving;
-      } else { state.ox = state.oz = 0; state.aim = opts.face ?? toKnight; }
+      } else {
+        state.ox = state.oz = 0;
+        // (`&turn=`: once its ball has left it turns away, as a dragon in a run turns to another hero)
+        state.aim = (opts.face ?? toKnight) + (state.act === 'ball' && ballFlown(actClock(t), state.kind) !== null ? opts.turn : 0);
+      }
       // as in a run, the body's aim turns at the server's speed (the first frame shows it at once)
       if (state.turned) { const left = Math.atan2(Math.sin(state.aim - was), Math.cos(state.aim - was)), most = SERVER_TURN * dt; state.aim = was + Math.max(-most, Math.min(most, left)); }
       state.turned = true;
@@ -158,9 +162,14 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
         // `&rest=` moves the walk's standing time: the anim follows the path the stage walks
         if (state.act === 'walk') sent.anim = state.moving ? ANIM.Move : ANIM.Idle;
         ents.push(fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, x, z, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: state.head, effects: sent.effects | opts.effects, hurtDir: sent.hurtDir }));
-        // the ball, as the server sends it: from 6 px ahead of the body's middle along the aim, on the ground line, its owner in `extra`
+        // the ball, as the server sends it: from 6 px ahead of the body's middle along the aim it was fired with, on the ground line, its owner in `extra`
         const flown = state.act === 'ball' ? ballFlown(actClock(t), k) : null;
-        if (flown !== null) ents.push(fxEnt(BALL_ID + ID[k], k === 'white' ? KIND.FrostBall : KIND.DragonFireball, x + (Math.cos(state.aim) * (6 + flown)) / TILE, z + (Math.sin(state.aim) * (6 + flown)) / TILE, { side: SIDE.Hostile, aim: state.aim, extra: ID[k] << 16 }));
+        if (flown === null) state.fired.delete(k);
+        else {
+          let b = state.fired.get(k);
+          if (!b) state.fired.set(k, (b = { x, z, aim: state.aim }));
+          ents.push(fxEnt(BALL_ID + ID[k], k === 'white' ? KIND.FrostBall : KIND.DragonFireball, b.x + (Math.cos(b.aim) * (6 + flown)) / TILE, b.z + (Math.sin(b.aim) * (6 + flown)) / TILE, { side: SIDE.Hostile, aim: b.aim, extra: ID[k] << 16 }));
+        }
       }
       state.died = mark;
       return { drain: null, ents, events };

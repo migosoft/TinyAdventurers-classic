@@ -63,6 +63,11 @@ export interface BuiltDrawn {
   temper?: 1 | -1;
   /** What the figure's own paint reads this frame (the demon: `PAINT_OF` in demon/figure.ts); the layer copies it into its uniforms. */
   paint?: Float32Array;
+  /**
+   * A large breather's breath (the dragon's: its body's size): the breath of `fx/figureFx.ts` has this number squared times the
+   * motes, each up to this much larger, in a jet that is white-hot at the mouth and begins there. Absent: the plain breath, as a card's.
+   */
+  breath?: number;
   /** Builder units the body hangs above its foot (flight). */
   lift?: number;
   /** Builder units, model frame. */

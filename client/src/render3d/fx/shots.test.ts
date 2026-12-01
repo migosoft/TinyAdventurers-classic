@@ -5,7 +5,7 @@ import { TileMap } from '../../sim/map';
 import { newFxBuf } from '../models/fx';
 import { Effects3d, clearFxRegistry, type FxFrame } from './effects3d';
 import { PROJECTILES } from '../../game/anim/defs';
-import { launched, registerShots, shotLook, shotTris } from './shots';
+import { launched, launchOf, registerShots, shotLook, shotTris } from './shots';
 import { SHOT_LIFT } from '../camera';
 import { FxTris } from './tris';
 import type { DrawnFig, FxCtx, FxOut } from './types';
@@ -111,7 +111,7 @@ describe('shots', () => {
   describe('a shot of a figure with a muzzle (the dragon\'s ball, #377)', () => {
     const muzzle: [number, number, number] = [9, 3, 5.5], owner = { x: 5, z: 5, muzzle };
     const AHEAD = 6 / 16;   // the server's spawn point: 6 px ahead of the body's middle (abilities.rs `spawn_shot`)
-    const at = (d: number): number[] => [...launched(5 + AHEAD + d, 5, 0, owner, [0, 0, 0])];
+    const at = (d: number): number[] => [...launched(5 + AHEAD + d, 5, launchOf(0, owner), [0, 0, 0])];
     const reach = 2 * Math.hypot(muzzle[0] - 5 - AHEAD, muzzle[1] - SHOT_LIFT, muzzle[2] - 5);
 
     it('is born in the muzzle and is on its own path after twice the muzzle\'s distance', () => {
@@ -132,8 +132,69 @@ describe('shots', () => {
     });
 
     it('a shot without an owner in the frame, or of an owner without a muzzle, is drawn where it is', () => {
-      expect([...launched(7, 6, 0.3, undefined, [0, 0, 0])]).toEqual([7, SHOT_LIFT, 6]);
-      expect([...launched(7, 6, 0.3, { x: 5, z: 5 }, [0, 0, 0])]).toEqual([7, SHOT_LIFT, 6]);
+      expect(launchOf(0.3, undefined)).toBeNull();
+      expect(launchOf(0.3, { x: 5, z: 5 })).toBeNull();
+      expect([...launched(7, 6, null, [0, 0, 0])]).toEqual([7, SHOT_LIFT, 6]);
+    });
+
+    describe('keeps the offset it was fired with', () => {
+      const shot = (d: number) => ({ id: 20, kind: KIND.DragonFireball, x: (5 + AHEAD + d) * 16, y: 80, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: (7 << 16) | 3, effects: 0, side: 0, entangled: 0, mode: MOVE_MODE.Ground });
+      const still = { id: 7, x: 5, z: 5, muzzle } as unknown as DrawnFig;
+      /** The drawn ball at each frame of a flight (8.75 tiles/s, 30 frames a second) from an owner that is `after(frame)` from the second frame on. */
+      const flight = (after: (i: number) => DrawnFig | null, fx = new Effects3d(map)): number[][] => {
+        const path: number[][] = [];
+        for (let i = 0; i < 40; i++) {
+          const out = newOut(), o = i === 0 ? still : after(i);
+          fx.frame(frame(1 + i / 30, { ents: new Map([[20, shot((i * 8.75) / 30)]]), figs: o ? [o] : [] }), out);
+          path.push(dump(out.tris));
+        }
+        return path;
+      };
+      const plain = flight(() => still);
+
+      it('an owner that turns 90 degrees right after firing does not swing the ball', () => {
+        // its mouth is now south of it instead of east
+        const turned = { ...still, muzzle: [5.5, 3, 9] } as unknown as DrawnFig;
+        expect(flight(() => turned)).toEqual(plain);
+      });
+
+      it('an owner whose head swings, or that walks, does not move the ball', () => {
+        expect(flight((i) => ({ ...still, muzzle: [9 - 0.05 * i, 3 - 0.02 * i, 5.5 + 0.1 * i] } as unknown as DrawnFig))).toEqual(plain);
+        expect(flight((i) => ({ ...still, x: 5 - 0.03 * i, z: 5 + 0.03 * i, muzzle: [9 - 0.03 * i, 3, 5.5 + 0.03 * i] } as unknown as DrawnFig))).toEqual(plain);
+      });
+
+      it('an owner that takes off, or is gone, right after firing does not lift or drop the ball', () => {
+        expect(flight((i) => ({ ...still, muzzle: [9, 3 + 0.15 * i, 5.5] } as unknown as DrawnFig))).toEqual(plain);
+        expect(flight(() => null)).toEqual(plain);
+      });
+
+      it('the still owner\'s ball does start in the muzzle and come down (the comparison is not of two shots on the ground line)', () => {
+        const y = (p: number[]): number => { let s = 0; for (let i = 1; i < p.length; i += 3) s += p[i]; return s / (p.length / 3); };
+        expect(y(plain[0])).toBeGreaterThan(2.5);
+        expect(y(plain[39])).toBeLessThan(y(plain[0]) - 1.5);
+      });
+
+      it('a shot first seen without its owner stays on its own line when the owner comes into the frame', () => {
+        const late = flight((i) => (i < 5 ? null : still), (() => { const fx = new Effects3d(map); fx.frame(frame(0.9, { ents: new Map([[20, shot(0)]]) }), newOut()); return fx; })());
+        let top = 0;
+        for (const p of late) for (let i = 1; i < p.length; i += 3) top = Math.max(top, p[i]);
+        expect(top).toBeLessThan(1);
+      });
+
+      it('the launches are forgotten when the shot is gone: nothing is kept over a run', () => {
+        const fx = new Effects3d(map);
+        flight(() => still, fx);
+        expect(fx.launches.size).toBe(1);
+        fx.frame(frame(3, { figs: [still] }), newOut());
+        expect(fx.launches.size).toBe(0);
+        // a hundred shots, each gone again: still nothing
+        for (let k = 0; k < 100; k++) {
+          fx.frame(frame(4 + k, { ents: new Map([[100 + k, { ...shot(0), id: 100 + k }]]), figs: [still] }), newOut());
+          expect(fx.launches.size).toBe(1);
+        }
+        fx.frame(frame(200), newOut());
+        expect(fx.launches.size).toBe(0);
+      });
     });
 
     it('the frame finds the owner by the shot\'s `extra` (owner id in its high half)', () => {

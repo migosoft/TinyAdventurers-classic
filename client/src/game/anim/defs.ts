@@ -93,11 +93,8 @@ export interface FigureDef {
   /** Where breath attacks come out (dragon mouth / nostrils), per body frame. */
   mouth?: FramePoints;
   nostrils?: FramePoints;
-  /**
-   * How far (px from the centre) the drawn breath reaches; the server's cone reach. Default 115. `size`: a large breather's breath
-   * (a dragon's: its body's size): its square times the motes, each up to that much larger, in a jet that is white-hot at the mouth. Absent: the plain breath.
-   */
-  breath?: { reach: number; size?: number };
+  /** How far (px from the centre) the drawn breath reaches; the server's cone reach. Default 115. */
+  breath?: { reach: number };
   label?: string;
   /** Asleep (lying): pixels cut off the side that ends up on the floor, when the default (`lyingPose`) does not fit the frame. */
   lieCrop?: number;
@@ -186,7 +183,7 @@ export const FIGURES: Record<number, FigureDef> = {
     footY: DRAGON_FRAME.footY,
     mouth: DRAGON_POINTS.mouth,
     nostrils: DRAGON_POINTS.nostrils,
-    breath: { reach: CONST.DRAGON_BREATH_RANGE, size: CONST.RED_DRAGON_SIZE },
+    breath: { reach: CONST.DRAGON_BREATH_RANGE },
     swing: { ...CLAW, reach: CONST.DRAGON_CLAW_RANGE, color: 0xffc0a0 },
     tail: { reach: CONST.DRAGON_TAIL_RANGE, arc: 2.4, color: 0xffc0a0 },
     bite: { reach: CONST.DRAGON_BITE_RANGE, color: 0xfff0d0 },
@@ -206,7 +203,7 @@ FIGURES[KIND.WhiteDragon] = {
   tint: 0xcfe6ff,
   temper: -1,
   windups: { [ANIM.Melee]: CONST.WHITE_DRAGON_CLAW_WINDUP, [ANIM.Bite]: CONST.WHITE_DRAGON_BITE_WINDUP, [ANIM.Tail]: CONST.WHITE_DRAGON_TAIL_WINDUP, [ANIM.Breath]: CONST.WHITE_DRAGON_BREATH_WINDUP },
-  breath: { reach: CONST.WHITE_DRAGON_BREATH_RANGE, size: CONST.WHITE_DRAGON_SIZE },
+  breath: { reach: CONST.WHITE_DRAGON_BREATH_RANGE },
   slam: { ...FIGURES[KIND.RedDragon].slam!, r: CONST.WHITE_DRAGON_SMASH_RADIUS },
   lift: 14 * CONST.WHITE_DRAGON_SIZE,
   swing: { ...FIGURES[KIND.RedDragon].swing!, reach: CONST.WHITE_DRAGON_CLAW_RANGE },

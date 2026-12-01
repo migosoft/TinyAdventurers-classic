@@ -48,6 +48,8 @@ function newMem(kind: DragonKind): () => DragonFigMem {
     const mouth = v3();
     const drawn: BuiltDrawn = {
       body: newBuiltBuf(0, 0), glow: null, levels: [0, 1, 1, 0], yaw: 0, lift: 0, bones, temper: kind === 'white' ? -1 : 1, paint: new Float32Array(12),
+      // its breath is as large as it is
+      breath: sizeOf(kind),
       // (its ball leaves the mouth)
       anchors: { hand: v3(), mouth, muzzle: mouth, chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3() },
       // its lights have the colour of its fire and reach as far as its size asks (a figure of one unit a tile: 3 tiles)
