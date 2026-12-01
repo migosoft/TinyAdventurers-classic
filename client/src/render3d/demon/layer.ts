@@ -1,6 +1,6 @@
 // The demon's meshes in the view (#379, #442): the skin is static geometry (made once per layer from the skin file, shared by every
 // owner); per owner seven meshes (body, tail, tubes, web, cloth, blade, iron) with that owner's material and its own bone matrices,
-// which the instance carries (`BuiltInst.bones`). No hull, no id pass. A view built after a lost device makes its own layer and geometry.
+// which the instance carries (`BuiltInst.bones`); the ice demon two more for its see-through crystals. No hull, no id pass. A view built after a lost device makes its own layer and geometry.
 import { BufferAttribute, BufferGeometry, Matrix4, Mesh, type MeshBasicNodeMaterial, type Scene } from 'three/webgpu';
 import type { BuiltInst } from '../built';
 import { packLook } from '../models/instances';
@@ -37,6 +37,17 @@ export function geometryOf(p: SkinPart): BufferGeometry {
   return g;
 }
 
+/** `count` indices of `g` from `start` as a geometry of their own, on `g`'s buffers. */
+function rangeOf(g: BufferGeometry, start: number, count: number): BufferGeometry {
+  const o = new BufferGeometry();
+  for (const name of Object.keys(g.attributes)) o.setAttribute(name, g.attributes[name]);
+  o.setIndex(g.index);
+  o.setDrawRange(start, count);
+  return o;
+}
+/** The two draws of the ice demon's crystals, after the opaque figures. */
+export const CRYSTAL_ORDER = { depth: FIGURE_ORDER + 0.2, colour: FIGURE_ORDER + 0.3 } as const;
+
 export class DemonLayer implements BuiltLayer {
   drawn = 0;
   private readonly owners = new Map<number, Res>();
@@ -45,13 +56,19 @@ export class DemonLayer implements BuiltLayer {
   private geoms: BufferGeometry[] | null = null;
   private frames = 0;
 
-  constructor(private readonly scene: Scene, private readonly make: (kind: 'fire' | 'ice') => DemonMats) {}
+  /** `seeLayer`: the camera layer the see-through crystals go on (the view's layer of translucent things). */
+  constructor(private readonly scene: Scene, private readonly make: (kind: 'fire' | 'ice') => DemonMats, private readonly seeLayer: number) {}
 
-  /** The geometry of the seven parts, shared by every owner; null until the skin file is loaded. */
+  /**
+   * The geometry of the seven parts, shared by every owner, then the body's solid triangles and its crystals (the ice demon's: the
+   * body's own buffers, each a range of its index); null until the skin file is loaded.
+   */
   private geometries(): BufferGeometry[] | null {
     if (this.geoms) return this.geoms;
     const skin: DemonSkin | null = demonSkin();
-    return skin ? (this.geoms = SKIN_PARTS.map((k) => geometryOf(skin[k]))) : null;
+    if (!skin) return null;
+    const geoms = SKIN_PARTS.map((k) => geometryOf(skin[k])), solid = skin.body.solid ?? skin.body.index.length;
+    return (this.geoms = [...geoms, rangeOf(geoms[0], 0, solid), rangeOf(geoms[0], solid, skin.body.index.length - solid)]);
   }
 
   frame(insts: readonly BuiltInst[], slotOf: (id: number) => number): void {
@@ -99,13 +116,21 @@ export class DemonLayer implements BuiltLayer {
     let r = this.owners.get(i.owner);
     if (!r) {
       const mats = this.make(i.temper === -1 ? 'ice' : 'fire');
-      const meshes = geoms.map((g, k) => {
-        const m = new Mesh(g, materialOf(mats, SKIN_PARTS[k]));
+      const add = (g: BufferGeometry, mat: MeshBasicNodeMaterial, order: number): Mesh => {
+        const m = new Mesh(g, mat);
         m.frustumCulled = false;
-        m.renderOrder = FIGURE_ORDER;
+        m.renderOrder = order;
         this.scene.add(m);
         return m;
-      });
+      };
+      const n = SKIN_PARTS.length;
+      // the ice demon's body: its solid triangles opaque, its crystals depth only and then blended
+      const meshes = SKIN_PARTS.map((part, k) => add(k === 0 && mats.crystal ? geoms[n] : geoms[k], materialOf(mats, part), FIGURE_ORDER));
+      if (mats.crystal && mats.crystalDepth) {
+        const see = [add(geoms[n + 1], mats.crystalDepth, CRYSTAL_ORDER.depth), add(geoms[n + 1], mats.crystal, CRYSTAL_ORDER.colour)];
+        for (const m of see) m.layers.set(this.seeLayer);
+        meshes.push(...see);
+      }
       // the uniform array's own matrices: written each frame, uploaded by the node
       r = { mats, meshes, mats4: mats.bones.array as Matrix4[], gone: 0, stamp: 0 };
       this.owners.set(i.owner, r);

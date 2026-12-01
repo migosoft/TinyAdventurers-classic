@@ -6,7 +6,7 @@ import { fragment, fragmentTextures, readsInBranches, vertex, type Builder } fro
 import { makeFigureShared } from '../models/nodes';
 import { buildDemonSkin } from './body';
 import { SKIN_PARTS, geometryOf, materialOf } from './layer';
-import { GLOW, PAINT, demonMaterials } from './nodes';
+import { GLOW, ICE, PAINT, demonMaterials } from './nodes';
 
 function make(kind: 'fire' | 'ice' = 'fire') {
   const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
@@ -23,7 +23,24 @@ function before(code: string, last: RegExp): string {
 }
 
 describe('the demon materials', () => {
-  it('are opaque, cut by alpha and two-sided; one set of bones; no crystal yet', () => {
+  it('the ice demon has two more materials for its crystals: a depth-only draw and a blended one; the fire demon none', () => {
+    const m = make('ice');
+    const d = m.crystalDepth!, c = m.crystal!;
+    expect([d.colorWrite, d.depthWrite, d.transparent, d.alphaTest]).toEqual([false, true, true, 0.5]);
+    expect([c.colorWrite, c.depthWrite, c.transparent]).toEqual([true, false, true]);
+    expect(c.alphaTest).toBeLessThan(ICE.crystal);
+    expect(ICE.crystal).toBeGreaterThan(0); expect(ICE.crystal).toBeLessThan(1);
+    for (const k of MATS) expect(m[k].transparent).toBe(false);
+    let freed = 0;
+    for (const x of [d, c]) x.addEventListener('dispose', () => freed++);
+    m.dispose();
+    expect(freed).toBe(2);
+    const fire = make('fire');
+    expect(fire.crystal).toBeNull(); expect(fire.crystalDepth).toBeNull();
+    fire.dispose();
+  });
+
+  it('are opaque, cut by alpha and two-sided; one set of bones; no crystal for the fire demon', () => {
     const m = make();
     for (const k of MATS) {
       expect(m[k].side).toBe(DoubleSide);
@@ -90,6 +107,13 @@ describe('the demon materials', () => {
         expect(fire).not.toMatch(/demonReliefIce|demonHeightIce/);
         // the paint differs in every painted part, not in the plain iron
         SKIN_PARTS.forEach((k, i) => expect(fs[i] === built[i].f, k).toBe(k === 'iron'));
+        // the crystals: the blended draw is the skin's paint with the crystal's alpha, the depth draw paints nothing
+        const g = geometryOf(skin.body);
+        const colour = fragment(B, ice.crystal!, { compare: true, geometry: g }), depth = fragment(B, ice.crystalDepth!, { compare: true, geometry: g });
+        expect(colour).toMatch(/demonReliefIce/);
+        expect(readsInBranches(colour).filter((l) => DERIVATIVE.test(l))).toEqual([]);
+        expect(depth).not.toMatch(/demonReliefIce|lightAmbient/);
+        expect(vertex(B, ice.crystal!, { compare: true, geometry: g })).toMatch(/skinIndex/);
         ice.dispose();
       });
 

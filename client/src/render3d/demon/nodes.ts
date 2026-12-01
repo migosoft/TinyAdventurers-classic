@@ -33,6 +33,8 @@ export const GLOW = { gain: 1.4, stone: 0 } as const;
  * `thin`: how much of the light behind the webbing comes through it, on the same scale (the spike's three lights are the view's here).
  */
 export const PAINT = { albedo: 1.0, thin: 0.15 } as const;
+/** The ice demon: `crystal` the alpha of its see-through crystals (tuned by eye), `gate` the alpha below which their fragment is dropped. */
+export const ICE = { crystal: 0.7, gate: 0.02 } as const;
 
 /** The lich's uniforms and the pose's; `levels` = [the glow's phase 0..1, the glow's gain, the face's heat, spare] (the lights of the view read them, not the paint). */
 export type DemonUniforms = LichUniforms & { pose: PoseUniforms };
@@ -84,8 +86,11 @@ const paintIron = (info: N): Painted => ({ albedo: select(info.x.lessThan(0.5), 
 export interface DemonMats {
   /** body, tail and tubes. */
   skin: MeshBasicNodeMaterial; web: MeshBasicNodeMaterial; cloth: MeshBasicNodeMaterial; blade: MeshBasicNodeMaterial; iron: MeshBasicNodeMaterial;
-  /** The ice demon's clear parts (not yet). */
-  crystal: null;
+  /**
+   * The ice demon's see-through crystals (the body's triangles past `SkinPart.solid`), drawn twice as the Ghost is: depth only, then the
+   * skin's paint blended where its depth equals the first draw's, so each pixel blends the nearest crystal once. Null for the fire demon.
+   */
+  crystalDepth: MeshBasicNodeMaterial | null; crystal: MeshBasicNodeMaterial | null;
   bones: UniformArrayNode; kind: 'fire' | 'ice'; u: DemonUniforms; dispose(): void;
 }
 
@@ -100,11 +105,24 @@ export function demonMaterials(o: { lighting: Lighting; sight: Sight; shared: Fi
   const isStone: N = tint.w.greaterThan(0.5);
   const lum = (c: N): N => dot(c, vec3(...LUM));
 
-  const make = (part: Part): MeshBasicNodeMaterial => {
+  // `see`: one of the two draws of the see-through crystals (the skin's paint): 'depth' writes only depth, 'colour' blends over it.
+  const make = (part: Part, see?: 'depth' | 'colour'): MeshBasicNodeMaterial => {
     const mat = new MeshBasicNodeMaterial();
     mat.side = DoubleSide;   // the webbing and the cloth are seen from both sides
     const sk = skinned(bones);
     const p = vertexOf(o.shared, un, mat, true, part === 'web' ? pleated(sk, pose) : sk);
+    if (see) {
+      // in the transparent list (three draws it after the opaque scene, by render order); one pass, both sides
+      mat.transparent = true;
+      mat.forceSinglePass = true;
+    }
+    if (see === 'depth') {
+      // a fragment has depth exactly when the colour draw keeps it
+      mat.colorNode = vec4(0, 0, 0, select(keepOf(p, sight, { bySight: true }), float(1), float(0)));
+      mat.alphaTest = 0.5;
+      mat.colorWrite = false;
+      return mat;
+    }
     mat.colorNode = Fn(() => {
       // Everything that takes a screen derivative (the relief's two steps, the face normal, the bend) and the light stand here at the top
       // level; the paint's own branches hold none.
@@ -134,15 +152,19 @@ export function demonMaterials(o: { lighting: Lighting; sight: Sight; shared: Fi
       const safe: N = select(dot(colour, colour).lessThan(1e8), colour, vec3(0)).toVar('demonSafe');
       const keep: N = s.keep ? keepOf(p, sight, { bySight: true }).and(s.keep) : keepOf(p, sight, { bySight: true });
       // the sight after the guard: it only discards and mixes the safe colour with its own uniforms by the mask, so it makes no NaN
-      return vec4(sight.apply(safe, p.P, seenXY), select(keep, float(1), float(0)));
+      // a crystal lets what is behind it through; a stone one is solid, and so is what the split holds besides crystals (the great horns)
+      const alpha: N = see && s.clear ? select(isStone, float(1), mix(1, ICE.crystal, s.clear)) : float(1);
+      return vec4(sight.apply(safe, p.P, seenXY), select(keep, alpha, float(0)));
     })();
-    mat.alphaTest = 0.5;
+    mat.alphaTest = see ? ICE.gate : 0.5;
+    if (see) mat.depthWrite = false;
     return mat;
   };
 
   const skin = make('skin'), web = make('web'), cloth = make('cloth'), blade = make('blade'), iron = make('iron');
+  const crystalDepth = ice ? make('skin', 'depth') : null, crystal = ice ? make('skin', 'colour') : null;
   return {
-    skin, web, cloth, blade, iron, crystal: null, bones, kind: o.kind, u: { root, scale, tint, seen, flags, levels, pose } as DemonUniforms,
-    dispose: () => { for (const m of [skin, web, cloth, blade, iron]) m.dispose(); },
+    skin, web, cloth, blade, iron, crystalDepth, crystal, bones, kind: o.kind, u: { root, scale, tint, seen, flags, levels, pose } as DemonUniforms,
+    dispose: () => { for (const m of [skin, web, cloth, blade, iron, crystalDepth, crystal]) m?.dispose(); },
   };
 }

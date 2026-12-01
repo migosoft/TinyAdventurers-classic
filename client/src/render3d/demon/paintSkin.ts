@@ -253,6 +253,6 @@ export function paintSkin(p: N, info: N, st: N, pose: PoseUniforms, ice = false)
   return {
     albedo: mix(mix(other, blockC, body), cryC, cry),
     emit: emit.mul(mix(1, 0.6, body)).add(vec3(0.9, 0.5, 0.14).mul(cry.mul(0.3).mul(facet.mul(0.8).add(0.5)))),
-    hx, hy,
+    hx, hy, clear: cry,
   };
 }

@@ -7,7 +7,10 @@ import { newBuiltBuf, type BuiltInst } from '../built';
 import { BONES, buildDemonSkin } from './body';
 import { demonMaterials, type DemonMats } from './nodes';
 import { DemonLayer, SKIN_PARTS, geometryOf } from './layer';
-import { setDemonSkin } from './skinFile';
+import { demonSkin, setDemonSkin } from './skinFile';
+
+/** The layer the see-through meshes go on in these tests (the view passes its AIR_SKIP_LAYER). */
+const SEE_LAYER = 3;
 
 const shared = makeFigureShared();
 const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
@@ -30,7 +33,7 @@ const slotOf = (id: number): number => id + 10;
 describe('DemonLayer', () => {
   it('the pose uniforms hold the instance\'s paint values; an instance without them leaves them', () => {
     const mats: DemonMats[] = [];
-    const layer = new DemonLayer(new Scene(), (k) => { const m = make(k); mats.push(m); return m; });
+    const layer = new DemonLayer(new Scene(), (k) => { const m = make(k); mats.push(m); return m; }, SEE_LAYER);
     const paint = Float32Array.from({ length: 12 }, (_, i) => i + 1);
     layer.frame([inst(1, { paint })], slotOf);
     const u = mats[0].u.pose;
@@ -51,7 +54,7 @@ describe('DemonLayer', () => {
   });
 
   it('draws no id pass and no hull: seven meshes an owner, with its five materials', () => {
-    const scene = new Scene(), layer = new DemonLayer(scene, make);
+    const scene = new Scene(), layer = new DemonLayer(scene, make, SEE_LAYER);
     expect((layer as { ids?: boolean }).ids).toBeUndefined();
     layer.frame([inst(1)], slotOf);
     const ms = meshes(scene);
@@ -63,16 +66,53 @@ describe('DemonLayer', () => {
     layer.dispose();
   });
 
+  it('the ice demon\'s crystals are drawn apart: the body\'s solid range opaque, the rest depth only and then blended; the fire demon\'s whole body opaque', () => {
+    const mats: DemonMats[] = [];
+    const scene = new Scene(), layer = new DemonLayer(scene, (k) => { const m = make(k); mats.push(m); return m; }, SEE_LAYER);
+    const skin = demonSkin()!, solid = skin.body.solid!, all = skin.body.index.length;
+    layer.frame([inst(1)], slotOf);
+    const fire = meshes(scene);
+    expect(fire.length).toBe(7);
+    expect(fire[0].geometry.drawRange).toEqual({ start: 0, count: Infinity });
+    expect(fire[0].geometry.index!.count).toBe(all);
+    expect(fire.every((m) => m.layers.mask === 1)).toBe(true);
+    layer.frame([inst(1), inst(2, { key: 'iceDemon', temper: -1 })], slotOf);
+    const ice = meshes(scene).slice(7), m = mats[1];
+    expect(ice.length).toBe(9);
+    expect(ice[0].material).toBe(m.skin);
+    expect(ice[0].geometry.drawRange).toEqual({ start: 0, count: solid });
+    expect(ice.slice(7).map((x) => x.material)).toEqual([m.crystalDepth, m.crystal]);
+    expect(ice.slice(7).map((x) => x.renderOrder)).toEqual([FIGURE_ORDER + 0.2, FIGURE_ORDER + 0.3]);
+    for (const x of ice.slice(7)) {
+      expect(x.geometry.drawRange).toEqual({ start: solid, count: all - solid });
+      expect(x.geometry.index).toBe(ice[0].geometry.index);
+      expect(x.layers.mask).toBe(1 << SEE_LAYER);
+      expect(x.frustumCulled).toBe(false);
+    }
+    // the other parts as the fire demon's
+    for (let k = 1; k < 7; k++) { expect(ice[k].geometry).toBe(fire[k].geometry); expect(ice[k].renderOrder).toBe(FIGURE_ORDER); expect(ice[k].layers.mask).toBe(1); }
+    // gone together, back together
+    layer.frame([inst(1)], slotOf);
+    expect(ice.every((x) => !x.visible)).toBe(true);
+    layer.frame([inst(2, { key: 'iceDemon', temper: -1 })], slotOf);
+    expect(ice.every((x) => x.visible)).toBe(true);
+    layer.dispose();
+    expect(meshes(scene).length).toBe(0);
+  });
+
   it('two owners share the geometry and have their own bone uniforms', () => {
     const mats: DemonMats[] = [];
-    const scene = new Scene(), layer = new DemonLayer(scene, (k) => { const m = make(k); mats.push(m); return m; });
+    const scene = new Scene(), layer = new DemonLayer(scene, (k) => { const m = make(k); mats.push(m); return m; }, SEE_LAYER);
     const fire = inst(1), ice = inst(2, { key: 'iceDemon', temper: -1 });
     ice.bones![12] = 5;
     layer.frame([fire, ice], slotOf);
     const ms = meshes(scene);
-    expect(ms.length).toBe(14);
-    const body = ms.filter((m) => m.geometry === ms[0].geometry);
-    expect(body.length).toBe(2);
+    expect(ms.length).toBe(16);
+    // the ice demon's body is the same buffers, drawn in two ranges
+    const body = ms.filter((m) => m.geometry.index === ms[0].geometry.index);
+    expect(body.length).toBe(4);
+    for (const m of body) expect(m.geometry.getAttribute('position')).toBe(ms[0].geometry.getAttribute('position'));
+    for (const k of [1, 2, 3, 4, 5, 6]) expect(ms.filter((m) => m.geometry === ms[k].geometry).length).toBe(2);
     expect(body[0].material).not.toBe(body[1].material);
     expect(mats.map((m) => m.kind)).toEqual(['fire', 'ice']);
     expect(mats[0].bones).not.toBe(mats[1].bones);
@@ -89,7 +129,7 @@ describe('DemonLayer', () => {
 
   it('the uniforms hold the instance\'s place, yaw, scale, levels and look', () => {
     const mats: DemonMats[] = [];
-    const layer = new DemonLayer(new Scene(), (k) => { const m = make(k); mats.push(m); return m; });
+    const layer = new DemonLayer(new Scene(), (k) => { const m = make(k); mats.push(m); return m; }, SEE_LAYER);
     layer.frame([inst(3, { stone: true, dark: true, cut: true, groundY: -2 })], slotOf);
     const u = mats[0].u;
     expect(u.root.value.toArray()).toEqual([4, 0.25, 2, 0.5].map(Math.fround));
@@ -102,7 +142,7 @@ describe('DemonLayer', () => {
   });
 
   it('an owner gone for 300 frames frees its meshes and materials, not the shared geometry', () => {
-    const scene = new Scene(), layer = new DemonLayer(scene, make);
+    const scene = new Scene(), layer = new DemonLayer(scene, make, SEE_LAYER);
     layer.frame([inst(1)], slotOf);
     const geoms = meshes(scene).map((m) => m.geometry);
     let freed = 0;
@@ -122,7 +162,7 @@ describe('DemonLayer', () => {
   });
 
   it('draws nothing and throws nothing without bones, or while the skin is not loaded', () => {
-    const scene = new Scene(), layer = new DemonLayer(scene, make);
+    const scene = new Scene(), layer = new DemonLayer(scene, make, SEE_LAYER);
     const bare = inst(1);
     delete bare.bones;
     expect(() => layer.frame([bare], slotOf)).not.toThrow();
@@ -140,7 +180,7 @@ describe('DemonLayer', () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const scene = new Scene(), layer = new DemonLayer(scene, make);
+      const scene = new Scene(), layer = new DemonLayer(scene, make, SEE_LAYER);
       for (let i = 0; i < 3; i++) { expect(() => layer.frame([inst(1)], slotOf)).not.toThrow(); await new Promise((r) => setTimeout(r, 0)); }
       expect(meshes(scene).length).toBe(0);
       expect(layer.drawn).toBe(0);

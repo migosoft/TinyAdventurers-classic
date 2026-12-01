@@ -840,7 +840,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   // The fire and the ice demon (#442) share one layer, so they share the skin's geometry; their instances differ in their key.
   const builtFactories: Record<string, (paint: Texture | null) => BuiltLayer> = {
     lich: (paint) => new LichLayer(scene, () => lichMaterials({ lighting, sight, shared: figures.shared, paint: paint! }), AIR_SKIP_LAYER),
-    demon: () => new DemonLayer(scene, (kind) => demonMaterials({ lighting, sight, shared: figures.shared, kind })),
+    demon: () => new DemonLayer(scene, (kind) => demonMaterials({ lighting, sight, shared: figures.shared, kind }), AIR_SKIP_LAYER),
   };
   const layerOf = (key: string): string => (key === 'iceDemon' ? 'demon' : key);
   const builtLayers = new Map<string, { layer: BuiltLayer; paint: Texture | null }>();
