@@ -116,6 +116,16 @@ describe('the ?r3d=demon stage', () => {
     DEMON_DEV.fold = null;
   });
 
+  it('&kind=ice makes the demon the ice one; a second demon stays the fire one', async () => {
+    expect(parseDemon('?r3d=demon').ice).toBe(false);
+    expect(parseDemon('?kind=ice').ice).toBe(true);
+    const r = make('?r3d=demon&kind=ice&two=1');
+    let last: FrameInput | undefined;
+    await r.wait(() => { last = r.step(1)[0]; return built(last) === 2; });
+    expect(last!.models!.built!.map((b) => b.key).sort()).toEqual(['demon', 'iceDemon']);
+    expect(last!.models!.built!.map((b) => b.temper).sort()).toEqual([-1, 1]);
+  });
+
   it('faces the knight unless &face= fixes the aim', async () => {
     const yaw = async (search: string): Promise<number> => {
       const r = make(search);
