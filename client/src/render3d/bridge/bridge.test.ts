@@ -7,7 +7,7 @@ import { DECK_Y, pondFieldOf, type Deck, type PondField } from '../pond/pondFiel
 import { fragment, type Builder } from '../shaderCode.testutil';
 import { makeSight } from '../sightNodes';
 import { BRIDGE_ATTRS, RAIL_Y, buildBridge, bridgesOf } from './bridge';
-import { bridgeCasterMaterial, bridgeMaterial } from './bridgeNodes';
+import { bridgeCasterMaterial, bridgeMaterial, stoneBridgeMaterial } from './bridgeNodes';
 
 /** The road bridge of a brook (1 column, the road's 3 rows, travel along x) and two pond bridges (1 wide, 3 long), one along each axis. */
 const ROAD: Deck = { x0: 20, z0: 10, x1: 21, z1: 13, alongX: true, road: true, kind: 0, y: DECK_Y };
@@ -171,6 +171,15 @@ describe('the bridge materials', () => {
         expect(code.includes('sunClouds')).toBe(sun);
       }
       expect(fragment(B, bridgeCasterMaterial(), { geometry: geometry() }).length).toBeGreaterThan(0);
+    });
+    it(`${B.name}: the stone bridge's paint builds, lit by the sun and stepped by the sight as the wood is (#361)`, () => {
+      for (const sun of [true, false]) {
+        const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun });
+        const code = fragment(B, stoneBridgeMaterial(lighting, makeSight()), { geometry: geometry() });
+        expect(code).toContain('sightMode');
+        expect(code).toContain('sightOrigin');
+        expect(code.includes('sunClouds')).toBe(sun);
+      }
     });
   }
 });
