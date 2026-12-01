@@ -57,7 +57,7 @@ The keys sit in the same place on every keyboard layout: on a German (QWERTZ) ke
 
 **Ground cover.** The meadow's grass and the cove's grass carpet are soft and a little tall: heroes and creatures stand a little in it, and tufts of tall grass grow in clusters, most of all in the thicket. Paths and roads are bare ground. In the dungeon some rooms carry moss (low, darker green), growing from corners and along wall feet; other rooms stay bare stone. Moss is the same for everyone in a party and differs from run to run.
 
-**The dungeon's stone.** A dungeon is built of **laid stone** (blocks of brown, grey and sandstone masonry; some stand a little higher or lower than their neighbours, and the walls have a carved band, so a torch's light catches every edge), of **natural rock** (a cave, with leaning rock faces, rock columns and an uneven floor), or of both, depending on the run: at present the lich's dungeon is all laid stone, the Red Dragon's all cave and the demon lords' have stretches of both. Where one turns into the other, the masonry breaks up block by block along a corridor. Some laid rooms have a **summoning circle** or a **mosaic** set into the floor or a drain grate, and some caves have small **puddles** of water. The puddles, the cracks and the floor's patterns are only for looks: you walk straight across them, nobody wades in a puddle (feet only stir it: small rings spread where someone steps through), and none of it changes anything in play. Open ground is exactly as wide as it looks. (Deep pools, lava and chasms are terrain and work as described below.)
+**The dungeon's stone.** A dungeon is built of **laid stone** (blocks of brown, grey and sandstone masonry; some stand a little higher or lower than their neighbours, and the walls have a carved band, so a torch's light catches every edge), of **natural rock** (a cave, with leaning rock faces, rock columns and an uneven floor), or of both, depending on the run: at present the lich's dungeon is all laid stone, both dragons' all cave and the demon lords' have stretches of both. Where one turns into the other, the masonry breaks up block by block along a corridor. Some laid rooms have a **summoning circle** or a **mosaic** set into the floor or a drain grate, and some caves have small **puddles** of water. The puddles, the cracks and the floor's patterns are only for looks: you walk straight across them, nobody wades in a puddle (feet only stir it: small rings spread where someone steps through), and none of it changes anything in play. Open ground is exactly as wide as it looks. (Deep pools, lava and chasms are terrain and work as described below.)
 
 **The air.** The dungeon's air is only for looks: dust drifts in the light (and shows only where light falls), torches smoke, lava smokes and throws sparks, a pool drips and rings, and a thin haze lies low over the floor. Where the ceiling has a crack, **sunlight** falls through it as a pale shaft of light onto a bright patch on the floor; a hero or creature standing in the shaft cuts a gap into it, and a passing cloud dims it. Nothing of this shows in places you cannot see. On the woodland, pollen drifts in the air instead.
 
@@ -179,7 +179,7 @@ Some creatures talk to the whole party at once, in a box above the bottom of the
 - **Lava glows red** and lights the floor around it. Light of different colours mixes: a torch next to lava gives a deeper orange.
 - **Sounds show in the dark.** The wolf's "grrrr", spoken words and the sleeping "Z" are drawn above the darkness, in dark letters with a light outline, so you notice them even where you can see nothing else.
 - Numbers and health bars on heroes and the wolf show even in the dark; numbers and health bars on enemies show only where you can see the enemy.
-- **Enemies see in the dark only if they are built for it.** An enemy notices you when you are in its line of sight and either lit or very close. **Humans** (the necromancer, the summoner, the lich's disciples) do not see you in the dark at all, however close. **Monsters** (goblin and orc archers, orc warriors, mimics, the ogre) see you in the dark only from about three tiles away. **Undead** (skeletons, the lich), **demons** (imps, chorts, the demon lords) and the **Red Dragon** see you in the dark as well as in the light.
+- **Enemies see in the dark only if they are built for it.** An enemy notices you when you are in its line of sight and either lit or very close. **Humans** (the necromancer, the summoner, the lich's disciples) do not see you in the dark at all, however close. **Monsters** (goblin and orc archers, orc warriors, mimics, the ogre) see you in the dark only from about three tiles away. **Undead** (skeletons, the lich), **demons** (imps, chorts, the demon lords) and the **dragons** see you in the dark as well as in the light.
 - **Slip past in the dark.** Put out a torch, or stay out of the light, to slip past humans and monsters. Anything you light up (a fireball, a torch you relight, an exploding barrel) can be seen too, so fire is loud. Skeletons and demons are not fooled by darkness.
 
 ## Where creatures look
@@ -236,7 +236,7 @@ The woodland's animals (bunnies, deer, stags and boars) wander near where they l
 
 **Smart enemies step aside.** Clever enemies (the orcs and demons, for example, but not the skeletons) and your wolf **step out of the way of a shot they see coming**. No dice are rolled: they simply walk sideways, and whether it works depends on how early they notice the shot (nimble ones notice farther away), how big and slow they are, and how soon the shot arrives. Big, slow creatures such as the dragon almost never get out of the way. They ignore shots that would barely scratch them (until they are wounded), and the cleverest also step aside from shots that carry a dangerous effect such as sleep or charm. They are busy and take the hit while they **wind up an attack or cast**, when they cannot see the shot (an arrow from the dark), and when walls block the step. To land your shots: shoot from **close range**, hit them **while they wind up or cast**, shoot **from the dark** (most enemies see an arrow there only once it is close, demons and ghosts see it anyway, and everyone sees fire), and aim at **big, slow ones**.
 
-**Ghosts and Shades** are rare extras that haunt the deeper rooms and halls (about one room in four, from about a third of the way in). The lich's dungeon has **Ghosts**, the demon's dungeon has **Shades**; the dragon's dungeon has neither. They are the ghostly dead and no ordinary weapon scratches them (see Damage types and resistances): only magic hurts them.
+**Ghosts and Shades** are rare extras that haunt the deeper rooms and halls (about one room in four, from about a third of the way in). The lich's dungeon has **Ghosts**, the demon's dungeon has **Shades**; the dragons' dungeons have neither. They are the ghostly dead and no ordinary weapon scratches them (see Damage types and resistances): only magic hurts them.
 
 | Enemy | What to expect |
 |---|---|
@@ -276,8 +276,8 @@ Some attacks **push you away** from the attacker. Every push is a **maximum** di
 | Chort (its claw) | a little less (14 px) |
 | Demon lords: claw / scimitar / swoop | a long way (about 3.5 tiles) / 2.5 tiles (40 px) / about 4 tiles |
 | Demon lords: tail swipe / landing slam / Fireball or Frost Ball | 2.5 tiles (40 px) / about 3.5 tiles (56 px), everyone in the circle / about a tile (20 px) |
-| Red Dragon: front claw / bite / tail whip | 2 / 1.5 / almost 3 tiles (32 / 24 / 44 px) |
-| Red Dragon: landing smash / Fireball | over 2 tiles (36 px), everyone in the circle / about a tile (20 px) |
+| Both dragons: front claw / bite / tail whip | 2 / 1.5 / almost 3 tiles (32 / 24 / 44 px) |
+| Both dragons: landing smash / Fireball (red) or Frost Ball (white) | over 2 tiles (36 px), everyone in the circle / about a tile (20 px) |
 | Lich: Nova | only the Wizard, 16 px (the lich's STR is only 10) |
 
 - The push slides you for a moment. **You have no control until it ends**: no walking, no attacks, and a dash can't break out of it.
@@ -333,18 +333,19 @@ Heroes, enemies and barrels can **resist** a type: that part of the hit is reduc
 | Skeletons, raised skeletons, the Lich | physical 10 %, **poison completely** (the Lich: physical about half, magical 40 %) | heat 10 % more, **holy 40 % more** |
 | Imps, chorts, summoners, Kharzul | **heat completely**, magical 20 % (Kharzul 40 %) | cold; **holy 40 % more** (not the summoners, who are human) |
 | Ysskar | **cold completely**, magical 40 % | heat, **holy 40 % more** |
-| Red Dragon | **heat completely**, magical half, physical 10 % | |
+| Ignathrax, the Red Dragon | **heat completely**, magical half, physical 10 % | **cold** (half as much again) |
+| Nivareth, the White Dragon | **cold completely**, magical half, physical 10 % | **heat** (half as much again) |
 | Barrels and chests | physical half, poison completely | |
 
 - **Incorporeal creatures** (Ghosts and Shades) have no solid body: an attack they fully resist goes right through them, with no damage, no side effect and no push, and arrows fly on. **Only magic and holy hurt them** (magic 10 % more, holy 40 % more, as they are undead). A mixed attack does only its magic and holy parts. Some heroes have no magic yet, and cannot hurt them at all. They float through walls and solid objects, but never stop inside one, and hover over chasms, deep water and lava without harm. You cannot push them, roots cannot hold them, and they always look see-through. They can also **vanish**: you see nothing of them, your wolf, gazes and Chain Spark's jumps ignore them, and monsters cannot see an invisible hero either. Being invisible gives them no protection of its own: an area attack or War Cry that could hurt or frighten them still does. A hit shows them again, even a hit that does no damage, and so does a harmful effect that takes hold. An effect they shrug off does not. They also show themselves when they attack; healing and buffs do not. A creature that is both, such as a ghost, takes the stronger resistance of each type; no resistance goes above 100 %, so nothing heals by resisting.
-- Fire does nothing to the fire demons (imps, chorts, summoners, Kharzul) or the dragon; use arrows, blades and bolts there. Fire hurts skeletons a little more. Cold does nothing to Ysskar, and fire hurts it more.
-- Kharzul's claws and scimitar and the Red Dragon's claws are partly fire; Ysskar's claws and scimitar are partly cold.
+- Fire does nothing to the fire demons (imps, chorts, summoners, Kharzul) or the Red Dragon; use arrows, blades and bolts there, or cold: it hurts the Red Dragon more. Fire hurts skeletons a little more. Cold does nothing to Ysskar or the White Dragon, and fire hurts them more.
+- Kharzul's claws and scimitar and the Red Dragon's claws are partly fire; Ysskar's claws and scimitar and the White Dragon's claws are partly cold.
 - Fire also sets things **burning** and poison **poisons** (see Status effects), and a smaller share of a type has a weaker effect: a creature that resists the type completely never takes the effect.
 - Armour comes from the armour you wear, not from XP.
 
 ## Water, lava and chasms
 
-Some rooms and halls hold terrain. **Chasms** appear in every dungeon. **Water** appears in the lich's and the dragon's dungeons and, as ponds and brooks, in some Woodland runs (see "The Woodland"), **lava** in the demon's.
+Some rooms and halls hold terrain. **Chasms** appear in every dungeon. **Water** appears in the lich's and the dragons' dungeons and, as ponds and brooks, in some Woodland runs (see "The Woodland"), **lava** in the demon's.
 
 | Terrain | What happens |
 |---|---|
@@ -370,9 +371,9 @@ Some rooms and halls hold terrain. **Chasms** appear in every dungeon. **Water**
 
 ## Final bosses
 
-The boss waits in a large hall at the far end of the dungeon. Each run has one of three bosses: the one the host picked in the lobby, or a random one. The hall is empty until the whole party is inside: the first hero in sees a message that the hall waits for the rest. **When the last hero steps in, a shimmering blue force field seals the entrance and the boss appears** with its servants: from then on, it's you or the boss. A fallen hero who can still be revived counts as part of the party, so the hall waits for them; if nobody can revive, the fallen do not count. Bosses have a lot of health, the same however many heroes come. Their health bar appears at the top of the screen.
+The boss waits in a large hall at the far end of the dungeon. Each run has one boss: the one the host picked in the lobby, or a random one (the lich, a dragon or a demon lord, a third each; a dragon is red or white and a demon lord fire or ice by a coin). The hall is empty until the whole party is inside: the first hero in sees a message that the hall waits for the rest. **When the last hero steps in, a shimmering blue force field seals the entrance and the boss appears** with its servants: from then on, it's you or the boss. A fallen hero who can still be revived counts as part of the party, so the hall waits for them; if nobody can revive, the fallen do not count. Bosses have a lot of health, the same however many heroes come. Their health bar appears at the top of the screen.
 
-**Every boss hall has chasms:** one or two drop-offs along the walls and one or two pits in the floor. The entrance and the middle of the hall stay clear. The demon, the dragon and the lich can **knock you in** (see Knockback).
+**Every boss hall has chasms:** one or two drop-offs along the walls and one or two pits in the floor. The entrance and the middle of the hall stay clear. A dragon's hall is larger than the others (38 by 28 tiles instead of 26 by 20), because the dragon is so big, and its chasms leave enough room round them for the dragon to walk to every corner. The demon, the dragons and the lich can **knock you in** (see Knockback).
 
 **The boss hall is a towering hall:** its walls rise about six times as high as the rest of the dungeon's. The walls on your side are cut away like any other wall, so you can still see your party.
 
@@ -412,17 +413,28 @@ Tip: stay mobile, and don't stand between the demon and a chasm, or right behind
 
 Tip: kill the disciples first. Once the last one falls, the lich's protection breaks.
 
-### The Red Dragon
-Every attack shows its pose first, while the dragon flashes red: that is your moment to step away.
-- **Fire Breath:** it rears its head back while smoke rises from its nostrils, then it breathes a cone of fire that **leaves burning ground** behind. The breath does not push.
-- **Bite:** it pulls its head back, then lunges straight ahead with its neck, a little further than its claw reaches. Hard-hitting, pushes you back (24 px). Only the hero right in front of its mouth is bitten.
-- **Front claw** (**Strike**): raises a paw and swipes at heroes in front of its face, pushing them back (32 px).
+### The dragons
+
+A dragon dungeon has one of two dragons, picked by a coin: **Ignathrax, the Red Dragon**, or **Nivareth, the White Dragon**. They are the biggest creatures in the game. Their weapons and attacks mirror each other (the White Dragon's are cold instead of fire, and it is smaller and a little weaker: fewer Attributes, so it attacks a little less often), and so is their weakness: the Red Dragon takes no heat damage and **half as much again from cold**, the White Dragon takes no cold damage and half as much again from **heat**.
+
+| | Red Dragon | White Dragon |
+|---|---|---|
+| Body across | 5.3 tiles | 4.3 tiles |
+| Claws / bite and tail, from its centre | about 3.8 / 4.2 tiles | about 3.3 / 3.6 tiles |
+| Breath, from its centre | 8.8 tiles | 8.3 tiles |
+| Landing smash, from its centre | 4.1 tiles | 3.6 tiles |
+
+All reaches are measured from the middle of its body: stand outside them, not outside the drawing of a paw. Every attack shows its pose first, while the dragon flashes red: that is your moment to step away.
+- **Fire Breath** (red): it rears its head back while smoke rises from its nostrils, then it breathes a cone of fire that **leaves burning ground** behind. The breath does not push.
+- **Frost Breath** (white): the same cone, but cold: it **freezes** whoever it hits, and the patches it leaves on the ground **slow** you down (they chill, they never freeze).
+- **Bite:** it pulls its head back, then lunges straight ahead with its neck, a little further than its claw reaches. Hard-hitting, pushes you back (24 px). Only the hero right in front of its mouth is bitten. The white dragon's bite is partly cold.
+- **Front claw** (**Strike**): raises a paw and swipes at heroes in front of its face, pushing them back (32 px). The Red Dragon's claws are partly fire, the White Dragon's partly cold.
 - **Tail Whip:** curls its tail, then whips anyone standing behind it and flings them away (44 px). The tail is physical damage.
-- **Fireball:** the Wizard's spell, which the dragon casts too: an exploding ball that pushes you a little (20 px).
-- **Flight:** every 10 to 12 seconds it takes off and hovers after the party for a few seconds. **Swords, axes, the dagger and the dash can't reach it in the air**; bolts, missiles and spells still hit. It **flies over chasms, deep water and lava**, and comes down only on ground that holds it. In the air its only attack is the Fire Breath, also from above.
+- **Fireball** (red) and **Frost Ball** (white): an exploding ball that pushes you a little (20 px). The Frost Ball is the demon Ysskar's.
+- **Flight:** every 10 to 12 seconds it takes off (it stands still for under a second first) and hovers after the party for a few seconds. **Swords, axes, the dagger and the dash can't reach it in the air**; bolts, missiles and spells still hit. It **flies over chasms, deep water and lava**, and comes down only on ground that holds it. In the air its only attack is the breath, also from above.
 - **Smash (landing):** a red circle on the ground shows where it comes down. The landing hits everyone inside the circle and pushes them away (36 px).
 
-Tip: when you see the smoke, get out of the area in front of its mouth. Don't stand directly behind it either, least of all with a chasm at your back. When it takes off, ranged heroes do the work; get out of the red circle before it lands.
+Tip: when you see the smoke, get out of the area in front of its mouth. Don't stand directly behind it either, least of all with a chasm at your back. When it takes off, ranged heroes do the work; get out of the red circle before it lands. Cold hurts the Red Dragon most, heat the White Dragon.
 
 ## Status effects
 
@@ -456,7 +468,7 @@ Some attacks do more than damage. Your own effects show as small symbols with th
 A sleeping or petrified hero cannot dodge, and a blind one cannot see what is coming, so the party's job is to keep the enemies off them. The final bosses resist some effects: all of them resist sleep completely, and some shorten other effects. The effects end by themselves after a few seconds.
 
 The effects from damage types work in two tiers. A hit that is **at least half heat, cold or poison** puts the strong effect on whoever it hits, hero or enemy: Burning, Frozen or Poisoned. A hit that is **at least a quarter** (and less than half) puts the weak one: Singed, Chilled or Tainted. Fireballs, fire bolts, barrel blasts and the dragon's fire burn, and so does **lava**. The strong effect replaces the weak one of its kind. There is no chance involved: the effect always starts, and the target's resistance or toughness only shortens it or stops it. The damage over time hits twice a second, and a creature that resists the type takes less of it.
-- **Burning and Singed:** water puts them out, in a pool or in the shallows. Fire and ice cancel each other, weak and strong: a fire hit on a frozen or chilled creature thaws it instead of burning it, and a cold hit on a burning or singed one puts the fire out. **Demons and the Red Dragon never burn** (they resist heat completely), so use something else on them. A hero who burns a monster to death still gets the kill.
+- **Burning and Singed:** water puts them out, in a pool or in the shallows. Fire and ice cancel each other, weak and strong: a fire hit on a frozen or chilled creature thaws it instead of burning it, and a cold hit on a burning or singed one puts the fire out. **Demons and the Red Dragon never burn** (they resist heat completely), and the White Dragon is never frozen, so use something else on them. A hero who burns a monster to death still gets the kill.
 - **Frozen and Chilled:** Frozen roots a creature and stops it from acting or turning until the ice ends, so a frozen hero needs the party to cover them. Fire thaws it at once. Frost Shard chills, and Frost Nova freezes. The Ember Staff now singes.
 - **Poisoned and Tainted:** just the damage. **Undead are never poisoned** (they resist poison completely). The Staff of Rot poisons, and Poison Coat poisons what your weapon hits.
 - **Entangled** (Entangle) and **Fear** (War Cry): your **Strength** shortens roots and your **Willpower** shortens fear, on you and on enemies alike, so a strong monster breaks out sooner. A rooted enemy can still attack you, and an enemy that runs away comes back when the fear ends. **Undead and bosses cannot be frightened** (and undead cannot be put to sleep either), and demons only half as long.
