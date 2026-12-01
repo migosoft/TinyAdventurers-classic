@@ -3,7 +3,7 @@
 //! The forest and the road run on past both ends of the playable part; a column of `Tile::Barrier` (an
 //! invisible wall) across the walkable band stops the party there (#259).
 
-use super::water_shapes::{blob_tiles, half_at, line_at, path_tiles, river_inside, river_plain, shape_tiles, winding_path, Blob, RiverLine};
+use super::water_shapes::{blob_tiles, line_at, path_tiles, river_inside, river_plain, shape_tiles, winding_path, Blob, RiverLine};
 use super::{Layout, Map, Rect, Spawn, Tile, TILE};
 use crate::defs::enemies::EnemyType;
 use crate::defs::foliage::{LeafPalette, WOODLAND_FOLIAGE};
@@ -810,7 +810,8 @@ fn place_river(map: &mut Map, plan: &RiverPlan, shape: RiverLine, by: i32, road0
     let tiles = river_tiles(&shape, plan.seed);
     let (x0, x1) = (tiles.iter().map(|t| t.0).min()?, tiles.iter().map(|t| t.0).max()?);
     // the Barrier rows lie in thicket from bank to bank, one above the highest band row among the river's columns
-    let open_row = |y: &i32| (x0..=x1).any(|x| map.get(x, *y) != Tile::Thicket as u8);
+    // (a column further each side: band there that reaches higher would lead round the row's end into the water beyond)
+    let open_row = |y: &i32| (x0 - 1..=x1 + 1).any(|x| map.get(x, *y) != Tile::Thicket as u8);
     let ends = ((3..map.h - 3).find(open_row)? - 1, (3..map.h - 3).rev().find(open_row)? + 1);
     // the ford: all shallow, 15 rows or more from the road, with Floor beside the water in every row (else none)
     let ford = plan.ford.map(|(below, dist, len)| (if below { by + dist } else { by - dist - len + 1 }, len)).filter(|&(f0, len)| {
@@ -847,6 +848,7 @@ fn place_river(map: &mut Map, plan: &RiverPlan, shape: RiverLine, by: i32, road0
             gaps.extend(xs.map(|x| (x, y)));
         }
     }
+    // shortcut: Barrier stops every mover, so a ghost cannot float through a parapet (or the river's end rows), upgrade with a tile that blocks walkers only.
     for y in [by - 2, by + 2] {
         for x in rect.x + 1..rect.x + rect.w - 1 {
             if !gaps.contains(&(x, y)) {
