@@ -5,7 +5,8 @@
 // Query: `&kind=red|white|gold`, `&three=1` (all three side by side, the knight beside for size), `&act=` (dragonScript.ts), `&at=<s>`
 // (pins the act's clock, seconds into its loop), `&slow=<n>` (the page's clock n times slower), `&face=<deg>` (a fixed aim),
 // `&look=<deg>` (the head's angle off the body's), `&circles=1` (the hit circle and the breath's cone on the floor, the server's),
-// `&rest=<s>` (the walk's standing time at an end, default 2.8; 0: it turns back on the move). The aim turns at the server's speed.
+// `&rest=<s>` (the walk's standing time at an end, default 2.8; 0: it turns back on the move), `&hero=<tiles>` (the knight starts that
+// far ahead of the dragon's centre: what a claw or a bite reaches). The aim turns at the server's speed.
 // `&wallh=`, `&hallh=`, `&t=<s>` (pins the page's clock), `&zoom=`, `&light=work`. `&at=` without `&t=` pins the page at 3 s.
 // Readouts: `window.__r3d.built` and `window.__r3d.dragonMs`.
 import { ANIM, CONST, HITBOX, KIND, SIDE } from '../generated/defs';
@@ -37,7 +38,7 @@ const SPOT = { dx: -4, gap: 4.5, three: { dx: -3, dz: 3.5 } } as const;
 
 export const dragonMap = (): ReturnType<typeof hallMap> => hallMap([]);
 
-export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean; /** The walk's standing time at an end (s). */ rest: number }
+export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean; /** The walk's standing time at an end (s). */ rest: number; /** Tiles the knight starts ahead of the dragon's centre (east, or along `&face=`); null: the hall's own place. */ hero: number | null }
 /** The furthest the head turns after the knight (rad): the dragon's neck, as the server has it. */
 const HEAD = (120 * Math.PI) / 180;
 /** About the server's body turn of a dragon, rad/s (`BODY_TURN` times the race's 0.5, `server/src/run/facing.rs`). */
@@ -49,7 +50,7 @@ export function parseDragon(search: string): DragonOpts {
   const kind = q.get('kind') as DragonKind, act = q.get('act') as DragonAct, face = num('face'), look = num('look'), slow = num('slow');
   return {
     kind: KINDS.includes(kind) ? kind : 'red', three: q.get('three') === '1', act: DRAGON_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'),
-    face: face === null ? null : (face * Math.PI) / 180, look: look === null ? 0 : (look * Math.PI) / 180, lookSet: look !== null, slow: slow !== null && slow > 0 ? slow : 1, circles: q.get('circles') === '1', rest: Math.max(0, num('rest') ?? WALK.rest),
+    face: face === null ? null : (face * Math.PI) / 180, look: look === null ? 0 : (look * Math.PI) / 180, lookSet: look !== null, slow: slow !== null && slow > 0 ? slow : 1, circles: q.get('circles') === '1', rest: Math.max(0, num('rest') ?? WALK.rest), hero: num('hero'),
   };
 }
 
@@ -108,6 +109,8 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
     ],
     sim(dt, t, knight): void {
       const was = state.aim;
+      // `&hero=`: the knight starts that far ahead of the dragon (to see what a claw, a bite or a breath reaches); WASD moves him from there
+      if (opts.hero !== null && !state.turned) { const way = opts.face ?? 0; knight.x = at.x + Math.cos(way) * opts.hero; knight.z = at.z + Math.sin(way) * opts.hero; }
       // the camera and the facing follow the middle of what is shown
       const mid = placeOf(state.three ? 'white' : state.kind);
       at.x = mid.x; at.z = mid.z;

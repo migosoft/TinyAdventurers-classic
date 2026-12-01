@@ -71,15 +71,21 @@ describe('the dragon\'s attacks', () => {
     expect(Math.hypot(m1[0] - m0[0], m1[1] - m0[1]), kind).toBeLessThan(0.12);
   }));
 
-  it('the mouth anchor moves forward by at least 1 unit in the bite and lies inside the exported bite range', () => each((kind) => {
-    const W = dragonTimes(kind).bite, d = sim(kind);
+  // (The plan's "forward by at least 1 unit" cannot be measured from the standing mouth: it stands 4.2 units out and the red bite's
+  // range ends at 4.47. So: past the standing mouth, inside the range and near its end, and a unit and more from where it was drawn back to.)
+  it('the jaws shut at the floor past the standing mouth, inside the exported bite range and near its end', () => each((kind) => {
+    const W = dragonTimes(kind).bite, d = sim(kind), stood = d.mouth()[0];
     let min = Infinity, at: V3 = [0, 0, 0];
     d.play(ANIM.Bite, W, 60, () => { min = Math.min(min, d.mouth()[0]); });
     at = d.mouth();
+    const out = Math.hypot(at[0], at[2]), range = reach(kind, 'BITE');
+    expect(at[0], kind).toBeGreaterThan(stood);
     expect(at[0] - min, kind).toBeGreaterThanOrEqual(1);
-    expect(Math.hypot(at[0], at[2]), kind).toBeLessThanOrEqual(reach(kind, 'BITE'));
-    // and beyond the body's own circle, where a hero can stand
-    expect(Math.hypot(at[0], at[2]), kind).toBeGreaterThan(reach(kind, 'BITE') - 1.2);
+    expect(out, kind).toBeLessThanOrEqual(range);
+    // (the white dragon's range is long for its neck: its lunge ends where its legs do, about half a unit short)
+    expect(out, kind).toBeGreaterThan(range - (kind === 'white' ? 0.6 : 0.15));
+    expect(at[1], kind).toBeLessThan(0.9);
+    expect(d.pose.jaw, kind).toBeLessThan(0.05);
   }));
 
   it('first seen in the middle of a bite it shows that moment\'s pose', () => each((kind) => {
@@ -110,7 +116,7 @@ describe('the dragon\'s attacks', () => {
     const sides: number[] = [];
     for (let round = 0; round < 2; round++) {
       const s0 = d.at(B.shoulders);
-      let up = { t: 0, v: 0 }, far = { t: 0, v: -Infinity }, lean = 0, rise = 0, foot = -1, others = 0, across = 9;
+      let up = { t: 0, v: 0 }, far = { t: 0, v: -Infinity }, lean = 0, rise = 0, foot = -1, others = 0, across = 9, paw = 0, pawY = 0;
       d.play(ANIM.Melee, W + 0.3, 60, (t) => {
         for (let i = 0; i < 4; i++) {
           const y = d.pose.feet[i * 4 + 1];
@@ -120,6 +126,8 @@ describe('the dragon\'s attacks', () => {
           for (let i = 0; i < 4; i++) if (i !== foot) others = Math.max(others, d.pose.feet[i * 4 + 1]);
           const z = d.pose.feet[foot * 4 + 2];
           if (z > far.v) { far = { t, v: z }; across = d.pose.feet[foot * 4]; }
+          // where the leg really puts the paw at the blow (the toes' joint: a place out of the leg's reach is not met)
+          if (Math.abs(t - W) < 1e-6) { const toes = d.at(B[foot === 0 ? 'toesFL' : 'toesFR']); paw = Math.hypot(toes[0], toes[2]); pawY = toes[1]; }
         }
         const s = d.at(B.shoulders);
         if (t < W) { rise = Math.max(rise, s[1] - s0[1]); if (Math.abs(s[0] - s0[0]) > Math.abs(lean)) lean = s[0] - s0[0]; }
@@ -133,6 +141,9 @@ describe('the dragon\'s attacks', () => {
       // the rake: the paw is furthest out within a frame of the wind-up's end, on the dragon's middle line (where the server hits)
       expect(Math.abs(far.t - W), kind).toBeLessThanOrEqual(FRAME + 1e-6);
       expect(Math.abs(Math.atan2(across, far.v)), kind).toBeLessThan(6 * DEG);
+      // it reaches a hero: he stands 3 units out or further, the claw's range is the exported one; the paw rakes at about shoulder height
+      expect(paw, kind).toBeGreaterThanOrEqual(3.5); expect(paw, kind).toBeLessThanOrEqual(reach(kind, 'CLAW'));
+      expect(pawY, kind).toBeGreaterThan(0.8); expect(pawY, kind).toBeLessThan(1.8);
       sides.push(foot);
       d.run(1.2);
       for (let i = 0; i < 4; i++) expect(d.pose.feet[i * 4 + 1], kind).toBeLessThan(0.01);
@@ -140,10 +151,10 @@ describe('the dragon\'s attacks', () => {
     expect(sides[0]).not.toBe(sides[1]);
   }));
 
-  it('tail whip: the hips turn first, the turn runs down the tail, the tip passes behind it within a frame of the wind-up\'s end', () => each((kind) => {
+  it('tail whip: the hips turn first, the turn runs down the tail, the tip passes behind it within a frame of the wind-up\'s end, and the lash stays within half a unit of the exported range', () => each((kind) => {
     const W = dragonTimes(kind).tail, d = sim(kind);
     const tipX = (): number => d.at(B.tail15)[0];
-    let hips = { t: 0, v: 0 }, cross = -1, last = 0, swing = 0, fastest = { t: 0, v: 0 };
+    let hips = { t: 0, v: 0 }, cross = -1, last = 0, swing = 0, fastest = { t: 0, v: 0 }, out = 0;
     const peaks: number[] = [0, 0, 0], peakT: number[] = [0, 0, 0], links = [B.tail2, B.tail8, B.tail14];
     let before = tipX(), prev = links.map((b) => d.at(b)[0]);
     d.play(ANIM.Tail, W + 0.5, 60, (t) => {
@@ -155,6 +166,11 @@ describe('the dragon\'s attacks', () => {
       if (Math.abs(x - before) > fastest.v) fastest = { t, v: Math.abs(x - before) };
       swing = Math.max(swing, Math.abs(x));
       links.forEach((b, i) => { const lx = d.at(b)[0], v = Math.abs(lx - prev[i]); if (t > W * 0.5 && v > peaks[i]) { peaks[i] = v; peakT[i] = t; } prev[i] = lx; });
+      // how far out the tail is where it can hit: in the server's arc behind (half of 2.4 rad), at a hero's height, around the blow
+      if (t > W - 0.12 && t < W + 0.25) for (let j = 6; j < 16; j++) {
+        const p = d.at(B[`tail${j}`]);
+        if (Math.abs(Math.atan2(p[0], -p[2])) < 1.2 && p[1] < 1.3) out = Math.max(out, Math.hypot(p[0], p[2]));
+      }
       before = x; last = t;
     });
     expect(last).toBeGreaterThan(W);
@@ -166,10 +182,12 @@ describe('the dragon\'s attacks', () => {
     expect(swing, kind).toBeGreaterThan(1.5);
     expect(Math.abs(fastest.t - W), kind).toBeLessThan(0.08);
     // the wave runs out along the tail: each link further out is at its quickest later
-    expect(peakT[1], kind).toBeGreaterThanOrEqual(peakT[0]); expect(peakT[2], kind).toBeGreaterThan(peakT[0]);
-    // the tip reaches about as far back as the server hits
-    const tip = d.at(B.tail15);
-    expect(Math.hypot(tip[0], tip[2]), kind).toBeLessThan(reach(kind, 'TAIL') + 2.2);
+    // (the links between swing with the wave that runs along the lash; the tip's is after the root's)
+    expect(peakT[2], kind).toBeGreaterThan(peakT[0]);
+    // the lash stays near the server's whip: inside its arc, at a hero's height, no part of the tail is further out than the
+    // exported range and half a unit, and it does reach a hero standing behind (3 units out)
+    expect(out, kind).toBeLessThanOrEqual(reach(kind, 'TAIL') + 0.5);
+    expect(out, kind).toBeGreaterThan(3.5);
   }));
 
   it('breath: a deep breath in within the wind-up (ribs, then the belly\'s glow, then the throat\'s), the jaws wide within a frame of its end, the mouth glows while it channels', () => each((kind) => {
@@ -235,19 +253,26 @@ describe('the dragon\'s attacks', () => {
 
   it('the hits go where the server aims: at the blow the mouth, the raking paw and the tail\'s tip lie along the aim within a few degrees, also after a fast swing of the aim', () => each((kind) => {
     const T = dragonTimes(kind);
-    for (const swung of [false, true]) {
+    // `swung`: the aim swung fast just before the attack. `turning`: it also goes on turning at the server's speed through the whole
+    // wind-up and stops at the blow (the server's aim stands still in a wind-up, but a glance begun just before it can go on turning the body).
+    for (const mode of ['still', 'swung', 'turning'] as const) {
       for (const [anim, W, what] of [[ANIM.Bite, T.bite, 'mouth'], [ANIM.Breath, T.breath, 'mouth'], [ANIM.Melee, T.claw, 'paw'], [ANIM.Tail, T.tail, 'tip']] as const) {
         const d = sim(kind);
         // the hero is where the server aims; the aim swings there at the server's speed and the attack starts as it arrives
-        if (swung) { for (let k = 0; k < 30; k++) { d.inp.aim += TURN / 60; d.inp.look = d.inp.aim; d.step(FRAME); } }
+        if (mode !== 'still') { for (let k = 0; k < 30; k++) { d.inp.aim += TURN / 60; d.inp.look = d.inp.aim; d.step(FRAME); } }
         d.inp.look = d.inp.aim;
         expect(Math.abs(wrap(d.inp.aim - d.mem.face)), kind).toBeLessThan(0.31);
         let foot = 0, up = 0;
-        d.play(anim, W, 60, () => { for (let i = 0; i < 2; i++) if (d.pose.feet[i * 4 + 1] > up) { up = d.pose.feet[i * 4 + 1]; foot = i; } });
+        d.inp.anim = anim;
+        for (let k = 1; k <= Math.round(W * 60); k++) {
+          if (mode === 'turning') { d.inp.aim += TURN / 60; d.inp.look = d.inp.aim; }
+          d.inp.animT = k / 60; d.step(FRAME);
+          for (let i = 0; i < 2; i++) if (d.pose.feet[i * 4 + 1] > up) { up = d.pose.feet[i * 4 + 1]; foot = i; }
+        }
         const paw: V3 = [d.pose.feet[foot * 4 + 2], 0, -d.pose.feet[foot * 4]], tip = d.at(B.tail15);
         const dir = what === 'mouth' ? d.dirOf(d.mouth()) : what === 'paw' ? d.dirOf(paw) : d.dirOf([tip[2], 0, -tip[0]]) + Math.PI;
-        expect(Math.abs(wrap(dir - d.inp.aim)), `${kind} ${what} ${swung}`).toBeLessThan((what !== 'tip' ? 5 : swung ? 25 : 12) * DEG);
-        // (the tip sweeps about 11 degrees a frame as it passes; after a fast turn the tail still trails that turn, and the server's whip is a wide arc behind)
+        // (the tip sweeps about 11 degrees a frame as it passes; after a fast turn the tail still trails that turn, and the server's whip is an arc of 2.4 rad behind)
+        expect(Math.abs(wrap(dir - d.inp.aim)), `${kind} ${what} ${mode}`).toBeLessThan((what !== 'tip' ? 5 : mode === 'still' ? 12 : 60) * DEG);
       }
     }
   }));
@@ -343,6 +368,18 @@ describe('the dragon\'s attacks', () => {
     expect(Array.from(b.out)).toEqual(Array.from(a.out));
   });
 
+  it('claws that start on long frames alternate their sides too', () => {
+    const d = sim('red'), sides: number[] = [];
+    for (let round = 0; round < 4; round++) {
+      // (each frame is longer than the pose's longest step: every one of them shows its moment at once)
+      d.inp.anim = ANIM.Melee;
+      for (const t of [0.15, 0.3]) { d.inp.animT = t; d.step(0.15); }
+      sides.push(d.mem.side);
+      d.inp.anim = ANIM.Idle; d.inp.animT = 0; d.step(0.15);
+    }
+    expect(sides).toEqual([sides[0], -sides[0], sides[0], -sides[0]]);
+  });
+
   it('a run of long frames keeps the unwrapped facing within a half turn', () => {
     const d = sim('red');
     for (let k = 0; k < 200; k++) { d.inp.aim = wrap(d.inp.aim + 2.5); d.step(0.5); expect(Math.abs(d.mem.turn)).toBeLessThanOrEqual(Math.PI + 1e-9); }
@@ -362,7 +399,8 @@ describe('the dragon\'s attacks', () => {
         inp.anim = s.anim; inp.animT = s.animT; inp.flags = s.flags;
         placeDragon(set, dragonPose(inp, k ? 1 / fps : 0, mem), out);
         for (let i = 0; i < out.length; i++) if (!Number.isFinite(out[i])) throw new Error(`${kind} ${act} ${fps}: not a number at ${k / fps}`);
-        const quiet = s.anim === ANIM.Idle && s.flags === 0;
+        // (an attack still runs out in the figure after its anim is no longer sent: its follow-through is part of it)
+        const quiet = s.anim === ANIM.Idle && s.flags === 0 && mem.act === 0 && mem.old === 0;
         if (k > 1) for (let b = 0; b < BONES; b++) {
           // the angle between this frame's turn and the last one's
           let tr = 0;

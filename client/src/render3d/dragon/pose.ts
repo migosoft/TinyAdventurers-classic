@@ -195,6 +195,11 @@ const TIMES: Record<DragonKind, DragonTimes> = {
 /** The kind's own times, from the server's exports (gold has no kit: the red one's). */
 export const dragonTimes = (kind: DragonKind): DragonTimes => TIMES[kind];
 
+/** Builder units per game px of a kind (one unit is one tile of the red dragon; a kind's size is its unit; gold's ranges are the red one's in its own units). */
+const PER_PX: Record<DragonKind, number> = { red: 1 / CONST.TILE, gold: 1 / CONST.TILE, white: CONST.RED_DRAGON_SIZE / (CONST.TILE * CONST.WHITE_DRAGON_SIZE) };
+/** The exported bite range of a kind, builder units from the body's centre. */
+const BITE_RANGE: Record<DragonKind, number> = { red: CONST.DRAGON_BITE_RANGE * PER_PX.red, gold: CONST.DRAGON_BITE_RANGE * PER_PX.gold, white: CONST.WHITE_DRAGON_BITE_RANGE * PER_PX.white };
+
 export const ACT = { none: 0, bite: 1, claw: 2, tail: 3, breath: 4, ball: 5 } as const;
 const actOf = (anim: number): number => (anim === ANIM.Bite ? ACT.bite : anim === ANIM.Melee ? ACT.claw : anim === ANIM.Tail ? ACT.tail : anim === ANIM.Breath ? ACT.breath : anim === ANIM.Windup ? ACT.ball : ACT.none);
 
@@ -229,10 +234,10 @@ export const DRAGON_ATTACK = {
   rear: [-0.2, -0.2, -0.16, -0.1, -0.02, 0.06, 0.1, 0.1],
   stoop: [0, 0.05, 0.15, 0.3, 0.35, 0.3, 0.15, 0.05],
   lay: [0.55, 0.5, 0.4, 0.1, -0.25, -0.35, -0.3, -0.2],
-  close: 14, fade: 6, over: 5,
-  bite: { lunge: 0.11, coilBy: 0.62, coil: 1, stoop: 0.76, reach: 0.32, nose: -0.5, recoil: 0.4, back: 0.95, trunk: 0.3, sit: 0.2, dip: 0.08, jaw: 0.9, tail: 0.12, wings: 0.2, head: 0.25 },
-  claw: { rear: 0.2, up: 0.08, shift: 0.22, roll: 0.09, lunge: 0.35, pawUp: 1.3, pawOut: 0.35, pawBack: 0.25, pawFar: 1.5, swipe: 0.19, hitY: 0.5, drag: 0.5, neckRear: 0.7, neckCoil: 0.6, neckReach: 0.45, jaw: 0.55, open: 0.15, wingUp: 0.4, tail: 0.3, land: 0.06 },
-  tail: { hips: 0.28, over: 1.3, sweep: 1.6, past: 1.15, lag: 0.07, early: 0.115, late: 0.125, lift: 0.1, home: 1.0 },
+  close: 60, closeMost: 6, fade: 6, over: 5,
+  bite: { lunge: 0.11, coilBy: 0.62, coil: 1, stoop: 0.9, reach: 0.32, nose: -0.6, recoil: 0.4, back: 0.95, short: 0.07, most: 1.1, land: { red: 3.85, white: 3.55, gold: 4.04 }, sit: 0.2, dip: 0.08, jaw: 0.9, tail: 0.12, wings: 0.2, head: 0.25 },
+  claw: { rear: 0.2, up: 0.08, shift: 0.22, roll: 0.09, lunge: 1.1, sit: 0.15, pawUp: 1.3, pawOut: 0.35, pawBack: 0.25, pawFar: 2.45, swipe: 0.24, hitY: 0.9, drag: 0.9, neckRear: 0.7, neckCoil: 0.6, neckReach: 0.45, jaw: 0.55, open: 0.15, wingUp: 0.4, tail: 0.3, land: 0.06 },
+  tail: { hips: 0.28, over: 1.3, surge: 0.6, wave: 1.5, waves: 1.3, run: 1.4, phase: 0, sweep: 1.6, past: 1.15, lag: 0.07, early: 0.127, late: 0.113, lift: 0.1, home: 1.0 },
   breath: { ribs: 0.8, coil: 0.55, rear: 0.5, drop: 0.2, reach: 0.8, head: -0.25, jawT: 0.12, low: 0.1, pitch: 0.05, shake: 0.02, hum: 53, press: 0.1, open: 0.22, wingUp: 0.3, out: 0.8, tail: 0.1 },
   ball: { rear: 0.5, sit: 0.1, back: 0.15, feetUp: 0.75, feetTuck: 0.3, feetTip: 0.5, neckRear: 0.9, coil: 0.5, snap: 0.1, reach: 0.4, head: 0.1, land: 0.11, open: 0.2, wingUp: 0.4, jaw: 0.4 },
   hurt: { in: 0.05, len: 0.4, yaw: 0.5, fwd: 0.3, back: 0.35, body: 0.05 },
@@ -278,29 +283,34 @@ function attack(kind: DragonKind, act: number, t: number, w: number, side: numbe
     const B = A.bite, from = W - B.lunge, drawn = S(0, B.coilBy * W, t) * (1 - S(from, W - B.lunge * 0.3, t));
     // (after the blow the head stays down a moment and gives back some of its reach at once: the body's weight arrives behind it)
     const home = 1 - S(0.15, B.back, t - W), hit = t <= W ? strike(from, W, t, 2.4) : home, out = t <= W ? hit : (1 - B.recoil * give(t - W)) * home;
-    const follow = S(from, W + 0.14, t) * (1 - S(W + 0.3, W + 1, t));
+    // the body lunges behind the head: most of the way at the blow, furthest just after it. How far is the kind's own: so far that
+    // the jaws shut `short` units inside the exported bite range (`land`: where they shut without a lunge), as far as the legs allow
+    const share = S(W - 0.22, W + 0.1, W), trunk = clamp((BITE_RANGE[kind] - B.short - B.land[kind]) / share, 0, B.most);
+    const follow = S(W - 0.22, W + 0.1, t) * (1 - S(W + 0.3, W + 1, t));
     // it strikes down at what stands before it: the neck arches over (`stoop`) and leans out (`reach`), the nose kept ahead of the skull
     K.coil += w * B.coil * drawn; K.stoop += w * B.stoop * hit; K.reach += w * B.reach * out;
     K.head += w * (-B.head * drawn + B.nose * hit);
     // the jaws gape through the wind-up and are shut at the blow
     K.jaw += w * B.jaw * S(0.3 * W, W - B.lunge, t) * (1 - S(W - 0.045, W, t));
-    K.z += w * (B.trunk * follow - B.sit * drawn); K.y -= w * B.dip * (bump(t, W + 0.13, 0.11) + 0.6 * drawn);
+    K.z += w * (trunk * follow - B.sit * drawn); K.y -= w * B.dip * (bump(t, W + 0.13, 0.11) + 0.6 * drawn);
     K.pitch += w * (0.05 * follow - 0.04 * drawn); K.lift += w * B.tail * follow;
     K.raiseL += w * B.wings * (0.5 * drawn + bump(t, W + 0.05, 0.12)); K.raiseR += w * B.wings * (0.5 * drawn + bump(t, W + 0.05, 0.12));
     K.ahead += w * S(0, 0.18, t) * (1 - S(W + 0.35, W + 0.9, t));
   } else if (act === ACT.claw) {
-    const C = A.claw, up = S(0, 0.55 * W, t), down = S(W - 0.02, W + 0.16, t), rr = up * (1 - down), after = t - W;
+    // (it rears, then throws itself forward and down behind the paw: at the blow the chest is low and far ahead, the hind legs stretched)
+    const C = A.claw, up = S(0, 0.55 * W, t), down = S(W - 0.2, W, t), rr = up * (1 - down), after = t - W;
     K.pitch -= w * C.rear * rr; K.y += w * (C.up * rr - C.land * bump(t, W + 0.2, 0.1));
     K.x -= w * side * C.shift * up * (1 - S(W + 0.1, W + 0.6, t)); K.roll += w * side * C.roll * rr;
-    K.z += w * C.lunge * S(W - 0.1, W + 0.08, t) * (1 - S(W + 0.25, W + 0.8, t));
+    K.z += w * (C.lunge * S(W - 0.2, W + 0.02, t) * (1 - S(W + 0.3, W + 0.95, t)) - C.sit * rr);
     K.rear += w * C.neckRear * rr; K.coil += w * C.neckCoil * rr;
     K.reach += w * C.neckReach * S(W - 0.08, W + 0.06, t) * (1 - S(W + 0.2, W + 0.7, t));
     K.jaw += w * C.jaw * S(0.5 * W, W, t) * (1 - S(W + 0.15, W + 0.5, t));
     // the paw: lifted out and back, raked forward onto the middle line at the blow, down, and drawn back over the floor to where it stood
-    const f = side > 0 ? 0 : 4, lift = S(0.02, 0.5 * W, t), hit = t <= W ? strike(W - C.swipe, W, t, 1.8) : 1;
-    const home = after <= 0 ? 1 : (1 - 0.25 * give(after)) * (1 - S(0.1, C.drag, after));
+    const f = side > 0 ? 0 : 4, lift = S(0.02, 0.5 * W, t), hit = t <= W ? strike(W - C.swipe, W, t, 1.25) : 1;
+    // (after the blow the paw stays out, comes down, and is drawn back with the body: brought in sooner it would fold up under the chest)
+    const home = after <= 0 ? 1 : (1 - 0.06 * give(after)) * (1 - S(0.25, C.drag, after));
     KF[f] += w * side * C.pawOut * lift * (1 - hit);
-    KF[f + 1] += w * C.pawUp * lift * (1 - (1 - C.hitY) * hit) * (1 - S(0, 0.07, after));
+    KF[f + 1] += w * C.pawUp * lift * (1 - (1 - C.hitY) * hit) * (1 - S(0, 0.18, after));
     KF[f + 2] += w * (-C.pawBack * lift * (1 - hit) + C.pawFar * hit * home);
     KF[f + 3] += w * 0.5 * lift * (1 - hit);
     KC[f >> 2] += w * hit * (after <= 0 ? 1 : 1 - S(0.05, C.drag, after));
@@ -312,11 +322,18 @@ function attack(kind: DragonKind, act: number, t: number, w: number, side: numbe
     const T = A.tail, turn = S(0, 0.45 * W, t) - (1 + T.over) * S(0.45 * W, 0.95 * W, t) + T.over * S(W + 0.05, W + 0.7, t);
     K.yaw += w * T.hips * turn; K.bend -= w * T.hips * turn;
     K.y -= w * 0.05 * S(0, 0.5 * W, t) * (1 - S(W, W + 0.5, t));
+    // (the body is thrown forward against the lash, which also draws the tail in: its tip sweeps near the whip's range)
+    K.z += w * T.surge * S(0.3 * W, W, t) * (1 - S(W + 0.25, W + 0.9, t));
     K.lift += w * T.lift * S(0.3 * W, W - 0.05, t) * (1 - S(W + 0.12, W + 0.5, t));
     // the sweep runs out along the tail: each joint does what the root did, later
+    // and a wave runs out along it while it lashes (the tail's heading swings to both sides of its line, more toward the tip): the
+    // tail is drawn in by it, so its tip sweeps near the server's range and not a tail's whole length out
+    const lash = w * T.wave * S(0.35 * W, W - 0.08, t) * (1 - S(W + 0.2, W + 0.6, t));
+    let before = 0;
     for (let i = 0; i < TAIL_N; i++) {
-      const at = t - (T.lag * i) / (TAIL_N - 1);
-      KT[i] += (w * T.sweep * (S(0, 0.5 * W, at) - (1 + T.past) * S(W - T.early, W + T.late, at) + T.past * S(W + 0.25, W + T.home, at))) / TAIL_N;
+      const u = i / (TAIL_N - 1), at = t - T.lag * u, head = lash * Math.sqrt(u) * Math.sin(TAU * (T.waves * u - T.run * (t - W)) + T.phase);
+      KT[i] += (w * T.sweep * (S(0, 0.5 * W, at) - (1 + T.past) * S(W - T.early, W + T.late, at) + T.past * S(W + 0.25, W + T.home, at))) / TAIL_N + head - before;
+      before = head;
     }
   } else if (act === ACT.breath) {
     const R = A.breath, D = TIMES[kind].channel, fill = S(0, 0.7 * W, t), spent = S(W, W + D, t), end = S(W + D, W + D + R.out, t);
@@ -386,8 +403,13 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   const deadNow = (s.flags & FLAG.DEAD) !== 0, id = deadNow ? ACT.none : actOf(s.anim);
   // (a dragon first seen dead lies there at once)
   m.dead = !deadNow ? -1 : jump ? 60 : m.dead < 0 ? 0 : m.dead + dt;
-  if (jump) { m.old = ACT.none; m.act = id; m.actT = s.animT; m.actW = id ? 1 : 0; m.on = id !== ACT.none; m.cut = false; if (id === ACT.claw && first) m.side = -m.side; }
-  else if (id !== ACT.none && (!m.on || id !== m.act || s.animT < m.actT - 0.05)) {
+  // (an attack is new when its anim was not sent before, is another one, or its clock fell back: the same anim again)
+  const fresh = id !== ACT.none && (first || !m.on || id !== m.act || s.animT < m.actT - 0.05);
+  if (jump) {
+    // (a claw that starts on a long frame takes its turn of the sides too)
+    if (fresh && id === ACT.claw) m.side = -m.side;
+    m.old = ACT.none; m.act = id; m.actT = s.animT; m.actW = id ? 1 : 0; m.on = id !== ACT.none; m.cut = false;
+  } else if (fresh) {
     // a new attack: the one before fades under it and runs on
     if (m.act !== ACT.none && m.actW > 0) { m.old = m.act; m.oldT = m.actT; m.oldW = m.actW; m.oldSide = m.side; }
     m.act = id; m.actT = s.animT; m.actW = 1; m.on = true; m.cut = false;
@@ -459,8 +481,13 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
     let turned = m.faceV * dt;
     if (turned * err < 0 || Math.abs(turned) > off) { turned = turned * err < 0 ? 0 : err; m.faceV = 0; }
     m.face = wrap(m.face + turned); m.turn += turned;
-    // while an attack's anim is sent the body closes what is left to the aim, twisting over its planted feet: the blow goes along the aim
-    if (m.on) { const rest = wrap(s.aim - m.face) * (1 - Math.exp(-dt * A.close)); m.face = wrap(m.face + rest); m.turn += rest; }
+    // while an attack's anim is sent the body closes what is left to the aim: the blow goes along the aim
+    // (at most `closeMost` rad/s; the feet step round for it as for any turn. The server's aim stands still through a wind-up
+    // but for a glance begun just before it, which can go on turning the body: `close` keeps the facing within a few degrees then too)
+    if (m.on) {
+      const cap = A.closeMost * dt, rest = clamp(wrap(s.aim - m.face) * (1 - Math.exp(-dt * A.close)), -cap, cap);
+      m.face = wrap(m.face + rest); m.turn += rest; turned += rest;
+    }
     // the unwrapped angle is kept small: a whole turn is taken off it and off the tail's headings, which lie against it
     if (Math.abs(m.turn) > Math.PI) { const whole = Math.sign(m.turn) * TAU; m.turn -= whole; for (let i = 0; i < TAIL_N; i++) m.tailH[i * 2] += whole; }
     const ox = m.bx, oz = m.bz;

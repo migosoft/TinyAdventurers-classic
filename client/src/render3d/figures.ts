@@ -1054,7 +1054,8 @@ export class Figures3d {
    * alpha, visibility, tint and the sight reach, the foot is `figFoot`; the figure itself comes from `b.draw` (buffers in its own
    * frame, kept in its memory) and goes to `out.built` as one `BuiltInst`. Its yaw is the figure's own eased facing (`BuiltDrawn.yaw`;
    * the snapshot's aim in world rad, the same angle a model's yaw is, `packInstance` turns +x to (cos, sin)). No weapon, afterimage,
-   * lying pose or fall parts. False when it is not drawn (dead).
+   * lying pose or fall parts. False when it is not drawn: a dead one, unless the figure's own pose shows its death (`BuiltFigure.lies`:
+   * drawn for as long as the dead entity is sent, which today is only on a dev page: a run's server never sends a dead hostile monster).
    */
   private drawBuilt(e: EntState, f: RunFrame, cam: Cam, out: FigureOut, b: BuiltFigure): boolean {
     const { s, fig, dashing, mode, start } = this.figOf(e, f, FIGURES[e.kind]);
