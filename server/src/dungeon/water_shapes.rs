@@ -91,7 +91,6 @@ pub fn shape_tiles(xs: Range<i32>, ys: Range<i32>, inside: impl Fn(f64, f64) -> 
 /// A river's centre line and half width, one entry per map row (tiles). `flow` 1 = south (+y), -1 = north.
 /// The server builds the tables from sines once; the client gets only the tables, so everything below uses `+ - * / sqrt floor abs min max`.
 #[derive(Clone, Debug)]
-#[allow(dead_code)] // used from task 3.2 on (#361)
 pub struct RiverLine {
     pub line: Vec<f64>,
     pub half: Vec<f64>,
@@ -107,23 +106,19 @@ fn table_at(table: &[f64], y: f64) -> f64 {
     table[k] + (table[next] - table[k]) * (p - i)
 }
 
-#[allow(dead_code)] // used from task 3.2 on (#361)
 pub fn line_at(r: &RiverLine, y: f64) -> f64 {
     table_at(&r.line, y)
 }
 
-#[allow(dead_code)] // used from task 3.2 on (#361)
 pub fn half_at(r: &RiverLine, y: f64) -> f64 {
     table_at(&r.half, y)
 }
 
 /// Tiles inside the river's banks at (x, y), without the wobble: `half_at - |x - line_at|`.
-#[allow(dead_code)] // used from task 3.2 on (#361)
 pub fn river_plain(r: &RiverLine, x: f64, y: f64) -> f64 {
     half_at(r, y) - (x - line_at(r, y)).abs()
 }
 
-#[allow(dead_code)] // used from task 3.2 on (#361)
 pub fn river_inside(r: &RiverLine, seed: u32, x: f64, y: f64) -> f64 {
     river_plain(r, x, y) + wobble(seed, x, y)
 }
@@ -132,7 +127,7 @@ pub const CURRENT_SPEED: f64 = 32.0; // px/s; balancing
 
 /// The river's push at (x, y) in tiles, px/s: zero unless the tile is deep water inside the river's span.
 /// Direction is the line's slope (a central difference over the rows around, one-sided at the first and last row) as (d, 1), times `flow`.
-#[allow(dead_code)] // used from task 3.2 on (#361)
+#[allow(dead_code)] // used from task 3.4 on (#361)
 pub fn current_at(r: &RiverLine, tile: u8, x: f64, y: f64) -> (f64, f64) {
     if tile != Tile::DeepWater as u8 || (x - line_at(r, y)).abs() > half_at(r, y) {
         return (0.0, 0.0);

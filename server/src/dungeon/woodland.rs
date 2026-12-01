@@ -3,7 +3,7 @@
 //! The forest and the road run on past both ends of the playable part; a column of `Tile::Barrier` (an
 //! invisible wall) across the walkable band stops the party there (#259).
 
-use super::water_shapes::{blob_tiles, path_tiles, winding_path, Blob};
+use super::water_shapes::{blob_tiles, half_at, line_at, path_tiles, river_inside, river_plain, shape_tiles, winding_path, Blob, RiverLine};
 use super::{Layout, Map, Rect, Spawn, Tile, TILE};
 use crate::defs::enemies::EnemyType;
 use crate::defs::foliage::{LeafPalette, WOODLAND_FOLIAGE};
@@ -93,6 +93,25 @@ const STREAM_STRAIGHT: i32 = 3;
 /// The chance of a bridge over a narrow arm of the pond.
 // balancing
 const POND_BRIDGE_PCT: u32 = 70;
+/// The river (#361) rolls from its own stream and is placed before the pond, so a pond keeps clear of it.
+const RIVER_SALT: u64 = 0x5249_5645_5233_3631;
+/// The chance of a river, of a ford in it, its width (tiles), the columns its centre keeps from the playable
+/// part's ends (the start and the end), the steepest the line may run (tiles per row, below tan 8° = 0.141),
+/// and the ford's distance from the road (rows) and length (rows).
+// balancing
+const RIVER_PCT: u32 = 50;
+const FORD_PCT: u32 = 50;
+const RIVER_WIDTH: std::ops::RangeInclusive<i32> = 12..=16;
+const RIVER_FROM_ENDS: i32 = 48;
+const RIVER_SLOPE: f64 = 0.13;
+const FORD_FROM_ROAD: std::ops::RangeInclusive<i32> = 15..=22;
+const FORD_LEN: std::ops::RangeInclusive<i32> = 4..=6;
+/// Pond and river keep this many columns apart, a clearing keeps this many tiles from the river, and the road
+/// eases back to its own line over this many columns beside the bridge.
+// balancing
+const RIVER_POND_GAP: i32 = 10;
+const RIVER_CLEARING_GAP: f64 = 3.0;
+const ROAD_EASE: f64 = 6.0;
 /// Trees keep this far (Chebyshev) from any water.
 // balancing
 const TREE_SHORE_GAP: i32 = 2;
@@ -152,14 +171,62 @@ pub struct Plant {
 pub struct Stream {
     pub points: Vec<(f64, f64)>,
     pub inflow: bool,
+    /// An outflow that ends in the river instead of at the band's edge.
+    pub to_river: bool,
 }
 
-/// A bridge deck's tiles; `along_x` is its travel axis; `road` is a bridge of the road over a stream.
+crate::defs::enum_list::listed_enum! {
+    /// What a bridge is made of (the client draws it so): the pond's planks or the river's stone bridge.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum BridgeKind: u8 {
+        Wood = 0,
+        Stone = 1,
+    }
+}
+
+/// A bridge deck's tiles; `along_x` is its travel axis; `road` is a bridge of the road over a stream or the river.
+/// `gaps` are the parapet tiles of a stone bridge left open (the broken parts).
 #[derive(Clone, Debug)]
 pub struct Bridge {
     pub rect: Rect,
     pub along_x: bool,
     pub road: bool,
+    pub kind: BridgeKind,
+    pub gaps: Vec<(i32, i32)>,
+}
+
+/// The woodland's river (#361): `shape` is the line and half width of every row, `seed` wobbles its banks,
+/// `ford` is the first row and the number of rows of the shallow crossing, `ends` the two Barrier rows across the
+/// water (the river runs on beyond them for the drawing only), `bridge` the stone bridge of the road.
+#[derive(Clone, Debug)]
+pub struct River {
+    pub shape: RiverLine,
+    pub seed: u32,
+    pub ford: Option<(i32, i32)>,
+    pub ends: (i32, i32),
+    pub bridge: Bridge,
+}
+
+impl River {
+    /// Water of the river beyond its Barrier rows: nobody gets there.
+    pub fn beyond(&self, x: i32, y: i32) -> bool {
+        (y < self.ends.0 || y > self.ends.1) && river_inside(&self.shape, self.seed, x as f64 + 0.5, y as f64 + 0.5) > 0.0
+    }
+    /// Columns from tile (x, y) to the river's banks (negative inside), without the wobble.
+    pub fn clearance(&self, x: i32, y: i32) -> f64 {
+        -river_plain(&self.shape, x as f64 + 0.5, y as f64 + 0.5)
+    }
+    /// Every water tile of the river's shape, on every row of the map.
+    pub fn tiles(&self) -> Vec<(i32, i32, Tile)> {
+        river_tiles(&self.shape, self.seed)
+    }
+}
+
+fn river_tiles(shape: &RiverLine, seed: u32) -> Vec<(i32, i32, Tile)> {
+    let rows = shape.line.len();
+    let lo = (0..rows).map(|y| shape.line[y] - shape.half[y]).fold(f64::MAX, f64::min);
+    let hi = (0..rows).map(|y| shape.line[y] + shape.half[y]).fold(f64::MIN, f64::max);
+    shape_tiles((lo.floor() as i32 - 2)..(hi.ceil() as i32 + 3), 0..rows as i32, |x, y| river_inside(shape, seed, x, y), |x, y| river_plain(shape, x, y))
 }
 
 /// The woodland's water (#360): `bounds` encloses the pond and its streams; `seed` shapes the pond's shore.
@@ -193,6 +260,8 @@ pub struct Woodland {
     pub palette: LeafPalette,
     /// The pond, if the seed has one.
     pub pond: Option<Pond>,
+    /// The river, if the seed has one (#361).
+    pub river: Option<River>,
     /// The road's centre line: `centre(x)` in tiles for every column `0..WOODLAND_W` (the Road tiles lie within 1.5 of it).
     pub road: Vec<f64>,
     /// The clearings' ellipses (centre x, centre y, radii; tiles), then the end's: roadside trees stay out of them.
@@ -348,6 +417,8 @@ struct WaterCtx<'a> {
     side: i32,
     /// The columns a stream may meet the band's edge in.
     reach: (i32, i32),
+    /// The river, which the pond and its streams keep clear of.
+    river: Option<&'a River>,
 }
 
 struct StreamPlan {
@@ -361,7 +432,7 @@ struct StreamPlan {
 
 impl WaterCtx<'_> {
     fn free_tile(&self, x: i32, y: i32) -> bool {
-        playable_x(x) && !self.start.contains_tile(x, y) && !self.ellipses.iter().any(|e| in_ellipse(e, x, y))
+        playable_x(x) && !self.start.contains_tile(x, y) && !self.ellipses.iter().any(|e| in_ellipse(e, x, y)) && self.river.is_none_or(|r| river_apart(r, x, y))
     }
 }
 
@@ -408,7 +479,7 @@ fn plan_stream(rng: &mut ChaCha8Rng, c: &WaterCtx, inflow: bool, far: bool, apar
             points.truncate(i);
             points.extend([(cx as f64 + 0.5, ya), (cx as f64 + 0.5, yb)]);
             points.extend(after);
-            road_bridge = Some(Bridge { rect: Rect { x: cx, y: rt, w: 1, h: rb - rt + 1 }, along_x: true, road: true });
+            road_bridge = Some(Bridge { rect: Rect { x: cx, y: rt, w: 1, h: rb - rt + 1 }, along_x: true, road: true, kind: BridgeKind::Wood, gaps: vec![] });
             cross_x = Some(cx);
         }
         let tiles = path_tiles(&points);
@@ -445,7 +516,7 @@ fn all_reached(map: &Map, road0: (i32, i32)) -> bool {
 
 /// 3b. Water (#360): a pond with 0 to 2 streams and bridges, on a copy of the map that is returned only when
 /// every walkable tile is still reached. Its own rng: a seed without a pond is the old map.
-fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, ellipses: &[[f64; 4]], road0: (i32, i32)) -> Option<(Map, Pond)> {
+fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, ellipses: &[[f64; 4]], road0: (i32, i32), river: Option<&River>) -> Option<(Map, Pond)> {
     let mut rng = ChaCha8Rng::seed_from_u64(seed ^ POND_SALT);
     if rng.random_range(0..100) >= POND_PCT {
         return None;
@@ -478,6 +549,7 @@ fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, e
                 && d >= POND_ROAD_MIN
                 && !start.contains_tile(x, y)
                 && !ellipses.iter().any(|e| in_ellipse(e, x, y))
+                && river.is_none_or(|r| river_apart(r, x, y))
                 && (-(POND_THICKET_GAP - 1)..POND_THICKET_GAP).all(|dy| (-(POND_THICKET_GAP - 1)..POND_THICKET_GAP).all(|dx| map.get(x + dx, y + dy) != Tile::Thicket as u8))
         });
         if body.is_empty() || !on_open_ground || nearest > POND_ROAD_MAX {
@@ -497,6 +569,7 @@ fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, e
             pond: &tiles,
             side,
             reach: (tiles.iter().map(|t| t.0).min().unwrap() - STREAM_REACH, tiles.iter().map(|t| t.0).max().unwrap() + STREAM_REACH),
+            river,
         };
         // the plans: every draw comes before the checks, so dropping a part does not move the others
         let roll = rng.random_range(0..100);
@@ -529,7 +602,7 @@ fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, e
                     });
                     if (2..=8).contains(&k) && across && dry(x - dx, y - dy) && dry(x + dx * k, y + dy * k) {
                         let rect = Rect { x, y, w: if dx == 1 { k } else { 1 }, h: if dy == 1 { k } else { 1 } };
-                        lines.push((Bridge { rect, along_x: dx == 1, road: false }, (0..k).map(|i| (x + dx * i, y + dy * i)).collect()));
+                        lines.push((Bridge { rect, along_x: dx == 1, road: false, kind: BridgeKind::Wood, gaps: vec![] }, (0..k).map(|i| (x + dx * i, y + dy * i)).collect()));
                     }
                 }
             }
@@ -566,7 +639,7 @@ fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, e
             let (y0, y1) = (wet.iter().map(|t| t.1).min().unwrap(), wet.iter().map(|t| t.1).max().unwrap());
             let mut bridges: Vec<Bridge> = streams.iter().filter_map(|s| s.road_bridge.clone()).collect();
             bridges.extend(pond_bridge.map(|b| b.0.clone()));
-            let streams = streams.iter().map(|s| Stream { points: s.points.clone(), inflow: s.inflow }).collect();
+            let streams = streams.iter().map(|s| Stream { points: s.points.clone(), inflow: s.inflow, to_river: false }).collect();
             return Some((m, Pond { streams, bridges, seed: pond_seed, blobs: blobs.clone(), bounds: Rect { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } }));
         }
         // every variant failed the check: a failed try, the next one places another pond
@@ -617,18 +690,143 @@ fn tile_of(p: (f64, f64)) -> (i32, i32) {
     (p.0.floor() as i32, p.1.floor() as i32)
 }
 
+/// Is tile (x, y) at least `RIVER_POND_GAP` columns from the river's water (a tile more for the shore's wobble)?
+fn river_apart(r: &River, x: i32, y: i32) -> bool {
+    r.clearance(x, y) >= (RIVER_POND_GAP + 1) as f64
+}
+
+/// The road's phases: the first two draws of the main stream, which the river's plan needs before `try_generate` runs.
+fn road_phases(seed: u64) -> (f64, f64) {
+    let mut rng = ChaCha8Rng::seed_from_u64(seed ^ WOODLAND_SALT);
+    (rng.random_range(0.0..std::f64::consts::TAU), rng.random_range(0.0..std::f64::consts::TAU))
+}
+
+/// The road's centre line before the river bends it, in tiles.
+fn raw_centre(ph: (f64, f64), x: i32) -> f64 {
+    let x = x as f64;
+    // balancing
+    (WOODLAND_H as f64 / 2.0 + 9.0 * (x / 29.0 + ph.0).sin() + 3.0 * (x / 11.0 + ph.1).sin()).clamp(32.0, (WOODLAND_H - 33) as f64)
+}
+
+/// Everything the river rolls, all drawn up front from its own stream so a dropped part moves no other.
+struct RiverPlan {
+    width: i32,
+    /// The base column of the line (tiles).
+    base: i32,
+    phase: [f64; 4],
+    flow: i8,
+    /// The ford: (below the road, rows from the road, rows long).
+    ford: Option<(bool, i32, i32)>,
+    /// Up to three parapet gaps: (below the deck, offset, length).
+    gaps: Vec<(bool, i32, i32)>,
+    seed: u32,
+}
+
+/// The river of a seed, or None. Reads the seed and the raw road line only, so it does not depend on the pond.
+fn plan_river(seed: u64, raw: &dyn Fn(i32) -> f64) -> Option<RiverPlan> {
+    let mut rng = ChaCha8Rng::seed_from_u64(seed ^ RIVER_SALT);
+    let on = rng.random_range(0..100) < RIVER_PCT;
+    let width = rng.random_range(RIVER_WIDTH);
+    let (lo, hi) = (WOODLAND_RUNOUT + RIVER_FROM_ENDS, WOODLAND_RUNOUT + WOODLAND_PLAY_W - RIVER_FROM_ENDS);
+    // the column where the road is least steep
+    let cands: Vec<i32> = (0..3).map(|_| rng.random_range(lo..=hi)).collect();
+    let steep = |x: i32| (raw(x + 8) - raw(x - 8)).abs();
+    let base = *cands.iter().min_by(|&&a, &&b| steep(a).total_cmp(&steep(b))).unwrap();
+    let phase: [f64; 4] = std::array::from_fn(|_| rng.random_range(0.0..std::f64::consts::TAU));
+    let flow = if rng.random_bool(0.5) { 1 } else { -1 };
+    let ford_roll = rng.random_range(0..100) < FORD_PCT;
+    let ford = (rng.random_bool(0.5), rng.random_range(FORD_FROM_ROAD), rng.random_range(FORD_LEN));
+    let n = rng.random_range(1..=3);
+    let gaps: Vec<(bool, i32, i32)> = (0..3)
+        .map(|_| {
+            let len = rng.random_range(1..=2);
+            (rng.random_bool(0.5), rng.random_range(0..=2).min(3 - len), len)
+        })
+        .take(n)
+        .collect();
+    let seed = rng.random_range(1..=1_000_000u32);
+    on.then(|| RiverPlan { width, base, phase, flow, ford: ford_roll.then_some(ford), gaps, seed })
+}
+
+/// The river's two tables: the line (sines around the base column, flat over the deck's rows, then slope-limited
+/// back onto the sines) and the half width.
+fn river_shape(plan: &RiverPlan, by: i32, rows: i32) -> RiverLine {
+    let sine = |y: i32| plan.base as f64 + 2.5 * (y as f64 / 24.0 + plan.phase[0]).sin() + 0.5 * (y as f64 / 14.0 + plan.phase[1]).sin();
+    let mut line: Vec<f64> = (0..rows).map(sine).collect();
+    for y in by - 2..=by + 2 {
+        line[y as usize] = line[by as usize];
+    }
+    for y in (by + 3)..rows {
+        line[y as usize] = line[y as usize - 1] + (sine(y) - line[y as usize - 1]).clamp(-RIVER_SLOPE, RIVER_SLOPE);
+    }
+    for y in (0..by - 2).rev() {
+        line[y as usize] = line[y as usize + 1] + (sine(y) - line[y as usize + 1]).clamp(-RIVER_SLOPE, RIVER_SLOPE);
+    }
+    let half = (0..rows).map(|y| plan.width as f64 / 2.0 + 0.5 * (0.6 * (y as f64 / 9.0 + plan.phase[2]).sin() + 0.4 * (y as f64 / 5.0 + plan.phase[3]).sin())).collect();
+    RiverLine { line, half, flow: plan.flow }
+}
+
+/// 3a. The river (#361): its water over the band between two Barrier rows (the water beyond them is returned, to be
+/// written last), the bridge's road deck left as Road, the ford. None when a part does not fit or a walkable tile
+/// is cut off.
+fn place_river(map: &mut Map, plan: &RiverPlan, shape: RiverLine, by: i32, road0: (i32, i32)) -> Option<(River, Vec<(i32, i32, Tile)>)> {
+    let (lo, hi) = (WOODLAND_RUNOUT + RIVER_FROM_ENDS, WOODLAND_RUNOUT + WOODLAND_PLAY_W - RIVER_FROM_ENDS);
+    if !(lo..=hi).contains(&plan.base) {
+        return None;
+    }
+    let tiles = river_tiles(&shape, plan.seed);
+    let (x0, x1) = (tiles.iter().map(|t| t.0).min()?, tiles.iter().map(|t| t.0).max()?);
+    // the Barrier rows lie in thicket from bank to bank, one above the highest band row among the river's columns
+    let open_row = |y: &i32| (x0..=x1).any(|x| map.get(x, *y) != Tile::Thicket as u8);
+    let ends = ((3..map.h - 3).find(open_row)? - 1, (3..map.h - 3).rev().find(open_row)? + 1);
+    let mut beyond = vec![];
+    for &(x, y, t) in &tiles {
+        if y < ends.0 || y > ends.1 {
+            beyond.push((x, y, t));
+        } else if map.get(x, y) != Tile::Road as u8 {
+            map.set(x, y, if y == ends.0 || y == ends.1 { Tile::Barrier } else { t });
+        }
+    }
+    // the deck: the road's rows over the water's columns and one dry column at each end
+    let near: Vec<i32> = tiles.iter().filter(|t| (t.1 - by).abs() <= 2).map(|t| t.0).collect();
+    let rect = Rect { x: near.iter().min()? - 1, y: by - 1, w: near.iter().max()? - near.iter().min()? + 3, h: 3 };
+    if !(rect.y..rect.y + rect.h).all(|y| (rect.x..rect.x + rect.w).all(|x| map.get(x, y) == Tile::Road as u8)) {
+        return None;
+    }
+    let river = River { shape, seed: plan.seed, ford: None, ends, bridge: Bridge { rect, along_x: true, road: true, kind: BridgeKind::Stone, gaps: vec![] } };
+    all_reached(map, road0).then_some((river, beyond))
+}
+
+/// The woodland of a seed. A river whose plan cannot be built gives a run without a river.
 pub fn generate(seed: u64) -> (Layout, Woodland) {
+    let ph = road_phases(seed);
+    plan_river(seed, &|x| raw_centre(ph, x)).and_then(|p| try_generate(seed, Some(p))).or_else(|| try_generate(seed, None)).expect("a woodland without a river always builds")
+}
+
+/// `None` only when `river` is given and does not fit.
+fn try_generate(seed: u64, river_plan: Option<RiverPlan>) -> Option<(Layout, Woodland)> {
     let mut rng = ChaCha8Rng::seed_from_u64(seed ^ WOODLAND_SALT);
     let (w, h) = (WOODLAND_W, WOODLAND_H);
     let mut map = Map::new(w, h);
     map.tiles.fill(Tile::Thicket as u8);
 
     // 1. The road.
-    let (p1, p2) = (rng.random_range(0.0..std::f64::consts::TAU), rng.random_range(0.0..std::f64::consts::TAU));
+    let ph = (rng.random_range(0.0..std::f64::consts::TAU), rng.random_range(0.0..std::f64::consts::TAU));
+    // the river's tables, the row of the bridge and the farthest column from the base the water reaches (wobble included)
+    let rv = river_plan.as_ref().map(|p| {
+        let by = raw_centre(ph, p.base).round() as i32;
+        let shape = river_shape(p, by, h);
+        let span = (0..h as usize).map(|y| (shape.line[y] - p.base as f64).abs() + shape.half[y]).fold(0.0, f64::max) + 1.0;
+        (shape, by, span)
+    });
+    // beside the bridge the road is level at the bridge's row, easing back to its line over `ROAD_EASE` columns
+    let level = river_plan.as_ref().zip(rv.as_ref()).map(|(p, (_, by, span))| (p.base, *by as f64, span.ceil() as i32 + 3));
     let centre = |x: i32| -> f64 {
-        let x = x as f64;
-        // balancing
-        (h as f64 / 2.0 + 9.0 * (x / 29.0 + p1).sin() + 3.0 * (x / 11.0 + p2).sin()).clamp(32.0, (h - 33) as f64)
+        let raw = raw_centre(ph, x);
+        let Some((base, by, reach)) = level else { return raw };
+        let t = (((x - base).abs() - reach) as f64 / ROAD_EASE).clamp(0.0, 1.0);
+        let s = t * t * (3.0 - 2.0 * t);
+        by * (1.0 - s) + raw * s
     };
     let noise = Noise::new(&mut rng, w, 9.0);
     // The playable part's first column and the one past its end (the old map's edges).
@@ -650,6 +848,11 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
         let x = x0 + (24.0 + i as f64 * (WOODLAND_PLAY_W - 48) as f64 / 7.0+ rng.random_range(-5.0..=5.0)).round() as i32; // balancing
         let (rx, ry) = (rng.random_range(5.0..=8.0), rng.random_range(4.0..=6.0)); // balancing
         let dy = rng.random_range(13.0..=18.0); // balancing: beyond the road's clearing
+        // a clearing whose ellipse would touch the river moves to the side it was on
+        let x = match (&river_plan, &rv) {
+            (Some(p), Some((_, _, span))) if ((x - p.base).abs() as f64) < rx + span + RIVER_CLEARING_GAP => p.base + (rx + span + RIVER_CLEARING_GAP).ceil() as i32 * if x < p.base { -1 } else { 1 },
+            _ => x,
+        };
         let c = centre(x);
         let mut cy = if above { c - dy } else { c + dy };
         if cy < 3.0 + ry || cy > (h - 4) as f64 - ry {
@@ -694,15 +897,24 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
             }
         }
     }
+    // 3a. The river (#361): its water beyond the Barrier rows is written last.
+    let (river, beyond) = match (&river_plan, rv) {
+        (Some(p), Some((shape, by, _))) => {
+            let (r, b) = place_river(&mut map, p, shape, by, road0)?;
+            (Some(r), b)
+        }
+        _ => (None, vec![]),
+    };
     // 3b. Water (#360).
-    let pond = place_water(seed, &map, &centre, start, &ellipses, road0).map(|(m, p)| {
+    let pond = place_water(seed, &map, &centre, start, &ellipses, road0, river.as_ref()).map(|(m, p)| {
         map = m;
         p
     });
-    // a pond bridge's deck and the tile beyond each end: no bush or creature there
+    // a bridge's deck and the tile beyond each end: no bush or creature there
     let bridge_zone: HashSet<(i32, i32)> = pond
         .iter()
         .flat_map(|p| p.bridges.iter())
+        .chain(river.iter().map(|r| &r.bridge))
         .flat_map(|b| {
             let r = b.rect;
             let ends: Vec<(i32, i32)> = (0..if b.along_x { r.h } else { r.w })
@@ -798,7 +1010,7 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
     };
     let mut edge_tiles: Vec<(i32, i32, i32)> = (0..h)
         .flat_map(|y| (0..w).map(move |x| (x, y)))
-        .filter(|&(x, y)| map.get(x, y) == Tile::Thicket as u8)
+        .filter(|&(x, y)| map.get(x, y) == Tile::Thicket as u8 && !river.as_ref().is_some_and(|r| r.beyond(x, y)))
         .map(|(x, y)| (x, y, near_floor(x, y)))
         .filter(|t| t.2 > 0)
         .collect();
@@ -1005,10 +1217,16 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
     plants.extend(edge);
     let mut sun_rng = ChaCha8Rng::seed_from_u64(seed ^ SUN_SALT);
     let sun = Sun { side: if sun_rng.random_bool(0.5) { -1 } else { 1 }, elevation_deg: sun_rng.random_range(SUN_ELEVATION) };
-    let wl = Woodland { plants, start, end, clearings, animals, seed: rng.random_range(1..=1_000_000), sun, palette: WOODLAND_FOLIAGE.palette, pond, road: (0..WOODLAND_W).map(centre).collect(), ellipses };
-    let chests = super::water::sunken_chests(&mut ChaCha8Rng::seed_from_u64(seed ^ SUNKEN_SALT), &map, |_, _| true);
+    let wl = Woodland { plants, start, end, clearings, animals, seed: rng.random_range(1..=1_000_000), sun, palette: WOODLAND_FOLIAGE.palette, pond, river, road: (0..WOODLAND_W).map(centre).collect(), ellipses };
+    // the river's water beyond its Barrier rows: last, nobody reaches it
+    for &(x, y, t) in &beyond {
+        map.set(x, y, t);
+    }
+    map.river = wl.river.as_ref().map(|r| r.shape.clone());
+    // no chest in the river
+    let chests = super::water::sunken_chests(&mut ChaCha8Rng::seed_from_u64(seed ^ SUNKEN_SALT), &map, |x, y| wl.river.as_ref().is_none_or(|r| r.clearance(x, y) > 1.0));
     let layout = Layout { map, spawns, chests, barrels: vec![], torches: vec![], suns: vec![], player_spawns, cove: None, daylight: true, woodland: Some(wl.clone()), stone: vec![] };
-    (layout, wl)
+    Some((layout, wl))
 }
 
 #[cfg(test)]
@@ -1073,7 +1291,7 @@ mod tests {
                 for x in 0..WOODLAND_W {
                     let reached = seen[(y * WOODLAND_W + x) as usize];
                     if playable_x(x) {
-                        assert!(!l.map.safe(x, y) || reached, "seed {seed}: {x},{y} cut off");
+                        assert!(!l.map.safe(x, y) || reached || w.river.as_ref().is_some_and(|r| r.beyond(x, y)), "seed {seed}: {x},{y} cut off");
                     } else {
                         assert!(!reached, "seed {seed}: {x},{y} beyond the invisible walls is reachable");
                     }
@@ -1087,9 +1305,13 @@ mod tests {
 
     #[test]
     fn border_is_thicket_above_and_below() {
-        each(|seed, l, _| {
+        each(|seed, l, w| {
             for y in (0..3).chain(WOODLAND_H - 3..WOODLAND_H) {
                 for x in 0..WOODLAND_W {
+                    // the river runs on through the border (its Barrier rows and the water beyond them)
+                    if w.river.as_ref().is_some_and(|r| river_inside(&r.shape, r.seed, x as f64 + 0.5, y as f64 + 0.5) > 0.0) {
+                        continue;
+                    }
                     assert_eq!(l.map.get(x, y), Tile::Thicket as u8, "seed {seed}: {x},{y}");
                 }
             }
@@ -1114,7 +1336,9 @@ mod tests {
             for y in 0..WOODLAND_H {
                 for x in 0..WOODLAND_W {
                     if l.map.get(x, y) == Tile::Barrier as u8 {
-                        assert!(x == WALL_W || x == WALL_E, "seed {seed}: barrier at {x},{y}");
+                        // the river's end rows and its bridge's parapets are Barrier too
+                        let river = w.river.as_ref().is_some_and(|r| y == r.ends.0 || y == r.ends.1 || (y - r.bridge.rect.y - 1).abs() == 2);
+                        assert!(x == WALL_W || x == WALL_E || river, "seed {seed}: barrier at {x},{y}");
                     }
                 }
             }
@@ -1223,7 +1447,9 @@ mod tests {
             assert!(looks.len() <= 80, "seed {seed}: {} edge looks", looks.len());
             for y in 0..WOODLAND_H {
                 for x in 0..WOODLAND_W {
-                    let beside = l.map.get(x, y) == Tile::Thicket as u8 && (-1..=1).any(|dy| (-1..=1).any(|dx| l.map.safe(x + dx, y + dy)));
+                    // the river's water beyond its Barrier rows is no ground to grow beside
+                    let ground = |x: i32, y: i32| l.map.safe(x, y) && !w.river.as_ref().is_some_and(|r| r.beyond(x, y));
+                    let beside = l.map.get(x, y) == Tile::Thicket as u8 && (-1..=1).any(|dy| (-1..=1).any(|dx| ground(x + dx, y + dy)));
                     if beside {
                         let c = Map::center_of(x, y);
                         assert!(w.plants.iter().any(|p| p.foot.dist(c) <= 2.0 * TILE), "seed {seed}: bare edge at {x},{y}");
@@ -1353,23 +1579,31 @@ mod tests {
         assert_eq!(got, vec![402699716737367128, 8445805533614983135, 1499558864829492564, 6629501595241088903, 6908304695406701026]);
     }
 
-    /// The fingerprints pinned before the water (#360): a seed without a pond must still print them.
-    const PRE_WATER_PINS: [(u64, u64); 5] = [
+    /// The fingerprints pinned before the water (#360): a seed with neither pond nor river must still print them.
+    /// Seeds 4 and 5 were added in #361 with the river: they have neither, so their dry fingerprint is their ordinary one.
+    const PRE_WATER_PINS: [(u64, u64); 7] = [
         (1, 12117878013541459672),
         (2, 14516749682895975249),
         (3, 309450692130371201),
+        (4, 16852160861064898254),
+        (5, 16494135497453177916),
         (7, 6629501595241088903),
         (42, 6908304695406701026),
     ]; // re-recorded in #361 (the level is 276×96 with eight clearings) from one local run with POND_PCT 0
 
     #[test]
-    fn the_map_without_a_pond_is_the_old_map() {
+    fn the_map_without_water_is_the_dry_map() {
+        let mut dry = 0;
         for (seed, pin) in PRE_WATER_PINS {
-            if generate(seed).1.pond.is_none() {
+            let w = generate(seed).1;
+            if w.pond.is_none() && w.river.is_none() {
+                dry += 1;
                 assert_eq!(map_fingerprint(seed), pin, "seed {seed}");
             }
         }
+        assert!(dry >= 2, "only {dry} pinned seeds are dry");
     }
+
 
     fn is_water(l: &Layout, x: i32, y: i32) -> bool {
         let t = l.map.get(x, y);
@@ -1389,13 +1623,14 @@ mod tests {
         z
     }
     fn zone_of(w: &Woodland) -> HashSet<(i32, i32)> {
-        w.pond.iter().flat_map(|p| p.bridges.iter()).flat_map(bridge_zone).collect()
+        w.pond.iter().flat_map(|p| p.bridges.iter()).chain(w.river.iter().map(|r| &r.bridge)).flat_map(bridge_zone).collect()
     }
     /// The water that is not a stream's own (a tile of a stream's line or beside one): the pond's body.
     fn pond_body(l: &Layout, w: &Woodland) -> Vec<(i32, i32)> {
         let line: HashSet<(i32, i32)> = w.pond.iter().flat_map(|p| p.streams.iter()).flat_map(|s| path_tiles(&s.points)).collect();
         let near_line = |x: i32, y: i32| (-1..=1).any(|dy| (-1..=1).any(|dx| line.contains(&(x + dx, y + dy))));
-        (0..WOODLAND_H).flat_map(|y| (0..WOODLAND_W).map(move |x| (x, y))).filter(|&(x, y)| is_water(l, x, y) && !near_line(x, y)).collect()
+        let river = |x: i32, y: i32| w.river.as_ref().is_some_and(|r| river_tile(r, x, y));
+        (0..WOODLAND_H).flat_map(|y| (0..WOODLAND_W).map(move |x| (x, y))).filter(|&(x, y)| is_water(l, x, y) && !near_line(x, y) && !river(x, y)).collect()
     }
 
     #[test]
@@ -1462,7 +1697,7 @@ mod tests {
     #[test]
     fn seeds_without_a_pond_have_no_water() {
         each(|seed, l, w| {
-            if w.pond.is_none() {
+            if w.pond.is_none() && w.river.is_none() {
                 assert!(l.map.tiles.iter().all(|&t| t != Tile::ShallowWater as u8 && t != Tile::DeepWater as u8), "seed {seed}");
             }
         });
@@ -1669,6 +1904,162 @@ mod tests {
         });
         eprintln!("variants: no stream {none}, inflow only {inflow}, both {both}, road bridge {road}, pond bridge {pond_bridge}");
         assert!(none > 0 && inflow > 0 && both > 0 && road > 0 && pond_bridge > 0);
+    }
+
+    fn river_tile(r: &River, x: i32, y: i32) -> bool {
+        river_inside(&r.shape, r.seed, x as f64 + 0.5, y as f64 + 0.5) > 0.0
+    }
+    /// The row of the bridge's road.
+    fn deck_row(r: &River) -> i32 {
+        r.bridge.rect.y + 1
+    }
+    /// The tiles reached from `from` through tiles that `pass`.
+    fn flood(l: &Layout, from: (i32, i32), pass: impl Fn(i32, i32) -> bool) -> HashSet<(i32, i32)> {
+        let mut seen = HashSet::from([from]);
+        let mut q = VecDeque::from([from]);
+        while let Some((x, y)) = q.pop_front() {
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let n = (x + dx, y + dy);
+                if l.map.in_bounds(n.0, n.1) && pass(n.0, n.1) && seen.insert(n) {
+                    q.push_back(n);
+                }
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn rivers_appear_in_about_half() {
+        let (mut n, mut planned) = (0u64, 0u64);
+        let phases = |seed: u64| road_phases(seed);
+        each(|seed, _, w| {
+            n += w.river.is_some() as u64;
+            // the plan reads the seed and the raw road line only
+            planned += plan_river(seed, &|x| raw_centre(phases(seed), x)).is_some() as u64;
+        });
+        eprintln!("rivers: {n} of {SEEDS} ({planned} planned)");
+        assert!((SEEDS * 40 / 100..=SEEDS * 60 / 100).contains(&n), "{n} of {SEEDS} seeds have a river");
+        assert!(n <= planned);
+    }
+
+    #[test]
+    fn the_river_crosses_the_whole_band() {
+        each(|seed, l, w| {
+            let Some(r) = &w.river else { return };
+            let deck = r.bridge.rect;
+            for y in r.ends.0 + 1..r.ends.1 {
+                let wet = (0..WOODLAND_W).any(|x| river_tile(r, x, y) && (is_water(l, x, y) || l.map.get(x, y) == Tile::Road as u8));
+                assert!(wet, "seed {seed}: no river water in row {y}");
+            }
+            // the bridge is the only way over: without its deck the far bank is not reached
+            let mut m = l.clone();
+            for (x, y) in tiles_of(deck) {
+                m.map.set(x, y, Tile::Thicket);
+            }
+            let (sx, sy) = Map::tile_of(l.player_spawns[0]);
+            let seen = flood(&m, (sx, sy), |x, y| !m.map.blocks(x, y, super::super::Mover::Hero) && !is_water(&m, x, y));
+            assert!(!seen.contains(&(deck.x + deck.w, deck_row(r))), "seed {seed}: the far bank is reached without the bridge");
+            assert!(seen.contains(&(deck.x - 1, deck_row(r))), "seed {seed}: the near bank is not reached");
+        });
+    }
+
+    #[test]
+    fn the_river_is_12_to_16_wide_with_a_deep_channel() {
+        let (mut wmin, mut wmax, mut cmin, mut cmax) = (99, 0, 99, 0);
+        each(|seed, l, w| {
+            let Some(r) = &w.river else { return };
+            let by = deck_row(r);
+            for y in r.ends.0 + 1..r.ends.1 {
+                if (y - by).abs() <= 2 || r.ford.is_some_and(|(f, n)| (f..f + n).contains(&y)) {
+                    continue;
+                }
+                let row: Vec<u8> = (0..WOODLAND_W).filter(|&x| river_tile(r, x, y)).map(|x| l.map.get(x, y)).collect();
+                let width = row.len() as i32;
+                let deep = row.iter().filter(|&&t| t == Tile::DeepWater as u8).count() as i32;
+                (wmin, wmax, cmin, cmax) = (wmin.min(width), wmax.max(width), cmin.min(deep), cmax.max(deep));
+                // the plan said 11 to 17 and 5 to 11; the wobble moves each shore by up to 0.6 tile
+                assert!((10..=18).contains(&width) && (4..=12).contains(&deep), "seed {seed}: row {y} is {width} wide with {deep} deep");
+            }
+        });
+        eprintln!("river width {wmin}..{wmax}, channel {cmin}..{cmax}");
+    }
+
+    #[test]
+    fn the_river_winds_at_most_eight_degrees() {
+        each(|seed, _, w| {
+            let Some(r) = &w.river else { return };
+            for y in 0..r.shape.line.len() - 1 {
+                assert!((r.shape.line[y + 1] - r.shape.line[y]).abs() <= 0.141, "seed {seed}: row {y}");
+            }
+        });
+    }
+
+    #[test]
+    fn the_river_ends_at_a_barrier_row() {
+        each(|seed, l, w| {
+            let Some(r) = &w.river else { return };
+            let (c0, c1) = (r.tiles().iter().map(|t| t.0).min().unwrap(), r.tiles().iter().map(|t| t.0).max().unwrap());
+            for y in [r.ends.0, r.ends.1] {
+                for x in c0..=c1 {
+                    let want = if river_tile(r, x, y) { Tile::Barrier } else { Tile::Thicket };
+                    assert_eq!(l.map.get(x, y), want as u8, "seed {seed}: {x},{y}");
+                }
+            }
+            // a hero that may also swim never gets to the river beyond its barrier rows
+            let (sx, sy) = Map::tile_of(l.player_spawns[0]);
+            let seen = flood(l, (sx, sy), |x, y| !l.map.blocks(x, y, super::super::Mover::Hero));
+            assert!(!seen.iter().any(|&(x, y)| r.beyond(x, y)), "seed {seed}: the river beyond is reached");
+        });
+    }
+
+    #[test]
+    fn the_river_runs_on_to_the_maps_edge() {
+        each(|seed, l, w| {
+            if w.river.is_some() {
+                for y in [0, WOODLAND_H - 1] {
+                    assert!((0..WOODLAND_W).any(|x| is_water(l, x, y)), "seed {seed}: no water in row {y}");
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn clearings_keep_off_the_river() {
+        each(|seed, _, w| {
+            let Some(r) = &w.river else { return };
+            assert_eq!(w.clearings.len(), 8);
+            for e in &w.ellipses {
+                for y in 0..WOODLAND_H {
+                    for x in 0..WOODLAND_W {
+                        if in_ellipse(e, x, y) {
+                            let near = (-3..=3).any(|dy| (-3..=3).any(|dx| river_tile(r, x + dx, y + dy)));
+                            assert!(!near, "seed {seed}: clearing tile {x},{y} within 3 of the river");
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn the_river_keeps_forty_columns_from_start_and_end() {
+        each(|seed, _, w| {
+            let Some(r) = &w.river else { return };
+            for &c in &r.shape.line {
+                assert!(c >= (WOODLAND_RUNOUT + 40) as f64 && c <= (WOODLAND_RUNOUT + WOODLAND_PLAY_W - 40) as f64, "seed {seed}: the river at column {c}");
+            }
+        });
+    }
+
+    #[test]
+    fn a_failed_river_plan_gives_a_run_without_a_river() {
+        let seed = (0..SEEDS).find(|&s| plan_river(s, &|x| raw_centre(road_phases(s), x)).is_some()).expect("a seed with a river plan");
+        let mut plan = plan_river(seed, &|x| raw_centre(road_phases(seed), x)).unwrap();
+        plan.base = WOODLAND_RUNOUT + 10; // inside the start
+        assert!(try_generate(seed, Some(plan)).is_none());
+        for s in 0..SEEDS {
+            generate(s); // never panics, with a river or without
+        }
     }
 
     #[test]
