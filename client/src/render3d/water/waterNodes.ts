@@ -129,8 +129,8 @@ export const RIVER = {
  * piled up before a pier's nose, an arc of radius `r` and thickness `width` (tiles) with `gain` of the light.
  */
 export const WAKE = {
-  rise: 0.35, tilt: 0.2, flecks: 0.4, pale: 0.3, carry: 0.5,
-  edge: { width: 0.3, gain: 0.475, from: 0.35, to: 0.55 }, bow: { r: 0.55, width: 0.2, gain: 0.35 },
+  rise: 0.35, tilt: 0.2, flecks: 0.4, pale: 0.22, carry: 0.5,
+  edge: { width: 0.3, gain: 0.325, from: 0.35, to: 0.55 }, bow: { r: 0.55, width: 0.2, gain: 0.35 },
 } as const; // balancing
 /**
  * A ford's riffles (#361): where the river runs shallow over gravel the surface breaks into short bright lines across the flow,
