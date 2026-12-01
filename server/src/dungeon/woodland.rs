@@ -110,6 +110,8 @@ const FORD_LEN: std::ops::RangeInclusive<i32> = 4..=6;
 /// eases back to its own line over this many columns beside the bridge.
 // balancing
 const RIVER_POND_GAP: i32 = 10;
+/// How many columns from the pond an outflow may run to the river.
+const RIVER_STREAM_REACH: i32 = 24;
 const RIVER_CLEARING_GAP: f64 = 3.0;
 const ROAD_EASE: f64 = 6.0;
 /// Trees keep this far (Chebyshev) from any water.
@@ -428,12 +430,38 @@ struct StreamPlan {
     wide: Vec<(i32, i32)>,
     inflow: bool,
     road_bridge: Option<Bridge>,
+    to_river: bool,
 }
 
 impl WaterCtx<'_> {
-    fn free_tile(&self, x: i32, y: i32) -> bool {
-        playable_x(x) && !self.start.contains_tile(x, y) && !self.ellipses.iter().any(|e| in_ellipse(e, x, y)) && self.river.is_none_or(|r| river_apart(r, x, y))
+    /// Outside the start, the clearings and the walls.
+    fn open_tile(&self, x: i32, y: i32) -> bool {
+        playable_x(x) && !self.start.contains_tile(x, y) && !self.ellipses.iter().any(|e| in_ellipse(e, x, y))
     }
+    /// `open_tile` and clear of the river.
+    fn free_tile(&self, x: i32, y: i32) -> bool {
+        self.open_tile(x, y) && self.river.is_none_or(|r| river_apart(r, x, y))
+    }
+}
+
+/// The Floor tile on the river's bank facing the pond that an outflow may run to: on the pond's side of the road,
+/// the nearest to the pond, within `RIVER_STREAM_REACH` columns and nearer than the band's edge. None if no such tile.
+fn river_bank(r: &River, map: &Map, pond: &[(i32, i32)], side: i32, centre: &dyn Fn(i32) -> f64) -> Option<(i32, i32)> {
+    let n = pond.len() as f64;
+    let (mx, my) = (pond.iter().map(|t| t.0 as f64).sum::<f64>() / n, pond.iter().map(|t| t.1 as f64).sum::<f64>() / n);
+    let dir = if mx < line_at(&r.shape, my) { -1 } else { 1 };
+    let near = |b: (i32, i32)| *pond.iter().min_by_key(|p| (p.0 - b.0).pow(2) + (p.1 - b.1).pow(2)).unwrap();
+    let dist = |b: (i32, i32)| (((near(b).0 - b.0).pow(2) + (near(b).1 - b.1).pow(2)) as f64).sqrt();
+    let bank = r
+        .tiles()
+        .into_iter()
+        .filter(|t| t.2 == Tile::ShallowWater && t.1 > r.ends.0 + 1 && t.1 < r.ends.1 - 1)
+        .map(|t| (t.0 + dir, t.1))
+        .filter(|&(x, y)| map.get(x, y) == Tile::Floor as u8 && (y as f64 - centre(x)) * side as f64 >= POND_ROAD_MIN)
+        .min_by(|&a, &b| dist(a).total_cmp(&dist(b)))?;
+    let p = near(bank);
+    let edge_rows = band_edge(map, p.0, side).map_or(f64::MAX, |e| (e.1 - p.1).abs() as f64);
+    ((bank.0 - p.0).abs() <= RIVER_STREAM_REACH && dist(bank) < edge_rows).then_some(bank)
 }
 
 /// The Floor tile at the band's edge of column `x`, from the top (`dir` < 0) or the bottom: a Thicket lies beyond it.
@@ -444,14 +472,17 @@ fn band_edge(map: &Map, x: i32, dir: i32) -> Option<(i32, i32)> {
 }
 
 /// A stream between the band's edge (across the road when `far`) and the pond's nearest tile, or None.
-fn plan_stream(rng: &mut ChaCha8Rng, c: &WaterCtx, inflow: bool, far: bool, apart: Option<i32>) -> Option<StreamPlan> {
+/// An outflow with a `bank` tile runs to the river's bank instead (the column is still drawn, so no draw moves).
+fn plan_stream(rng: &mut ChaCha8Rng, c: &WaterCtx, inflow: bool, far: bool, apart: Option<i32>, bank: Option<(i32, i32)>) -> Option<StreamPlan> {
     let (floor, road) = (Tile::Floor as u8, Tile::Road as u8);
+    // beside the river a stream is clear of nothing but the clearings
+    let free = |x: i32, y: i32| if bank.is_some() { c.open_tile(x, y) } else { c.free_tile(x, y) };
     for _ in 0..STREAM_TRIES {
         let x = rng.random_range(c.reach.0..=c.reach.1);
-        if !playable_x(x) || apart.is_some_and(|a| (x - a).abs() < STREAM_APART) {
+        if bank.is_none() && (!playable_x(x) || apart.is_some_and(|a| (x - a).abs() < STREAM_APART)) {
             continue;
         }
-        let Some(edge) = band_edge(c.map, x, if far { -c.side } else { c.side }) else { continue };
+        let Some(edge) = bank.or_else(|| band_edge(c.map, x, if far { -c.side } else { c.side })) else { continue };
         let e = (edge.0 as f64 + 0.5, edge.1 as f64 + 0.5);
         let d2 = |t: &&(i32, i32)| (t.0 as f64 + 0.5 - e.0).powi(2) + (t.1 as f64 + 0.5 - e.1).powi(2);
         let p = *c.pond.iter().min_by(|a, b| d2(a).total_cmp(&d2(b)))?;
@@ -486,7 +517,7 @@ fn plan_stream(rng: &mut ChaCha8Rng, c: &WaterCtx, inflow: bool, far: bool, apar
         let fits = tiles.len() >= 2
             && tiles.iter().all(|&(x, y)| {
                 let t = c.map.get(x, y);
-                c.free_tile(x, y) && (c.water.contains(&(x, y)) || t == floor || (t == road && cross_x == Some(x)))
+                free(x, y) && (c.water.contains(&(x, y)) || t == floor || (t == road && cross_x == Some(x)))
             });
         if !fits {
             continue;
@@ -499,11 +530,11 @@ fn plan_stream(rng: &mut ChaCha8Rng, c: &WaterCtx, inflow: bool, far: bool, apar
             let t = tiles[i];
             let other = tiles[if i + 1 < tiles.len() { i + 1 } else { i - 1 }];
             let w = if t.1 == other.1 { (t.0, t.1 + 1) } else { (t.0 + 1, t.1) };
-            if c.map.get(w.0, w.1) == floor && c.free_tile(w.0, w.1) {
+            if c.map.get(w.0, w.1) == floor && free(w.0, w.1) {
                 wide.push(w);
             }
         }
-        return Some(StreamPlan { points, tiles, wide, inflow, road_bridge });
+        return Some(StreamPlan { points, tiles, wide, inflow, road_bridge, to_river: bank.is_some() });
     }
     None
 }
@@ -577,12 +608,14 @@ fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, e
         let mut far = false;
         if roll >= STREAM_NONE_PCT {
             far = rng.random_range(0..100) < STREAM_FAR_PCT;
-            inflow = plan_stream(&mut rng, &ctx, true, far, None);
+            inflow = plan_stream(&mut rng, &ctx, true, far, None, None);
         }
         if roll >= STREAM_NONE_PCT + STREAM_INFLOW_PCT {
             // an outflow keeps clear of an inflow on its own side of the road
             let apart = inflow.as_ref().filter(|_| !far).map(|s| tile_of(s.points[0]).0);
-            outflow = plan_stream(&mut rng, &ctx, false, false, apart);
+            // with a river near, the outflow runs into it instead of to the band's edge
+            let bank = river.and_then(|r| river_bank(r, map, &tiles, side, centre));
+            outflow = plan_stream(&mut rng, &ctx, false, false, apart, bank);
         }
         let used: HashSet<(i32, i32)> = [&inflow, &outflow].into_iter().flatten().flat_map(|s| s.tiles.iter().chain(&s.wide).copied()).collect();
         let mut bridge: Option<(Bridge, Vec<(i32, i32)>)> = None;
@@ -639,7 +672,7 @@ fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, e
             let (y0, y1) = (wet.iter().map(|t| t.1).min().unwrap(), wet.iter().map(|t| t.1).max().unwrap());
             let mut bridges: Vec<Bridge> = streams.iter().filter_map(|s| s.road_bridge.clone()).collect();
             bridges.extend(pond_bridge.map(|b| b.0.clone()));
-            let streams = streams.iter().map(|s| Stream { points: s.points.clone(), inflow: s.inflow, to_river: false }).collect();
+            let streams = streams.iter().map(|s| Stream { points: s.points.clone(), inflow: s.inflow, to_river: s.to_river }).collect();
             return Some((m, Pond { streams, bridges, seed: pond_seed, blobs: blobs.clone(), bounds: Rect { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } }));
         }
         // every variant failed the check: a failed try, the next one places another pond
@@ -1596,8 +1629,7 @@ mod tests {
 
     #[test]
     fn the_map_is_unchanged_by_the_sun() {
-        let got: Vec<u64> = [1u64, 2, 3, 7, 42].iter().map(|s| map_fingerprint(*s)).collect();
-        // Pinned in #277, the commit that gave the woodland a sun: tiles, plants and spawns do not depend on it.
+        let got: Vec<u64> = [1u64, 2, 3, 7, 42].iter().map(|s| map_fingerprint(*s)).collect();        // Pinned in #277, the commit that gave the woodland a sun: tiles, plants and spawns do not depend on it.
         // Re-pinned in #279: the bare roll moved the plants. Re-pinned in #427: a larger map, the road's clearing, groves, bush clumps.
         // Re-pinned in #360 for seeds 1, 2, 3 and 7, which got a pond; seed 42 has none and keeps its value.
         // Re-pinned in #431: bigger ponds, more footbridges. Re-pinned in #438: willows at the pond (seed 42 keeps its value).
@@ -1839,8 +1871,9 @@ mod tests {
                 let joins = pond_body(l, w).iter().any(|&(x, y)| (x - pond_end.0).abs() <= 2 && (y - pond_end.1).abs() <= 2);
                 assert!(joins, "seed {seed}: the stream's pond end is not at the pond");
                 assert!(is_water(l, edge_end.0, edge_end.1), "seed {seed}: the stream's far end is dry");
-                let thicket = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|d| l.map.get(edge_end.0 + d.0, edge_end.1 + d.1) == Tile::Thicket as u8);
-                assert!(thicket, "seed {seed}: the stream does not reach the band's edge");
+                // a brook into the river ends at its bank instead
+                let near = |t: u8| [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|d| l.map.get(edge_end.0 + d.0, edge_end.1 + d.1) == t);
+                assert!(if s.to_river { near(Tile::ShallowWater as u8) } else { near(Tile::Thicket as u8) }, "seed {seed}: the stream does not reach the band's edge");
             }
         });
         assert!(streams > 0);
@@ -1921,7 +1954,7 @@ mod tests {
 
     #[test]
     fn some_seed_has_each_variant() {
-        let (mut none, mut inflow, mut both, mut road, mut pond_bridge) = (0, 0, 0, 0, 0);
+        let (mut none, mut inflow, mut both, mut road, mut pond_bridge, mut into_river) = (0, 0, 0, 0, 0, 0);
         each(|_, _, w| {
             let Some(p) = &w.pond else { return };
             none += p.streams.is_empty() as u32;
@@ -1929,9 +1962,49 @@ mod tests {
             both += (p.streams.len() == 2) as u32;
             road += p.bridges.iter().any(|b| b.road) as u32;
             pond_bridge += p.bridges.iter().any(|b| !b.road) as u32;
+            into_river += p.streams.iter().any(|s| s.to_river) as u32;
         });
-        eprintln!("variants: no stream {none}, inflow only {inflow}, both {both}, road bridge {road}, pond bridge {pond_bridge}");
+        eprintln!("variants: no stream {none}, inflow only {inflow}, both {both}, road bridge {road}, pond bridge {pond_bridge}, brook into the river {into_river}");
+        // a brook into the river is too rare for 300 seeds: `an_outflow_runs_to_the_river_when_it_is_nearer` searches 2000
         assert!(none > 0 && inflow > 0 && both > 0 && road > 0 && pond_bridge > 0);
+    }
+
+    #[test]
+    fn an_outflow_runs_to_the_river_when_it_is_nearer() {
+        let mut found = false;
+        for seed in 1..=2000u64 {
+            let (l, w) = generate(seed);
+            let (Some(p), Some(r)) = (&w.pond, &w.river) else { continue };
+            for s in p.streams.iter().filter(|s| s.to_river) {
+                found = true;
+                assert!(!s.inflow, "seed {seed}: an inflow to the river");
+                let last = tile_of(*s.points.last().unwrap());
+                assert!(is_water(&l, last.0, last.1), "seed {seed}: the brook's last tile is dry");
+                assert!([(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|d| river_tile(r, last.0 + d.0, last.1 + d.1)), "seed {seed}: the brook's end is not at the river");
+                // on the pond's side of the road
+                let side = (p.blobs[0].cy - (w.road[p.blobs[0].cx as usize] + 0.5)).signum();
+                assert!((last.1 as f64 - w.road[last.0 as usize]) * side > 0.0, "seed {seed}: the brook ends across the road");
+                for (x, y) in path_tiles(&s.points) {
+                    assert!(playable_x(x) && !w.ellipses.iter().any(|e| in_ellipse(e, x, y)) && !w.start.contains_tile(x, y), "seed {seed}: brook tile {x},{y} on a clearing");
+                    assert!(is_water(&l, x, y), "seed {seed}: brook tile {x},{y} is dry");
+                }
+            }
+            if found {
+                break;
+            }
+        }
+        assert!(found, "no seed in 1..=2000 has a brook into the river");
+    }
+
+    #[test]
+    fn an_inflow_never_comes_from_the_river() {
+        each(|seed, _, w| {
+            let (Some(p), Some(r)) = (&w.pond, &w.river) else { return };
+            for s in p.streams.iter().filter(|s| s.inflow) {
+                let src = tile_of(s.points[0]);
+                assert!(!s.to_river && !river_tile(r, src.0, src.1), "seed {seed}: an inflow from the river");
+            }
+        });
     }
 
     fn river_tile(r: &River, x: i32, y: i32) -> bool {
@@ -2128,9 +2201,12 @@ mod tests {
         each(|seed, l, w| {
             let Some(r) = &w.river else { return };
             both += w.pond.is_some() as i32;
+            // a brook into the river runs up to it
+            let brook: HashSet<(i32, i32)> = w.pond.iter().flat_map(|p| p.streams.iter()).filter(|s| s.to_river).flat_map(|s| path_tiles(&s.points)).collect();
+            let of_brook = |x: i32, y: i32| (-1..=1).any(|dy| (-1..=1).any(|dx| brook.contains(&(x + dx, y + dy))));
             for y in 0..WOODLAND_H {
                 let wet: Vec<i32> = (0..WOODLAND_W).filter(|&x| river_tile(r, x, y)).collect();
-                for x in (0..WOODLAND_W).filter(|&x| is_water(l, x, y) && !river_tile(r, x, y)) {
+                for x in (0..WOODLAND_W).filter(|&x| is_water(l, x, y) && !river_tile(r, x, y) && !of_brook(x, y)) {
                     assert!(wet.iter().all(|&rx| (rx - x).abs() >= RIVER_POND_GAP), "seed {seed}: water {x},{y} within 10 columns of the river");
                 }
             }
