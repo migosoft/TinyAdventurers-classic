@@ -196,7 +196,10 @@ pub(crate) fn chase_of(run: &Run, mi: usize, goal: Vec2) -> Chase {
 /// One step of a chase toward `goal`, the way `chase_of` says. True when arrived.
 pub(crate) fn chase_step(run: &mut Run, mi: usize, goal: Vec2, speed: f64, dt: f64) -> bool {
     match chase_of(run, mi, goal) {
-        Chase::Straight => move_toward(run, mi, goal, speed, dt),
+        Chase::Straight => {
+            run.monsters[mi].ai.path.clear(); // a later detour plans anew instead of following old waypoints
+            move_toward(run, mi, goal, speed, dt)
+        }
         // A straight walker that finds no way keeps walking at the goal, as it always did.
         Chase::Pathfind => path_step(run, mi, goal, speed, dt, !smart_chaser(&run.monsters[mi])),
     }
@@ -406,6 +409,8 @@ fn tick_monster_inner(run: &mut Run, mi: usize, dt: f64) {
             Creature::Player(_) => Target::Player(fid),
             Creature::Monster(_) => Target::Monster(fid),
         };
+        // A new chase or a new foe starts without the old path; a running chase keeps its path and its timer (#361: no search every tick).
+        let fresh = ai.state != AiState::Chase || ai.target != Some(target);
         super::facing::see_target(ai, tick, dt, target, fpos);
         if ai.state != AiState::Chase {
             ai.glance = None;
@@ -413,7 +418,9 @@ fn tick_monster_inner(run: &mut Run, mi: usize, dt: f64) {
             ai.idle_look = None;
         }
         ai.state = AiState::Chase;
-        ai.path.clear();
+        if fresh {
+            ai.path.clear();
+        }
     } else if run.monsters[mi].ai.target.is_some() && run.monsters[mi].ai.windup.is_none() {
         // A running wind-up is committed: the loss counts when it ends. A target that left the cone but is
         // still in the open is turned toward (not walked to); a hidden one is searched.
@@ -1497,6 +1504,22 @@ pub(crate) mod tests {
         chase_step(&mut run, mi, goal, speed, dt);
         assert_eq!(run.monsters[mi].ai.path, vec![goal], "no new search");
         assert!(run.monsters[mi].ai.repath_t < t && t > 0.5, "the timer runs, a search every 0.6 s");
+    }
+
+    /// The whole tick, not only `chase_step`: seeing the foe every tick must not throw the path away and search again (#361, review).
+    #[test]
+    fn a_seen_hero_on_an_island_is_searched_for_once_not_every_tick() {
+        let (mut run, mi, _) = across(Tile::DeepWater);
+        let hero = run.players[0].pos();
+        let (tx, ty) = Map::tile_of(hero);
+        run.layout.map.set(tx, ty, Tile::Floor);
+        crate::run::tests::face(&mut run, mi, hero);
+        for _ in 0..12 {
+            tick_monster(&mut run, mi, crate::run::DT);
+        }
+        assert_eq!(run.monsters[mi].ai.state, AiState::Chase);
+        assert_eq!(run.monsters[mi].ai.path, vec![hero], "it presses on at the hero");
+        assert!(run.monsters[mi].ai.repath_t < 0.6 - 5.0 * crate::run::DT, "one search, then the timer runs: {}", run.monsters[mi].ai.repath_t);
     }
 
     #[test]
