@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DataTexture, type Mesh, Scene, Texture } from 'three/webgpu';
 import { makeLighting } from '../lightNodes';
 import { makeSight } from '../sightNodes';
-import { FIGURE_ORDER, makeFigureShared } from '../models/nodes';
+import { FIGURE_ORDER, SEE_DEPTH_ORDER, SEE_ORDER, makeFigureShared } from '../models/nodes';
 import { newBuiltBuf, type BuiltInst } from '../built';
 import { BONES, buildDemonSkin } from './body';
 import { demonMaterials, type DemonMats } from './nodes';
@@ -82,7 +82,9 @@ describe('DemonLayer', () => {
     expect(ice[0].material).toBe(m.skin);
     expect(ice[0].geometry.drawRange).toEqual({ start: 0, count: solid });
     expect(ice.slice(7).map((x) => x.material)).toEqual([m.crystalDepth, m.crystal]);
-    expect(ice.slice(7).map((x) => x.renderOrder)).toEqual([FIGURE_ORDER + 0.2, FIGURE_ORDER + 0.3]);
+    // the Ghost's orders: before the glows (4), the smoke (4.9) and the effects (5), which write no depth and must draw over a crystal behind them
+    expect(ice.slice(7).map((x) => x.renderOrder)).toEqual([SEE_DEPTH_ORDER, SEE_ORDER]);
+    expect(SEE_ORDER).toBeLessThan(3.4);
     for (const x of ice.slice(7)) {
       expect(x.geometry.drawRange).toEqual({ start: solid, count: all - solid });
       expect(x.geometry.index).toBe(ice[0].geometry.index);

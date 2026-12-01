@@ -53,6 +53,9 @@ const counts = (id: number): number[] => { const m = DEMON_STORES.get(id)!; retu
 /** The cold demon's own: mist, fog, snow. */
 const cold = (id: number): number[] => { const m = DEMON_STORES.get(id)!; return [m.mist.n, m.fog.n, m.snow.n]; };
 
+/** What only the fire demon bears: tongues, embers, smoke, beads, puddles (the soft glows along the blade both have, each in its colours). */
+const fireOnly = (id: number): number[] => counts(id).filter((_, i) => i !== 1);
+
 beforeEach(() => { clearFxRegistry(); clearDemonFx(); registerDemonFx(); });
 
 describe('the fire demon\'s effects', () => {
@@ -126,7 +129,7 @@ describe('the fire demon\'s effects', () => {
     expect(a).not.toBe(b);
     for (const k of ['tongues', 'glows', 'embers', 'smoke', 'beads', 'puddles', 'mist', 'fog', 'snow'] as const) expect(a[k]).not.toBe(b[k]);
     expect(counts(1)[5]).toBeGreaterThan(0);
-    expect(counts(2)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(fireOnly(2)).toEqual([0, 0, 0, 0, 0]);
     // and the fire one nothing of the cold's
     expect(cold(1)).toEqual([0, 0, 0]);
   });
@@ -141,7 +144,7 @@ describe('the fire demon\'s effects', () => {
       });
       expect(peak).toBeGreaterThan(100 * detail);
       expect(peak).toBeLessThanOrEqual(Math.round(DEMON_FX.ice.budget.mist * detail));
-      expect(counts(2)).toEqual([0, 0, 0, 0, 0, 0]);
+      expect(fireOnly(2)).toEqual([0, 0, 0, 0, 0]);
       const m = DEMON_STORES.get(2)!;
       // the blade stands still: every wisp sinks
       for (let i = 0; i < m.mist.n; i++) expect(m.mist.items[i].vy).toBeLessThan(0);
@@ -149,6 +152,39 @@ describe('the fire demon\'s effects', () => {
       expect(out.glows.n).toBeGreaterThanOrEqual(m.mist.n);
       for (let i = 0; i < out.glows.color.length; i += 3) expect(out.glows.color[i + 2]).toBeGreaterThanOrEqual(out.glows.color[i]);
     }
+  });
+
+  it('the mist sinks whatever the blade does, and soft cold glows sink with it, within the glows\' budget', () => {
+    const ice = (t: number): DrawnFig[] => [demon(2, { temper: -1, kind: KIND.IceDemon }, 5, 0.4 * Math.sin(t * 5))];
+    let rising = 0, peak = 0, moved = 0;
+    const out = run(new Effects3d(map), 0, 6, ice, {}, () => {
+      const m = DEMON_STORES.get(2)!;
+      // at birth a wisp only sinks (the sway and the sink act on it afterwards, never upward)
+      for (let i = 0; i < m.mist.n; i++) { const p = m.mist.items[i]; if (p.vy >= 0) rising++; moved = Math.max(moved, Math.abs(p.vx) + Math.abs(p.vz)); }
+      peak = Math.max(peak, m.glows.n);
+    });
+    expect(rising).toBe(0);
+    // it still keeps the blade's speed sideways
+    expect(moved).toBeGreaterThan(0.16);
+    expect(peak).toBeGreaterThan(30);
+    expect(peak).toBeLessThanOrEqual(DEMON_FX.budget.glows);
+    // every glow of the cold demon is bluer than red
+    expect(out.glows.n).toBeGreaterThan(cold(2)[0]);
+    for (let i = 0; i < out.glows.color.length; i += 3) expect(out.glows.color[i + 2]).toBeGreaterThanOrEqual(out.glows.color[i]);
+  });
+
+  it('fog and snow belong to the body: a cold demon without a blade has them, and no mist or glow', () => {
+    run(new Effects3d(map), 0, 6, () => [demon(2, { temper: -1, kind: KIND.IceDemon, blade: undefined })]);
+    const [mist, fog, snow] = cold(2);
+    expect(mist).toBe(0);
+    expect(fog).toBeGreaterThan(20);
+    expect(snow).toBeGreaterThan(20);
+    expect(counts(2)).toEqual([0, 0, 0, 0, 0, 0]);
+    // a fire demon without its blade bears nothing
+    clearDemonFx();
+    run(new Effects3d(map), 0, 2, () => [demon(1, { blade: undefined })]);
+    expect(counts(1)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(cold(1)).toEqual([0, 0, 0]);
   });
 
   it('frosty fog hugs the ice demon\'s body: slow puffs in the lit list, within its budget; none while it is held', () => {
@@ -201,7 +237,7 @@ describe('the fire demon\'s effects', () => {
       // a flake is one square, at least most of a picture pixel across
       expect(out.tris.n).toBeLessThanOrEqual(cold(2)[2] * 2);
       expect(S.least).toBeGreaterThanOrEqual(0.5 / 16);
-      expect(counts(2)).toEqual([0, 0, 0, 0, 0, 0]);
+      expect(fireOnly(2)).toEqual([0, 0, 0, 0, 0]);
     }
   });
 

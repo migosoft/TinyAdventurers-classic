@@ -4,7 +4,7 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Mesh, type MeshBasicNodeMaterial, type Scene } from 'three/webgpu';
 import type { BuiltInst } from '../built';
 import { packLook } from '../models/instances';
-import { FIGURE_ORDER } from '../models/nodes';
+import { FIGURE_ORDER, SEE_DEPTH_ORDER, SEE_ORDER } from '../models/nodes';
 import type { BuiltLayer } from '../lich/layer';
 import { BONES, type DemonSkin, type SkinPart } from './body';
 import type { DemonMats } from './nodes';
@@ -45,8 +45,12 @@ function rangeOf(g: BufferGeometry, start: number, count: number): BufferGeometr
   o.setDrawRange(start, count);
   return o;
 }
-/** The two draws of the ice demon's crystals, after the opaque figures. */
-export const CRYSTAL_ORDER = { depth: FIGURE_ORDER + 0.2, colour: FIGURE_ORDER + 0.3 } as const;
+/**
+ * The two draws of the ice demon's crystals: the Ghost's orders. They are transparent materials, which three sorts by render order with
+ * the other translucent things, so they come after the opaque scene and the cards and before the glows, the air and the effects (which
+ * write no depth: drawn first, anything in front of a crystal would be blended over by it).
+ */
+export const CRYSTAL_ORDER = { depth: SEE_DEPTH_ORDER, colour: SEE_ORDER } as const;
 
 export class DemonLayer implements BuiltLayer {
   drawn = 0;

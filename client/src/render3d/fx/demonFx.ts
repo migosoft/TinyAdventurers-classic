@@ -63,6 +63,11 @@ export const DEMON_FX = {
       gain: 2,
     },
     /**
+     * The soft glows along the cold blade (the spike's first cloud, which the ice demon keeps: more of them than the fire's, and they
+     * sink): their births here, everything else `glow`'s, the colour with red and blue swapped. They share the fire's pool and its budget.
+     */
+    glow: { rate: 110, from: 0.06, life: [0.3, 0.45], side: 0.12, up: [-0.14, -0.22], keep: 0.25, size: [0.2, 0.2] },
+    /**
      * Frosty fog hugging the body (not in the spike; every number a first guess): slow pale puffs born in a ring round the figure's
      * middle line (`ring` units out, up to `high` of its height), drifting outward and sinking a little, lit by the view's lights.
      */
@@ -204,10 +209,21 @@ function step(m: DemonStore, f: DrawnFig | null, dt: number, bear: boolean, deta
       }
     }
   }
-  if (bear && f && blade && m.temper === -1) {
-    const due = m.due, I = D.ice, M = I.mist;
-    due[5] += dt * M.rate * detail;
-    for (; due[5] > 1; due[5]--) { const p = born(m.mist, Math.round(I.budget.mist * detail)); if (p) flame(m, p, blade, M.from + (1 - M.from) * roll(m) ** M.pow, M); }
+  if (bear && f && m.temper === -1) {
+    const due = m.due, I = D.ice, M = I.mist, C = I.glow;
+    if (blade) {
+      due[5] += dt * M.rate * detail;
+      for (; due[5] > 1; due[5]--) {
+        const p = born(m.mist, Math.round(I.budget.mist * detail));
+        if (!p) continue;
+        flame(m, p, blade, M.from + (1 - M.from) * roll(m) ** M.pow, M);
+        // cold mist sinks whatever the blade does: it keeps the blade's speed only sideways (the spike's ice branch sets its fall anew)
+        p.vy -= m.tipV[1] * M.keep;
+      }
+      due[1] += dt * C.rate * detail;
+      for (; due[1] > 1; due[1]--) { const p = born(m.glows, Math.round(B.glows * detail)); if (p) flame(m, p, blade, C.from + (1 - C.from) * Math.sqrt(roll(m)), C); }
+    }
+    // the fog and the snow are the body's: they need no blade
     const F = I.fog;
     due[6] += dt * F.rate * detail;
     for (; due[6] > 1; due[6]--) {
@@ -329,6 +345,7 @@ function draw(m: DemonStore, out: FxOut, ctx: FxCtx): void {
   for (let i = 0; i < m.glows.n; i++) {
     const p = m.glows.items[i], k = p.age / p.life, a = G.alpha * G.gain * (1 - k) * Math.min(1, k * G.fadeIn) * al;
     rgb[0] = 1; rgb[1] = 0.75 - 0.6 * k; rgb[2] = 0.35 * (1 - k) ** 3;
+    if (m.temper === -1) { const r = rgb[0]; rgb[0] = rgb[2]; rgb[2] = r; }
     shown(rgb);
     rgb[0] *= a; rgb[1] *= a; rgb[2] *= a;
     pushGlow(out.glows, p.x, p.y, p.z, (p.size * (1 - G.shrink * k) * U) / 2, rgb, ctx.cam, undefined, 0);
@@ -380,7 +397,7 @@ export function drawDemonFx(out: FxOut, frame: FxFrame): void {
   const dtOf = (m: DemonStore): number => Math.max(0, Math.min(D.maxStep, now - m.t));
   for (let i = 0; i < frame.figs.length; i++) {
     const f = frame.figs[i];
-    if (!f.blade || !f.temper || frame.hidden.has(f.id) || f.alpha < 0.05) continue;
+    if (!f.temper || frame.hidden.has(f.id) || f.alpha < 0.05) continue;
     let m = DEMON_STORES.get(f.id);
     const fresh = !m;
     if (!m) DEMON_STORES.set(f.id, (m = newStore(f.id, f.temper)));
