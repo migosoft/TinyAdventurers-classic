@@ -23,6 +23,8 @@ import { closeCam, keysToWorld } from './camera';
 import { glowsOf, quadsOf, shadowsOf, type Dynamic } from './cards';
 import { Effects3d } from './fx/effects3d';
 import { FxPass } from './fx/pass';
+import { landingAt } from './dips/shape';
+import { figureHeat, type FigureHeat } from './fx/demonFx';
 import { rng } from './fx/rand';
 import { fxEnt } from './fxStage';
 import { Figures3d, type FigureOut } from './figures';
@@ -33,9 +35,11 @@ import { LAVA_SEED, Lava3d, type LavaIn } from './lava/lava';
 import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient } from './light';
 import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, viewTop, selectCasters, selectLights, staticCands, type Cand } from './lights';
 import { actPeriod, LICH_ACTS, lichAct, type LichAct } from './lichScript';
+import type { FigureKit } from './models/kit';
 import { seenOpeners } from './openers';
 import type { PageButton } from './panel';
 import { reflects, shimmers, type R3dParams } from './params';
+import { blooms } from './params';
 import { seeLook } from './seeThrough';
 import { SIGHT_OFF } from './sightNodes';
 import { createStageKit, modelsReadouter } from './stageKit';
@@ -105,8 +109,8 @@ export function queryNum(q: URLSearchParams, k: string): number | null {
 export interface HallBoss {
   /** The page's name: the readout `window.__r3d.<name>Ms`. */
   name: string;
-  /** The built figure's picture, which a pinned replay waits for. */
-  picture: string;
+  /** True once the built figure is ready (`BuiltFigure.ready`), which a pinned replay waits for. */
+  ready: (kit: FigureKit) => boolean;
   /** The boss's place (tiles); the camera follows it. */
   at: { x: number; z: number };
   /** The page time a pinned page steps to and holds (s); null: the page runs. */
@@ -135,7 +139,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
   const figures = new Figures3d({ ...galleryInit(), map }, assets.frames, atlasBounds(assets.image, assets.frames));
   const kit = createStageKit(assets);
   const readout = modelsReadouter(kit);
-  const pass = new FxPass(NONE);
+  const pass = new FxPass(NONE), floor = (x: number, z: number): number => landingAt(map, x, z), heats: FigureHeat[] = [];
   const fx = new Effects3d(map);
   const water = new Water3d(map);
 
@@ -194,7 +198,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
     const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
     let lo: ReturnType<Lava3d['step']> | null = null;
     if (lava) { const i = lava.inp; i.dt = dt; i.now = t; i.figs = fo.figs; i.fp = fp; lo = lava.pool.step(i); }
-    pass.run(fx, { cam, now: t, quality: c.params.quality, figs: fo.figs, ents: frame.ents, shots: [], hiddenShots: NONE, snap: frame.snap, hidden: NONE, you: -1, ownCast: null, cues: fo.cues, falls: fo.falls, water: wo.cues, ...(lo ? { lava: lo.cues } : {}), fp }, fo.glows);
+    pass.run(fx, { cam, now: t, quality: c.params.quality, figs: fo.figs, ents: frame.ents, shots: [], hiddenShots: NONE, snap: frame.snap, hidden: NONE, you: -1, ownCast: null, cues: fo.cues, falls: fo.falls, water: wo.cues, ...(lo ? { lava: lo.cues } : {}), fp, floor }, fo.glows);
     lastMs = ms;
     return { fo, wo, lo, fp, ambient, game };
   };
@@ -212,7 +216,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
       let dt = c.dt / (boss.slow ?? 1);
       if (pin !== null) {
         // The picture of the built figure arrives off the frame: the replay waits for it, else the boss would be a card for the steps it needs.
-        if (!warmed && c.view && kit.picture(boss.picture)) {
+        if (!warmed && c.view && boss.ready(kit)) {
           warmed = true;
           cam.x = boss.at.x + 0.4; cam.z = boss.at.z - 0.5;
           while (clock < pin - 1e-9) {
@@ -252,10 +256,11 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
       c.timer.renderStart();
       return c.view.draw(
         {
-          cam: closeCam(cam, c.zoom), plan: c.plan, dynamic, lights, ambient, shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
+          cam: closeCam(cam, c.zoom), plan: c.plan, dynamic, lights, ambient, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
           see: { openers: seenOpeners(fo.openers, ALL_VISIBLE, new Set()), look: seeLook(c.params) },
           lava: lava && game ? lava.texels : null, lavaVersion: 0, darkvision: null, casters, sight: SIGHT_OFF,
           ...(lo ? { lavaPool: { bubbles: lo.bubbles, stirs: lo.stirs, now: clock, heat: shimmers(c.params) } } : {}),
+          ...(shimmers(c.params) ? { figureHeat: figureHeat(fo.figs, NONE, heats) } : {}),
           models: { insts: fo.models, built: fo.built, kit }, water: { ripples: wo.ripples, now: clock, reflect: reflects(c.params) },
           fx: { tris: pass.blend, lit: pass.lit, smoke: pass.smoke }, field: { age: fx.fieldAge(clock), t: clock },
           wallLights: { off: (i) => field.lights.get(i)?.on === false, now: clock },
@@ -307,7 +312,7 @@ export function createLichStage(assets: Assets, p: R3dParams, search: string, ho
   const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
 
   return createHallStage(assets, p, withHall(withHeight(lichMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
-    name: 'lich', picture: builtOf(KIND.Lich)!.picture, at: lich, pin,
+    name: 'lich', ready: builtOf(KIND.Lich)!.ready, at: lich, pin,
     buttons: (now) => [
       ...LICH_ACTS.filter((a) => a !== 'glide').map((a) => ({ name: NAMES[a], pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),
       { name: 'Glide', pressed: () => state.glide, press: () => { state.glide = !state.glide; } },

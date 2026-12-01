@@ -8,8 +8,10 @@ import { cardHeight, createKit, directRunner, type FigureKit } from './models/ki
 import { BONES } from './models/model';
 import { LICH, LICH_TOP } from './lich/shape';
 import { BUILT_OF_KIND, builtPoint } from './built';
-import { DEMON_FIGURE } from './demon/figure';
-import { DEMON } from './demon/shape';
+import { DEMON, DEMON_FIGURE } from './demon/figure';
+import { buildDemonSkin } from './demon/body';
+import { setDemonSkin } from './demon/skinFile';
+import { LICH_FIGURE } from './lich/figure';
 import { SOUTH } from './models/objectPose3d';
 import { LIE_SINK, sideReach } from './models/pose3d';
 import { variationOf } from './models/variation';
@@ -36,6 +38,13 @@ import demo from '../generated/pond-demo.json';
 import type { PondInfo } from '../generated/PondInfo';
 import { DECK_Y, pondField, pondViewMap, setPondField } from './pond/pondField';
 import { SHADOW_Y } from './cards';
+import { figureHeat } from './fx/demonFx';
+import { Effects3d, clearFxRegistry } from './fx/effects3d';
+import { registerFigureFx } from './fx/figureFx';
+import { newSmokeBuf } from './fx/smoke';
+import { FxTris } from './fx/tris';
+import type { FxOut } from './fx/types';
+import { newGlowBuf } from './cards';
 
 const FIG = { w: 16, h: 28 };
 const frames: FrameRects = {};
@@ -330,6 +339,35 @@ describe('Figures3d', () => {
     expect(fg.framePoint(10, {})).toBeNull();
     expect(fg.framePoint(10, undefined)).toBeNull();
     expect(fg.framePoint(99, d.mouth)).toBeNull();
+  });
+
+  it("the ice demon's card is cold and breathes no dot with red above blue; the fire demon's card has no temper and breathes fire (#442)", () => {
+    const wind = FIGURES[KIND.IceDemon].windups![ANIM.Breath] ?? 0;
+    const breathOf = (kind: number): { temper: 1 | -1 | undefined; rgba: number[] } => {
+      const f = make().frame(frame([ent(10, kind, { x: 88, y: 88, anim: ANIM.Breath, animMs: (wind + 0.6) * 1000 })]), cam()).figs[0];
+      expect(f.model).toBe(false);
+      expect(f.mouth).toBeDefined();
+      clearFxRegistry(); registerFigureFx();
+      const out: FxOut = { tris: new FxTris(20000), lit: new FxTris(5000), glows: newGlowBuf(), lights: [], smoke: newSmokeBuf() }, c = cam();
+      new Effects3d(new TileMap(4, 4, new Uint8Array(16))).frame({
+        ctx: { cam: c, ax: { right: [Math.cos(c.yaw), 0, Math.sin(c.yaw)], up: [0, 1, 0] }, now: 3, detail: 1, ballDetail: 2, smokeTone: null },
+        figs: [f], ents: new Map(), shots: [], hiddenShots: new Set(), snap: undefined, hidden: new Set(), you: 0, ownCast: null,
+      }, out);
+      clearFxRegistry();
+      const buf = { position: [] as number[], rgba: [] as number[], n: 0 };
+      out.tris.flush(buf, c, false);
+      return { temper: f.temper, rgba: buf.rgba };
+    };
+    const redOverBlue = (c: number[]): number => { let n = 0; for (let i = 0; i < c.length; i += 4) if (c[i] > c[i + 2]) n++; return n; };
+    const ice = breathOf(KIND.IceDemon), fire = breathOf(KIND.FireDemon);
+    expect(ice.temper).toBe(-1);
+    expect(ice.rgba.length).toBeGreaterThan(40 * 4);
+    expect(redOverBlue(ice.rgba)).toBe(0);
+    expect(fire.temper).toBeUndefined();
+    expect(redOverBlue(fire.rgba)).toBe(fire.rgba.length / 4);
+    // the two are the same figure otherwise
+    const { temper: _t, ...rest } = FIGURES[KIND.IceDemon];
+    expect(rest).toEqual(FIGURES[KIND.FireDemon]);
   });
 
   it('fades a monster in from nothing when it reappears from Invisible, and leaves a fading image when it goes', () => {
@@ -783,7 +821,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     // The lamp outlines are the atlas's own rects (the fake frames above stand in for the cards only).
     for (const k of [...Object.keys(DESCS), ...Object.keys(TUBE_DESCS)]) frames[outlineFrame(k)] = { ...atlasFrames[outlineFrame(k)].frame };
     // The built figures' outlines are the atlas's rects too.
-    for (const b of Object.values(BUILT_OF_KIND)) frames[outlineFrame(b!.key)] = { ...atlasFrames[outlineFrame(b!.key)].frame };
+    for (const b of Object.values(BUILT_OF_KIND)) frames[outlineFrame(b!.outline ?? b!.key)] = { ...atlasFrames[outlineFrame(b!.outline ?? b!.key)].frame };
     for (const k of BUILT) kit.get(k);
     while (kit.version < BUILT.length) await new Promise((r) => setTimeout(r, 0));
   }, 120000);
@@ -1146,28 +1184,54 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
 
   describe('the demon as a built figure (#379)', () => {
     const demon = (o: Partial<EntState> = {}) => ent(11, KIND.FireDemon, o);
-    const painted = (): FigureKit => ({ ...kit, picture: (k) => (k === 'demon' ? { w: 8, h: 8, data: new Uint8Array(4) } : null) });
+    // the skin file is loaded (a coarse one) unless a test says otherwise; the kit's pictures play no part
+    const painted = (): FigureKit => kit;
     const built = (ents: EntState[], k: FigureKit = painted(), fg = make()) => fg.frame(frame(ents), cam(), look({ kit: k, ...all }));
+    beforeAll(() => { setDemonSkin(buildDemonSkin(0.2)); });
+    afterAll(() => { setDemonSkin(null); });
 
-    it('is a card without models, and the same cards while its picture is not ready', () => {
+    it('a demon is a card until the skin is loaded, and a built figure after', () => {
       const plain = make().frame(frame([demon()]), cam(), look());
       expect(plain.built).toEqual([]);
       expect(owned(plain.cards, 11) + owned(plain.ghosts, 11)).toBeGreaterThan(0);
-      expect(built([demon()], noPicture())).toEqual(plain);
+      const skin = buildDemonSkin(0.2);
+      setDemonSkin(null);
+      vi.stubGlobal('fetch', () => new Promise(() => {}));
+      try {
+        expect(built([demon()])).toEqual(plain);
+        setDemonSkin(skin);
+        expect(built([demon()]).built.length).toBe(1);
+      } finally { vi.unstubAllGlobals(); setDemonSkin(skin); }
     });
 
-    it('with the picture ready: one built instance with its hull, no card, no model, no halo, the hand, mouth and chest and the chest light', () => {
+    it('the lich is unchanged: ready() is its picture', () => {
+      expect(LICH_FIGURE.picture).toBe('lich');
+      expect(LICH_FIGURE.ready(noPicture())).toBe(false);
+      expect(LICH_FIGURE.ready(withPicture())).toBe(true);
+      expect(DEMON_FIGURE.picture).toBeNull();
+    });
+
+    it('with the skin loaded: one built instance with its bones, no card, no model, no halo, the hand, mouth and chest and the chest light', () => {
       const plain = make().frame(frame([demon()]), cam(), look());
       const fg = make(), out = built([demon()], painted(), fg);
       expect(out.built.length).toBe(1);
       const b = out.built[0];
       expect(b).toMatchObject({ key: 'demon', owner: 11, stone: false, glow: null });
       expect(b.scale).toBeCloseTo(DEMON.unit / TILE, 9);
-      expect(b.hull!.verts).toBeGreaterThan(0);
-      expect(b.hull === b.body).toBe(false);   // `===`: `not.toBe` compares the big buffers deeply for its message
+      expect(b.bones!.length).toBe(88 * 16);
+      expect(b.body.verts).toBe(0);
       expect(owned(out.cards, 11) + owned(out.ghosts, 11) + owned(out.decals, 11)).toBe(0);
       expect(out.models).toEqual([]);
-      expect(out.glows.n).toBeLessThanOrEqual(plain.glows.n);
+      // its two eye halos show while its face is turned to the camera, and not from behind; they are slits, at their place on the head
+      const ray = viewRay(cam().pitch, cam().yaw), to = Math.atan2(ray[2], ray[0]);
+      const facing = built([demon({ aim: to })]), away = built([demon({ aim: to + Math.PI })]);
+      expect(facing.glows.n - away.glows.n).toBe(2);
+      expect(away.glows.n).toBeLessThanOrEqual(plain.glows.n);
+      const gp = facing.glows.position, q = (facing.glows.n - 1) * 18;
+      // a quad's first three corners: top left, bottom left, bottom right
+      const high = Math.hypot(gp[q + 3] - gp[q], gp[q + 4] - gp[q + 1], gp[q + 5] - gp[q + 2]), wide = Math.hypot(gp[q + 6] - gp[q + 3], gp[q + 7] - gp[q + 4], gp[q + 8] - gp[q + 5]);
+      expect(high / wide).toBeCloseTo(0.5, 5);
+      expect(gp[q + 1]).toBeGreaterThan(facing.figs[0].foot + 2);
       expect(out.casters.length).toBe(1);
       const lf = out.figs[0], stretch = 1 / Math.cos(cam().pitch);
       expect(lf.model).toBe(true);
@@ -1196,6 +1260,8 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect(f.figs[0].foot - g.figs[0].foot).toBeCloseTo(up, 9);
       expect(f.figs[0].chest![1] - g.figs[0].chest![1]).toBeGreaterThan(up * 0.8);   // the hover's pose differs a little from the standing one
       expect(f.shadows.position[1]).toBeCloseTo(g.shadows.position[1], 9);
+      // the hot air over it (#442) starts at the body in the air, not on the floor under it
+      expect(figureHeat(f.figs, new Set(), [])[0].y - figureHeat(g.figs, new Set(), [])[0].y).toBeCloseTo(up, 9);
     });
 
     it('a petrified demon is stone and gives no chest light', () => {
@@ -1207,8 +1273,17 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     it('two demons give two instances with their own buffers', () => {
       const out = built([demon(), ent(13, KIND.FireDemon, { x: at(2) })]);
       expect(out.built.length).toBe(2);
-      expect(out.built[0].body.position === out.built[1].body.position).toBe(false);
-      expect(out.built[0].hull!.position === out.built[1].hull!.position).toBe(false);
+      expect(out.built[0].bones === out.built[1].bones).toBe(false);
+    });
+
+    it('a pooled figure slot that held a demon keeps none of its anchors for the next figure', () => {
+      const fg = make();
+      const first = built([demon()], painted(), fg).figs[0];
+      expect(first.blade!.length).toBe(5);
+      expect([first.eyeL, first.eyeR, first.temper].every((v) => v !== undefined)).toBe(true);
+      const second = built([ent(12, KIND.Knight)], painted(), fg).figs[0];
+      expect(second).toBe(first);   // the same pooled object
+      expect([second.blade, second.eyeL, second.eyeR, second.temper]).toEqual([undefined, undefined, undefined, undefined]);
     });
   });
 

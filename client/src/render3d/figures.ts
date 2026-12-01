@@ -30,7 +30,7 @@ import { drownOf } from '../wire';
 import { opensWalls } from './openers';
 import type { DrawnFig, MimicCue, StuckShot } from './fx/types';
 import type { MV3 } from './fx/shapes';
-import { builtOf, builtPoint, type BuiltFigure, type BuiltInst } from './built';
+import { builtOf, builtPoint, haloFade, type BuiltFigure, type BuiltInst } from './built';
 import type { FigureInst } from './models/instances';
 import type { FigureKit } from './models/kit';
 import { BONES, weaponBoneOf } from './models/bones';
@@ -290,6 +290,9 @@ export class Figures3d {
   private readonly gemPool: MV3[] = [];
   private readonly eyesPool: MV3[] = [];
   private readonly chestPool: MV3[] = [];
+  private readonly eyeLPool: MV3[] = [];
+  private readonly eyeRPool: MV3[] = [];
+  private readonly bladePool: MV3[][] = [];
   private readonly magicPool: Array<{ gem: number; flare: number; chest?: number; mouth?: number }> = [];
   private readonly haloAt: MV3 = [0, 0, 0];
   private readonly haloRgb: MV3 = [0, 0, 0];
@@ -726,9 +729,9 @@ export class Figures3d {
    * cards. A figure that is drawn as cards forgets the model path's last instances (a vanish image would copy stale ones).
    */
   private figure(e: EntState, f: RunFrame, cam: Cam, out: FigureOut): boolean {
-    // A built figure (#358): drawn once its picture is painted; until then (and without models) it falls through to its card.
+    // A built figure (#358): drawn once it is ready (its picture painted, the demon's skin loaded); until then (and without models) it falls through to its card.
     const built = this.models && FIGURES[e.kind] && this.models.is(e) ? builtOf(e.kind) : null;
-    if (built && this.models!.kit.picture(built.picture)) return this.drawBuilt(e, f, cam, out, built);
+    if (built && built.ready(this.models!.kit)) return this.drawBuilt(e, f, cam, out, built);
     const key = this.models && FIGURES[e.kind] && this.models.is(e) ? modelKeyOf(e.kind) : null;
     const m = key ? this.models!.kit.get(key) : null;
     // A built figure's memory (cloth, pose clock) is stale after frames drawn another way (cards or a model): its next built frame is a first sight.
@@ -1082,13 +1085,13 @@ export class Figures3d {
     // A flier's body hangs above its foot: the body, its points and what is listed for the effects go up with it; the oval and the lamp outline stay on the floor.
     const yb = y + ((dr.lift ?? 0) * scale) / this.cp;
     out.built.push({
-      owner: e.id, key: b.key, x, z, lift: this.lifted(yb), yaw: dr.yaw, scale, body: dr.body, glow: dr.glow, hull: dr.hull, levels: dr.levels, tint, stone: pose.grey, alpha: pose.alpha * k,
+      owner: e.id, key: b.key, x, z, lift: this.lifted(yb), yaw: dr.yaw, scale, body: dr.body, glow: dr.glow, bones: dr.bones, temper: dr.temper, paint: dr.paint, levels: dr.levels, tint, stone: pose.grey, alpha: pose.alpha * k,
       dark, cut: false, groundY: hidingHeightAt(this.map, x, z), sight: { hard: 0, soft: 0 }, reach,
     });
 
     // The shadow caster: the figure's side outline at the foot (the rest pose's, baked into the atlas); a faller casts none.
     if (pose.alpha >= 1 && this.shadowed(e.id) && !falling) {
-      const card: Card = { frame: outlineFrame(b.key), x, z, lift: this.lifted(y), flip: pose.left, originX: 0.5, footY: 1, scale: sc, tint: [1, 1, 1], mode: 0, alpha: 1 };   // the outline is baked in game px (the builder's unit is in it): only the pose's scale
+      const card: Card = { frame: outlineFrame(b.outline ?? b.key), x, z, lift: this.lifted(y), flip: pose.left, originX: 0.5, footY: 1, scale: sc, tint: [1, 1, 1], mode: 0, alpha: 1 };   // the outline is baked in game px (the builder's unit is in it): only the pose's scale
       const c = casterOf(card, e.id, this.frames, cam);
       if (c) out.casters.push(c);
     }
@@ -1105,9 +1108,18 @@ export class Figures3d {
     if (!pose.grey && !dark) {
       const at = this.haloAt, rgb = this.haloRgb, a = pose.alpha * k * (falling ? depthFade(y) : 1);
       for (const h of dr.halos) {
+        let fade = 1;
+        if (h.face) {
+          // a halo with a face fades as it turns from the camera (the spike's `eyeGlows`): the face, turned by the yaw, against the way to the camera
+          // Both on the ground plane: the camera always looks down on the figure, and a head bowed under it would never count as
+          // turned to it (the spike's camera stands level with the face).
+          const c = Math.cos(dr.yaw), sn = Math.sin(dr.yaw), f = h.face, wx = c * f[0] - sn * f[2], wz = sn * f[0] + c * f[2];
+          fade = haloFade((wx * -Math.sin(cam.yaw) + wz * Math.cos(cam.yaw)) / (Math.hypot(wx, wz) || 1));
+          if (fade <= 0) continue;
+        }
         builtPoint(h.at, x, z, yb, dr.yaw, scale, stretch, at);
-        rgb[0] = h.rgb[0] * a; rgb[1] = h.rgb[1] * a; rgb[2] = h.rgb[2] * a;
-        pushGlow(out.glows, at[0], at[1], at[2], h.r * scale, rgb, cam, undefined, HALO_LIFT * scale);
+        rgb[0] = h.rgb[0] * a * fade; rgb[1] = h.rgb[1] * a * fade; rgb[2] = h.rgb[2] * a * fade;
+        pushGlow(out.glows, at[0], at[1], at[2], h.r * scale, rgb, cam, undefined, (h.lift ?? HALO_LIFT) * scale, h.tall ?? 1);
       }
     }
 
@@ -1122,6 +1134,15 @@ export class Figures3d {
     if (dr.anchors.chest) lf.chest = builtPoint(dr.anchors.chest, x, z, yb, dr.yaw, scale, stretch, (this.chestPool[slot] ??= [0, 0, 0]));
     if (dr.anchors.mouth) lf.mouth = builtPoint(dr.anchors.mouth, x, z, yb, dr.yaw, scale, stretch, (this.mouthPool[slot] ??= [0, 0, 0]));
     if (dr.anchors.mouth) lf.nostril = builtPoint(dr.anchors.mouth, x, z, yb, dr.yaw, scale, stretch, (this.nostrilPool[slot] ??= [0, 0, 0]));
+    if (dr.anchors.eyeL) lf.eyeL = builtPoint(dr.anchors.eyeL, x, z, yb, dr.yaw, scale, stretch, (this.eyeLPool[slot] ??= [0, 0, 0]));
+    if (dr.anchors.eyeR) lf.eyeR = builtPoint(dr.anchors.eyeR, x, z, yb, dr.yaw, scale, stretch, (this.eyeRPool[slot] ??= [0, 0, 0]));
+    if (dr.anchors.blade) {
+      const src = dr.anchors.blade, pool = (this.bladePool[slot] ??= []);
+      for (let k = 0; k < src.length; k++) builtPoint(src[k], x, z, yb, dr.yaw, scale, stretch, (pool[k] ??= [0, 0, 0]));
+      pool.length = src.length;
+      lf.blade = pool;
+    }
+    if (dr.temper) lf.temper = dr.temper;
     const mg = (this.magicPool[slot] ??= { gem: 0, flare: 0 });
     mg.gem = dr.magic.gem; mg.flare = dr.magic.flare; mg.chest = dr.magic.chest; mg.mouth = dr.magic.mouth;
     lf.magic = mg;
@@ -1151,6 +1172,7 @@ export class Figures3d {
     f.spectre = spectre; f.form = form; f.rig = rig;
     f.mouth = undefined; f.nostril = undefined;
     f.gem = undefined; f.eyes = undefined; f.chest = undefined; f.magic = undefined;
+    f.eyeL = undefined; f.eyeR = undefined; f.blade = undefined; f.temper = d.temper;
     out.figs.push(f);
     return f;
   }

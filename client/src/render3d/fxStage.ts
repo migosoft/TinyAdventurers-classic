@@ -3,7 +3,7 @@
 // A group of rows is shown side by side; the page runs them through `galleryFrame`, `Figures3d.frame` and the same `Effects3d.frame`
 // as a run (`FxPass`). The clock is the page's own: `&t=<s>` pins it (the same picture again), `&fx=<group>` picks the group,
 // `Slow` runs it five times slower, `Cast now` restarts every row. Each later task of #308 adds its rows to `FX_ROWS`.
-import { ANIM, EFFECT, EFFECT_LOOK, FLAG, KIND, LIGHT_KIND, RUNE_LOOK, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
+import { ANIM, CONST, EFFECT, EFFECT_LOOK, FLAG, KIND, LIGHT_KIND, RUNE_LOOK, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
 import type { EntState } from '../game/world';
@@ -23,6 +23,7 @@ import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient } from './light';
 import { assignSkips,CASTER_CAP, footprint, lightView, viewTop, selectCasters, selectLights, staticCands, type Cand } from './lights';
 import { seenOpeners } from './openers';
 import type { R3dParams } from './params';
+import { blooms } from './params';
 import { seeLook } from './seeThrough';
 import { SIGHT_OFF } from './sightNodes';
 import { createStageKit } from './stageKit';
@@ -46,7 +47,7 @@ export const IMPACT = { x: 10.8, z: 8.2 };
 export const TARGETS: [number, number][] = [[10.4, 7.4], [11.5, 8.3], [10.6, 9.1]];
 export const CASTER_ID = 100, TARGET_ID = 110;
 /** The bosses of the corner, in the bay. */
-const BOSSES: [number, number, number][] = [[KIND.Lich, 3.5, 6], [KIND.Dragon, 7, 6.5], [KIND.FireDemon, 10.5, 6], [KIND.Ogre, 12, 9]];
+const BOSSES: [number, number, number][] = [[KIND.Lich, 3.5, 6], [KIND.Dragon, 7, 6.5], [KIND.FireDemon, 10.5, 6], [KIND.Ogre, 12, 9], [KIND.IceDemon, 5, 10.4]];
 
 export type FxGroup = 'spells' | 'booms' | 'shots' | 'figures' | 'bosses' | 'hazards' | 'status' | 'objects';
 export const FX_GROUPS: FxGroup[] = ['spells', 'booms', 'shots', 'figures', 'bosses', 'hazards', 'status', 'objects'];
@@ -132,14 +133,15 @@ function spellRows(): FxRow[] {
 /** The shot rows (#308): a shot flies from the caster to the far wall in 1.2 s (the wall at tile x 13), then hits it. */
 function shotRows(): FxRow[] {
   const FLY = 1.2, X1 = 13.8;
-  const one = (name: string, kind: number): FxRow => ({
+  // `kinds`: the shots of the row, each a lane (1.5 tiles) further down
+  const one = (name: string, ...kinds: number[]): FxRow => ({
     group: 'shots', name, period: 2.4,
     at: (t) => {
       const k = Math.min(1, t / FLY), x = CASTER.x + 1 + (X1 - CASTER.x - 1) * k;
       return {
-        ents: t < FLY ? [fxEnt(300, kind, x, CASTER.z, { aim: 0 })] : [],
+        ents: t < FLY ? kinds.map((kind, i) => fxEnt(300 + i, kind, x, CASTER.z + i * 1.5, { aim: 0 })) : [],
         events: [],
-        shotEnds: [{ at: FLY, shot: { shot: 1, kind, x: px(X1), y: px(CASTER.z), vx: 1, vy: 0, z: 8 }, how: 'wall' }],
+        shotEnds: kinds.map((kind, i) => ({ at: FLY, shot: { shot: 1 + i, kind, x: px(X1), y: px(CASTER.z + i * 1.5), vx: 1, vy: 0, z: 8 }, how: 'wall' as const })),
       };
     },
   });
@@ -160,7 +162,7 @@ function shotRows(): FxRow[] {
     };
   };
   const bolt: FxRow = { ...one('bolt (level flight)', KIND.Bolt), period: 3.6 };
-  return [one('fire bolt', KIND.FireBolt), one('fireball', KIND.Fireball), one('dragon fireball', KIND.DragonFireball), one('frost bolt', KIND.FrostBolt),
+  return [one('fire bolt', KIND.FireBolt), one('fireball', KIND.Fireball), one('dragon fireball', KIND.DragonFireball), one('frost bolt', KIND.FrostBolt), one('frost orb and frost ball', KIND.FrostOrb, KIND.FrostBall),
     one('magic missile', KIND.Missile), one('gloom bolt', KIND.GloomBolt), one('shadow bolt', KIND.ShadowBolt), one('judgement', KIND.Judgement),
     arc('arrow', KIND.Arrow), bolt, arc('thrown axe', KIND.ThrownAxe),
     arc('magic arrow: fire', KIND.Arrow, 0xff9926), arc('magic arrow: frost', KIND.Arrow, 0xb3e0ff), arc('magic arrow: arcane', KIND.Arrow, 0xb873ff), arc('magic arrow: holy', KIND.Arrow, 0xffdb6b)];
@@ -215,6 +217,8 @@ function hazardRows(): FxRow[] {
   return [
     one('fire patch', KIND.FirePatch, 24, () => 2000),
     one('fire patch burning out', KIND.FirePatch, 24, (t) => 1500 - 400 * t),
+    one('frost patch', KIND.FrostPatch, 24, () => 2000),
+    one('frost patch melting', KIND.FrostPatch, 24, (t) => 1500 - 400 * t),
     one('holy ground', KIND.HolyGround, 48, () => 2000),
     one('holy ground fading', KIND.HolyGround, 48, (t) => 1500 - 400 * t),
     one('roots', KIND.Roots, 40, () => 2000),
@@ -265,7 +269,7 @@ function figureRows(): FxRow[] {
   ];
 }
 
-/** The rows of the bosses (#308): the lich's nova, gaze and drain, the dragon's breath, bite, tail and landing, the ogre's slam, the demon's claw. */
+/** The rows of the bosses (#308): the lich's nova, gaze and drain, the dragon's breath, bite, tail and landing, the ogre's slam, the demon's claw and scimitar, the ice demon's frost breath and ring of frost (#442). */
 function bossRows(): FxRow[] {
   const mid = { x: 7.5, z: 7.5 };
   const boss = (name: string, kind: number, spec: (t: number) => Partial<EntState>, period = 3.5, o: { x?: number; z?: number; snap?: SnapExtras } = {}): FxRow => ({
@@ -293,6 +297,23 @@ function bossRows(): FxRow[] {
     boss('dragon landing', KIND.Dragon, hold(ANIM.Land, 0.3, 1), 3),
     boss('ogre slam', KIND.Ogre, hold(ANIM.Slam, 0.3, 1.2), 3),
     boss('demon claw', KIND.FireDemon, hold(ANIM.Melee, 0.3, 0.8), 2.5),
+    boss('demon scimitar', KIND.FireDemon, hold(ANIM.Cleave, 0.3, CONST.DEMON_SCIMITAR_WINDUP + CONST.DEMON_SCIMITAR_RECOVER), 3),
+    boss('ice demon frost breath', KIND.IceDemon, hold(ANIM.Breath, 0.3, CONST.DEMON_BREATH_WINDUP + CONST.DEMON_BREATH_TIME), 4, { x: 4.5 }),
+    {
+      // the cast, then the burst (Boom 10) and sixteen orbs flying apart at the ability's speed over its range (231 px/s, 105 px)
+      group: 'bosses', name: 'ice demon ring of frost', period: 3,
+      at: (t) => {
+        const cast = 0.3 + CONST.DEMON_CAST_WINDUP, fly = t - cast, d = 231 * fly;
+        const orbs = fly >= 0 && d < 105 ? Array.from({ length: 16 }, (_, i) => {
+          const a = (i / 16) * Math.PI * 2;
+          return fxEnt(300 + i, KIND.FrostOrb, mid.x + (Math.cos(a) * d) / TILE, mid.z + (Math.sin(a) * d) / TILE, { aim: a });
+        }) : [];
+        return {
+          ents: [fxEnt(CASTER_ID, KIND.IceDemon, mid.x, mid.z, hold(ANIM.Cast, 0.3, CONST.DEMON_CAST_WINDUP + CONST.DEMON_CAST_RECOVER)(t)), ...orbs],
+          events: [{ at: cast, ev: { t: 'Boom', x: lichPx.x, y: lichPx.y, r: px(1.5), k: 10 } }],
+        };
+      },
+    },
   ];
 }
 
@@ -539,7 +560,7 @@ export function createFxStage(assets: Assets, p: R3dParams, search: string, host
       c.timer.renderStart();
       return c.view.draw(
         {
-          cam: closeCam(cam, c.zoom), plan: c.plan, dynamic, lights, ambient, shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
+          cam: closeCam(cam, c.zoom), plan: c.plan, dynamic, lights, ambient, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
           see: { openers: seenOpeners(fo.openers, ALL_VISIBLE, new Set()), look: seeLook(c.params) },
           lava: null, lavaVersion: 0, darkvision: null, casters, sight: SIGHT_OFF, models: { insts: fo.models, built: fo.built, kit }, fx: { tris: pass.blend, lit: pass.lit }, field: { age: fx.fieldAge(t), t },
           wallLights: { off: (i) => field.lights.get(i)?.on === false, now: t },

@@ -1,6 +1,6 @@
 import { newSmokeBuf } from './smoke';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ANIM, EFFECT, KIND, MOVE_MODE } from '../../generated/defs';
+import { ANIM, EFFECT, KIND, LIGHT_KIND, MOVE_MODE } from '../../generated/defs';
 import type { Snapshot } from '../../generated/Snapshot';
 import { FIGURES } from '../../game/anim/defs';
 import type { EntState } from '../../game/world';
@@ -109,6 +109,33 @@ describe('figure effects', () => {
     const none = newOut();
     fx.frame(frameOf(3, [fig(4, KIND.Dragon, { anim: ANIM.Breath, animT: wind + 0.01 })]), none);
     expect(none.tris.n).toBe(0);
+  });
+
+  it('a cold figure breathes frost: no dot is redder than it is blue, in the wind-up neither, and a warm one keeps the fire', () => {
+    const d = FIGURES[KIND.Dragon], wind = d.windups![ANIM.Breath] ?? 0;
+    const mouth: [number, number, number] = [6, 1.2, 5];
+    const rgbaOf = (T: FxTris): number[] => { const b = { position: [] as number[], rgba: [] as number[], n: 0 }; T.flush(b, cam, false); return b.rgba; };
+    const redOverBlue = (c: number[]): number => { let n = 0; for (let i = 0; i < c.length; i += 4) if (c[i] > c[i + 2]) n++; return n; };
+    const draw = (temper: 1 | -1 | undefined, anim: number, animT: number): FxOut => {
+      const out = newOut();
+      new Effects3d(map).frame(frameOf(3.6, [fig(4, KIND.Dragon, { anim, animT, mouth, nostril: [6, 1.4, 5], temper })]), out);
+      return out;
+    };
+    const cold = draw(-1, ANIM.Breath, wind + 0.6);
+    expect(cold.tris.n).toBeGreaterThan(40);
+    expect(redOverBlue(rgbaOf(cold.tris))).toBe(0);
+    for (const temper of [1, undefined] as const) {
+      const warm = draw(temper, ANIM.Breath, wind + 0.6);
+      expect(warm.tris.n).toBe(cold.tris.n);
+      expect(redOverBlue(rgbaOf(warm.tris))).toBe(rgbaOf(warm.tris).length / 4);
+    }
+    // the wind-up: mist at the nostrils (lit, like the smoke), and no embers at the mouth
+    const mist = draw(-1, ANIM.Breath, wind / 2), smoke = draw(1, ANIM.Breath, wind / 2);
+    expect(mist.lit.n).toBe(smoke.lit.n);
+    expect(mist.lit.n).toBeGreaterThan(0);
+    expect(redOverBlue(rgbaOf(mist.lit))).toBe(0);
+    expect(smoke.tris.n).toBeGreaterThan(0);
+    expect(mist.tris.n).toBe(0);
   });
 
   it('gaze needs a target', () => {
@@ -301,6 +328,39 @@ describe('a built figure\'s anchor points and lights (#358)', () => {
       expect(lights(lich({ chest: P, mouth: P, magic: { gem: 0, flare: 0, chest: 0 } }))).toHaveLength(0);
       expect(lights(lich({ chest: P, mouth: P, magic: { gem: 0, flare: 0 } }))).toHaveLength(0);
       expect(lights(lich({ chest: P, mouth: P, magic: { gem: 0, flare: 0, chest: 1, mouth: 1 }, effects: 1 << EFFECT.Petrified }))).toHaveLength(0);
+    });
+
+    it('the demon\'s blade gives a light at its middle, flickering; a cold demon\'s lights are cold', () => {
+      const P: [number, number, number] = [5, 0.5, 5], blade = [0, 1, 2, 3, 4].map((i): [number, number, number] => [5 + i, 2, 6]);
+      const of = (temper: 1 | -1, now: number): FxOut['lights'] => {
+        const out = newOut();
+        new Effects3d(map).frame(frameOf(now, [lich({ chest: P, mouth: P, blade, temper, magic: { gem: 0, flare: 0, chest: 1, mouth: 1 } })]), out);
+        return out.lights;
+      };
+      const warm = of(1, 1), st = 1 / Math.cos(cam.pitch);
+      expect(warm.map((l) => l.id)).toEqual(['lc5', 'lm5', 'lb5']);
+      expect([warm[2].x, warm[2].y, warm[2].z]).toEqual([7, 2 / st, 6]);
+      expect(warm[2].radius).toBe(3);
+      expect(warm[2].r).toBeCloseTo(0.9 * (0.85 + 0.15 * Math.sin(17) * Math.sin(5.3)), 9);
+      expect(of(1, 1.2)[2].r).not.toBeCloseTo(warm[2].r, 4);
+      for (const l of warm) { expect(l.r).toBeGreaterThan(l.b * 2); expect(l.kind).toBe(LIGHT_KIND.Fire); }
+      const cold = of(-1, 1);
+      expect(cold.map((l) => l.id)).toEqual(['lc5', 'lm5', 'lb5']);
+      for (const l of cold) { expect(l.b).toBeGreaterThan(l.r); expect(l.kind).toBe(LIGHT_KIND.Magic); }
+      // a figure without a temper keeps the warm chest (as before)
+      expect(lights(lich({ chest: P, magic: { gem: 0, flare: 0, chest: 1 } }))[0].r).toBeCloseTo(0.5, 9);
+    });
+
+    it('the figures\' lights leave two slots for the effects: two breathing demons and a zap, and the zap\'s lights are there', () => {
+      const P: [number, number, number] = [5, 0.5, 5], blade = [0, 1, 2, 3, 4].map((i): [number, number, number] => [5 + i, 2, 6]);
+      const demon = (id: number, temper: 1 | -1): DrawnFig => fig(id, KIND.Lich, { chest: P, mouth: P, blade, temper, magic: { gem: 0, flare: 0, chest: 1, mouth: 1 } });
+      const fx = new Effects3d(map), out = newOut();
+      fx.event({ t: 'Zap', x: 80, y: 80, x2: 128, y2: 96 }, 1, false);
+      fx.frame(frameOf(1.02, [demon(5, 1), demon(6, -1)]), out);
+      const ids = out.lights.map((l) => l.id);
+      expect(ids.slice(0, 4)).toEqual(['lc5', 'lm5', 'lb5', 'lc6']);
+      expect(ids.filter((i) => i.startsWith('zp'))).toHaveLength(2);
+      expect(ids).toHaveLength(6);
     });
 
     it('a frozen figure\'s gem still shines', () => {

@@ -13,9 +13,9 @@ import { pushGlow } from '../cards';
 import { fangTris, FX_WHITE, swirlTris, swooshTris } from '../models/fx';
 import { FX_KIND, registerFrameFx, registerFx, type Effects3d, type FxFrame, type FxRec } from './effects3d';
 import { hash3 } from './rand';
-import { burst, dot, groundDisc, groundRing, PX, streak, type BurstSpec, type MV3 } from './shapes';
+import { burst, dot, groundDisc, groundRing, PX, streak, type BurstSpec, type MV3, type V3 } from './shapes';
 import type { FxTris } from './tris';
-import type { DrawnFig, FxCtx, FxOut } from './types';
+import { FX_FIGURE_LIGHT_CAP, type DrawnFig, type FxCtx, type FxOut } from './types';
 
 const rgbIn = (c: number, out: MV3): MV3 => { out[0] = ((c >> 16) & 255) / 255; out[1] = ((c >> 8) & 255) / 255; out[2] = (c & 255) / 255; return out; };
 const c0: MV3 = [0, 0, 0], c1: MV3 = [0, 0, 0], gl: MV3 = [0, 0, 0];
@@ -65,7 +65,7 @@ function halo(out: FxOut, frame: FxFrame): void {
     glowRgb[0] *= h.k * k; glowRgb[1] *= h.k * k; glowRgb[2] *= h.k * k;
     pushGlow(out.glows, f.x, f.foot + h.height * PX * st, f.z, h.size * PX, glowRgb, ctx.cam, undefined, 0);
     rgbIn(h.light, c0);
-    addLight(out, `gh${f.id}`, f.x, f.foot + HALO.lightUp * PX, f.z, h.radius, c0[0] * k, c0[1] * k, c0[2] * k, LIGHT_KIND.Magic);
+    addLight(out, `gh${f.id}`, f.x, f.foot + HALO.lightUp * PX, f.z, h.radius, c0[0] * k, c0[1] * k, c0[2] * k, LIGHT_KIND.Magic, FX_FIGURE_LIGHT_CAP);
   }
 }
 
@@ -150,12 +150,12 @@ function telegraph(out: FxOut, frame: FxFrame, f: DrawnFig): void {
 }
 
 // ---- the dragon's breath ----
-const FIRE = [0xff7020, 0xffd040];
-/** Fire pours from the mouth into the damage cone and falls to the floor; in the wind-up smoke seeps from the nostrils and embers glow at the mouth. */
+const FIRE = [0xff7020, 0xffd040], FROST = [0x9ae0ff, 0xffffff];
+/** Fire pours from the mouth into the damage cone and falls to the floor; in the wind-up smoke seeps from the nostrils and embers glow at the mouth. A cold figure (`temper`) breathes frost, and its wind-up bears mist that sinks, and no embers. */
 function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
   const d = f.def;
   if (!d.mouth) return;
-  const ctx = frame.ctx, T = out.tris, windup = d.windups?.[ANIM.Breath] ?? 0, m = f.mouth;
+  const ctx = frame.ctx, T = out.tris, windup = d.windups?.[ANIM.Breath] ?? 0, m = f.mouth, cold = f.temper === -1, cols = cold ? FROST : FIRE;
   if (f.anim === ANIM.Breath && f.animT >= windup) {
     if (!m) return;
     const t0 = f.animT - windup, n = Math.max(4, Math.round(40 * ctx.detail));
@@ -167,21 +167,23 @@ function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
       const spread = (hash3(sd, cyc, 3) * 2 - 1) * 0.38, reach = (40 + hash3(sd, cyc, 4) * 75) / TILE;
       const gx = f.x + Math.cos(f.aim + spread) * reach, gz = f.z + Math.sin(f.aim + spread) * reach;
       const y = m[1] + (0.05 - m[1]) * ph * ph;
-      rgbIn(FIRE[hash3(sd, cyc, 5) < 0.5 ? 0 : 1], c0);
+      rgbIn(cols[hash3(sd, cyc, 5) < 0.5 ? 0 : 1], c0);
       dot(T, ctx.ax, m[0] + (gx - m[0]) * ph, y, m[2] + (gz - m[2]) * ph, PX * (1.5 + hash3(sd, cyc, 6) * 2), c0[0], c0[1], c0[2], 1 - ph * ph * ph);
     }
     return;
   }
   if (!isWindup(f.anim) && f.anim !== ANIM.Breath) return;
   const nos = f.nostril, k = Math.max(3, Math.round(8 * ctx.detail));
-  rgbIn(0x706060, c1);
+  rgbIn(cold ? 0xd8f0ff : 0x706060, c1);
+  // smoke rises 18 px/s; mist is heavy: it spreads twice as wide and sinks
+  const rise = cold ? -10 : 18, wide = cold ? 20 : 10;
   if (nos) {
     for (let i = 0; i < k; i++) {
       const t = f.animT / 0.9 + i / k, cyc = Math.floor(t), ph = t - cyc, sd = f.id * 53 + i;
-      dot(out.lit, ctx.ax, nos[0] + (hash3(sd, cyc, 0) - 0.5) * 10 / TILE * ph, nos[1] + 18 / TILE * 0.9 * ph, nos[2] + (hash3(sd, cyc, 1) - 0.5) * 10 / TILE * ph, PX * 3, c1[0], c1[1], c1[2], 0.55 * (1 - ph));
+      dot(out.lit, ctx.ax, nos[0] + (hash3(sd, cyc, 0) - 0.5) * wide / TILE * ph, nos[1] + rise / TILE * 0.9 * ph, nos[2] + (hash3(sd, cyc, 1) - 0.5) * wide / TILE * ph, PX * 3, c1[0], c1[1], c1[2], 0.55 * (1 - ph));
     }
   }
-  if (m) {
+  if (m && !cold) {
     rgbIn(0xff8030, c0);
     const e = Math.max(3, Math.round(9 * ctx.detail));
     for (let i = 0; i < e; i++) {
@@ -280,28 +282,35 @@ function dust(o: FxOut, f: FxFrame, r: FxRec, age: number, spec: BurstSpec, y: n
 
 // ---- a built figure's lights ----
 /** The glow of a built figure's gem (and of its skull's flare) as small magic lights; only a figure with `magic` (the lich today) has them. */
-function builtLights(out: FxOut, f: DrawnFig, st: number): void {
+function builtLights(out: FxOut, f: DrawnFig, st: number, now: number): void {
   const m = f.magic;
   if (!m) return;
   // the anchors are at the stretched height; lights work in true space (as the halo's does)
   if (f.gem) {
     const k = 0.6 * m.gem * f.alpha;
-    addLight(out, 'lg' + f.id, f.gem[0], f.foot + (f.gem[1] - f.foot) / st, f.gem[2], 2.5, 0.45 * k, 0.72 * k, 1.0 * k, LIGHT_KIND.Magic);
+    addLight(out, 'lg' + f.id, f.gem[0], f.foot + (f.gem[1] - f.foot) / st, f.gem[2], 2.5, 0.45 * k, 0.72 * k, 1.0 * k, LIGHT_KIND.Magic, FX_FIGURE_LIGHT_CAP);
   }
   if (f.eyes && m.flare > 0.02) {
     const k = 0.8 * m.flare * f.alpha;
-    addLight(out, 'lf' + f.id, f.eyes[0], f.foot + (f.eyes[1] - f.foot) / st, f.eyes[2], 3, 0.69 * k, 0.37 * k, 1.0 * k, LIGHT_KIND.Magic);
+    addLight(out, 'lf' + f.id, f.eyes[0], f.foot + (f.eyes[1] - f.foot) / st, f.eyes[2], 3, 0.69 * k, 0.37 * k, 1.0 * k, LIGHT_KIND.Magic, FX_FIGURE_LIGHT_CAP);
   }
-  // a warm light (the demon's chest and mouth)
+  // the demon's chest, mouth and blade: warm, or the Frost Bolt's cold for the cold one
+  const c = f.temper === -1 ? COLD : WARM, kind = f.temper === -1 ? LIGHT_KIND.Magic : LIGHT_KIND.Fire;
   if (f.chest && m.chest) {
     const k = 0.5 * m.chest * f.alpha;
-    addLight(out, 'lc' + f.id, f.chest[0], f.foot + (f.chest[1] - f.foot) / st, f.chest[2], 3, 1.0 * k, 0.45 * k, 0.15 * k, LIGHT_KIND.Fire);
+    addLight(out, 'lc' + f.id, f.chest[0], f.foot + (f.chest[1] - f.foot) / st, f.chest[2], 3, c[0] * k, c[1] * k, c[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
   if (f.mouth && m.mouth) {
     const k = 0.8 * m.mouth * f.alpha;
-    addLight(out, 'lm' + f.id, f.mouth[0], f.foot + (f.mouth[1] - f.foot) / st, f.mouth[2], 3, 1.0 * k, 0.45 * k, 0.15 * k, LIGHT_KIND.Fire);
+    addLight(out, 'lm' + f.id, f.mouth[0], f.foot + (f.mouth[1] - f.foot) / st, f.mouth[2], 3, c[0] * k, c[1] * k, c[2] * k, kind, FX_FIGURE_LIGHT_CAP);
+  }
+  if (f.blade) {
+    // the spike's flicker; radius and level are first guesses
+    const p = f.blade[f.blade.length >> 1], k = 0.9 * (0.85 + 0.15 * Math.sin(now * 17) * Math.sin(now * 5.3)) * f.alpha;
+    addLight(out, 'lb' + f.id, p[0], f.foot + (p[1] - f.foot) / st, p[2], 3, c[0] * k, c[1] * k, c[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
 }
+const WARM: V3 = [1, 0.45, 0.15], COLD: V3 = [0x9a / 255, 0xe0 / 255, 1];
 
 // ---- all of it ----
 /** The figure effects of a frame; registered as a frame drawer. */
@@ -316,7 +325,7 @@ export function drawFigureFx(out: FxOut, frame: FxFrame, fx: Effects3d): void {
     const f = frame.figs[i];
     if (frame.hidden.has(f.id) || f.alpha < 0.05) continue;
     // a frozen figure's gem still shines; a petrified one's does not
-    if (f.magic && !has(f.effects, EFFECT.Petrified)) builtLights(out, f, st);
+    if (f.magic && !has(f.effects, EFFECT.Petrified)) builtLights(out, f, st, now);
     if (still(f)) continue;
     swoosh(T, f);
     if (f.bite >= 0 && f.mouth) fangTris(T, f.mouth, ctx.cam, f.bite);
