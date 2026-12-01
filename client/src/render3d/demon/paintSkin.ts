@@ -116,13 +116,18 @@ const ridges = (p: N, info: N, h: N): { on: N; fade: N; ridge: N } => ({
   ridge: pow(cos(h.y.mul(9).add(h.x.mul(5))).mul(0.5).add(0.5), 1.6),
 });
 
-/** The relief's height at a point, from its plates (`cells`) and its place on the horn (`hornAt` of the mirrored point). */
-const height = fn('demonHeight', 'float', [['p0', 'vec3'], ['info', 'vec4'], ['c', 'vec3'], ['h', 'vec3']], ([p0, info, c, h]) => {
+/**
+ * The relief's height at a point, from its plates (`cells`) and its place on the horn (`hornAt` of the mirrored point). `ice`: the
+ * plates are blocks of ice, each a flat tilted face.
+ */
+const heightOf = (ice: boolean): ((...a: N[]) => N) => fn(ice ? 'demonHeightIce' : 'demonHeight', 'float', [['p0', 'vec3'], ['info', 'vec4'], ['c', 'vec3'], ['h', 'vec3']], ([p0, info, c, h]) => {
   const p: N = vec3(abs(p0.x), p0.y, p0.z).toVar();
   const leather: N = step(1.5, info.x), limb: N = info.w;
   const n: N = fbm(p0.mul(5)).toVar();
   const plate: N = smoothstep(0.015, 0.16, c.x), scale: N = smoothstep(0, 0.3, voro(p.mul(vec3(19, 23, 19)), float(0.7)).x);
-  const rock: N = plate.mul(c.y.mul(0.4).add(0.9).add(c.z.mul(1.3))).add(scale.mul(limb.mul(0.3).add(0.1))).add(n.mul(0.3));
+  const rock: N = ice
+    ? smoothstep(0.008, 0.055, c.x).mul(c.y.mul(0.5).add(1.1).add(c.z.mul(3.4))).add(n.mul(0.03))
+    : plate.mul(c.y.mul(0.4).add(0.9).add(c.z.mul(1.3))).add(scale.mul(limb.mul(0.3).add(0.1))).add(n.mul(0.3));
   const streak: N = fbm(p0.mul(vec3(26, 9, 26))).toVar(), wr: N = fbm(p0.mul(vec3(46, 12, 46)));
   // the great horns: ridges running their length (with a slow twist), fine ribs across, both dying out toward the hot tip
   const r = ridges(p, info, h), oh: N = r.on.toVar(), fade: N = r.fade.toVar();
@@ -135,11 +140,18 @@ const height = fn('demonHeight', 'float', [['p0', 'vec3'], ['info', 'vec4'], ['c
   return mix(mix(mix(cutRock, streak.mul(0.5), info.y.mul(0.55)), hornH, oh), wr.mul(0.7), leather).mul(0.013).mul(one(step(0.9, info.y.mul(info.w))));
 });
 const mirrored = (p: N): N => vec3(abs(p.x), p.y, p.z);
-const relief = fn('demonRelief', 'float', [['p0', 'vec3'], ['info', 'vec4']], ([p0, info]) => height(p0, info, cells(p0), hornAt(mirrored(p0))));
+const reliefOf = (ice: boolean, height: (...a: N[]) => N): ((...a: N[]) => N) => fn(ice ? 'demonReliefIce' : 'demonRelief', 'float', [['p0', 'vec3'], ['info', 'vec4']], ([p0, info]) => height(p0, info, cells(p0), hornAt(mirrored(p0))));
+const HEIGHT = { fire: heightOf(false), ice: heightOf(true) };
+const RELIEF = { fire: reliefOf(false, HEIGHT.fire), ice: reliefOf(true, HEIGHT.ice) };
 
-/** The skin's paint at the rest point `p` (`info`: [open, horn, tip, dark], 2 in x for leather; `st`: a tooth's uv). Call at the top level: the relief's steps take screen derivatives. */
-export function paintSkin(p: N, info: N, st: N, pose: PoseUniforms): Painted {
+/**
+ * The skin's paint at the rest point `p` (`info`: [open, horn, tip, dark], 2 in x for leather; `st`: a tooth's uv). Call at the top level:
+ * the relief's steps take screen derivatives. `ice`: the ice demon's (the spike's `ice` patch: blocks of ice for plates, ice crystals for
+ * the spikes, spurs and claws; nodes.ts swaps the glow's channels).
+ */
+export function paintSkin(p: N, info: N, st: N, pose: PoseUniforms, ice = false): Painted {
   const time: N = (pose.life as N).x, breath: N = (pose.life as N).w, beat: N = pose.beat as N, gaze: N = pose.gaze as N;
+  const height = ice ? HEIGHT.ice : HEIGHT.fire, relief = ice ? RELIEF.ice : RELIEF.fire;
   const pa: N = mirrored(p).toVar();
   const c: N = cells(p).toVar(), h: N = hornAt(pa).toVar();
   const h0: N = height(p, info, c, h).toVar();
@@ -163,7 +175,8 @@ export function paintSkin(p: N, info: N, st: N, pose: PoseUniforms): Painted {
   // darker where two parts of the body meet
   const open: N = mix(clamp(info.x, 0, 1), 1, leather).toVar();
   alb.mulAssign(mix(0.12, 1, smoothstep(0.3, 0.95, open)));
-  alb.mulAssign(one(hollows(pa).mul(0.65).mul(one(onHorn))));
+  const dk: N = hollows(pa).toVar();
+  alb.mulAssign(one(dk.mul(0.65).mul(one(onHorn))));
   // the two blades: near black along the rim, paling inward; the crest to dark horn, the tail's blade to old bone, with faint growth
   // lines following the rim
   const isCrest: N = p.y.greaterThanEqual(2.58).and(pa.x.lessThanEqual(0.05)), isBlade: N = p.z.lessThanEqual(-1.3).and(p.y.lessThanEqual(1.2));
@@ -224,5 +237,22 @@ export function paintSkin(p: N, info: N, st: N, pose: PoseUniforms): Painted {
   alb.mulAssign(one(max(eye, maw).mul(0.8)));
   // the teeth: smooth near-black blades, a little paler toward the point
   const tooth: N = step(0.9, info.y.mul(info.w));
-  return { albedo: mix(alb, mix(vec3(0.008, 0.006, 0.006), vec3(0.085, 0.065, 0.055), smoothstep(0.45, 1, st.x)), tooth), emit, hx, hy };
+  const albedo: N = mix(alb, mix(vec3(0.008, 0.006, 0.006), vec3(0.085, 0.065, 0.055), smoothstep(0.45, 1, st.x)), tooth);
+  if (!ice) return { albedo, emit, hx, hy };
+  // blocks of ice: clear and dark in the middle, frosted white along the edges, with pale breaks inside
+  const rimI: N = one(smoothstep(0.015, 0.12, edge)).toVar();
+  const brk: N = smoothstep(0.6, 0.66, fbm(p.mul(vec3(9, 3, 9)).add(c.y.mul(20)))).mul(one(rimI));
+  let blockC: N = mix(vec3(0.035, 0.085, 0.16), vec3(0.27, 0.42, 0.56), clamp(c.y.mul(0.75).add(0.15), 0, 1));
+  blockC = mix(blockC, vec3(0.68, 0.79, 0.88), rimI.mul(0.6).add(brk.mul(0.3)));
+  blockC = blockC.mul(mix(0.25, 1, smoothstep(0.3, 0.95, open))).mul(one(dk.mul(0.5))).mul(one(max(eye, maw).mul(0.8))).mul(one(limb.mul(0.35)));
+  const other: N = albedo.zyx.mul(vec3(1.3, 1.4, 1.6)).add(vec3(0.012, 0.02, 0.03));
+  // the spikes, spurs and claws are ice crystals that hold a little light
+  const cry: N = info.y.mul(one(onHorn)).mul(one(tooth)).mul(select(isCrest.or(isBlade), float(0), float(1))).mul(one(leather)).toVar();
+  const facet: N = floor(fbm(p.mul(13)).mul(5)).div(5).toVar();
+  const cryC: N = mix(vec3(0.08, 0.22, 0.4), vec3(0.72, 0.9, 1), clamp(info.z.mul(0.5).add(0.25).add(facet.mul(0.6)), 0, 1));
+  return {
+    albedo: mix(mix(other, blockC, body), cryC, cry),
+    emit: emit.mul(mix(1, 0.6, body)).add(vec3(0.9, 0.5, 0.14).mul(cry.mul(0.3).mul(facet.mul(0.8).add(0.5)))),
+    hx, hy,
+  };
 }

@@ -89,9 +89,9 @@ export interface DemonMats {
   bones: UniformArrayNode; kind: 'fire' | 'ice'; u: DemonUniforms; dispose(): void;
 }
 
-// `kind`: the ice demon wears the fire paint until its own variant of the paint functions comes (compile-time by `kind`, as the spike does).
+// `kind`: the ice demon's paint is a variant of the same paint functions, picked when the material is built (as the spike does).
 export function demonMaterials(o: { lighting: Lighting; sight: Sight; shared: FigureShared; kind: 'fire' | 'ice' }): DemonMats {
-  const { lighting, sight } = o;
+  const { lighting, sight } = o, ice = o.kind === 'ice';
   const root = uniform(new Vector4()), scale = uniform(1), tint = uniform(new Vector4(1, 1, 1, 0)), seen = uniform(new Vector4(1, 0, 0, -1)), flags = uniform(new Vector4()), levels = uniform(new Vector4(0, 1, 1, 0));
   const pose = { life: uniform(new Vector4()), beat: uniform(new Vector4(0, 1, 0, 0)), gaze: uniform(new Vector4()) };
   const un = { root, scale, tint, seen, flags };
@@ -111,7 +111,7 @@ export function demonMaterials(o: { lighting: Lighting; sight: Sight; shared: Fi
       const info: N = attribute('info', 'vec4');
       const side: N = normalize(p.N).mul(faceDirection).toVar();
       const flat: N = part === 'web' || part === 'blade' ? faceNormal(p.P, side) : side;
-      const s: Painted = part === 'skin' ? paintSkin(attribute('position', 'vec3'), info, uv(), pose) : part === 'blade' ? paintBlade(uv(), pose) : part === 'iron' ? paintIron(info) : paintSheet(uv(), part === 'web');
+      const s: Painted = part === 'skin' ? paintSkin(attribute('position', 'vec3'), info, uv(), pose, ice) : part === 'blade' ? paintBlade(uv(), pose, ice) : part === 'iron' ? paintIron(info) : paintSheet(uv(), part === 'web', ice);
       const Nn: N = (s.hx ? bumped(flat, p.P, s.hx, s.hy) : flat).toVar('demonNormal');
       const opts = { self: seen.w.add(0.5).floor(), darkOnly: flags.x };
       const lit0 = lighting.lightAt(p.P, Nn, 1 - FIGURE_SHADE, opts);
@@ -123,7 +123,9 @@ export function demonMaterials(o: { lighting: Lighting; sight: Sight; shared: Fi
       // as the models: the tint multiplies the albedo, a stone albedo is its luminance and untinted
       const finished: N = lighting.finish(select(isStone, vec3(lum(painted)), painted.mul(tint.xyz)), lit);
       const glow: N = select(isStone, float(GLOW.stone), float(GLOW.gain)).toVar('demonGlow');
-      const emit: N = (back ? s.emit.add(s.thin.mul(back).mul(PAINT.thin)) : s.emit).mul(glow).toVar();
+      const warm: N = back ? s.emit.add(s.thin.mul(back).mul(PAINT.thin)) : s.emit;
+      // the ice demon's glow is the fire's with red and blue swapped (the spike's patch does it to the skin and the sheets, after the light from behind)
+      const emit: N = (ice && part !== 'blade' && part !== 'iron' ? warm.zyx.mul(vec3(0.75, 1, 1.1)) : warm).mul(glow).toVar();
       // what the glow adds to the colour the spike would show there, kept above 1 where the glow itself is (that is what blooms)
       // against the untinted albedo: a tint (a telegraph, a chill) colours the surface, not how much the glow adds
       const under: N = linear.mul(pow(max(lit.rgb, 0), vec3(2.2))).toVar();

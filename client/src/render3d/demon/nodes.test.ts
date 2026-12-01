@@ -80,9 +80,16 @@ describe('the demon materials', () => {
         expect(88 * 16 * 4).toBeLessThan(65536);
       });
 
-      it('the ice demon builds too (the fire paint until its own comes)', () => {
+      it('the ice demon builds too, with its own paint: the ice relief, and derivatives outside branches', () => {
         const ice = make('ice');
-        for (const k of SKIN_PARTS) expect(fragment(B, materialOf(ice, k), { compare: true, geometry: geometryOf(skin[k]) })).toMatch(/lightAmbient/);
+        const fs = SKIN_PARTS.map((k) => fragment(B, materialOf(ice, k), { compare: true, geometry: geometryOf(skin[k]) }));
+        for (const f of fs) { expect(f).toMatch(/lightAmbient/); expect(readsInBranches(f).filter((l) => DERIVATIVE.test(l))).toEqual([]); }
+        const body = fs[0], fire = built.find((b) => b.k === 'body')!.f;
+        expect(body).toMatch(/demonReliefIce/);
+        expect(body).not.toMatch(/demonRelief\b/);
+        expect(fire).not.toMatch(/demonReliefIce|demonHeightIce/);
+        // the paint differs in every painted part, not in the plain iron
+        SKIN_PARTS.forEach((k, i) => expect(fs[i] === built[i].f, k).toBe(k === 'iron'));
         ice.dispose();
       });
 

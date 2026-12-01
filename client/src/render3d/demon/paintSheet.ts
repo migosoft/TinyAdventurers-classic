@@ -24,7 +24,7 @@ export function pleated(sk: { P: N; N: N; turn(v: N): N }, pose: PoseUniforms): 
 }
 
 /** A sheet's paint at `st`. Call at the top level: the relief's steps are screen derivatives. */
-export function paintSheet(st: N, wing: boolean): Painted {
+export function paintSheet(st: N, wing: boolean, ice = false): Painted {
   const s: N = fract(st.x), t: N = st.y, u: N = st.x, free: N = step(u, 3.999);
   const rag: N = pow(fbm(vec3(u.mul(7), 0.3, 2)), 1.5).mul(0.16).add(0.015).add(pow(abs(sin(u.mul(17).add(sin(u.mul(7)).mul(2)))), 4).mul(0.06)).mul(free);
   const edge: N = t.sub(one(rag)).toVar();
@@ -38,12 +38,13 @@ export function paintSheet(st: N, wing: boolean): Painted {
   if (!wing) {
     const fine: N = fbm(vec3(u.mul(40), t.mul(14), 3));
     const hide: N = mix(vec3(0.16, 0.07, 0.045), vec3(0.07, 0.035, 0.03), fine).mul(one(t.mul(0.5)));
-    return { albedo: mix(hide, burnt, burn), emit: vec3(0), hx, hy, keep };
+    const cloth: N = mix(hide, burnt, burn);
+    return { albedo: ice ? cloth.zyx.mul(vec3(1.2, 1.3, 1.5)) : cloth, emit: vec3(0), hx, hy, keep };
   }
   const bone: N = sstep(0.12, 0, min(s, one(s)));
   const mid: N = pow(max(sin(s.mul(PI)), 0), 0.7).mul(smoothstep(0, 0.22, t)).mul(one(smoothstep(0.68, 1, t))).toVar();
-  const web: N = mix(vec3(0.06, 0.008, 0.01), vec3(0.3, 0.03, 0.026), mid);
+  const web: N = ice ? mix(vec3(0.03, 0.06, 0.115), vec3(0.17, 0.27, 0.4), mid) : mix(vec3(0.06, 0.008, 0.01), vec3(0.3, 0.03, 0.026), mid);
   // how much light gets through: less beside the bones and where it is burnt
-  const thin: N = vec3(1, 0.13, 0.05).mul(one(burn)).mul(one(bone.mul(0.8))).mul(mid.mul(0.6).add(0.4));
+  const thin: N = (ice ? vec3(0.2, 0.45, 0.9) : vec3(1, 0.13, 0.05)).mul(one(burn)).mul(one(bone.mul(0.8))).mul(mid.mul(0.6).add(0.4));
   return { albedo: mix(web, burnt, burn), emit: vec3(0), thin, hx, hy, keep };
 }

@@ -15,12 +15,14 @@ const bn = fn('demonBladeNoise', 'float', [['p', 'vec2']], ([p]) => {
 // the spike's dark metal (sRGB hex 0c0908) in linear light
 const METAL = [0.0037, 0.0027, 0.0024] as const;
 
-export function paintBlade(st: N, pose: PoseUniforms): Painted {
+/** `ice`: the same glow with red and blue swapped (the spike's cold blade). */
+export function paintBlade(st: N, pose: PoseUniforms, ice = false): Painted {
   const time: N = (pose.life as N).x;
   const flow: N = bn(vec2(st.x.mul(9).sub(time.mul(0.7)), st.y.mul(3).add(time.mul(0.25)))).mul(0.6).add(bn(vec2(st.x.mul(23).sub(time.mul(1.3)), st.y.mul(7))).mul(0.4));
   const heat: N = clamp(pow(st.y, 1.3).mul(0.3).add(0.6).add(st.x.mul(0.2)).add(flow.sub(0.5).mul(0.4)), 0, 1).toVar();
   let hot: N = mix(vec3(0.25, 0.012, 0), vec3(1, 0.22, 0.02), smoothstep(0.2, 0.5, heat));
   hot = mix(hot, vec3(1, 0.72, 0.3), smoothstep(0.5, 0.75, heat));
   hot = mix(hot, vec3(1, 0.97, 0.88), smoothstep(0.75, 0.97, heat));
-  return { albedo: vec3(...METAL).mul(heat.mul(-0.7).add(1)), emit: hot.mul(heat.mul(heat).mul(1.7).add(0.12)).mul(smoothstep(0.08, 0.3, heat)) };
+  const emit: N = hot.mul(heat.mul(heat).mul(1.7).add(0.12)).mul(smoothstep(0.08, 0.3, heat));
+  return { albedo: vec3(...METAL).mul(heat.mul(-0.7).add(1)), emit: ice ? emit.zyx : emit };
 }
