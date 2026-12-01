@@ -39,6 +39,12 @@ import type { PondInfo } from '../generated/PondInfo';
 import { DECK_Y, pondField, pondViewMap, setPondField } from './pond/pondField';
 import { SHADOW_Y } from './cards';
 import { figureHeat } from './fx/demonFx';
+import { Effects3d, clearFxRegistry } from './fx/effects3d';
+import { registerFigureFx } from './fx/figureFx';
+import { newSmokeBuf } from './fx/smoke';
+import { FxTris } from './fx/tris';
+import type { FxOut } from './fx/types';
+import { newGlowBuf } from './cards';
 
 const FIG = { w: 16, h: 28 };
 const frames: FrameRects = {};
@@ -333,6 +339,35 @@ describe('Figures3d', () => {
     expect(fg.framePoint(10, {})).toBeNull();
     expect(fg.framePoint(10, undefined)).toBeNull();
     expect(fg.framePoint(99, d.mouth)).toBeNull();
+  });
+
+  it("the ice demon's card is cold and breathes no dot with red above blue; the fire demon's card has no temper and breathes fire (#442)", () => {
+    const wind = FIGURES[KIND.IceDemon].windups![ANIM.Breath] ?? 0;
+    const breathOf = (kind: number): { temper: 1 | -1 | undefined; rgba: number[] } => {
+      const f = make().frame(frame([ent(10, kind, { x: 88, y: 88, anim: ANIM.Breath, animMs: (wind + 0.6) * 1000 })]), cam()).figs[0];
+      expect(f.model).toBe(false);
+      expect(f.mouth).toBeDefined();
+      clearFxRegistry(); registerFigureFx();
+      const out: FxOut = { tris: new FxTris(20000), lit: new FxTris(5000), glows: newGlowBuf(), lights: [], smoke: newSmokeBuf() }, c = cam();
+      new Effects3d(new TileMap(4, 4, new Uint8Array(16))).frame({
+        ctx: { cam: c, ax: { right: [Math.cos(c.yaw), 0, Math.sin(c.yaw)], up: [0, 1, 0] }, now: 3, detail: 1, ballDetail: 2, smokeTone: null },
+        figs: [f], ents: new Map(), shots: [], hiddenShots: new Set(), snap: undefined, hidden: new Set(), you: 0, ownCast: null,
+      }, out);
+      clearFxRegistry();
+      const buf = { position: [] as number[], rgba: [] as number[], n: 0 };
+      out.tris.flush(buf, c, false);
+      return { temper: f.temper, rgba: buf.rgba };
+    };
+    const redOverBlue = (c: number[]): number => { let n = 0; for (let i = 0; i < c.length; i += 4) if (c[i] > c[i + 2]) n++; return n; };
+    const ice = breathOf(KIND.IceDemon), fire = breathOf(KIND.FireDemon);
+    expect(ice.temper).toBe(-1);
+    expect(ice.rgba.length).toBeGreaterThan(40 * 4);
+    expect(redOverBlue(ice.rgba)).toBe(0);
+    expect(fire.temper).toBeUndefined();
+    expect(redOverBlue(fire.rgba)).toBe(fire.rgba.length / 4);
+    // the two are the same figure otherwise
+    const { temper: _t, ...rest } = FIGURES[KIND.IceDemon];
+    expect(rest).toEqual(FIGURES[KIND.FireDemon]);
   });
 
   it('fades a monster in from nothing when it reappears from Invisible, and leaves a fading image when it goes', () => {

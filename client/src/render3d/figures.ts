@@ -1172,7 +1172,7 @@ export class Figures3d {
     f.spectre = spectre; f.form = form; f.rig = rig;
     f.mouth = undefined; f.nostril = undefined;
     f.gem = undefined; f.eyes = undefined; f.chest = undefined; f.magic = undefined;
-    f.eyeL = undefined; f.eyeR = undefined; f.blade = undefined; f.temper = undefined;
+    f.eyeL = undefined; f.eyeR = undefined; f.blade = undefined; f.temper = d.temper;
     out.figs.push(f);
     return f;
   }

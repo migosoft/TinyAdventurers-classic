@@ -14,8 +14,10 @@ import type { FxOut } from './types';
 
 /** The strength of a hazard: `min(1, extra / 500)` times the flicker times the look's own: the glow's alpha. */
 export function hazardStrength(extra: number, now: number, id: number, lookAlpha: number): number {
-  return Math.min(1, extra / 500) * (0.7 + 0.3 * Math.sin(now / 0.07 + id)) * lookAlpha;
+  return hazardLife(extra) * (0.7 + 0.3 * Math.sin(now / 0.07 + id)) * lookAlpha;
 }
+/** The life left of a hazard, 0..1: full until its last half second (`extra` ms). The strength without the flicker. */
+export const hazardLife = (extra: number): number => Math.min(1, extra / 500);
 
 /** Half extents of the hazard on the floor (tiles): the radius (`aim` px, else the look's) times the look's squash. Only the fire patch and its frost twin are squashed in 3D (the others' 0.7 would be a foreshortening, which the camera does here). */
 export function hazardRadii(kind: number, aim: number): { rx: number; rz: number } {
@@ -61,28 +63,35 @@ function fire(out: FxOut, frame: FxFrame, id: number, x: number, z: number, rx: 
   motes(T, frame, id, x, z, rx, rz / rx, Math.max(3, Math.round(15 * ctx.detail)), 0.5, look.rise / TILE, look.colors, PX * 1.5);
 }
 
-const RIME: MV3 = [0xbf / 255, 0xe8 / 255, 1], HOAR: MV3 = [0.92, 0.97, 1];
-const CRYSTALS = 7;
+const HOAR: MV3 = [0.92, 0.97, 1];
+const CRYSTALS = 7, FLECKS = 48;
 const cb: MV3 = [0, 0, 0], cd: MV3 = [0, 0, 0];
 
-/** Rime on the lit floor with a hoar rim, a few ice crystals standing in it, slow cold motes. It holds still where the fire flickers: `s` only fades it out. */
-function frost(out: FxOut, frame: FxFrame, id: number, x: number, z: number, rx: number, rz: number, s: number): void {
-  const T = out.tris, L = out.lit, ctx = frame.ctx, look = HAZARD_LOOKS[KIND.FrostPatch];
-  // full while the patch lives (the flicker's low is 0.4), down with the last half second
-  const a = Math.min(1, s / 0.4);
-  // a frozen puddle: a ragged edge (each corner at its own radius), thin rime inside, a hoar band at the rim
-  const N = 24;
+/**
+ * Rime on the floor: a pale sheet that thins out to a soft uneven edge, hoar flecks strewn over it, a few ice crystals standing in it,
+ * slow cold motes. It holds still where the fire flickers: `a` is the life left alone (`hazardLife`). Most of the sheet is in the
+ * blended list, so it stays pale under a warm torch; a thin share is lit, so a cold light shows on it.
+ */
+function frost(out: FxOut, frame: FxFrame, id: number, x: number, z: number, rx: number, rz: number, a: number): void {
+  const T = out.tris, L = out.lit, ctx = frame.ctx, look = HAZARD_LOOKS[KIND.FrostPatch], rime = rgbIn(look.tint, c1);
+  ellipse(L, x, z, 0.02, rx * 0.85, rz * 0.85, HOAR, 0.35 * a, 0, 20);
+  // the sheet: tinted in the middle, palest in a band at 0.6 of the radius, gone at the edge, where each corner lies at its own radius
+  const N = 32;
   for (let i = 0; i < N; i++) {
     const p = (i / N) * Math.PI * 2, q = ((i + 1) / N) * Math.PI * 2;
-    const kp = 0.8 + 0.2 * hash3(id, i, 7), kq = 0.8 + 0.2 * hash3(id, (i + 1) % N, 7);
+    const kp = 0.82 + 0.18 * hash3(id, i, 7), kq = 0.82 + 0.18 * hash3(id, (i + 1) % N, 7);
     const ax = x + Math.cos(p) * rx * kp, az = z + Math.sin(p) * rz * kp, bx = x + Math.cos(q) * rx * kq, bz = z + Math.sin(q) * rz * kq;
-    const ix = x + Math.cos(p) * rx * kp * 0.7, iz = z + Math.sin(p) * rz * kp * 0.7, jx = x + Math.cos(q) * rx * kq * 0.7, jz = z + Math.sin(q) * rz * kq * 0.7;
-    L.tri(x, 0.02, z, ix, 0.02, iz, jx, 0.02, jz, RIME[0], RIME[1], RIME[2], 0.3 * a, 0.3 * a, 0.3 * a);
-    L.tri(ix, 0.02, iz, ax, 0.02, az, bx, 0.02, bz, HOAR[0], HOAR[1], HOAR[2], 0.3 * a, 0.85 * a, 0.85 * a);
-    L.tri(ix, 0.02, iz, bx, 0.02, bz, jx, 0.02, jz, HOAR[0], HOAR[1], HOAR[2], 0.3 * a, 0.85 * a, 0.3 * a);
+    const ix = x + Math.cos(p) * rx * kp * 0.6, iz = z + Math.sin(p) * rz * kp * 0.6, jx = x + Math.cos(q) * rx * kq * 0.6, jz = z + Math.sin(q) * rz * kq * 0.6;
+    T.tri(x, 0.022, z, ix, 0.022, iz, jx, 0.022, jz, rime[0], rime[1], rime[2], 0.4 * a, 0.6 * a, 0.6 * a);
+    T.tri(ix, 0.022, iz, ax, 0.022, az, bx, 0.022, bz, HOAR[0], HOAR[1], HOAR[2], 0.6 * a, 0, 0);
+    T.tri(ix, 0.022, iz, bx, 0.022, bz, jx, 0.022, jz, HOAR[0], HOAR[1], HOAR[2], 0.6 * a, 0, 0.6 * a);
   }
-  // a cold sheen of its own: the rime reads cold under a warm torch too
-  ellipse(T, x, z, 0.022, rx * 0.8, rz * 0.8, RIME, 0.2 * a, 0.08 * a, 16);
+  // hoar flecks, more of them toward the edge and some just past it: they break the outline up
+  const flecks = Math.max(12, Math.round(FLECKS * ctx.detail));
+  for (let i = 0; i < flecks; i++) {
+    const sd = id * 43 + i, p = hash3(sd, 0, 0) * Math.PI * 2, d = 0.35 + 0.7 * Math.sqrt(hash3(sd, 0, 1));
+    dot(T, ctx.ax, x + Math.cos(p) * d * rx, 0.03, z + Math.sin(p) * d * rz, PX * (0.5 + 0.7 * hash3(sd, 0, 2)), 1, 1, 1, (0.5 + 0.4 * hash3(sd, 0, 3)) * a);
+  }
   // the crystals stand where the id puts them, leaning outwards, and sink as the patch goes
   for (let i = 0; i < CRYSTALS; i++) {
     const sd = id * 37 + i, p = (i + hash3(sd, 0, 0)) / CRYSTALS * Math.PI * 2, d = 0.25 + 0.5 * hash3(sd, 0, 1);
@@ -134,7 +143,7 @@ export function drawHazards(out: FxOut, frame: FxFrame): void {
     const x = e.x / TILE, z = e.y / TILE, { rx, rz } = hazardRadii(e.kind, e.aim > 0 ? e.aim : 0);
     if (fp && (x + rx < fp.x0 || x - rx > fp.x1 || z + rz < fp.z0 || z - rz > fp.z1)) continue;
     if (e.kind === KIND.FirePatch) fire(out, frame, e.id, x, z, rx, rz, s);
-    else if (e.kind === KIND.FrostPatch) frost(out, frame, e.id, x, z, rx, rz, s);
+    else if (e.kind === KIND.FrostPatch) frost(out, frame, e.id, x, z, rx, rz, hazardLife(e.extra) * look.alpha);
     else if (e.kind === KIND.HolyGround) holy(out, frame, e.id, x, z, rx, s);
     else roots(out, frame, e.id, x, z, rx, s);
   }

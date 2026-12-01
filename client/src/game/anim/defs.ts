@@ -35,6 +35,8 @@ export type Mount = 'blade' | 'bow' | 'staff';
 export type Dir = 'left' | 'right';
 
 export interface FigureDef {
+  /** Warm (1) or cold (-1): the colours of what the figure breathes and bears (`DrawnFig.temper`). Unset: warm. */
+  temper?: 1 | -1;
   idle: string;
   run: string;
   hit?: string;
@@ -190,8 +192,8 @@ export const FIGURES: Record<number, FigureDef> = {
     scale: 1.2,
   },
 };
-// The ice demon is drawn like the fire demon until it has a look of its own (#442).
-FIGURES[KIND.IceDemon] = FIGURES[KIND.FireDemon];
+// The ice demon's card is the fire demon's (#442); it is cold, so what it breathes is frost.
+FIGURES[KIND.IceDemon] = { ...FIGURES[KIND.FireDemon], temper: -1 };
 
 /** Projectiles: a pack sprite (arrows) or a runtime glow of the given color. `gloom`: the lich's dark purple shimmer (a flickering glow trailing dark smoke and sparks). */
 export const PROJECTILES: Record<number, { frame?: string; scale: number; glow?: number; trail?: number; gloom?: boolean; spin?: boolean; /** A frame shot that is magic: the colour of its trail and sparkles in 3D (#407; none yet). */ magic?: number; /** Overrides the air's guess from size and glow; rarely needed. */ air?: { r?: number; heat?: number } }> = {
