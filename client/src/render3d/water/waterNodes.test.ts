@@ -11,7 +11,7 @@ import { FISH_AWAY, FISH_CAP, FISH_STRIDE } from '../pond/fish';
 import { PUDDLE_LEVEL } from '../stone/shape';
 import { CONST } from '../../generated/defs';
 import { TILE } from '../../sim/map';
-import { CURRENT, DAY, FISH_LOOK, PUDDLE_GATE, RIVER, STIR, WAKE, ceilingMaterial, waterMaterial, type WaterMaterial } from './waterNodes';
+import { CURRENT, DAY, FISH_LOOK, PUDDLE_GATE, RIFFLE, RIVER, STIR, WAKE, ceilingMaterial, waterMaterial, type WaterMaterial } from './waterNodes';
 
 const lighting = () => makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture());
 const water = (): WaterMaterial => waterMaterial(lighting(), makeSight(), new Texture(), { w: 4, h: 3 }, viewTowardUniform());
@@ -257,6 +257,15 @@ describe('the water and ceiling materials', () => {
             expect(with_).toContain(`${CURRENT.streak.freq}`);
           });
         }
+
+        it('only a river with a ford has the riffles, and they build on both backends', () => {
+          for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
+            const ford = fragment(B, river({ ...LOOK, ford: [1, 2] } as unknown as typeof LOOK).material);
+            expect(ford).toContain(`${RIFFLE.along}`);
+            expect(fragment(B, river().material)).not.toContain(`${RIFFLE.along}`);
+            expect(readsInBranches(ford)).toEqual([]);
+          }
+        });
 
         it('the pattern runs at the speed the rules carry a swimmer', () => {
           expect(RIVER.speed).toBe(CONST.CURRENT_SPEED / TILE);

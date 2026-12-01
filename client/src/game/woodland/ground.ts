@@ -21,6 +21,8 @@ export interface Shore {
   shoreAt(x: number, z: number): number; bankAt(x: number, z: number): number; bodyAt(x: number, z: number): number;
   /** The bed's depth (tiles): with it the mud lies where the bed is deep, not wherever the shore is far (#431). */
   depthAt?(x: number, z: number): number;
+  /** How much of a river's ford is here, 0..1 (#361): its bed is pale gravel with many stones. */
+  fordAt?(x: number, z: number): number;
   /** The bridge decks (tile rects): the view map has water under them, but a deck that carries the road keeps the road's paint where the drawn shore is dry. */
   decks?: readonly { x0: number; z0: number; x1: number; z1: number; road: boolean }[];
 }
@@ -53,8 +55,14 @@ const SHELF_PX = 17, SHELF_DEPTH = 0.8, DEPTH_PX = 22; // balancing
 const WET_SPECKS = 0.12;
 /** Stones: the cell (px) that holds one at most, and the share of cells that do: on the land, in the water's sparse and clustered parts, and the factor in the mud. */
 const STONE_CELL = 7, STONES_LAND = 0.04, STONES_FEW = 0.05, STONES_MANY = 0.3, STONES_DEEP = 0.4;
-/** A stone's rows by size (small, middle, large), lit from the top left: L lit, S stone, D dark, a dot nothing. */
-const STONE_SHAPES = [['LS', 'SD'], ['LSS', 'SDD'], ['.LS.', 'LSSD', '.DD.']];
+/** A stone's rows by size (small, middle, large; the ford's boulder), lit from the top left: L lit, S stone, D dark, a dot nothing. */
+const STONE_SHAPES = [['LS', 'SD'], ['LSS', 'SDD'], ['.LS.', 'LSSD', '.DD.'], ['.LLS.', 'LLSSD', 'LSSSD', '.SDD.']];
+/**
+ * A ford's bed (#361), a bed kind of its own: gravel, patches of sand and pale sand with grains of FORD_GRAIN px in it (the share
+ * FORD_GREY light grey, FORD_DARK dark), stones in the share FORD_STONES of the cells, FORD_BIG of them boulders. The gravel starts
+ * where `Shore.fordAt` passes a half, dithered.
+ */
+const FORD_GRAIN = 2, FORD_STONES = 0.5, FORD_BIG = 0.2, FORD_DARK = 0.07, FORD_GREY = 0.2;
 /** One flower per this many px² of grass where the flower field (#473) is full; it fades to none between the drifts. */
 const FLOWER_AREA = 16;
 
@@ -67,6 +75,7 @@ export const THICK_0: Rgb = [28, 58, 50], THICK_1: Rgb = [40, 100, 62];
 // the pack's earth browns (dark to pale), a little warmer than the pack's (less blue in them: the bed read as grey, #431), and stone greys
 const DAMP: Rgb = [78, 58, 48], EARTH: Rgb = [128, 94, 74], SAND: Rgb = [180, 144, 112], PALE: Rgb = [218, 192, 156];
 const STONE: Rgb = [123, 137, 148], STONE_LIT: Rgb = [182, 203, 207], STONE_DARK: Rgb = [73, 73, 73];
+const GRAVEL: Rgb = [188, 186, 176]; // the ford's light grey grain, between the pale sand and the lit stone
 
 const kindOf = (t: number): number => (t === TILE_ID.Road ? ROAD : t === TILE_ID.Thicket ? THICKET : t === TILE_ID.Wall || t === TILE_ID.Void ? NONE : GRASS);
 
@@ -260,9 +269,11 @@ export class GroundPainter {
     // a stone: one per STONE_CELL px cell at most; in clusters (the big noise), and all along a stream
     const cx = Math.floor(x / STONE_CELL), cy = Math.floor(y / STONE_CELL);
     const many = stream > 0.5 || this.nBedBig(cx * STONE_CELL + 40, cy * STONE_CELL + 90) > 0.55;
-    const share = u <= 0 ? STONES_LAND : (many ? STONES_MANY : STONES_FEW) * (t > MUD_FROM ? STONES_DEEP : 1);
+    // a ford: gravel from bank to bank, wherever the water is
+    const ford = u > WATERLINE && shore.fordAt !== undefined && shore.fordAt((x + 0.5) / TILE, (y + 0.5) / TILE) + (dither - 0.5) * 0.5 + (fine - 0.5) * 0.4 > 0.5;
+    const share = ford ? FORD_STONES : u <= 0 ? STONES_LAND : (many ? STONES_MANY : STONES_FEW) * (t > MUD_FROM ? STONES_DEEP : 1);
     if (hash(cx, cy, seed + 31) < share) {
-      const size = hash(cx, cy, seed + 34), rows = STONE_SHAPES[size < 0.55 ? 0 : size < 0.88 ? 1 : 2];
+      const size = hash(cx, cy, seed + 34), rows = STONE_SHAPES[ford && size > 1 - FORD_BIG ? 3 : size < 0.55 ? 0 : size < 0.88 ? 1 : 2];
       const sx = x - cx * STONE_CELL - 1 - Math.floor(hash(cx, cy, seed + 32) * (STONE_CELL - rows[0].length)), sy = y - cy * STONE_CELL - 1 - Math.floor(hash(cx, cy, seed + 33) * (STONE_CELL - rows.length));
       const c = rows[sy]?.[sx];
       if (c === 'L') return STONE_LIT;
@@ -277,6 +288,10 @@ export class GroundPainter {
       return fine < 0.34 ? EARTH : fine > 0.74 ? PALE : SAND;
     }
     if (u <= WATERLINE) return dither < WET_SPECKS ? DAMP : EARTH;
+    if (ford) {
+      const g = hash(Math.floor(x / FORD_GRAIN), Math.floor(y / FORD_GRAIN), seed + 41);
+      return g < FORD_DARK ? EARTH : g < FORD_DARK + FORD_GREY ? GRAVEL : fine < 0.45 ? SAND : PALE;
+    }
     if (t < SILT_FROM) return fine > 0.64 ? PALE : dither < 0.05 ? EARTH : SAND;
     if (t < MUD_FROM) return fine > 0.72 ? SAND : EARTH;
     return fine > 0.6 ? EARTH : DAMP;

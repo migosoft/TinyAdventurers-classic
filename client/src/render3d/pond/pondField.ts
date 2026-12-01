@@ -57,6 +57,8 @@ export interface PondField {
   own?: PondField | null;
   /** The river this field (or one of the fields it joins) is of: its running water's look, its life and its fish read it. */
   river?: RiverInfo;
+  /** How much of a river's ford is here, 0..1 by the rows (1 from about `FORD.edge` tiles inside its first and last row; water or land alike). Absent: no ford. */
+  fordAt?(x: number, z: number): number;
 }
 
 /** The field the pond's fish and life are built for: a plain field is its own pond's; a joined one names it (none: undefined). */
@@ -403,10 +405,28 @@ export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): Po
 
 /** The river's field over the view map. */
 export function riverField(river: RiverInfo, view: TileMap): PondField {
-  return { ...bodyField({
+  const f = bodyField({
     inside: riverInsideAt(river), streams: [], decks: [river.bridge], seed: river.seed, box: riverBox(river), flow: riverDirection(river),
-  }, view), river };
+  }, view);
+  const ford = river.ford;
+  if (!ford) return { ...f, river };
+  // The ford: a bank of gravel across the river. Its bed is raised to FORD.bed (uneven), from the ford's first and last row inward.
+  /** Tiles inside the ford's rows (negative: outside them); its two edges stray, each its own way. */
+  const inFord = (x: number, z: number): number => {
+    const lip = (salt: number): number => (noise2(river.seed ^ salt, x / FORD.lipWave, 0.5) - 0.5) * 2 * FORD.lip;
+    return Math.min(z - ford[0] + lip(0x3a1), ford[0] + ford[1] - z + lip(0x7c5));
+  };
+  const fordAt = (x: number, z: number): number => smooth(inFord(x, z) / FORD.edge);
+  const depthAt = (x: number, z: number): number => {
+    // the bed climbs to the gravel from FORD.edge tiles before the ford's rows: a long slope out of the channel, not a step
+    const d = f.depthAt(x, z), w = smooth((inFord(x, z) + FORD.edge) / (2 * FORD.edge));
+    return w > 0 ? d + (Math.min(d, FORD.bed * (FORD.even + (1 - FORD.even) * noise2(river.seed ^ 0x6f1, x / FORD.wave, z / FORD.wave))) - d) * w : d;
+  };
+  return { ...f, river, fordAt, depthAt };
 }
+
+/** A ford's bed (#361): at most `bed` deep (a wader stands ankle-deep, the gravel shows through), `even` of it everywhere and the rest in humps of `wave` tiles; it is reached `edge` tiles inside the ford's rows (the bed starts to climb as far outside them), whose two edges stray up to `lip` tiles over lengths of `lipWave`. // balancing */
+export const FORD = { bed: 0.3, edge: 0.9, wave: 1.9, even: 0.55, lip: 0.35, lipWave: 2.3 } as const;
 
 const within = (b: PondField['box'], x: number, z: number): boolean => x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1;
 
@@ -440,6 +460,7 @@ export function joinFields(fields: PondField[], own?: PondField | null): PondFie
     deckAt: (x, z) => { for (let i = 0; i < n; i++) { const d = fields[i].deckAt(x, z); if (d !== null) return d; } return null; },
     mouths: fields.flatMap((f) => f.mouths), decks: fields.flatMap((f) => f.decks), seed: fields[0].seed, own, box,
     river: fields.find((f) => f.river)?.river,
+    ...(fields.some((f) => f.fordAt) ? { fordAt: (x: number, z: number) => { let m = 0; for (let i = 0; i < n; i++) { const f = fields[i]; if (f.fordAt && within(f.box, x, z)) m = Math.max(m, f.fordAt(x, z)); } return m; } } : {}),
   };
 }
 

@@ -11,7 +11,7 @@ import { waterCell } from '../water/waterMesh';
 import type { RiverInfo } from '../../generated/RiverInfo';
 import type { WoodlandInfo } from '../../generated/WoodlandInfo';
 import { currentAt } from '../../sim/water';
-import { DECK_Y, DEEP_MIN, HUMP, SHELF_BED, joinFields, pondField, pondOf, pondViewMap, riverField, setPondField, waterViewMap } from './pondField';
+import { DECK_Y, DEEP_MIN, FORD, HUMP, SHELF_BED, joinFields, pondField, pondOf, pondViewMap, riverField, setPondField, waterViewMap } from './pondField';
 import type { PondField } from './pondField';
 import { riverInsideAt } from './riverShape';
 import { inside } from './pondShape';
@@ -389,6 +389,22 @@ describe('the river\'s water field (#361)', () => {
       }
     }
     expect(riverLevel(5).river.ford).not.toBeNull();
+  });
+
+  it('the ford is a raised bank of gravel: fordAt is 1 in its middle rows and 0 well outside, its bed at most FORD.bed deep, and a river without a ford has none', () => {
+    const { rules, wl, view, river, f } = riverLevel(5), [f0, len] = river.ford!, mid = f0 + len / 2;
+    expect(riverLevel(4).f.fordAt).toBeUndefined();
+    for (let x = f.box.x0; x <= f.box.x1; x++) {
+      expect(f.fordAt!(x + 0.5, mid)).toBe(1);
+      for (const z of [f0 - 1.5, f0 + len + 1.5]) expect(f.fordAt!(x + 0.5, z)).toBe(0);
+      const d = f.depthAt(x + 0.5, mid);
+      if (view.get(x, Math.floor(mid)) === TILE_ID.ShallowWater && f.shoreAt(x + 0.5, mid) > 1) { expect(d).toBeLessThanOrEqual(FORD.bed + 1e-9); expect(d).toBeGreaterThan(0.1); }
+    }
+    // the joined field answers for the ford inside the river's grids only
+    const own = pondField(rules, wl.pond!, view), all = joinFields([own, f], own);
+    expect(all.fordAt!((f.box.x0 + f.box.x1) / 2, mid)).toBe(1);
+    expect(all.fordAt!(f.box.x1 + 5, mid)).toBe(0);
+    expect(joinFields([own], own).fordAt).toBeUndefined();
   });
 
   it('the current is the rules\' tangent at full strength over the channel, fades across the shallows, is 0 in the ford and runs on under the deck', () => {
