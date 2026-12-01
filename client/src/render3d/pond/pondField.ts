@@ -74,6 +74,7 @@ const MARGIN = 3; // tiles of land the grids keep around the water
 const BODY_SOFT = 0.5, BODY_WIDE = 1.5; // tiles of the shape's `inside` over which the body's mask (and `bodyAt`) goes from 0.5 on the shore to 1 and to 0
 const BROOK_MIN = 0.3, BROOK_MAX = 0.5, BROOK_WAVE = 2.5; // tiles: a brook's half-width swells between these, over about this length
 const MOUTH_HALF = 0.7, MOUTH_LEN = 2; // tiles: the half-width at a brook's pond end, reached over this length
+const RIVER_REACH = 1.6; // tiles a brook's drawn channel runs on into the river past its last point // balancing
 const STREAM_SOFT = 0.4; // tiles: the brook's mask goes from 0.5 on its edge to 1 (and 0) over this distance
 const EDGE_ROUGH = 0.09, EDGE_WAVE = 0.9; // tiles: how far a brook's edge strays, and the size of its bumps
 const CURVE_STEPS = 8; // straight pieces per span of the curve through a stream's points
@@ -204,6 +205,13 @@ export function bodyField(body: WaterBody, view: TileMap): PondField {
     const widthSeed = (body.seed + 7919 * (si + 1)) >>> 0;
     const curve = streamCurve(s.points.map(([qx, qz]) => [qx / 16, qz / 16] as [number, number]));
     if (curve.length < 2) continue;
+    // A brook that ends in the river (#361) runs on RIVER_REACH tiles into it, opening as at a pond: its last point is the middle of
+    // the river's outermost water tile, where the river's own drawn shore may lie a little further in, and bank would part the two.
+    const into = s.river ? RIVER_REACH : 0;
+    if (into > 0) {
+      const [ax, az] = curve[curve.length - 2], [bx, bz] = curve[curve.length - 1], l = Math.hypot(bx - ax, bz - az) || 1;
+      curve.push([bx + ((bx - ax) / l) * into, bz + ((bz - az) / l) * into]);
+    }
     const len = [0];
     for (let k = 1; k < curve.length; k++) len.push(len[k - 1] + Math.hypot(curve[k][0] - curve[k - 1][0], curve[k][1] - curve[k - 1][1]));
     const total = len[len.length - 1];
@@ -218,7 +226,8 @@ export function bodyField(body: WaterBody, view: TileMap): PondField {
         // the half-width: its own swell along the length, opening toward the stream's pond end (an inflow's last point, an outflow's first)
         const along = len[k - 1] + (len[k] - len[k - 1]) * t, toPond = s.inflow ? total - along : along;
         const own = BROOK_MIN + (BROOK_MAX - BROOK_MIN) * noise2(widthSeed, along / BROOK_WAVE, 0.5);
-        const half = own + (MOUTH_HALF - own) * smooth(1 - toPond / MOUTH_LEN);
+        const open = into > 0 ? Math.max(smooth(1 - toPond / MOUTH_LEN), smooth(1 - (total - along - into) / MOUTH_LEN)) : smooth(1 - toPond / MOUTH_LEN);
+        const half = own + (MOUTH_HALF - own) * open;
         const m = Math.min(1, Math.max(0, 0.5 + (half - d) / (2 * STREAM_SOFT)));
         if (m > channel[j * W + i]) channel[j * W + i] = m;
       }

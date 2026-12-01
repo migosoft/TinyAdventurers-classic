@@ -467,6 +467,18 @@ describe('the river\'s water field (#361)', () => {
     expect(pondField(riverLevel(5).rules, riverLevel(5).wl.pond!, riverLevel(5).view).mouths).toHaveLength(1); // an inflow only
   });
 
+  it('the brook runs on into the river: no bank and no sill part them at its last point', () => {
+    const { view, wl, river } = riverLevel(6), own = pondField(riverLevel(6).rules, wl.pond!, view), all = joinFields([own, riverField(river, view)], own);
+    const m = own.mouths.find((o) => Math.abs(o.x - river.line[Math.floor(o.z)]) < river.half[Math.floor(o.z)] + 2)!;
+    // from a tile up the brook to two tiles into the river, on its line: drawn water with a bed well under the surface
+    for (let k = -1; k <= 2; k += 0.125) {
+      const x = m.x + m.dx * k, z = m.z + m.dz * k;
+      expect(all.wetAt(x, z), `at ${k}`).toBeGreaterThan(0.5);
+      expect(all.bankAt(x, z)).toBe(0);
+      expect(all.depthAt(x, z), `at ${k}`).toBeGreaterThan(0.2);
+    }
+  });
+
   it('joined fields answer as the fields do; one field joins to itself', () => {
     const { rules, view, wl, river } = riverLevel(6), own = pondField(rules, wl.pond!, view), rf = riverField(river, view);
     expect(joinFields([own])).toBe(own);
