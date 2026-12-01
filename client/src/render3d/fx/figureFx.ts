@@ -150,12 +150,12 @@ function telegraph(out: FxOut, frame: FxFrame, f: DrawnFig): void {
 }
 
 // ---- the dragon's breath ----
-const FIRE = [0xff7020, 0xffd040];
-/** Fire pours from the mouth into the damage cone and falls to the floor; in the wind-up smoke seeps from the nostrils and embers glow at the mouth. */
+const FIRE = [0xff7020, 0xffd040], FROST = [0x9ae0ff, 0xffffff];
+/** Fire pours from the mouth into the damage cone and falls to the floor; in the wind-up smoke seeps from the nostrils and embers glow at the mouth. A cold figure (`temper`) breathes frost, and its wind-up bears mist that sinks, and no embers. */
 function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
   const d = f.def;
   if (!d.mouth) return;
-  const ctx = frame.ctx, T = out.tris, windup = d.windups?.[ANIM.Breath] ?? 0, m = f.mouth;
+  const ctx = frame.ctx, T = out.tris, windup = d.windups?.[ANIM.Breath] ?? 0, m = f.mouth, cold = f.temper === -1, cols = cold ? FROST : FIRE;
   if (f.anim === ANIM.Breath && f.animT >= windup) {
     if (!m) return;
     const t0 = f.animT - windup, n = Math.max(4, Math.round(40 * ctx.detail));
@@ -167,21 +167,23 @@ function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
       const spread = (hash3(sd, cyc, 3) * 2 - 1) * 0.38, reach = (40 + hash3(sd, cyc, 4) * 75) / TILE;
       const gx = f.x + Math.cos(f.aim + spread) * reach, gz = f.z + Math.sin(f.aim + spread) * reach;
       const y = m[1] + (0.05 - m[1]) * ph * ph;
-      rgbIn(FIRE[hash3(sd, cyc, 5) < 0.5 ? 0 : 1], c0);
+      rgbIn(cols[hash3(sd, cyc, 5) < 0.5 ? 0 : 1], c0);
       dot(T, ctx.ax, m[0] + (gx - m[0]) * ph, y, m[2] + (gz - m[2]) * ph, PX * (1.5 + hash3(sd, cyc, 6) * 2), c0[0], c0[1], c0[2], 1 - ph * ph * ph);
     }
     return;
   }
   if (!isWindup(f.anim) && f.anim !== ANIM.Breath) return;
   const nos = f.nostril, k = Math.max(3, Math.round(8 * ctx.detail));
-  rgbIn(0x706060, c1);
+  rgbIn(cold ? 0xd8f0ff : 0x706060, c1);
+  // smoke rises 18 px/s; mist is heavy: it spreads twice as wide and sinks
+  const rise = cold ? -10 : 18, wide = cold ? 20 : 10;
   if (nos) {
     for (let i = 0; i < k; i++) {
       const t = f.animT / 0.9 + i / k, cyc = Math.floor(t), ph = t - cyc, sd = f.id * 53 + i;
-      dot(out.lit, ctx.ax, nos[0] + (hash3(sd, cyc, 0) - 0.5) * 10 / TILE * ph, nos[1] + 18 / TILE * 0.9 * ph, nos[2] + (hash3(sd, cyc, 1) - 0.5) * 10 / TILE * ph, PX * 3, c1[0], c1[1], c1[2], 0.55 * (1 - ph));
+      dot(out.lit, ctx.ax, nos[0] + (hash3(sd, cyc, 0) - 0.5) * wide / TILE * ph, nos[1] + rise / TILE * 0.9 * ph, nos[2] + (hash3(sd, cyc, 1) - 0.5) * wide / TILE * ph, PX * 3, c1[0], c1[1], c1[2], 0.55 * (1 - ph));
     }
   }
-  if (m) {
+  if (m && !cold) {
     rgbIn(0xff8030, c0);
     const e = Math.max(3, Math.round(9 * ctx.detail));
     for (let i = 0; i < e; i++) {

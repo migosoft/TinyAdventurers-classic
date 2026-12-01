@@ -4,7 +4,8 @@ import { KIND, MOVE_MODE } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
 import { newFxBuf } from '../models/fx';
 import { Effects3d, clearFxRegistry, type FxFrame } from './effects3d';
-import { registerShots, shotTris } from './shots';
+import { PROJECTILES } from '../../game/anim/defs';
+import { registerShots, shotLook, shotTris } from './shots';
 import { FxTris } from './tris';
 import type { FxCtx, FxOut } from './types';
 
@@ -45,6 +46,25 @@ describe('shots', () => {
     let best = 1e9;
     for (let i = 0; i < p.length; i += 3) best = Math.min(best, Math.hypot(p[i] - tx, p[i + 1] - 0.5, p[i + 2] - tz));
     expect(best).toBeLessThan(1e-4);
+  });
+
+  it('the frost orb and the frost ball are cold shots, the ball 1.6 times the orb', () => {
+    expect(shotLook(KIND.FrostOrb)).toBe('cold');
+    expect(shotLook(KIND.FrostBall)).toBe('cold');
+    expect(shotLook(KIND.FireOrb)).toBe('fire');
+    expect(PROJECTILES[KIND.FrostOrb].glow).toBe(PROJECTILES[KIND.FrostBolt].glow);
+    expect(PROJECTILES[KIND.FrostBall].glow).toBe(PROJECTILES[KIND.FrostBolt].glow);
+    // the crystal's tip is the farthest point ahead of the shot
+    const tip = (kind: number): number => {
+      const out = newOut();
+      shotTris(out, ctx, kind, 5, 0.5, 6, 0, 1, 3);
+      const p = dump(out.tris);
+      let far = 0;
+      for (let i = 0; i < p.length; i += 3) far = Math.max(far, p[i] - 5);
+      return far;
+    };
+    expect(tip(KIND.FrostOrb)).toBeCloseTo(tip(KIND.FrostBolt), 6);
+    expect(tip(KIND.FrostBall)).toBeCloseTo(1.6 * tip(KIND.FrostOrb), 6);
   });
 
   it('other glowing shots and gloom shots draw; frame shots do not', () => {

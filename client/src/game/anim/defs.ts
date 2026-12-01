@@ -201,9 +201,8 @@ export const PROJECTILES: Record<number, { frame?: string; scale: number; glow?:
   [KIND.Arrow]: { frame: 'weapon_arrow', scale: 0.6 },
   [KIND.ShadowBolt]: { glow: 0x40e060, scale: 1, trail: 0x205a20 },
   [KIND.FrostBolt]: { glow: 0x9ae0ff, scale: 1, trail: 0xe0f8ff },
-  // The ice demon's orb and ball look like the Frost Bolt until they have their own (#442).
   [KIND.FrostOrb]: { glow: 0x9ae0ff, scale: 1, trail: 0xe0f8ff },
-  [KIND.FrostBall]: { glow: 0x9ae0ff, scale: 1, trail: 0xe0f8ff },
+  [KIND.FrostBall]: { glow: 0x9ae0ff, scale: 1.6, trail: 0xe0f8ff },
   [KIND.GloomBolt]: { glow: 0x9a50f0, scale: 1.1, trail: 0x5a1a8a, gloom: true },
   [KIND.FireOrb]: { glow: 0xff8030, scale: 0.9, trail: 0xff8030 },
   [KIND.FireBolt]: { glow: 0xff7020, scale: 0.7, trail: 0xffb040 },

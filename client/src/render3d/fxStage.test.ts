@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { KIND } from '../generated/defs';
 import { r3dPage } from '../r3dFlag';
 import { CASTER_ID, FX_GROUPS, FX_ROWS, SLOTS, TARGET_ID, eventsBetween, parseFx, placeEnt, placeEvent, slotEnts, slotOrigin } from './fxStage';
 
@@ -24,6 +25,19 @@ describe('the ?r3d=fx page', () => {
         }
       }
     }
+  });
+
+  it('has the ice demon\'s rows, and every group fits the slots', () => {
+    const names = (g: string): string[] => FX_ROWS.filter((r) => r.group === g).map((r) => r.name);
+    for (const n of ['demon scimitar', 'ice demon frost breath', 'ice demon ring of frost']) expect(names('bosses')).toContain(n);
+    expect(names('hazards')).toContain('frost patch');
+    const shot = FX_ROWS.find((r) => r.name === 'frost orb and frost ball')!;
+    expect(shot.at(0.5).ents.map((e) => e.kind).sort()).toEqual([KIND.FrostOrb, KIND.FrostBall].sort());
+    // the ring sends the frost burst and its orbs fly apart
+    const ring = FX_ROWS.find((r) => r.name === 'ice demon ring of frost')!;
+    expect(ring.at(0).events.some((e) => e.ev.t === 'Boom' && e.ev.k === 10)).toBe(true);
+    expect(ring.at(1).ents.filter((e) => e.kind === KIND.FrostOrb)).toHaveLength(16);
+    for (const g of FX_GROUPS) expect(names(g).length, g).toBeLessThanOrEqual(SLOTS);
   });
 
   it('puts the caster, the targets and the torches in a slot, and a scene\'s entity of the same id replaces the default', () => {

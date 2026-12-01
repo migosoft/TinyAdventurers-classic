@@ -111,6 +111,33 @@ describe('figure effects', () => {
     expect(none.tris.n).toBe(0);
   });
 
+  it('a cold figure breathes frost: no dot is redder than it is blue, in the wind-up neither, and a warm one keeps the fire', () => {
+    const d = FIGURES[KIND.Dragon], wind = d.windups![ANIM.Breath] ?? 0;
+    const mouth: [number, number, number] = [6, 1.2, 5];
+    const rgbaOf = (T: FxTris): number[] => { const b = { position: [] as number[], rgba: [] as number[], n: 0 }; T.flush(b, cam, false); return b.rgba; };
+    const redOverBlue = (c: number[]): number => { let n = 0; for (let i = 0; i < c.length; i += 4) if (c[i] > c[i + 2]) n++; return n; };
+    const draw = (temper: 1 | -1 | undefined, anim: number, animT: number): FxOut => {
+      const out = newOut();
+      new Effects3d(map).frame(frameOf(3.6, [fig(4, KIND.Dragon, { anim, animT, mouth, nostril: [6, 1.4, 5], temper })]), out);
+      return out;
+    };
+    const cold = draw(-1, ANIM.Breath, wind + 0.6);
+    expect(cold.tris.n).toBeGreaterThan(40);
+    expect(redOverBlue(rgbaOf(cold.tris))).toBe(0);
+    for (const temper of [1, undefined] as const) {
+      const warm = draw(temper, ANIM.Breath, wind + 0.6);
+      expect(warm.tris.n).toBe(cold.tris.n);
+      expect(redOverBlue(rgbaOf(warm.tris))).toBe(rgbaOf(warm.tris).length / 4);
+    }
+    // the wind-up: mist at the nostrils (lit, like the smoke), and no embers at the mouth
+    const mist = draw(-1, ANIM.Breath, wind / 2), smoke = draw(1, ANIM.Breath, wind / 2);
+    expect(mist.lit.n).toBe(smoke.lit.n);
+    expect(mist.lit.n).toBeGreaterThan(0);
+    expect(redOverBlue(rgbaOf(mist.lit))).toBe(0);
+    expect(smoke.tris.n).toBeGreaterThan(0);
+    expect(mist.tris.n).toBe(0);
+  });
+
   it('gaze needs a target', () => {
     const fx = new Effects3d(map);
     const lich = fig(5, KIND.Lich, { anim: ANIM.Gaze });

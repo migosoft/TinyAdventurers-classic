@@ -1,6 +1,7 @@
 import { newSmokeBuf } from './smoke';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ANIM, KIND, MOVE_MODE } from '../../generated/defs';
+import { isHazardKind } from '../../game/anim/defs';
 import { HAZARD_LOOKS } from '../../game/fxLooks';
 import type { EntState } from '../../game/world';
 import { TileMap } from '../../sim/map';
@@ -36,7 +37,7 @@ describe('hazards', () => {
   });
 
   it('draws each kind, and nothing outside the footprint or for a hidden one', () => {
-    for (const k of [KIND.FirePatch, KIND.HolyGround, KIND.Roots]) {
+    for (const k of [KIND.FirePatch, KIND.FrostPatch, KIND.HolyGround, KIND.Roots]) {
       const fx = new Effects3d(map), out = newOut();
       fx.frame(frameOf(1, [ent(1, k)]), out);
       expect(out.tris.n + out.lit.n).toBeGreaterThan(0);
@@ -47,6 +48,34 @@ describe('hazards', () => {
       fx.frame(frameOf(1, [ent(1, k)], { hidden: [1] }), hid);
       expect(hid.tris.n + hid.lit.n).toBe(0);
     }
+  });
+
+  it('every hazard kind has a look', () => {
+    const kinds = Object.values(KIND).filter(isHazardKind);
+    expect(kinds.length).toBe(4);
+    for (const k of kinds) expect(HAZARD_LOOKS[k], `kind ${k}`).toBeTruthy();
+  });
+
+  it('a frost patch draws rime on the lit floor and crystals above it, at the fire patch\'s size, and nothing after its life', () => {
+    expect(hazardRadii(KIND.FrostPatch, 20)).toEqual(hazardRadii(KIND.FirePatch, 20));
+    const fx = new Effects3d(map);
+    for (const now of [0.3, 1, 7.7]) {
+      const out = newOut();
+      fx.frame(frameOf(now, [ent(1, KIND.FrostPatch, { aim: 20 })]), out);
+      expect(out.lit.n).toBeGreaterThan(0);
+      expect(out.tris.n).toBeGreaterThan(0);
+      for (const T of [out.lit, out.tris]) {
+        const buf = { position: [] as number[], rgba: [] as number[], n: 0 };
+        T.flush(buf, cam, false);
+        for (const v of buf.position) expect(Number.isFinite(v)).toBe(true);
+        for (const v of buf.rgba) expect(Number.isFinite(v)).toBe(true);
+        // cold: no vertex is redder than it is blue
+        for (let i = 0; i < buf.rgba.length; i += 4) expect(buf.rgba[i]).toBeLessThanOrEqual(buf.rgba[i + 2]);
+      }
+    }
+    const spent = newOut();
+    fx.frame(frameOf(1, [ent(1, KIND.FrostPatch, { aim: 20, extra: 0 })]), spent);
+    expect(spent.tris.n + spent.lit.n).toBe(0);
   });
 
   it('a spent patch draws nothing', () => {

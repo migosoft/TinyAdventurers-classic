@@ -1,4 +1,4 @@
-// Ground hazards in 3D (#308, design §6): burning ground (FirePatch), consecrated ground (HolyGround) and entangling roots (Roots).
+// Ground hazards in 3D (#308, design §6): burning ground (FirePatch), frozen ground (FrostPatch, #442), consecrated ground (HolyGround) and entangling roots (Roots).
 // A hazard is a glow of the hazard's radius (the `aim` field, px; the look's when 0) whose strength
 // follows the remaining life (`extra`, ms, full from 500) with a flicker, and rising sparks. Each picture is a pure function of the
 // clock and the entity's id. The light is the server's (no client light).
@@ -8,7 +8,7 @@ import { KIND } from '../../generated/defs';
 import { TILE } from '../../sim/map';
 import { registerFrameFx, type FxFrame } from './effects3d';
 import { hash3 } from './rand';
-import { BALL1, dot, fireBall, groundRing, PX, streak, type MV3, type V3 } from './shapes';
+import { BALL1, crystal, dot, fireBall, groundRing, PX, streak, type MV3, type V3 } from './shapes';
 import type { FxTris } from './tris';
 import type { FxOut } from './types';
 
@@ -17,10 +17,10 @@ export function hazardStrength(extra: number, now: number, id: number, lookAlpha
   return Math.min(1, extra / 500) * (0.7 + 0.3 * Math.sin(now / 0.07 + id)) * lookAlpha;
 }
 
-/** Half extents of the hazard on the floor (tiles): the radius (`aim` px, else the look's) times the look's squash. Only the fire patch is squashed in 3D (the others' 0.7 would be a foreshortening, which the camera does here). */
+/** Half extents of the hazard on the floor (tiles): the radius (`aim` px, else the look's) times the look's squash. Only the fire patch and its frost twin are squashed in 3D (the others' 0.7 would be a foreshortening, which the camera does here). */
 export function hazardRadii(kind: number, aim: number): { rx: number; rz: number } {
   const look = HAZARD_LOOKS[kind], r = (aim > 0 ? aim : look.r) / TILE;
-  return kind === KIND.FirePatch ? { rx: r * look.sx, rz: r * look.sy } : { rx: r, rz: r };
+  return kind === KIND.FirePatch || kind === KIND.FrostPatch ? { rx: r * look.sx, rz: r * look.sy } : { rx: r, rz: r };
 }
 
 const rgbIn = (c: number, out: MV3): MV3 => { out[0] = ((c >> 16) & 255) / 255; out[1] = ((c >> 8) & 255) / 255; out[2] = (c & 255) / 255; return out; };
@@ -59,6 +59,39 @@ function fire(out: FxOut, frame: FxFrame, id: number, x: number, z: number, rx: 
     fireBall(T, BALL1, x + Math.cos(a) * d * rx, 0.08 * k, z + Math.sin(a) * d * rz, 0.08 * k, now * 1.3 + i, sd, 0.7, (1 - s) * 0.5, true);
   }
   motes(T, frame, id, x, z, rx, rz / rx, Math.max(3, Math.round(15 * ctx.detail)), 0.5, look.rise / TILE, look.colors, PX * 1.5);
+}
+
+const RIME: MV3 = [0xbf / 255, 0xe8 / 255, 1], HOAR: MV3 = [0.92, 0.97, 1];
+const CRYSTALS = 7;
+const cb: MV3 = [0, 0, 0], cd: MV3 = [0, 0, 0];
+
+/** Rime on the lit floor with a hoar rim, a few ice crystals standing in it, slow cold motes. It holds still where the fire flickers: `s` only fades it out. */
+function frost(out: FxOut, frame: FxFrame, id: number, x: number, z: number, rx: number, rz: number, s: number): void {
+  const T = out.tris, L = out.lit, ctx = frame.ctx, look = HAZARD_LOOKS[KIND.FrostPatch];
+  // full while the patch lives (the flicker's low is 0.4), down with the last half second
+  const a = Math.min(1, s / 0.4);
+  // a frozen puddle: a ragged edge (each corner at its own radius), thin rime inside, a hoar band at the rim
+  const N = 24;
+  for (let i = 0; i < N; i++) {
+    const p = (i / N) * Math.PI * 2, q = ((i + 1) / N) * Math.PI * 2;
+    const kp = 0.8 + 0.2 * hash3(id, i, 7), kq = 0.8 + 0.2 * hash3(id, (i + 1) % N, 7);
+    const ax = x + Math.cos(p) * rx * kp, az = z + Math.sin(p) * rz * kp, bx = x + Math.cos(q) * rx * kq, bz = z + Math.sin(q) * rz * kq;
+    const ix = x + Math.cos(p) * rx * kp * 0.7, iz = z + Math.sin(p) * rz * kp * 0.7, jx = x + Math.cos(q) * rx * kq * 0.7, jz = z + Math.sin(q) * rz * kq * 0.7;
+    L.tri(x, 0.02, z, ix, 0.02, iz, jx, 0.02, jz, RIME[0], RIME[1], RIME[2], 0.3 * a, 0.3 * a, 0.3 * a);
+    L.tri(ix, 0.02, iz, ax, 0.02, az, bx, 0.02, bz, HOAR[0], HOAR[1], HOAR[2], 0.3 * a, 0.85 * a, 0.85 * a);
+    L.tri(ix, 0.02, iz, bx, 0.02, bz, jx, 0.02, jz, HOAR[0], HOAR[1], HOAR[2], 0.3 * a, 0.85 * a, 0.3 * a);
+  }
+  // a cold sheen of its own: the rime reads cold under a warm torch too
+  ellipse(T, x, z, 0.022, rx * 0.8, rz * 0.8, RIME, 0.2 * a, 0.08 * a, 16);
+  // the crystals stand where the id puts them, leaning outwards, and sink as the patch goes
+  for (let i = 0; i < CRYSTALS; i++) {
+    const sd = id * 37 + i, p = (i + hash3(sd, 0, 0)) / CRYSTALS * Math.PI * 2, d = 0.25 + 0.5 * hash3(sd, 0, 1);
+    const lean = 0.15 + 0.3 * hash3(sd, 0, 2), ll = Math.hypot(lean, 1);
+    cb[0] = x + Math.cos(p) * d * rx; cb[1] = 0; cb[2] = z + Math.sin(p) * d * rz;
+    cd[0] = Math.cos(p) * lean / ll; cd[1] = 1 / ll; cd[2] = Math.sin(p) * lean / ll;
+    crystal(T, cb, cd, (0.3 + 0.35 * hash3(sd, 0, 3)) * a, 0.07 + 0.04 * hash3(sd, 0, 4), 0.9 * a);
+  }
+  motes(T, frame, id, x, z, rx, rz / rx, Math.max(2, Math.round(8 * ctx.detail)), 1.8, look.rise / TILE, look.colors, PX);
 }
 
 function holy(out: FxOut, frame: FxFrame, id: number, x: number, z: number, r: number, s: number): void {
@@ -101,6 +134,7 @@ export function drawHazards(out: FxOut, frame: FxFrame): void {
     const x = e.x / TILE, z = e.y / TILE, { rx, rz } = hazardRadii(e.kind, e.aim > 0 ? e.aim : 0);
     if (fp && (x + rx < fp.x0 || x - rx > fp.x1 || z + rz < fp.z0 || z - rz > fp.z1)) continue;
     if (e.kind === KIND.FirePatch) fire(out, frame, e.id, x, z, rx, rz, s);
+    else if (e.kind === KIND.FrostPatch) frost(out, frame, e.id, x, z, rx, rz, s);
     else if (e.kind === KIND.HolyGround) holy(out, frame, e.id, x, z, rx, s);
     else roots(out, frame, e.id, x, z, rx, s);
   }

@@ -23,7 +23,7 @@ export function shotLook(kind: number): ShotLook | null {
   const pd = PROJECTILES[kind];
   if (!pd || pd.frame || pd.glow === undefined) return null;
   if (kind === KIND.Fireball || kind === KIND.FireBolt || kind === KIND.FireOrb || kind === KIND.DragonFireball) return 'fire';
-  if (kind === KIND.FrostBolt) return 'cold';
+  if (kind === KIND.FrostBolt || kind === KIND.FrostOrb || kind === KIND.FrostBall) return 'cold';
   return 'glow';
 }
 
@@ -51,16 +51,17 @@ export function shotTris(out: FxOut, ctx: FxCtx, kind: number, x: number, y: num
     const c = RUNE_PALETTES[RUNE_LOOK.Fire].runes[0];
     pushGlow(out.glows, x, y, z, 0.55, [c[0] * 0.55, c[1] * 0.55, c[2] * 0.55], ctx.cam);
   } else if (look === 'cold') {
-    const base: V3 = [x - dx * 0.3, y, z - dz * 0.3];
-    crystal(T, base, [dx, 0, dz], 0.55, 0.075, 0.95);
+    const size = kind === KIND.FrostBall ? 1.6 : 1;
+    const base: V3 = [x - dx * 0.3 * size, y, z - dz * 0.3 * size];
+    crystal(T, base, [dx, 0, dz], 0.55 * size, 0.075 * size, 0.95);
     for (let i = 0; i < TRAIL_COLD; i++) {
-      const back = (i / TRAIL_COLD) * 0.3 + hash3(sd, i, 90) * 0.03;
-      const jx = (hash3(sd, i, 91 + step) - 0.5) * 0.2, jy = (hash3(sd, i, 92 + step) - 0.5) * 0.2 - back * 0.4, jz = (hash3(sd, i, 93 + step) - 0.5) * 0.2;
+      const back = ((i / TRAIL_COLD) * 0.3 + hash3(sd, i, 90) * 0.03) * size;
+      const jx = (hash3(sd, i, 91 + step) - 0.5) * 0.2 * size, jy = (hash3(sd, i, 92 + step) - 0.5) * 0.2 * size - back * 0.4, jz = (hash3(sd, i, 93 + step) - 0.5) * 0.2 * size;
       const w = i % 3 === 0;
-      dot(T, ax, x - dx * back + jx, y + jy, z - dz * back + jz, PX, w ? 1 : 0.7, w ? 1 : 0.88, 1, 1 - back / 0.33);
+      dot(T, ax, x - dx * back + jx, y + jy, z - dz * back + jz, PX, w ? 1 : 0.7, w ? 1 : 0.88, 1, 1 - back / size / 0.33);
     }
     const c = RUNE_PALETTES[RUNE_LOOK.Cold].runes[0];
-    pushGlow(out.glows, x, y, z, 0.55, [c[0] * 0.55, c[1] * 0.55, c[2] * 0.55], ctx.cam);
+    pushGlow(out.glows, x, y, z, 0.55 * size, [c[0] * 0.55, c[1] * 0.55, c[2] * 0.55], ctx.cam);
   } else {
     const glow = rgbIn(pd.glow as number, col), gr = glow[0], gg = glow[1], gb = glow[2];
     const pulse = 0.9 + 0.15 * Math.sin(age * 20), core = (pd.scale * 3) / 16 * pulse;
