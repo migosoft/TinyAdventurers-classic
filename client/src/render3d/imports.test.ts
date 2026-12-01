@@ -63,4 +63,13 @@ describe('run and render3d imports', () => {
     expect(seen.size).toBeGreaterThan(5);
     expect([...seen].filter((f) => f.startsWith('render3d/'))).toEqual([]);
   });
+  it('render3d/skin/ imports nothing from demon/ or dragon/, type imports included', () => {
+    const files = readdirSync(join(SRC, 'render3d/skin'), { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
+    expect(files).toContain('layer.ts');
+    for (const f of files) {
+      // a regex over the raw text, so `import type` and `export ... from` count too
+      const from = [...read(`render3d/skin/${f}`).matchAll(/\bfrom\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+      expect(from.filter((s) => /\/(demon|dragon)(\/|$)/.test(s) || /^\.\.\/(demon|dragon)\b/.test(s)), f).toEqual([]);
+    }
+  });
 });

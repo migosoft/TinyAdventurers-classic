@@ -10,8 +10,12 @@
 // (each joint further out later), the tail takes `pose.tailJ`, the chain hangs straight down and swings by `pose.chain`, the legs are
 // solved to the pose's foot points.
 import { BONES, BONE_DEFS, B } from './body';
-import type { V } from './sdf';
+import type { V } from '../skin/sdf';
+import { about, arc, boneSet, euler, mul3, placeBone, writeMatrices } from '../skin/bones';
 import type { DemonPose } from './pose';
+
+// the bone maths moved to the shared skin tools (#377); `onBone` stays importable from here
+export { onBone } from '../skin/bones';
 
 /** Builder units to the head's top; builder units per pose unit (the pose's lengths were made for a 31.7 units tall skeleton). */
 export const SKEL = { crown: 2.68, perPose: 2.68 / 31.7 } as const;
@@ -100,9 +104,9 @@ export const HAND = {
 } as const;
 
 // ---------------------------------------------------------------- per bone tables
-const PARENT = Int16Array.from(BONE_DEFS.map((d) => (d[1] === null ? -1 : B[d[1]])));
-const AT = new Float64Array(BONES * 3), OFF = new Float64Array(BONES * 3);
-BONE_DEFS.forEach((d, i) => { for (let c = 0; c < 3; c++) { AT[i * 3 + c] = d[2][c]; OFF[i * 3 + c] = d[2][c] - (PARENT[i] < 0 ? 0 : BONE_DEFS[PARENT[i]][2][c]); } });
+// the parents, bind places and offsets, and the world scratch (column-major 3x3 rotations, world places, builder frame): ../skin/bones.ts
+const BS = boneSet(BONE_DEFS);
+const { parent: PARENT, at: AT, off: OFF, wr: WR, wp: WP } = BS;
 /** Each bone's stance turns, standing and flying. */
 const SA = new Float64Array(BONES * 3), FA = new Float64Array(BONES * 3);
 BONE_DEFS.forEach((d, i) => { for (let c = 0; c < 3; c++) { SA[i * 3 + c] = STANCE[d[0]]?.[c] ?? 0; FA[i * 3 + c] = FLY[d[0]]?.[c] ?? 0; } });
@@ -127,46 +131,8 @@ BONE_DEFS.forEach((d, i) => {
 const TRUNK = [0, J.hips, J.spine, J.chest, J.neck, J.head];
 const CHEST = B.chest, HIPS = B.hips, FORE_L = B.foreArmL;
 
-// ---------------------------------------------------------------- scratch (column-major 3x3 rotations, world, builder frame)
-const WR = new Float64Array(BONES * 9), WP = new Float64Array(BONES * 3);
+// ---------------------------------------------------------------- scratch (the turns and the bone maths are ../skin/bones.ts)
 const LOCAL = new Float64Array(9), TMP = new Float64Array(9), AXIS = new Float64Array(9);
-
-/** Rotation of Euler angles in YXZ order (three's), column-major. */
-function euler(x: number, y: number, z: number, o: Float64Array): void {
-  const a = Math.cos(x), b = Math.sin(x), c = Math.cos(y), d = Math.sin(y), e = Math.cos(z), f = Math.sin(z);
-  const ce = c * e, cf = c * f, de = d * e, df = d * f;
-  o[0] = ce + df * b; o[1] = a * f; o[2] = cf * b - de;
-  o[3] = de * b - cf; o[4] = a * e; o[5] = df + ce * b;
-  o[6] = a * d; o[7] = -b; o[8] = a * c;
-}
-/** `o = a * b`, `a` read from `a[ao..ao + 9]`, `b` from `b[bo..bo + 9]`; `o` is neither of them. */
-function mul3(a: Float64Array, ao: number, b: Float64Array, bo: number, o: Float64Array): void {
-  for (let j = 0; j < 9; j += 3) {
-    const x = b[bo + j], y = b[bo + j + 1], z = b[bo + j + 2];
-    o[j] = a[ao] * x + a[ao + 3] * y + a[ao + 6] * z; o[j + 1] = a[ao + 1] * x + a[ao + 4] * y + a[ao + 7] * z; o[j + 2] = a[ao + 2] * x + a[ao + 5] * y + a[ao + 8] * z;
-  }
-}
-/** The turn by `angle` about the unit axis (x, y, z), into `AXIS`. */
-function about(x: number, y: number, z: number, angle: number): void {
-  const c = Math.cos(angle), s = Math.sin(angle), k = 1 - c;
-  AXIS[0] = c + x * x * k; AXIS[1] = y * x * k + z * s; AXIS[2] = z * x * k - y * s;
-  AXIS[3] = x * y * k - z * s; AXIS[4] = c + y * y * k; AXIS[5] = z * y * k + x * s;
-  AXIS[6] = x * z * k + y * s; AXIS[7] = y * z * k - x * s; AXIS[8] = c + z * z * k;
-}
-/** The shortest turn from the unit vector (ax, ay, az) to (bx, by, bz), written to `o` at `at`. */
-function arc(ax: number, ay: number, az: number, bx: number, by: number, bz: number, o: Float64Array, at: number): void {
-  const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, c = ax * bx + ay * by + az * bz;
-  if (c < -0.999999) {
-    // opposite vectors: a half turn about z (never met by a leg)
-    o[at] = -1; o[at + 1] = 0; o[at + 2] = 0; o[at + 3] = 0; o[at + 4] = -1; o[at + 5] = 0; o[at + 6] = 0; o[at + 7] = 0; o[at + 8] = 1;
-    return;
-  }
-  // I + [v]x + [v]x^2 / (1 + c)
-  const k = 1 / (1 + c);
-  o[at] = 1 + k * (-z * z - y * y); o[at + 1] = z + k * x * y; o[at + 2] = -y + k * x * z;
-  o[at + 3] = -z + k * x * y; o[at + 4] = 1 + k * (-z * z - x * x); o[at + 5] = x + k * y * z;
-  o[at + 6] = y + k * x * z; o[at + 7] = -x + k * y * z; o[at + 8] = 1 + k * (-y * y - x * x);
-}
 
 // ---------------------------------------------------------------- the legs
 const dist = (a: V, b: V): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -275,7 +241,7 @@ function solve(pose: DemonPose): void {
     let x = SA[q] + (FA[q] - SA[q]) * fly, y = SA[q + 1] + (FA[q + 1] - SA[q + 1]) * fly, z = SA[q + 2] + (FA[q + 2] - SA[q + 2]) * fly;
     /** rad the bone is turned about the chest's forward axis on top (the wings). */
     let lift = 0;
-    if (role === R_LEG) { if (ROLE[p] !== R_LEG) { place(i, p); leg(i, j, pose.lift, fly); } continue; }
+    if (role === R_LEG) { if (ROLE[p] !== R_LEG) { placeBone(BS, i, p); leg(i, j, pose.lift, fly); } continue; }
     if (role >= 1 && role <= R_HEAD) { const a = TRUNK[role]; x += j[a + LEAN]; y -= j[a + TURN]; z += j[a + ROLL]; }
     else if (role === R_JAW) x += j[J.jaw] * RIG.jawOpen;
     else if (role === R_CLAV) z += side * j[J.shrug];
@@ -321,42 +287,17 @@ function solve(pose: DemonPose): void {
       for (let a = 0; a < 9; a++) WR[o + a] = LOCAL[a];
       continue;
     }
-    place(i, p);
+    placeBone(BS, i, p);
     mul3(WR, p * 9, LOCAL, 0, TMP);
-    if (lift !== 0) { about(fx, fy, fz, lift); mul3(AXIS, 0, TMP, 0, LOCAL); for (let a = 0; a < 9; a++) WR[o + a] = LOCAL[a]; }
+    if (lift !== 0) { about(fx, fy, fz, lift, AXIS); mul3(AXIS, 0, TMP, 0, LOCAL); for (let a = 0; a < 9; a++) WR[o + a] = LOCAL[a]; }
     else for (let a = 0; a < 9; a++) WR[o + a] = TMP[a];
     if (i === CHEST) { fx = WR[o + 6]; fy = WR[o + 7]; fz = WR[o + 8]; }
   }
 }
 /** How far above its bind place the first chain link's pivot lies (builder units). */
 export const HANG = 0.03;
-/** Bone `i`'s place: carried by its parent `p`. */
-function place(i: number, p: number): void {
-  const q = i * 3, pr = p * 9, pq = p * 3;
-  WP[q] = WP[pq] + WR[pr] * OFF[q] + WR[pr + 3] * OFF[q + 1] + WR[pr + 6] * OFF[q + 2];
-  WP[q + 1] = WP[pq + 1] + WR[pr + 1] * OFF[q] + WR[pr + 4] * OFF[q + 1] + WR[pr + 7] * OFF[q + 2];
-  WP[q + 2] = WP[pq + 2] + WR[pr + 2] * OFF[q] + WR[pr + 5] * OFF[q + 1] + WR[pr + 8] * OFF[q + 2];
-}
-
 /** Fills `out` (`BONES` x 16 floats, column-major) from the pose. */
 export function placeBones(pose: DemonPose, out: Float32Array): void {
   solve(pose);
-  for (let i = 0; i < BONES; i++) {
-    const r = i * 9, p = i * 3, m = i * 16;
-    // t = P - R * at, then the builder -> model turn on every column (model (x, y, z) = (z, y, -x))
-    const tx = WP[p] - (WR[r] * AT[p] + WR[r + 3] * AT[p + 1] + WR[r + 6] * AT[p + 2]);
-    const ty = WP[p + 1] - (WR[r + 1] * AT[p] + WR[r + 4] * AT[p + 1] + WR[r + 7] * AT[p + 2]);
-    const tz = WP[p + 2] - (WR[r + 2] * AT[p] + WR[r + 5] * AT[p + 1] + WR[r + 8] * AT[p + 2]);
-    for (let c = 0; c < 3; c++) { out[m + c * 4] = WR[r + c * 3 + 2]; out[m + c * 4 + 1] = WR[r + c * 3 + 1]; out[m + c * 4 + 2] = -WR[r + c * 3]; out[m + c * 4 + 3] = 0; }
-    out[m + 12] = tz; out[m + 13] = ty; out[m + 14] = -tx; out[m + 15] = 1;
-  }
-}
-
-/** A builder-frame rest point carried by bone `bone`'s matrix (in `m`, from `placeBones`) into the model frame; writes `o`. */
-export function onBone(m: Float32Array, bone: number, p: V, o: [number, number, number]): [number, number, number] {
-  const k = bone * 16;
-  o[0] = m[k] * p[0] + m[k + 4] * p[1] + m[k + 8] * p[2] + m[k + 12];
-  o[1] = m[k + 1] * p[0] + m[k + 5] * p[1] + m[k + 9] * p[2] + m[k + 13];
-  o[2] = m[k + 2] * p[0] + m[k + 6] * p[1] + m[k + 10] * p[2] + m[k + 14];
-  return o;
+  writeMatrices(BS, out);
 }

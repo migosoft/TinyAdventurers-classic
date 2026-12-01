@@ -34,10 +34,10 @@ describe('the skin file', () => {
     const flipped = buf.slice(0), bumped = buf.slice(0);
     new Uint8Array(flipped)[0] ^= 1;
     new DataView(bumped).setUint32(4, SKIN_VERSION + 1, true);
-    // the body's `solid` sits in the first part's header, at byte 12 + 8
+    // the body's `solid` sits in the first part's header, at byte 16 (the file's) + 4 (the name's length) + 4 ('body') + 8
     const past = buf.slice(0), odd = buf.slice(0);
-    new DataView(past).setUint32(20, s.body.index.length + 3, true);
-    new DataView(odd).setUint32(20, s.body.solid! + 1, true);
+    new DataView(past).setUint32(32, s.body.index.length + 3, true);
+    new DataView(odd).setUint32(32, s.body.solid! + 1, true);
     for (const bad of [past, odd, buf.slice(0, 100), buf.slice(0, buf.byteLength - 4), flipped, bumped, new ArrayBuffer(3)]) expect(() => decodeSkin(bad)).toThrow();
   });
 

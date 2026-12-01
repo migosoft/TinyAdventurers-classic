@@ -1,5 +1,5 @@
-// The demon's smooth look (spike #379, moved here by #442): a body as a blend of rounded shapes (a distance field), turned into one skin with
-// surface nets. Each shape names its bone, so the skin gets its weights from the shapes it grew out of.
+// A body as a blend of rounded shapes (a distance field), turned into one skin with surface nets (spike #379, moved to the shared skin
+// tools by #377). Each shape names its bone, so the skin gets its weights from the shapes it grew out of.
 export type V = [number, number, number];
 
 /** tag: glow (lava cracks), horn (keratin, not rock skin), tip (ember at a point), dark (fades to black). */
@@ -43,6 +43,15 @@ export function slab(c: V, h: V, rot: V, bone: number, tag: Tag, k = 0.005, roun
 /** A kite-shaped plate: as `slab`, but a rhombus with half-diagonals h[0] and h[1]. */
 export function kite(c: V, h: V, rot: V, bone: number, tag: Tag, k = 0.005, round = 0.006): Prim {
   const p = slab(c, h, rot, bone, tag, k, round); p.box!.rhomb = true; return p;
+}
+
+export const norm = (v: V): V => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+export const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** A plate given by its own x axis and its normal. */
+export function plate(c: V, h: V, xa: V, za: V, bone: number, tag: Tag, k = 0.005, round = 0.006): Prim {
+  const z = norm(za), d = dot(xa, z), x = norm([xa[0] - z[0] * d, xa[1] - z[1] * d, xa[2] - z[2] * d]), y = cross(z, x);
+  return { a: c, ra: 0, rb: 0, k, bone, tag, c, br: Math.hypot(h[0], h[1], h[2]) + round, box: { h, m: [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]], round } };
 }
 
 export function blade(pts: [number, number][], edge: number, mid: number, bev: number, bone: number, tag: Tag, k = 0.01): Prim {
@@ -113,12 +122,13 @@ export function field(prims: Prim[], x: number, y: number, z: number): number {
   return d;
 }
 
-export interface Skin {
+/** The mesher's output: one skin of points and triangles, each point on up to four bones. */
+export interface SdfMesh {
   position: Float32Array; index: Uint32Array; info: Float32Array; skinIndex: Uint16Array; skinWeight: Float32Array;
 }
 
 /** `lo`, `hi`: the box; `h`: the cell. `reach`: how far a shape's bone still pulls on the skin beside it. */
-export function skin(prims: Prim[], lo: V, hi: V, h: number, reach = 0.09): Skin {
+export function skin(prims: Prim[], lo: V, hi: V, h: number, reach = 0.09): SdfMesh {
   const B = 8, SLACK = 0.14;
   const nx = Math.ceil((hi[0] - lo[0]) / h / B) * B + 1, ny = Math.ceil((hi[1] - lo[1]) / h / B) * B + 1, nz = Math.ceil((hi[2] - lo[2]) / h / B) * B + 1;
   const vals = new Float32Array(nx * ny * nz).fill(1e3);

@@ -1,18 +1,19 @@
 // Builds the demon's skin ahead of time into public/assets/demon-skin.bin (gitignored, like the atlas). The header holds a hash of
-// the three source files, so an unchanged skin is not built again (the fine build takes about half a minute); FORCE=1 rebuilds.
+// every source file the bytes depend on (the shared shapes, mesher and file format in render3d/skin, the demon's own shapes), so an
+// unchanged skin is not built again (the fine build takes about half a minute); FORCE=1 rebuilds.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDemonSkin } from '../src/render3d/demon/body';
-import { encodeSkin, skinFileHash } from '../src/render3d/demon/skinFile';
+import { encodeSkin, skinFileHash } from '../src/render3d/skin/file';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const src = path.join(root, 'src', 'render3d', 'demon');
+const src = path.join(root, 'src', 'render3d');
 const out = path.join(root, 'public', 'assets', 'demon-skin.bin');
 
 const h = crypto.createHash('sha256');
-for (const f of ['sdf.ts', 'body.ts', 'skinFile.ts']) h.update(fs.readFileSync(path.join(src, f)));
+for (const f of ['skin/sdf.ts', 'skin/mesh.ts', 'skin/file.ts', 'demon/body.ts']) h.update(fs.readFileSync(path.join(src, f)));
 const hash = h.digest().readUInt32LE(0) || 1;
 
 if (!process.env.FORCE && fs.existsSync(out)) {
