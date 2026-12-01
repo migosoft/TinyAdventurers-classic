@@ -50,6 +50,9 @@ const flat = (out: FxOut): number[] => {
 const swinging = (id: number, o: Partial<DrawnFig> = {}) => (t: number): DrawnFig[] => [demon(id, o, 5, 0.4 * Math.sin(t * 5))];
 const counts = (id: number): number[] => { const m = DEMON_STORES.get(id)!; return [m.tongues.n, m.glows.n, m.embers.n, m.smoke.n, m.beads.n, m.puddles.filter((p) => p.age < DEMON_FX.puddle.life).length]; };
 
+/** The cold demon's own: mist, fog, snow. */
+const cold = (id: number): number[] => { const m = DEMON_STORES.get(id)!; return [m.mist.n, m.fog.n, m.snow.n]; };
+
 beforeEach(() => { clearFxRegistry(); clearDemonFx(); registerDemonFx(); });
 
 describe('the fire demon\'s effects', () => {
@@ -121,9 +124,31 @@ describe('the fire demon\'s effects', () => {
     run(new Effects3d(map), 0, 6, (t) => [...swinging(1)(t), demon(2, { temper: -1, kind: KIND.IceDemon }, 12, 0.4 * Math.sin(t * 5))]);
     const a = DEMON_STORES.get(1)!, b = DEMON_STORES.get(2)!;
     expect(a).not.toBe(b);
-    for (const k of ['tongues', 'glows', 'embers', 'smoke', 'beads', 'puddles'] as const) expect(a[k]).not.toBe(b[k]);
+    for (const k of ['tongues', 'glows', 'embers', 'smoke', 'beads', 'puddles', 'mist', 'fog', 'snow'] as const) expect(a[k]).not.toBe(b[k]);
     expect(counts(1)[5]).toBeGreaterThan(0);
     expect(counts(2)).toEqual([0, 0, 0, 0, 0, 0]);
+    // and the fire one nothing of the cold's
+    expect(cold(1)).toEqual([0, 0, 0]);
+  });
+
+  it('the ice demon\'s blade bears a mist that sinks, within its budget at every detail; no flame, bead or puddle', () => {
+    for (const detail of [1, 0.7, 0.5]) {
+      clearDemonFx();
+      let peak = 0;
+      const out = run(new Effects3d(map), 0, 6, () => [demon(2, { temper: -1, kind: KIND.IceDemon })], { detail }, (o) => {
+        peak = Math.max(peak, cold(2)[0]);
+        expect(flat(o).every(Number.isFinite)).toBe(true);
+      });
+      expect(peak).toBeGreaterThan(100 * detail);
+      expect(peak).toBeLessThanOrEqual(Math.round(DEMON_FX.ice.budget.mist * detail));
+      expect(counts(2)).toEqual([0, 0, 0, 0, 0, 0]);
+      const m = DEMON_STORES.get(2)!;
+      // the blade stands still: every wisp sinks
+      for (let i = 0; i < m.mist.n; i++) expect(m.mist.items[i].vy).toBeLessThan(0);
+      // drawn as cold light: bluer than red, every one
+      expect(out.glows.n).toBeGreaterThanOrEqual(m.mist.n);
+      for (let i = 0; i < out.glows.color.length; i += 3) expect(out.glows.color[i + 2]).toBeGreaterThanOrEqual(out.glows.color[i]);
+    }
   });
 
   it('forgets a demon 1 s after it left the frame; until then its flames burn out where they were', () => {

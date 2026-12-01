@@ -48,6 +48,20 @@ export const DEMON_FX = {
     least: PX / 2, sides: 6,
   },
   smoke: { rate: [2, 22], gust: [0.4, 0.6, 1.3], life: [1.2, 1.2], at: [0.07, 0.025, -0.06], side: 0.08, up: [0.22, 0.15], out: 0.12, size: [0.08, 0.06], grow: 2.5, rgb: [0.09, 0.07, 0.065], alpha: 0.16, fadeIn: 5, sides: 8 },
+  /** The cold demon's. Its blade does not drip (the user's decision): no beads, drops or puddles. */
+  ice: {
+    budget: { mist: 300 },
+    /**
+     * The blade's mist: the spike's ice branch of the tongues (soft rounds that sink, sway as the tongues do, swell and thin out), its
+     * three colours the fire's with red and blue swapped. `grow`: [the size at birth, what it gains, how fast] as shares of `size`.
+     */
+    mist: {
+      rate: 380, from: 0.05, pow: 0.8, life: [0.45, 0.55], side: 0.16, up: [-0.1, -0.35], keep: 0.3, size: [0.15, 0.17], lift: -0.15, grow: [0.7, 0.9, 3], shrink: 0.35,
+      pale: [0.12, 0.55, 1], mid: [0.02, 0.24, 1], deep: [0, 0.04, 0.55], alpha: 0.14, fadeIn: 10,
+      /** First guess: the spike's point is a full disc with an eaten rim, the view's glow falls off from its middle: as bright as this many. */
+      gain: 2,
+    },
+  },
 } as const;
 
 interface Part { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; seed: number; /** A bead's place along the edge while it hangs; -1 once it falls. */ u: number }
@@ -57,7 +71,9 @@ export interface Puddle { x: number; y: number; z: number; age: number; size: nu
 export interface DemonStore {
   id: number; temper: 1 | -1;
   tongues: Pool; glows: Pool; beads: Pool; embers: Pool; smoke: Pool; puddles: Puddle[];
-  /** The next puddle's slot, the random counter, the births owed (tongues, glows, beads, embers, smoke). */
+  /** The cold demon's own: the blade's mist, the body's fog, the snow falling from it. */
+  mist: Pool; fog: Pool; snow: Pool;
+  /** The next puddle's slot, the random counter, the births owed (tongues, glows, beads, embers, smoke, mist, fog, snow). */
   next: number; rolls: number; due: number[];
   /** The clock it was last stepped at and last seen in a frame at; its own clock (the sway's). */
   t: number; seen: number; clock: number;
@@ -84,9 +100,9 @@ function dead(p: Pool, i: number): void {
   p.items[i] = p.items[last]; p.items[last] = t;
 }
 const newStore = (id: number, temper: 1 | -1): DemonStore => ({
-  id, temper, tongues: pool(), glows: pool(), beads: pool(), embers: pool(), smoke: pool(),
+  id, temper, tongues: pool(), glows: pool(), beads: pool(), embers: pool(), smoke: pool(), mist: pool(), fog: pool(), snow: pool(),
   puddles: Array.from({ length: DEMON_FX.budget.puddles }, () => ({ x: 0, y: 0, z: 0, age: Infinity, size: 0 })),
-  next: 0, rolls: 0, due: [0, 0, 0, 0, 0], t: 0, seen: 0, clock: 0, tip: [0, 0, 0], tipV: [0, 0, 0], hasTip: false, unit: 1, st: 1, foot: 0, alpha: 1,
+  next: 0, rolls: 0, due: [0, 0, 0, 0, 0, 0, 0, 0], t: 0, seen: 0, clock: 0, tip: [0, 0, 0], tipV: [0, 0, 0], hasTip: false, unit: 1, st: 1, foot: 0, alpha: 1,
 });
 const roll = (m: DemonStore): number => hash3(m.id * 7919 + 13, m.rolls++, 77);
 
@@ -175,20 +191,16 @@ function step(m: DemonStore, f: DrawnFig | null, dt: number, bear: boolean, deta
         p.life = S.life[0] + roll(m) * S.life[1]; p.size = S.size[0] + roll(m) * S.size[1]; p.seed = roll(m) * 20;
       }
     }
-    for (let i = 0; i < due.length; i++) due[i] = Math.min(due[i], 3);
   }
+  if (bear && f && blade && m.temper === -1) {
+    const due = m.due, I = D.ice, M = I.mist;
+    due[5] += dt * M.rate * detail;
+    for (; due[5] > 1; due[5]--) { const p = born(m.mist, Math.round(I.budget.mist * detail)); if (p) flame(m, p, blade, M.from + (1 - M.from) * roll(m) ** M.pow, M); }
+  }
+  for (let i = 0; i < m.due.length; i++) m.due[i] = Math.min(m.due[i], 3);
 
-  const T = D.tongue.sway;
-  for (let i = m.tongues.n - 1; i >= 0; i--) {
-    const p = m.tongues.items[i];
-    if ((p.age += dt) > p.life) { dead(m.tongues, i); continue; }
-    // the tongues sway together and lick sideways as they climb
-    const h = (p.y - m.foot) / V;
-    p.vx += (Math.sin(t * T.x[0] + h * T.x[1]) * T.x[2] + Math.sin(t * T.x2[0] + p.seed * T.x2[1]) * T.x2[2]) * dt;
-    p.vz += Math.cos(t * T.z[0] + h * T.z[1]) * T.z[2] * dt;
-    p.vy += D.tongue.lift * dt;
-    move(m, p, dt);
-  }
+  lick(m, m.tongues, D.tongue.lift, dt, t);
+  lick(m, m.mist, D.ice.mist.lift, dt, t);
   for (let i = m.glows.n - 1; i >= 0; i--) {
     const p = m.glows.items[i];
     if ((p.age += dt) > p.life) { dead(m.glows, i); continue; }
@@ -224,6 +236,20 @@ function step(m: DemonStore, f: DrawnFig | null, dt: number, bear: boolean, deta
   drift(m, m.embers, dt, t);
   drift(m, m.smoke, dt, t);
   for (let i = 0; i < m.puddles.length; i++) m.puddles[i].age += dt;
+}
+
+/** The tongues sway together and lick sideways as they climb (`lift` units/s² up); the cold blade's mist does the same as it sinks. */
+function lick(m: DemonStore, q: Pool, lift: number, dt: number, t: number): void {
+  const T = DEMON_FX.tongue.sway, V = m.unit * m.st;
+  for (let i = q.n - 1; i >= 0; i--) {
+    const p = q.items[i];
+    if ((p.age += dt) > p.life) { dead(q, i); continue; }
+    const h = (p.y - m.foot) / V;
+    p.vx += (Math.sin(t * T.x[0] + h * T.x[1]) * T.x[2] + Math.sin(t * T.x2[0] + p.seed * T.x2[1]) * T.x2[2]) * dt;
+    p.vz += Math.cos(t * T.z[0] + h * T.z[1]) * T.z[2] * dt;
+    p.vy += lift * dt;
+    move(m, p, dt);
+  }
 }
 
 /** Embers and smoke rise and wander on a slow sway. */
@@ -287,6 +313,15 @@ function draw(m: DemonStore, out: FxOut, ctx: FxCtx): void {
   for (let i = 0; i < m.smoke.n; i++) {
     const p = m.smoke.items[i], k = p.age / p.life;
     puff(out.lit, ax, p.x, p.y, p.z, (p.size * (1 + S.grow * k) * U) / 2, S.rgb, S.alpha * (1 - k) * Math.min(1, k * S.fadeIn) * al, S.sides);
+  }
+  const M = D.ice.mist;
+  for (let i = 0; i < m.mist.n; i++) {
+    const p = m.mist.items[i], k = p.age / p.life, a = M.alpha * M.gain * Math.min(1, k * M.fadeIn) * (1 - k * k) * al;
+    const k1 = smooth(0, 0.3, k), k2 = smooth(0.4, 0.9, k);
+    for (let c = 0; c < 3; c++) rgb[c] = lerp(lerp(M.pale[c], M.mid[c], k1), M.deep[c], k2);
+    shown(rgb);
+    rgb[0] *= a; rgb[1] *= a; rgb[2] *= a;
+    pushGlow(out.glows, p.x, p.y, p.z, (p.size * (M.grow[0] + M.grow[1] * Math.min(1, k * M.grow[2])) * (1 - M.shrink * k) * U) / 2, rgb, ctx.cam, undefined, 0);
   }
 }
 
