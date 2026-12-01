@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { ANIM, CONST, FLAG } from '../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG } from '../generated/defs';
 import { isR3dDemo, r3dPage } from '../r3dFlag';
 import { parseParams, type R3dParams } from './params';
 import { renderPlan } from './quality';
@@ -72,6 +72,12 @@ describe('the ?r3d=dragon stage', () => {
     expect(o.look).toBeCloseTo(Math.PI / 6, 9);
     expect(parseDragon('?kind=blue&act=nope&slow=0')).toMatchObject({ kind: 'red', act: 'stand', slow: 1 });
     expect(reachOf('white').breath).toBe(CONST.WHITE_DRAGON_BREATH_RANGE);
+    // `&fx=`: the effect bits the dragon's entity is sent with (the stone paint, the chill's tint, the frozen hold)
+    expect(parseDragon('?r3d=dragon').effects).toBe(0);
+    expect(parseDragon('?fx=stone').effects).toBe(1 << EFFECT.Petrified);
+    expect(parseDragon('?fx=chilled').effects).toBe(1 << EFFECT.Chilled);
+    expect(parseDragon('?fx=frozen').effects).toBe(1 << EFFECT.Frozen);
+    expect(parseDragon('?fx=nope').effects).toBe(0);
   });
 
   it('three=1 shows red, white and gold and a knight', async () => {

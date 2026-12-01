@@ -8,8 +8,9 @@
 // `&rest=<s>` (the walk's standing time at an end, default 2.8; 0: it turns back on the move), `&hero=<tiles>` (the knight starts that
 // far ahead of the dragon's centre: what a claw or a bite reaches). The aim turns at the server's speed.
 // `&wallh=`, `&hallh=`, `&t=<s>` (pins the page's clock), `&zoom=`, `&light=work`. `&at=` without `&t=` pins the page at 3 s.
+// `&fx=frozen|chilled|stone`: the dragons are sent with that effect (the stone paint, the chill's tint, the frozen hold).
 // Readouts: `window.__r3d.built` and `window.__r3d.dragonMs`.
-import { ANIM, CONST, HITBOX, KIND, SIDE } from '../generated/defs';
+import { ANIM, CONST, EFFECT, HITBOX, KIND, SIDE } from '../generated/defs';
 import { BUILT_AS } from './built';
 import { DRAGON_FIGURES, GOLD_SIZE } from './dragon/figure';
 import type { DragonKind } from './dragon/look';
@@ -38,7 +39,8 @@ const SPOT = { dx: -4, gap: 4.5, three: { dx: -3, dz: 3.5 } } as const;
 
 export const dragonMap = (): ReturnType<typeof hallMap> => hallMap([]);
 
-export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean; /** The walk's standing time at an end (s). */ rest: number; /** Tiles the knight starts ahead of the dragon's centre (east, or along `&face=`); null: the hall's own place. */ hero: number | null }
+export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean; /** The walk's standing time at an end (s). */ rest: number; /** Tiles the knight starts ahead of the dragon's centre (east, or along `&face=`); null: the hall's own place. */ hero: number | null; /** The effect bits the dragons are sent with (`&fx=`). */ effects: number }
+const FX: Record<string, number> = { frozen: 1 << EFFECT.Frozen, chilled: 1 << EFFECT.Chilled, stone: 1 << EFFECT.Petrified };
 /** The furthest the head turns after the knight (rad): the dragon's neck, as the server has it. */
 const HEAD = (120 * Math.PI) / 180;
 /** About the server's body turn of a dragon, rad/s (`BODY_TURN` times the race's 0.5, `server/src/run/facing.rs`). */
@@ -51,6 +53,7 @@ export function parseDragon(search: string): DragonOpts {
   return {
     kind: KINDS.includes(kind) ? kind : 'red', three: q.get('three') === '1', act: DRAGON_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'),
     face: face === null ? null : (face * Math.PI) / 180, look: look === null ? 0 : (look * Math.PI) / 180, lookSet: look !== null, slow: slow !== null && slow > 0 ? slow : 1, circles: q.get('circles') === '1', rest: Math.max(0, num('rest') ?? WALK.rest), hero: num('hero'),
+    effects: FX[q.get('fx') ?? ''] ?? 0,
   };
 }
 
@@ -136,7 +139,7 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
           const pl = placeOf(k), sent = dragonScript(state.act, actClock(t), k);
           // `&rest=` moves the walk's standing time: the anim follows the path the stage walks
           if (state.act === 'walk') sent.anim = state.moving ? ANIM.Move : ANIM.Idle;
-          return fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, pl.x + state.ox, pl.z + state.oz, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: state.head, effects: sent.effects, hurtDir: sent.hurtDir });
+          return fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, pl.x + state.ox, pl.z + state.oz, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: state.head, effects: sent.effects | opts.effects, hurtDir: sent.hurtDir });
         }),
       };
     },
