@@ -50,7 +50,7 @@ export const DEMON_FX = {
   smoke: { rate: [2, 22], gust: [0.4, 0.6, 1.3], life: [1.2, 1.2], at: [0.07, 0.025, -0.06], side: 0.08, up: [0.22, 0.15], out: 0.12, size: [0.08, 0.06], grow: 2.5, rgb: [0.09, 0.07, 0.065], alpha: 0.16, fadeIn: 5, sides: 8 },
   /** The cold demon's. Its blade does not drip (the user's decision): no beads, drops or puddles. */
   ice: {
-    budget: { mist: 300 },
+    budget: { mist: 300, fog: 80 },
     /**
      * The blade's mist: the spike's ice branch of the tongues (soft rounds that sink, sway as the tongues do, swell and thin out), its
      * three colours the fire's with red and blue swapped. `grow`: [the size at birth, what it gains, how fast] as shares of `size`.
@@ -61,6 +61,11 @@ export const DEMON_FX = {
       /** First guess: the spike's point is a full disc with an eaten rim, the view's glow falls off from its middle: as bright as this many. */
       gain: 2,
     },
+    /**
+     * Frosty fog hugging the body (not in the spike; every number a first guess): slow pale puffs born in a ring round the figure's
+     * middle line (`ring` units out, up to `high` of its height), drifting outward and sinking a little, lit by the view's lights.
+     */
+    fog: { rate: 22, life: [2.5, 2], ring: [0.25, 0.45], high: 0.75, out: [0.02, 0.06], up: [-0.06, 0.04], size: [0.45, 0.35], grow: 0.6, rgb: [0.62, 0.72, 0.82], alpha: 0.1, fadeIn: 3, sides: 8 },
   },
 } as const;
 
@@ -196,6 +201,16 @@ function step(m: DemonStore, f: DrawnFig | null, dt: number, bear: boolean, deta
     const due = m.due, I = D.ice, M = I.mist;
     due[5] += dt * M.rate * detail;
     for (; due[5] > 1; due[5]--) { const p = born(m.mist, Math.round(I.budget.mist * detail)); if (p) flame(m, p, blade, M.from + (1 - M.from) * roll(m) ** M.pow, M); }
+    const F = I.fog;
+    due[6] += dt * F.rate * detail;
+    for (; due[6] > 1; due[6]--) {
+      const p = born(m.fog, Math.round(I.budget.fog * detail));
+      if (!p) continue;
+      const a = roll(m) * Math.PI * 2, r = (F.ring[0] + roll(m) * F.ring[1]) * U, vo = F.out[0] + roll(m) * F.out[1];
+      p.x = f.x + Math.cos(a) * r; p.y = f.foot + roll(m) * F.high * f.top; p.z = f.z + Math.sin(a) * r;
+      p.vx = Math.cos(a) * vo; p.vy = F.up[0] + roll(m) * F.up[1]; p.vz = Math.sin(a) * vo;
+      p.life = F.life[0] + roll(m) * F.life[1]; p.size = F.size[0] + roll(m) * F.size[1]; p.seed = roll(m) * 20;
+    }
   }
   for (let i = 0; i < m.due.length; i++) m.due[i] = Math.min(m.due[i], 3);
 
@@ -235,6 +250,7 @@ function step(m: DemonStore, f: DrawnFig | null, dt: number, bear: boolean, deta
   }
   drift(m, m.embers, dt, t);
   drift(m, m.smoke, dt, t);
+  drift(m, m.fog, dt, t);
   for (let i = 0; i < m.puddles.length; i++) m.puddles[i].age += dt;
 }
 
@@ -313,6 +329,11 @@ function draw(m: DemonStore, out: FxOut, ctx: FxCtx): void {
   for (let i = 0; i < m.smoke.n; i++) {
     const p = m.smoke.items[i], k = p.age / p.life;
     puff(out.lit, ax, p.x, p.y, p.z, (p.size * (1 + S.grow * k) * U) / 2, S.rgb, S.alpha * (1 - k) * Math.min(1, k * S.fadeIn) * al, S.sides);
+  }
+  const Fg = D.ice.fog;
+  for (let i = 0; i < m.fog.n; i++) {
+    const p = m.fog.items[i], k = p.age / p.life;
+    puff(out.lit, ax, p.x, p.y, p.z, (p.size * (1 + Fg.grow * k) * U) / 2, Fg.rgb, Fg.alpha * (1 - k) * Math.min(1, k * Fg.fadeIn) * al, Fg.sides);
   }
   const M = D.ice.mist;
   for (let i = 0; i < m.mist.n; i++) {

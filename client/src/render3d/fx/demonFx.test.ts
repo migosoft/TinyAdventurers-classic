@@ -151,6 +151,30 @@ describe('the fire demon\'s effects', () => {
     }
   });
 
+  it('frosty fog hugs the ice demon\'s body: slow puffs in the lit list, within its budget; none while it is held', () => {
+    const F = DEMON_FX.ice.fog, U = 3.375 / 2.68;
+    for (const detail of [1, 0.5]) {
+      clearDemonFx();
+      let peak = 0;
+      const out = run(new Effects3d(map), 0, 8, () => [demon(2, { temper: -1, kind: KIND.IceDemon })], { detail }, () => { peak = Math.max(peak, cold(2)[1]); });
+      expect(peak).toBeGreaterThan(40 * detail);
+      expect(peak).toBeLessThanOrEqual(Math.round(DEMON_FX.ice.budget.fog * detail));
+      // the lit list holds the fog and nothing else (a cold demon makes no smoke); a puff just born has no alpha yet and is not written
+      expect(out.lit.n).toBeGreaterThan(cold(2)[1] * F.sides * 0.8);
+      expect(out.lit.n).toBeLessThanOrEqual(cold(2)[1] * F.sides);
+      const m = DEMON_STORES.get(2)!;
+      for (let i = 0; i < m.fog.n; i++) {
+        const p = m.fog.items[i];
+        expect(Math.hypot(p.x - 5, p.z - 5)).toBeLessThan((F.ring[0] + F.ring[1] + 1) * U);
+        expect(p.y).toBeGreaterThan(-0.5); expect(p.y).toBeLessThan(3.375 * ST);
+        expect(Math.hypot(p.vx, p.vy, p.vz)).toBeLessThan(0.5);
+      }
+    }
+    clearDemonFx();
+    run(new Effects3d(map), 0, 1, () => [demon(2, { temper: -1, kind: KIND.IceDemon, effects: 1 << EFFECT.Frozen })]);
+    expect(cold(2)).toEqual([0, 0, 0]);
+  });
+
   it('forgets a demon 1 s after it left the frame; until then its flames burn out where they were', () => {
     const fx = new Effects3d(map);
     run(fx, 0, 2, swinging(1));
