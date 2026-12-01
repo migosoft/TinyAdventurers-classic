@@ -76,7 +76,7 @@ describe('the ?r3d=pond stage (#360)', () => {
   }, 60_000);
 
   it('the river\'s starts stand where they say (#361)', () => {
-    for (const i of [4, 5, 6]) {
+    for (const i of [4, 5]) {
       const rules = rulesOf(i), river = demo[i].woodland!.river!, [bx, bz, bw, bh] = river.bridge.rect;
       const start = (at: string) => setup(`?r3d=pond&pond=${i}&at=${at}`).stage.knight;
       const dry = (k: { x: number; z: number }): void => {
@@ -93,11 +93,6 @@ describe('the ?r3d=pond stage (#360)', () => {
       dry(bank);
       expect(Math.abs(bank.z - (bz + bh / 2))).toBeGreaterThan(4);
       expect(Math.abs(bank.x - river.line[Math.floor(bank.z)]) - river.half[Math.floor(bank.z)]).toBeLessThan(5);
-      // the ford: beside its rows (a river without one: the bank)
-      const ford = start('ford');
-      dry(ford);
-      if (river.ford) expect(Math.abs(ford.z - (river.ford[0] + river.ford[1] / 2))).toBeLessThan(river.ford[1] / 2 + 2);
-      else expect(ford).toMatchObject({ x: bank.x, z: bank.z });
       // the brook's mouth in the river (a river without a brook: the bank)
       const mouth = start('rivermouth');
       dry(mouth);
@@ -105,8 +100,7 @@ describe('the ?r3d=pond stage (#360)', () => {
       if (brook) { const [ex, ez] = brook.points[brook.points.length - 1]; expect(Math.hypot(mouth.x - ex / 16, mouth.z - ez / 16)).toBeLessThan(5); }
       else expect(mouth).toMatchObject({ x: bank.x, z: bank.z });
     }
-    expect(demo[5].woodland!.river!.ford).not.toBeNull();
-    expect(demo[6].woodland!.pond.streams.some((s) => s.river)).toBe(true);
+    expect(demo[5].woodland!.pond.streams.some((s) => s.river)).toBe(true);
   }, 120_000);
 
   it('the knight dropped into the channel drifts with the current to the bridge and rests there (#361)', () => {

@@ -145,7 +145,7 @@ describe('the run stage', () => {
   it('a river alone gets a field with its stone deck on a view copy, and no pond for the life (#361)', () => {
     const rows = Array.from({ length: 9 }, () => '#.....#');
     const river: RiverInfo = {
-      seed: 5, line: Array(9).fill(3.5), half: Array(9).fill(1.4), flow: 1, ford: null, ends: [0, 8],
+      seed: 5, line: Array(9).fill(3.5), half: Array(9).fill(1.4), flow: 1, ends: [0, 8],
       bridge: { rect: [1, 3, 5, 3], along_x: true, road: true, kind: 1, gaps: [] },
     };
     const { stage, run } = setup(rows, { woodland: { ...WOODLAND!, river } });

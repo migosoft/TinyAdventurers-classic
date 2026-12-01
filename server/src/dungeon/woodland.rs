@@ -95,17 +95,13 @@ const STREAM_STRAIGHT: i32 = 3;
 const POND_BRIDGE_PCT: u32 = 70;
 /// The river (#361) rolls from its own stream and is placed before the pond, so a pond keeps clear of it.
 const RIVER_SALT: u64 = 0x5249_5645_5233_3631;
-/// The chance of a river, of a ford in it, its width (tiles), the columns its centre keeps from the playable
-/// part's ends (the start and the end), the steepest the line may run (tiles per row, below tan 8° = 0.141),
-/// and the ford's distance from the road (rows) and length (rows).
+/// The chance of a river, its width (tiles), the columns its centre keeps from the playable
+/// part's ends (the start and the end) and the steepest the line may run (tiles per row, below tan 8° = 0.141).
 // balancing
 const RIVER_PCT: u32 = 50;
-const FORD_PCT: u32 = 50;
 const RIVER_WIDTH: std::ops::RangeInclusive<i32> = 12..=16;
 const RIVER_FROM_ENDS: i32 = 48;
 const RIVER_SLOPE: f64 = 0.13;
-const FORD_FROM_ROAD: std::ops::RangeInclusive<i32> = 15..=22;
-const FORD_LEN: std::ops::RangeInclusive<i32> = 4..=6;
 /// Pond and river keep this many columns apart, a clearing keeps this many tiles from the river, and the road
 /// eases back to its own line over this many columns beside the bridge.
 // balancing
@@ -198,13 +194,12 @@ pub struct Bridge {
 }
 
 /// The woodland's river (#361): `shape` is the line and half width of every row, `seed` wobbles its banks,
-/// `ford` is the first row and the number of rows of the shallow crossing, `ends` the two Barrier rows across the
-/// water (the river runs on beyond them for the drawing only), `bridge` the stone bridge of the road.
+/// `ends` the two Barrier rows across the water (the river runs on beyond them for the drawing only), `bridge`
+/// the stone bridge of the road.
 #[derive(Clone, Debug)]
 pub struct River {
     pub shape: RiverLine,
     pub seed: u32,
-    pub ford: Option<(i32, i32)>,
     pub ends: (i32, i32),
     pub bridge: Bridge,
 }
@@ -748,8 +743,6 @@ struct RiverPlan {
     base: i32,
     phase: [f64; 4],
     flow: i8,
-    /// The ford: (below the road, rows from the road, rows long).
-    ford: Option<(bool, i32, i32)>,
     /// Up to three parapet gaps: (below the deck, offset, length).
     gaps: Vec<(bool, i32, i32)>,
     seed: u32,
@@ -767,8 +760,6 @@ fn plan_river(seed: u64, raw: &dyn Fn(i32) -> f64) -> Option<RiverPlan> {
     let base = *cands.iter().min_by(|&&a, &&b| steep(a).total_cmp(&steep(b))).unwrap();
     let phase: [f64; 4] = std::array::from_fn(|_| rng.random_range(0.0..std::f64::consts::TAU));
     let flow = if rng.random_bool(0.5) { 1 } else { -1 };
-    let ford_roll = rng.random_range(0..100) < FORD_PCT;
-    let ford = (rng.random_bool(0.5), rng.random_range(FORD_FROM_ROAD), rng.random_range(FORD_LEN));
     let n = rng.random_range(1..=3);
     let gaps: Vec<(bool, i32, i32)> = (0..3)
         .map(|_| {
@@ -778,7 +769,7 @@ fn plan_river(seed: u64, raw: &dyn Fn(i32) -> f64) -> Option<RiverPlan> {
         .take(n)
         .collect();
     let seed = rng.random_range(1..=1_000_000u32);
-    on.then(|| RiverPlan { width, base, phase, flow, ford: ford_roll.then_some(ford), gaps, seed })
+    on.then(|| RiverPlan { width, base, phase, flow, gaps, seed })
 }
 
 /// The river's two tables: the line (sines around the base column, flat over the deck's rows, then slope-limited
@@ -800,8 +791,7 @@ fn river_shape(plan: &RiverPlan, by: i32, rows: i32) -> RiverLine {
 }
 
 /// 3a. The river (#361): its water over the band between two Barrier rows (the water beyond them is returned, to be
-/// written last), the bridge's road deck left as Road, the ford. None when a part does not fit or a walkable tile
-/// is cut off.
+/// written last), the bridge's road deck left as Road. None when a part does not fit or a walkable tile is cut off.
 fn place_river(map: &mut Map, plan: &RiverPlan, shape: RiverLine, by: i32, road0: (i32, i32)) -> Option<(River, Vec<(i32, i32, Tile)>)> {
     let (lo, hi) = (WOODLAND_RUNOUT + RIVER_FROM_ENDS, WOODLAND_RUNOUT + WOODLAND_PLAY_W - RIVER_FROM_ENDS);
     if !(lo..=hi).contains(&plan.base) {
@@ -813,18 +803,8 @@ fn place_river(map: &mut Map, plan: &RiverPlan, shape: RiverLine, by: i32, road0
     // (a column further each side: band there that reaches higher would lead round the row's end into the water beyond)
     let open_row = |y: &i32| (x0 - 1..=x1 + 1).any(|x| map.get(x, *y) != Tile::Thicket as u8);
     let ends = ((3..map.h - 3).find(open_row)? - 1, (3..map.h - 3).rev().find(open_row)? + 1);
-    // the ford: all shallow, 15 rows or more from the road, with Floor beside the water in every row (else none)
-    let ford = plan.ford.map(|(below, dist, len)| (if below { by + dist } else { by - dist - len + 1 }, len)).filter(|&(f0, len)| {
-        f0 > ends.0 + 1
-            && f0 + len < ends.1
-            && (f0..f0 + len).all(|y| {
-                let xs: Vec<i32> = tiles.iter().filter(|t| t.1 == y).map(|t| t.0).collect();
-                map.get(xs.iter().min().unwrap() - 1, y) == Tile::Floor as u8 && map.get(xs.iter().max().unwrap() + 1, y) == Tile::Floor as u8
-            })
-    });
     let mut beyond = vec![];
     for &(x, y, t) in &tiles {
-        let t = if t == Tile::DeepWater && ford.is_some_and(|(f0, len)| (f0..f0 + len).contains(&y)) { Tile::ShallowWater } else { t };
         if y < ends.0 || y > ends.1 {
             beyond.push((x, y, t));
         } else if map.get(x, y) != Tile::Road as u8 {
@@ -856,7 +836,7 @@ fn place_river(map: &mut Map, plan: &RiverPlan, shape: RiverLine, by: i32, road0
             }
         }
     }
-    let river = River { shape, seed: plan.seed, ford, ends, bridge: Bridge { rect, along_x: true, road: true, kind: BridgeKind::Stone, gaps } };
+    let river = River { shape, seed: plan.seed, ends, bridge: Bridge { rect, along_x: true, road: true, kind: BridgeKind::Stone, gaps } };
     all_reached(map, road0).then_some((river, beyond))
 }
 
@@ -2073,7 +2053,7 @@ mod tests {
             let Some(r) = &w.river else { return };
             let by = deck_row(r);
             for y in r.ends.0 + 1..r.ends.1 {
-                if (y - by).abs() <= 2 || r.ford.is_some_and(|(f, n)| (f..f + n).contains(&y)) {
+                if (y - by).abs() <= 2 {
                     continue;
                 }
                 let row: Vec<u8> = (0..WOODLAND_W).filter(|&x| river_tile(r, x, y)).map(|x| l.map.get(x, y)).collect();
@@ -2162,28 +2142,7 @@ mod tests {
     }
 
     #[test]
-    fn the_ford_is_shallow_from_bank_to_bank() {
-        let (mut rivers, mut fords) = (0, 0);
-        each(|seed, l, w| {
-            let Some(r) = &w.river else { return };
-            rivers += 1;
-            let Some((f0, n)) = r.ford else { return };
-            fords += 1;
-            assert!((4..=6).contains(&n), "seed {seed}: a ford of {n} rows");
-            let by = deck_row(r);
-            assert!((f0 - by).abs().min((f0 + n - 1 - by).abs()) >= 15, "seed {seed}: the ford at {f0} is near the road");
-            for y in f0..f0 + n {
-                let xs: Vec<i32> = (0..WOODLAND_W).filter(|&x| river_tile(r, x, y)).collect();
-                assert!(xs.iter().all(|&x| l.map.get(x, y) == Tile::ShallowWater as u8), "seed {seed}: row {y} of the ford has deep water");
-                assert!(l.map.get(xs[0] - 1, y) == Tile::Floor as u8 && l.map.get(xs[xs.len() - 1] + 1, y) == Tile::Floor as u8, "seed {seed}: row {y} of the ford has no Floor on a bank");
-            }
-        });
-        eprintln!("rivers {rivers}, with a ford {fords}");
-        assert!(fords * 100 >= rivers * 25 && fords * 100 <= rivers * 65, "{fords} fords in {rivers} rivers");
-    }
-
-    #[test]
-    fn a_river_without_a_ford_is_crossed_only_by_the_bridge() {
+    fn a_river_is_crossed_only_by_the_bridge() {
         each(|seed, l, w| {
             let Some(r) = &w.river else { return };
             let d = r.bridge.rect;
@@ -2193,7 +2152,7 @@ mod tests {
             }
             let (sx, sy) = Map::tile_of(l.player_spawns[0]);
             let far = bfs_hero(&m, sx, sy)[(deck_row(r) * WOODLAND_W + d.x + d.w) as usize];
-            assert_eq!(far, r.ford.is_some(), "seed {seed}: the far bank is reached {far} with a ford {:?}", r.ford);
+            assert!(!far, "seed {seed}: the far bank is reached without the bridge");
         });
     }
 

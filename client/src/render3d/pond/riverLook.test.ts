@@ -12,7 +12,7 @@ describe('the look of a river (#361)', () => {
   });
 
   it('carries the river\'s tables and its flow', () => {
-    for (const i of [4, 5, 6]) {
+    for (const i of [4, 5]) {
       const { river, waters } = riverLevel(i), look = riverLook(waters)!;
       expect(look.line).toBe(river.line);
       expect(look.half).toBe(river.half);
@@ -21,7 +21,7 @@ describe('the look of a river (#361)', () => {
   });
 
   it('a wake trails downstream from every pier of the stone bridge, out of its cutwater, with the bow wave on the other side', () => {
-    for (const i of [4, 5, 6]) {
+    for (const i of [4, 5]) {
       const { river, waters, rules } = riverLevel(i), look = riverLook(waters)!;
       const deck = waters.decks.find((d) => d.gaps)!, piers = stoneBridgeParts(deck).piers;
       const wakes = look.wakes.filter((w) => w.edge === 1);
@@ -43,7 +43,7 @@ describe('the look of a river (#361)', () => {
 
   it('a brook that enters the river gets a plume carried downstream, a pond\'s own mouth none', () => {
     expect(riverLook(riverLevel(4).waters)!.wakes.filter((w) => w.edge === 0)).toEqual([]);
-    const { river, waters } = riverLevel(6), plumes = riverLook(waters)!.wakes.filter((w) => w.edge === 0);
+    const { river, waters } = riverLevel(5), plumes = riverLook(waters)!.wakes.filter((w) => w.edge === 0);
     expect(plumes.length).toBe(1);
     const p = plumes[0];
     expect(Math.sign(p.dz)).toBe(river.flow);

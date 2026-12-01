@@ -5,8 +5,8 @@
 // `&t=<s>` pins every clock, `&zoom=`, `&dry=1` leaves the water's surface out (the bed for look work). The stage owns one `PondScene` (the pond's field and its life: lily pads, reeds, frogs, dragonflies).
 // For looking at the life: `&at=frog:<i>` starts the knight on the land beside frog i, `&see=frog:<i>|pad:<i>|reed:<i>|fly:<i>` holds the camera on that thing,
 // `&scare=<from>,<to>` lets the knight count for the frogs only between these seconds (default always), so a pinned `t` shows a frog sitting, leaping, under, peeking and back.
-// The river (#361): `&pond=4..6` (4 a river without a ford, 5 one with a ford, 6 a pond whose outflow ends in the river), `&at=river` (on the bank,
-// upstream of the bridge), `ford` (on the bank beside the ford), `stonebridge` (the middle of the stone bridge; `stonebridge:w` and `:e` its ends),
+// The river (#361): `&pond=4..5` (4 a river, 5 a pond whose outflow ends in the river), `&at=river` (on the bank,
+// upstream of the bridge), `stonebridge` (the middle of the stone bridge; `stonebridge:w` and `:e` its ends),
 // `rivermouth` (where the brook enters the river). In the river's channel the knight drifts by the rules' current (`currentAt`; the page has no
 // drowning); key 1 or the panel's button drops him into the channel upstream of the bridge. The river's own life and fish: `&see=rfrog:<i>|rpad:<i>|rreed:<i>|rfly:<i>`
 // holds the camera on that thing of its shallows, `&see=rfish:<i>` on that fish of its channel.
@@ -175,7 +175,6 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
       const end = /^stonebridge(?::(w|e))?$/.exec(at ?? '');
       if (end) return { x: end[1] === 'w' ? bx + 0.5 : end[1] === 'e' ? bx + bw - 0.5 : bx + bw / 2, z: bz + bh / 2 };
       if (at === 'river') return bank(up) ?? pondStart();
-      if (at === 'ford') return bank(river.ford ? river.ford[0] + river.ford[1] / 2 : up) ?? pondStart();
       if (at === 'rivermouth') {
         const m = waters.mouths.find((o) => Math.abs(o.x - lineAt(river, o.z)) < halfAt(river, o.z) + 2);
         return (m && nearestLand(rules, m.x - m.dx * 1.5 - m.dz * 2, m.z - m.dz * 1.5 + m.dx * 2)) ?? bank(up) ?? pondStart();

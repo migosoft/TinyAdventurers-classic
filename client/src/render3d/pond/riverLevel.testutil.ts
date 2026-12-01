@@ -1,4 +1,4 @@
-// The demo levels with a river (pond-demo.json, 4 to 6) for the tests of its look, life and fish: built once each.
+// The demo levels with a river (pond-demo.json, 4 and 5) for the tests of its look, life and fish: built once each.
 import type { RiverInfo } from '../../generated/RiverInfo';
 import type { WoodlandInfo } from '../../generated/WoodlandInfo';
 import demo from '../../generated/pond-demo.json';
@@ -8,7 +8,7 @@ import { joinFields, pondField, riverField, waterViewMap, type PondField } from 
 export interface RiverLevel { rules: TileMap; view: TileMap; wl: WoodlandInfo; river: RiverInfo; own: PondField; riverOnly: PondField; waters: PondField }
 const made = new Map<number, RiverLevel>();
 
-/** Demo level `i` (4 and 5 a river, 6 a pond whose outflow ends in the river): the fields as a run joins them. */
+/** Demo level `i` (4 a river, 5 a pond whose outflow ends in the river): the fields as a run joins them. */
 export function riverLevel(i: number): RiverLevel {
   let l = made.get(i);
   if (!l) {

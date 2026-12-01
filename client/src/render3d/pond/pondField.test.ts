@@ -4,7 +4,7 @@ import type { PondInfo } from '../../generated/PondInfo';
 import demo from '../../generated/pond-demo.json';
 import { TileMap } from '../../sim/map';
 
-/** Demo levels 0 to 3 are pond-only; 4 to 6 have the river (#361), which these pond tests do not cover. */
+/** Demo levels 0 to 3 are pond-only; 4 and 5 have the river (#361), which these pond tests do not cover. */
 const POND_LEVELS = 4;
 import { DEEP_BED, SHALLOW_BED, bedAt, inDipMesh, isWater, surfaceAt, walkBedAt, waterMaskAt, WATER_LEVEL } from '../dips/shape';
 import { waterCell } from '../water/waterMesh';
@@ -355,7 +355,7 @@ describe('the pond demos\' field is pinned before the water field refactor (#361
   });
 });
 
-/** Demo levels 4 to 6: a river (a ford on 5, a pond whose outflow ends in it on 6) and a pond, as the server made them. */
+/** Demo levels 4 and 5: a river and a pond whose outflow ends in it, as the server made them. */
 const riverLevel = (i: number) => {
   const l = demo[i], wl = l.woodland as unknown as WoodlandInfo, rules = new TileMap(l.w, l.h, Uint8Array.from(l.tiles));
   const view = waterViewMap(rules, wl), river = wl.river as RiverInfo;
@@ -364,7 +364,7 @@ const riverLevel = (i: number) => {
 
 describe('the river\'s water field (#361)', () => {
   it('the drawn shore is the shape\'s zero line and lies within 1 tile of a water tile', () => {
-    for (const i of [4, 5, 6]) {
+    for (const i of [4, 5]) {
       const { view, river, f } = riverLevel(i), shape = riverInsideAt(river);
       for (let z = 5; z < 90; z += 0.77) for (let x = f.box.x0 + 3; x < f.box.x1 - 3; x += 0.43) {
         const v = shape(x, z);
@@ -375,24 +375,17 @@ describe('the river\'s water field (#361)', () => {
     }
   });
 
-  it('deep tiles are deep, the ford\'s rows stay at shelf depth', () => {
-    for (const i of [4, 5, 6]) {
-      const { view, river, f } = riverLevel(i);
+  it('deep tiles are deep', () => {
+    for (const i of [4, 5]) {
+      const { view, f } = riverLevel(i);
       for (let z = 0; z < view.h; z++) for (let x = f.box.x0; x <= f.box.x1; x++) {
         if (view.get(x, z) === TILE_ID.DeepWater) expect(f.depthAt(x + 0.5, z + 0.5)).toBeGreaterThanOrEqual(DEEP_MIN - 0.02);
       }
-      if (river.ford) {
-        const [f0, len] = river.ford;
-        for (let z = f0 + 1; z < f0 + len - 1; z++) for (let x = f.box.x0; x <= f.box.x1; x++) {
-          if (view.get(x, z) === TILE_ID.ShallowWater) expect(f.depthAt(x + 0.5, z + 0.5)).toBeLessThanOrEqual(SHELF_BED);
-        }
-      }
     }
-    expect(riverLevel(5).river.ford).not.toBeNull();
   });
 
-  it('the current is the rules\' tangent at full strength over the channel, fades across the shallows, is 0 in the ford and runs on under the deck', () => {
-    for (const i of [4, 5, 6]) {
+  it('the current is the rules\' tangent at full strength over the channel, fades across the shallows and runs on under the deck', () => {
+    for (const i of [4, 5]) {
       const { rules, view, river, f } = riverLevel(i), [, by, , bh] = river.bridge.rect;
       let channel = 0, shallow = 0, under = 0;
       for (let z = 14; z < 71; z++) for (let x = f.box.x0; x <= f.box.x1; x++) {
@@ -408,7 +401,6 @@ describe('the river\'s water field (#361)', () => {
       expect(channel).toBeGreaterThan(100);
       expect(shallow).toBeGreaterThan(20);
       expect(under).toBeGreaterThan(6);
-      if (river.ford) for (let z = river.ford[0] + 1; z < river.ford[0] + river.ford[1] - 1; z++) for (let x = f.box.x0; x <= f.box.x1; x++) expect(f.flowAt(x + 0.5, z + 0.5).s).toBe(0);
     }
   });
 
@@ -428,7 +420,7 @@ describe('the river\'s water field (#361)', () => {
   });
 
   it('the view map has water under the deck, the parapets and the Barrier rows, deep where the channel is, and changes nothing else', () => {
-    for (const i of [4, 5, 6]) {
+    for (const i of [4, 5]) {
       const { rules, view, wl, river } = riverLevel(i), [, by, , bh] = river.bridge.rect;
       const rows = new Set([by - 1, by, by + 1, by + 2, by + bh, ...river.ends]);
       const pondBridge = (x: number, z: number): boolean => (wl.pond?.bridges ?? []).some(({ rect: [bx, bz, bw, bh2] }) => x >= bx && x < bx + bw && z >= bz && z < bz + bh2);
@@ -444,15 +436,14 @@ describe('the river\'s water field (#361)', () => {
   });
 
   it('a brook that ends in the river has a second mouth at its last point', () => {
-    const { view, wl } = riverLevel(6), pond = wl.pond!, f = pondField(riverLevel(6).rules, pond, view);
+    const { view, wl } = riverLevel(5), pond = wl.pond!, f = pondField(riverLevel(5).rules, pond, view);
     const last = pond.streams.find((s) => s.river)!.points.at(-1)!;
     expect(f.mouths).toHaveLength(2);
     expect(f.mouths.some((m) => Math.hypot(m.x - last[0] / 16, m.z - last[1] / 16) < 1e-9)).toBe(true);
-    expect(pondField(riverLevel(5).rules, riverLevel(5).wl.pond!, riverLevel(5).view).mouths).toHaveLength(1); // an inflow only
   });
 
   it('the brook runs on into the river: no bank and no sill part them at its last point', () => {
-    const { view, wl, river } = riverLevel(6), own = pondField(riverLevel(6).rules, wl.pond!, view), all = joinFields([own, riverField(river, view)], own);
+    const { view, wl, river } = riverLevel(5), own = pondField(riverLevel(5).rules, wl.pond!, view), all = joinFields([own, riverField(river, view)], own);
     const m = own.mouths.find((o) => Math.abs(o.x - river.line[Math.floor(o.z)]) < river.half[Math.floor(o.z)] + 2)!;
     // from a tile up the brook to two tiles into the river, on its line: drawn water with a bed well under the surface
     for (let k = -1; k <= 2; k += 0.125) {
@@ -464,7 +455,7 @@ describe('the river\'s water field (#361)', () => {
   });
 
   it('joined fields answer as the fields do; one field joins to itself', () => {
-    const { rules, view, wl, river } = riverLevel(6), own = pondField(rules, wl.pond!, view), rf = riverField(river, view);
+    const { rules, view, wl, river } = riverLevel(5), own = pondField(rules, wl.pond!, view), rf = riverField(river, view);
     expect(joinFields([own])).toBe(own);
     const j = joinFields([own, rf], own);
     expect(pondOf(j)).toBe(own);

@@ -1,5 +1,5 @@
 // Check shots of the pond page (#360): every demo pond at=pond (zoom 2 and 6), mouth and bridge, at hours 9.5 and 18.5, t=3.
-// The river's levels 4 to 6 (#361): at=river and the stone bridge (its middle at zoom 2 and 6, both ends, one turned 45°), the ford, the brook's mouth,
+// The river's levels 4 and 5 (#361): at=river and the stone bridge (its middle at zoom 2 and 6, both ends, one turned 45°), the brook's mouth,
 // a bank with reeds and a frog, the fish in the channel; on level 4 also the river half a second later (t=3.5) and the knight adrift in the channel.
 // node pond-shots.mjs [base] [outDir]; ONLY=<regexp> picks shots by name; GPU=1 for the real card (gpu.mjs). Fails on a browser error. EXTRA=&cover=0 adds to every URL (EXTRA='&dry=1': the beds without the water's surface).
 import { launch } from './gpu.mjs';
@@ -21,15 +21,14 @@ for (let pond = 0; pond < 4; pond++) {
     shots.push({ name: `p${pond}-bridge-h${hour}`, q: `&pond=${pond}&at=bridge&zoom=6&hour=${hour}` });
   }
 }
-// The river (#361): 4 a river without a ford, 5 one with a ford, 6 a pond whose outflow ends in the river.
-for (const pond of [4, 5, 6]) {
+// The river (#361): 4 a river, 5 a pond whose outflow ends in the river.
+for (const pond of [4, 5]) {
   for (const hour of [9.5, 18.5]) {
     shots.push({ name: `p${pond}-river-z2-h${hour}`, q: `&pond=${pond}&at=river&zoom=2&hour=${hour}` });
     shots.push({ name: `p${pond}-river-z6-h${hour}`, q: `&pond=${pond}&at=river&zoom=6&hour=${hour}` });
     shots.push({ name: `p${pond}-stonebridge-z2-h${hour}`, q: `&pond=${pond}&at=stonebridge&zoom=2&hour=${hour}` });
     for (const end of ['', ':w', ':e']) shots.push({ name: `p${pond}-stonebridge${end.replace(':', '-')}-z6-h${hour}`, q: `&pond=${pond}&at=stonebridge${end}&zoom=6&hour=${hour}` });
-    if (pond === 5) shots.push({ name: `p${pond}-ford-h${hour}`, q: `&pond=${pond}&at=ford&zoom=4&hour=${hour}` });
-    if (pond === 6) for (const zoom of [4, 6]) shots.push({ name: `p${pond}-rivermouth-z${zoom}-h${hour}`, q: `&pond=${pond}&at=rivermouth&zoom=${zoom}&hour=${hour}` });
+    if (pond === 5) for (const zoom of [4, 6]) shots.push({ name: `p${pond}-rivermouth-z${zoom}-h${hour}`, q: `&pond=${pond}&at=rivermouth&zoom=${zoom}&hour=${hour}` });
     // The river's life and fish (#361): a bank with reeds and a frog, a shoal holding in the channel.
     shots.push({ name: `p${pond}-riverfrog-h${hour}`, q: `&pond=${pond}&see=rfrog:0&zoom=6&hour=${hour}` });
     shots.push({ name: `p${pond}-riverfish-h${hour}`, q: `&pond=${pond}&see=rfish:4&zoom=6&hour=${hour}` });

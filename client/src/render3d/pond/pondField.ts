@@ -472,7 +472,7 @@ export function pondViewMap(rules: TileMap, pond: PondInfo): TileMap {
  * A copy of the map for drawing: a bridge's tiles are water, so the bed and the water run on under the deck. A pond's wooden deck
  * tile is DeepWater where the tiles on both long sides are, else ShallowWater. The river's stone bridge (its deck, its parapet rows)
  * and its two Barrier rows copy, where they cover water, the tile of the nearest river row outside them in the same column: the
- * river runs straight there, and the deep channel and the ford carry on (#361).
+ * river runs straight there, and the deep channel carries on (#361).
  */
 export function waterViewMap(rules: TileMap, woodland: Pick<WoodlandInfo, 'pond' | 'river'>): TileMap {
   const { pond, river } = woodland;

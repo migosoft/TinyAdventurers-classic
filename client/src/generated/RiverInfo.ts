@@ -3,7 +3,7 @@ import type { BridgeInfo } from "./BridgeInfo";
 
 /**
  * The river: the centre line and half width of every row in tiles (`sim/water.ts` computes the current from
- * them), the flow (1 south, -1 north), the seed that wobbles its banks, the ford as first row and row count,
+ * them), the flow (1 south, -1 north), the seed that wobbles its banks,
  * the two Barrier rows across the water, and the road's stone bridge.
  */
-export type RiverInfo = { seed: number, line: Array<number>, half: Array<number>, flow: number, ford: [number, number] | null, ends: [number, number], bridge: BridgeInfo, };
+export type RiverInfo = { seed: number, line: Array<number>, half: Array<number>, flow: number, ends: [number, number], bridge: BridgeInfo, };

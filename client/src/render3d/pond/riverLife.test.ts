@@ -1,4 +1,4 @@
-// The life in a river's shallows and the fish of its channel (#361), on the demo levels 4 to 6.
+// The life in a river's shallows and the fish of its channel (#361), on the demo levels 4 and 5.
 import { describe, expect, it } from 'vitest';
 import { TILE_ID } from '../../generated/defs';
 import { currentAt, halfAt, lineAt } from '../../sim/water';
@@ -7,7 +7,7 @@ import { FISH, FISH_AWAY, FISH_CAP, FISH_STRIDE, Fish, POND_FISH, RIVER_FISH, Ri
 import { LIFE, RIVER_LIFE, riverLife } from './pondLife';
 import { riverLevel } from './riverLevel.testutil';
 
-const LEVELS = [4, 5, 6];
+const LEVELS = [4, 5];
 const NONE: ReadonlySet<number> = new Set();
 /** Tiles from (x, z) to the stone deck's rect. */
 const fromDeck = (rect: number[], x: number, z: number): number => Math.hypot(Math.max(rect[0] - x, 0, x - rect[0] - rect[2]), Math.max(rect[1] - z, 0, z - rect[1] - rect[3]));
@@ -134,7 +134,7 @@ describe("the river's fish (#361)", () => {
   });
 
   it('the same river has the same fish', () => {
-    const { river, waters } = riverLevel(6), a = new RiverFish(waters, river), b = new RiverFish(waters, river);
+    const { river, waters } = riverLevel(5), a = new RiverFish(waters, river), b = new RiverFish(waters, river);
     for (let k = 0; k < 300; k++) { a.step(1 / 60, [{ x: a.all[1].x, z: a.all[1].z + 1 }]); b.step(1 / 60, [{ x: a.all[1].x, z: a.all[1].z + 1 }]); }
     expect(JSON.stringify(b.all)).toBe(JSON.stringify(a.all));
   });

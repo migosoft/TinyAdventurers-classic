@@ -613,17 +613,17 @@ mod tests {
     }
 
     #[test]
-    fn no_current_in_shallows_ford_or_a_pond() {
+    fn no_current_in_shallows_or_a_pond() {
         let m = channel();
         let s = drift(&m, MoveState::at(6.5 * TILE, 4.0 * TILE), 0, 0, 60.0, plain(), 60);
         assert_eq!(s.y, 4.0 * TILE, "shallows");
-        let mut ford = channel();
+        let mut shallow = channel();
         for y in 1..39 {
             for x in 8..=13 {
-                ford.set(x, y, Tile::ShallowWater);
+                shallow.set(x, y, Tile::ShallowWater);
             }
         }
-        assert_eq!(drift(&ford, MoveState::at(MID, 4.0 * TILE), 0, 0, 60.0, plain(), 60).y, 4.0 * TILE, "ford");
+        assert_eq!(drift(&shallow, MoveState::at(MID, 4.0 * TILE), 0, 0, 60.0, plain(), 60).y, 4.0 * TILE, "a shallow channel");
         let mut pond = channel();
         pond.river = None;
         assert_eq!(drift(&pond, MoveState::at(MID, 4.0 * TILE), 0, 0, 60.0, ranger(), 60).y, 4.0 * TILE, "a pond");

@@ -836,15 +836,14 @@ fn export_woodland_demo() {
 #[cfg(test)]
 fn pond_demo_levels() -> Vec<(crate::dungeon::Layout, crate::dungeon::woodland::Woodland)> {
     use crate::dungeon::woodland::Woodland;
-    // Levels 0 to 3 are pond-only (no river: the client's pond tests assume it), 4 to 6 have the river (#361).
-    let wanted: [fn(&Woodland) -> bool; 7] = [
+    // Levels 0 to 3 are pond-only (no river: the client's pond tests assume it), 4 and 5 have the river (#361).
+    let wanted: [fn(&Woodland) -> bool; 6] = [
         |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && p.bridges.is_empty()),
         // exclusive cases (#431: with more footbridges the first match was one seed for all three)
         |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().all(|s| s.inflow) && p.streams.iter().any(|s| s.inflow) && p.bridges.iter().any(|b| b.road) && p.bridges.iter().all(|b| b.road)),
         |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.inflow) && p.streams.iter().any(|s| !s.inflow) && p.bridges.iter().all(|b| b.road)),
         |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && p.bridges.iter().any(|b| !b.road)),
-        |w| w.river.as_ref().is_some_and(|r| r.ford.is_none()),
-        |w| w.river.as_ref().is_some_and(|r| r.ford.is_some()),
+        |w| w.river.is_some(),
         |w| w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.to_river)),
     ];
     wanted
@@ -877,15 +876,15 @@ fn export_bindings_pond_shape_fixture() {
     std::fs::write(out_dir().join("pond-shape-fixture.json"), serde_json::to_string(&ponds).unwrap()).unwrap();
 }
 
-/// The river's parity fixture (#361): two demo rivers (the first seeds with a river, and with a river and a ford), their tables and
+/// The river's parity fixture (#361): two demo rivers (the first seeds with a river flowing south and one flowing north), their tables and
 /// seed, and on a 30 x 20 grid over the river's span `river_inside` and `current_at` (with the map's real tile, and with deep water forced).
 /// The client's port (`sim/water.ts`) must give the same values. Named `export_bindings_…` like the pond fixture.
 #[test]
 fn export_bindings_river_fixture() {
     use crate::dungeon::water_shapes::{current_at, half_at, line_at, river_inside};
     let find = |want: fn(&crate::dungeon::woodland::River) -> bool| (1..=2000u64).map(crate::dungeon::woodland::generate).find(|(_, w)| w.river.as_ref().is_some_and(want)).expect("a seed for the river case");
-    // one river flows south (no ford), one north (with a ford): both directions are pinned
-    let rivers: Vec<serde_json::Value> = [find(|r| r.ford.is_none() && r.shape.flow == 1), find(|r| r.ford.is_some() && r.shape.flow == -1)]
+    // one river flows south, one north: both directions are pinned
+    let rivers: Vec<serde_json::Value> = [find(|r| r.shape.flow == 1), find(|r| r.shape.flow == -1)]
         .iter()
         .map(|(layout, w)| {
             let r = w.river.as_ref().unwrap();
