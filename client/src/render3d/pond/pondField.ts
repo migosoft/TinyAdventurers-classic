@@ -398,16 +398,27 @@ const within = (b: PondField['box'], x: number, z: number): boolean => x >= b.x0
  */
 export function joinFields(fields: PondField[], own?: PondField | null): PondField {
   if (fields.length === 1 && own === undefined) return fields[0];
-  const at = (x: number, z: number): PondField[] => fields.filter((f) => within(f.box, x, z));
-  const most = (read: (f: PondField) => (x: number, z: number) => number) => (x: number, z: number): number => Math.max(0, ...at(x, z).map((f) => read(f)(x, z)));
+  // The reads are plain loops: every ground pixel, water texel and figure goes through them, so they allocate nothing.
+  const n = fields.length;
+  const most = (read: 'shoreAt' | 'bodyAt' | 'depthAt') => (x: number, z: number): number => {
+    let m = 0;
+    for (let i = 0; i < n; i++) { const f = fields[i]; if (within(f.box, x, z)) m = Math.max(m, f[read](x, z)); }
+    return m;
+  };
+  const box = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+  for (const f of fields) { box.x0 = Math.min(box.x0, f.box.x0); box.z0 = Math.min(box.z0, f.box.z0); box.x1 = Math.max(box.x1, f.box.x1); box.z1 = Math.max(box.z1, f.box.z1); }
   return {
-    shoreAt: most((f) => f.shoreAt), bodyAt: most((f) => f.bodyAt), depthAt: most((f) => f.depthAt),
-    wetAt: (x, z) => 1 - at(x, z).reduce((dry, f) => dry * (1 - f.wetAt(x, z)), 1),
-    bankAt: (x, z) => { const fs = at(x, z); return fs.length ? Math.min(...fs.map((f) => f.bankAt(x, z))) : MARGIN; },
-    flowAt: (x, z) => at(x, z).reduce((best, f) => { const v = f.flowAt(x, z); return v.s > best.s ? v : best; }, { x: 0, z: 0, s: 0 }),
-    deckAt: (x, z) => { for (const f of fields) { const d = f.deckAt(x, z); if (d !== null) return d; } return null; },
-    mouths: fields.flatMap((f) => f.mouths), decks: fields.flatMap((f) => f.decks), seed: fields[0].seed, own,
-    box: { x0: Math.min(...fields.map((f) => f.box.x0)), z0: Math.min(...fields.map((f) => f.box.z0)), x1: Math.max(...fields.map((f) => f.box.x1)), z1: Math.max(...fields.map((f) => f.box.z1)) },
+    shoreAt: most('shoreAt'), bodyAt: most('bodyAt'), depthAt: most('depthAt'),
+    // shortcut: 1 - (1 - w) is kept for a single field (not w itself) so the result stays bit for bit what the product gave.
+    wetAt: (x, z) => { let dry = 1; for (let i = 0; i < n; i++) { const f = fields[i]; if (within(f.box, x, z)) dry *= 1 - f.wetAt(x, z); } return 1 - dry; },
+    bankAt: (x, z) => { let m = MARGIN, any = false; for (let i = 0; i < n; i++) { const f = fields[i]; if (within(f.box, x, z)) { const b = f.bankAt(x, z); m = any ? Math.min(m, b) : b; any = true; } } return m; },
+    flowAt: (x, z) => {
+      let best: { x: number; z: number; s: number } | null = null;
+      for (let i = 0; i < n; i++) { const f = fields[i]; if (within(f.box, x, z)) { const v = f.flowAt(x, z); if (v.s > (best ? best.s : 0)) best = v; } }
+      return best ?? { x: 0, z: 0, s: 0 };
+    },
+    deckAt: (x, z) => { for (let i = 0; i < n; i++) { const d = fields[i].deckAt(x, z); if (d !== null) return d; } return null; },
+    mouths: fields.flatMap((f) => f.mouths), decks: fields.flatMap((f) => f.decks), seed: fields[0].seed, own, box,
   };
 }
 
