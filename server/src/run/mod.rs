@@ -2113,7 +2113,7 @@ pub mod tests {
         // 2026-11-30, no animals in the cove (#471): the 15 wild animals no longer exist, so they leave the hash and no longer act (or draw from the run's rng) during the 300 steps. The setup without them is unchanged (proof in `level_setup_is_unchanged`). Re-recorded once, on purpose.
         // 2026-12-01, the coin for red or white, the red dragon's weakness to cold (#377): `BossId::ALL` has a fifth boss, the white dragon (fifth value, new); the first four values did not move.
         // 2026-12-01, the dragon's size 2.5 and 2.0, its hall 38 x 28, take-off and landing 0.8 s (#377): the red dragon's (third) and the white dragon's (fifth) values moved (old 10532322631182469412 and 14708400257971322676): both dragons' bodies, reaches and halls changed. The lich's and the demons' values did not move.
-        // 2026-12-01, chasms the body can pass (#377): the boss hall keeps a chasm only if every floor tile still lies within the body's radius plus two tiles of a spot the body can walk to; a wide body also paths further from walls and commits to its path. Red (third) 6538936993915804851 -> 15321234834353029747, white (fifth) 17596181869663008094 -> 11128773171923557918.
+        // 2026-12-01, chasms the body can pass (#377): the boss hall keeps a chasm only if every floor tile still lies within the body's radius plus two tiles of a spot the body can walk to, so the dragons' halls keep other chasms. Red (third) 6538936993915804851 -> 15321234834353029747, white (fifth) 17596181869663008094 -> 11128773171923557918.
         assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 15321234834353029747, 3737999164574305236, 11128773171923557918]);
     }
 
@@ -2196,7 +2196,7 @@ pub mod tests {
         // 2026-11-30, sunken chests (#459): the dragon's water dungeon holds a chest under water; the flight is unchanged. Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old value comes back (old 17407654229986555964). Re-recorded once, on purpose.
         // 2026-11-30, no animals in the cove (#471): the cove's 15 animals (in the fingerprint, acting during the flight) are gone; the flight is unchanged (the asserts above). Re-recorded once, on purpose.
         // 2026-12-01, the dragon's size 2.5 and 2.0, its hall 38 x 28, take-off and landing 0.8 s (#377): the dragon's body, reaches, hall, flight times and the way its wide body walks changed; the flight still happens (the asserts above). Old 9850339629638733737. Re-recorded once, on purpose.
-        // 2026-12-01, chasms the body can pass (#377): the hall's chasms and the wide body's walk changed; the flight still happens (the asserts above). 8359692978978193235 -> 16104343382313107034.
+        // 2026-12-01, chasms the body can pass (#377): the hall keeps a chasm only where the body can still get near every floor tile, so its chasms changed; the flight still happens (the asserts above). 8359692978978193235 -> 16104343382313107034.
         assert_eq!(got, [16104343382313107034, 16104343382313107034]); // log off, log on: the same value
     }
 

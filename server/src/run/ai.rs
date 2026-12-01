@@ -232,10 +232,17 @@ fn along_eight(d: Vec2) -> bool {
 /// The one pathfinding of every creature: straight at `goal` when the line is free, else along an A* path
 /// (kept in `path`, remade when empty or every `repath_t` run-out). A figure wider than a tile (the ogre, the
 /// demon, the dragon) walks straight only where its whole body clears the line and paths over the places
-/// its body stands (`astar_stand`); where it cannot stand at the goal, it arrives at the nearest place it can.
-/// The path and its timer are the caller's.
-pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64, goal: Vec2, dt: f64) -> Step {
+/// its body stands (`astar_stand`); where it cannot stand at the goal, it arrives at the nearest place it can
+/// and waits there (`arrived`, the goal it arrived for) until the goal moves or the timer runs out.
+/// The path, its timer and `arrived` are the caller's.
+pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64, arrived: &mut Option<Vec2>, goal: Vec2, dt: f64) -> Step {
     *repath_t -= dt;
+    if let Some(at) = *arrived {
+        if at.dist(goal) <= LATTICE && *repath_t > 0.0 {
+            return Step::Done;
+        }
+        *arrived = None;
+    }
     let need_repath = path.is_empty() || *repath_t <= 0.0;
     let pos = w.pos;
     if pos.dist(goal) < 4.0 {
@@ -244,7 +251,8 @@ pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64
     let wide = w.radius > TILE / 2.0;
     let side = (goal - pos).norm().perp() * w.radius;
     let map = &run.layout.map;
-    let blocked = if need_repath { run.object_tiles_for(w.mover) } else { HashSet::new() };
+    // The solid objects' tiles, only where they are used: a wide body's planning, a small body's repath.
+    let blocked = if wide && need_repath { run.object_tiles_for(w.mover) } else { HashSet::new() };
     // An 8-direction walker never slides along a wall, so its whole body must clear the line, not only its centre.
     let body_clear = !w.eight || along_eight(goal - pos) && walk_line(map, pos + side, goal + side, w.mover) && walk_line(map, pos - side, goal - side, w.mover);
     // A wide body tests the line when it plans (every tick while it walks straight), with the test its path is made
@@ -256,10 +264,12 @@ pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64
     }
     if need_repath {
         *repath_t = 0.6;
+        let blocked = if wide { blocked } else { run.object_tiles_for(w.mover) };
         match wide.then(|| astar_stand(map, pos, goal, 4 * 2500, w.mover, w.radius, &blocked)).flatten() {
-            // Already as near the goal as the body fits: arrived.
+            // Already as near the goal as the body fits: arrived, until the goal moves or the timer runs out.
             Some(p) if p.is_empty() => {
                 path.clear();
+                *arrived = Some(goal);
                 return Step::Done;
             }
             Some(p) => *path = p,
@@ -272,8 +282,8 @@ pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64
     path.first().map_or(Step::Done, |&next| Step::Waypoint(next))
 }
 
-/// The body stands all along the straight line from `a` to `b`: every tile its square sweeps over is one
-/// `Map::body_stands` allows. Row by row: the part of the line whose square reaches into the row, plus the body.
+/// The body stands all along the straight line from `a` to `b`: every tile its square sweeps over is free
+/// (`Map::body_tile_free`). Row by row: the part of the line whose square reaches into the row, plus the body.
 fn body_line(map: &Map, a: Vec2, b: Vec2, r: f64, mover: Mover, blocked: &HashSet<(i32, i32)>) -> bool {
     const EPS: f64 = 0.001;
     let tile = |v: f64| (v / TILE).floor() as i32;
@@ -286,7 +296,7 @@ fn body_line(map: &Map, a: Vec2, b: Vec2, r: f64, mover: Mover, blocked: &HashSe
             return true;
         }
         let (xa, xb) = (a.x + d.x * t0, a.x + d.x * t1);
-        (tile(xa.min(xb) - r)..=tile(xa.max(xb) + r - EPS)).all(|tx| !map.blocks(tx, ty, mover) && !blocked.contains(&(tx, ty)))
+        (tile(xa.min(xb) - r)..=tile(xa.max(xb) + r - EPS)).all(|tx| map.body_tile_free(tx, ty, mover, blocked))
     })
 }
 
@@ -316,7 +326,7 @@ fn astar_stand(map: &Map, from: Vec2, to: Vec2, max_nodes: usize, mover: Mover, 
                     }
                     let t = (y * map.w + x) as usize;
                     if free[t] == 0 {
-                        free[t] = if !map.blocks(x, y, mover) && !blocked.contains(&(x, y)) { 1 } else { 2 };
+                        free[t] = if map.body_tile_free(x, y, mover, blocked) { 1 } else { 2 };
                     }
                     free[t] == 1
                 });
@@ -389,10 +399,10 @@ fn astar_stand(map: &Map, from: Vec2, to: Vec2, max_nodes: usize, mover: Mover, 
 pub fn path_toward(run: &mut Run, mi: usize, goal: Vec2, speed: f64, dt: f64) -> bool {
     let m = &mut run.monsters[mi];
     let walker = Walker { pos: m.pos, mover: m.mover_now(), radius: m.radius, boss: m.is_boss, eight: false };
-    let (mut path, mut repath_t) = (std::mem::take(&mut m.ai.path), m.ai.repath_t);
-    let step = plan_step(run, &walker, &mut path, &mut repath_t, goal, dt);
+    let (mut path, mut repath_t, mut arrived) = (std::mem::take(&mut m.ai.path), m.ai.repath_t, m.ai.arrived);
+    let step = plan_step(run, &walker, &mut path, &mut repath_t, &mut arrived, goal, dt);
     let m = &mut run.monsters[mi];
-    (m.ai.path, m.ai.repath_t) = (path, repath_t);
+    (m.ai.path, m.ai.repath_t, m.ai.arrived) = (path, repath_t, arrived);
     match step {
         Step::Done => true,
         Step::Straight(to) => move_toward(run, mi, to, speed, dt),
@@ -1878,7 +1888,7 @@ pub(crate) mod tests {
         let m = &run.monsters[mi];
         let w = Walker { pos: m.pos, mover: m.mover_now(), radius: m.radius, boss: false, eight: false };
         let (mut path, mut t) = (Vec::new(), 0.0);
-        let step = plan_step(run, &w, &mut path, &mut t, goal, DT);
+        let step = plan_step(run, &w, &mut path, &mut t, &mut None, goal, DT);
         (step, path)
     }
 
@@ -1957,6 +1967,25 @@ pub(crate) mod tests {
             moved += run.monsters[mi].pos.dist(before);
         }
         assert!(moved < 8.0, "no dithering: moved {moved} px in 3 s");
+    }
+
+    #[test]
+    fn a_wide_body_waiting_where_it_fits_plans_on_its_timer_and_sets_off_when_the_goal_moves() {
+        // The goal is beyond a wall with no gap: the body arrives at the nearest spot on its side and waits.
+        let goal = Map::center_of(20, 5);
+        let (mut run, mi) = wide_field(&wall_with_gap(0), BIG, Map::center_of(20, 22));
+        assert!(walk_for(&mut run, mi, goal, 20.0), "it arrives");
+        // Each plan sets the timer to 0.6 s (a tick without one counts it down): count the ticks that end at 0.6.
+        let mut plans = 0;
+        for _ in 0..(3.0 / DT) as usize {
+            assert!(walk_for(&mut run, mi, goal, DT * 1.5), "still arrived");
+            plans += ((run.monsters[mi].ai.repath_t - 0.6).abs() < 1e-9) as i32;
+        }
+        assert!(plans <= 6, "at most twice a second: {plans} plans in 3 s");
+        // The goal moves to the near side: it sets off within one repath interval.
+        let (at, moved_goal) = (run.monsters[mi].pos, Map::center_of(30, 22));
+        walk_for(&mut run, mi, moved_goal, 0.6 + DT);
+        assert!(run.monsters[mi].pos.dist(at) > 8.0, "it sets off: {:?} from {at:?}", run.monsters[mi].pos);
     }
 
     #[test]
