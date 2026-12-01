@@ -5,11 +5,15 @@
 // `window.__r3d.built` stays below the expected count.
 // Usage: node dragon-shot.mjs [baseUrl] [outDir] [mode]     mode: webgl (default) or webgpu
 // Env: BROWSER (the executable), GPU=1 (a visible window on the real GPU, gpu.mjs), HEADED=1, READBACK=1 is always on (saves
-//      <name>-readback.png), R3D_W / R3D_H (1280x768), ONLY=<regex> (only shots whose name matches), HIDE=0 (keep the panel on),
-//      ZOOM (default 3), KIND=red|white|gold|all (default all: every shot is taken for each kind, named <kind>-<shot>; `three` is taken once).
+//      <name>-readback.png; READBACK=0 turns it off), R3D_W / R3D_H (1280x768), ONLY=<regex> (only shots whose name matches), HIDE=0 (keep the panel on),
+//      ZOOM (default 3); each act is a strip of six instants (`<kind>-<act>-0..5`), then four sides, circles, work-light, look shots, KIND=red|white|gold|all (default all: every shot is taken for each kind, named <kind>-<shot>; `three` is taken once).
 import { mkdirSync } from 'node:fs';
 import { launch, gpuOn, printGpu } from './gpu.mjs';
 import { VIEWPORT, saveReadback, watchPage } from './r3d-page.mjs';
+
+// (saveReadback saves only with READBACK set: here it is on unless READBACK=0)
+if (process.env.READBACK === undefined) process.env.READBACK = '1';
+if (process.env.READBACK === '0') delete process.env.READBACK;
 
 const base = process.argv[2] ?? 'http://localhost:5173/';
 const out = process.argv[3] ?? 'shots-dragon';
@@ -20,9 +24,9 @@ mkdirSync(out, { recursive: true });
 
 // The acts: [name, first s, last s] of the act's loop (the kit's times: dragonScript.ts).
 // (the walk: on its way out at 1.5 s, arrived and turning round at 3.6 s, on its way back at 5.7 s)
-const STRIPS = [['stand', 0, 3], ['walk', 1.5, 5.7],['bite', 0.3, 0.6], ['claw', 0.25, 0.55], ['tail', 0.2, 0.6], ['breath', 0.5, 1.5], ['ball', 0.4, 0.8], ['takeoff', 2, 3.6], ['hover', 0, 3], ['hoverbreath', 0, 2.2], ['land', 2.4, 3.8], ['hurt', 0.05, 0.35], ['dead', 1, 4]];
+const STRIPS = [['stand', 0, 3], ['walk', 1.5, 5.7],['bite', 0.3, 0.6], ['claw', 0.25, 0.55], ['tail', 0.2, 0.6], ['breath', 0.5, 1.5], ['ball', 0.4, 0.8], ['takeoff', 2, 3.6], ['hover', 0, 3], ['hoverbreath', 0, 2.2], ['land', 2.4, 3.8], ['hurt', 0.05, 0.35], ['dead', 1, 4], ['died', 0.2, 3]];
 // (the attacks: drawn back, the blow (the middle instant is the wind-up's end), the weight coming down after it; `dead` stands 0.5 s first)
-const N = 3;
+const N = 6;
 const at = (a, b, n, i) => (a + ((b - a) * i) / (n - 1)).toFixed(2);
 const T = '&t=3';
 const shots = [];
@@ -49,8 +53,8 @@ async function open(q, tag, zoomOf = zoom, lose = false) {
   p.on('console', (m) => m.type() === 'warning' && /shader|uniform|validation|WGSL|skin /i.test(m.text()) && mine.push(`${tag}: ${m.text()}`));
   p._mine = mine;
   await p.goto(`${base}?r3d=dragon&zoom=${zoomOf}${backend}${q}`);
-  await p.waitForFunction(() => window.__r3d?.frames > 10, null, { timeout: 40000 });
-  await p.waitForFunction(() => window.__r3d?.built >= 1, null, { timeout: 90000 });
+  await p.waitForFunction(() => window.__r3d?.frames > 10, null, { timeout: 60000 });
+  await p.waitForFunction(() => window.__r3d?.built >= 1, null, { timeout: 60000 });
   return p;
 }
 

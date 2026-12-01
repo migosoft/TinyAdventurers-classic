@@ -12,7 +12,7 @@ import { buildDragonSkin } from './dragon/body';
 import { LOOKS } from './dragon/look';
 import { SEAM_REACH, seamReach } from './dragon/paintSkin';
 import { setDragonSkin } from './dragon/skinFile';
-import { createDragonStage, parseDragon, reachOf } from './dragonStage';
+import { createDragonStage, parseDragon, placeOf3, reachOf } from './dragonStage';
 import { actPeriod, ballFlown, DRAGON_ACTS, dragonScript, FLIGHT, goneAt, WALK, walkPath } from './dragonScript';
 import { dragonTimes } from './dragon/pose';
 import type { FrameInput } from './view';
@@ -204,6 +204,55 @@ describe('the ?r3d=dragon stage', () => {
     const g = f.dynamic.glows, ys: number[] = [];
     for (let i = 1; i < g.count * 12; i += 3) ys.push(g.position[i]);
     expect(Math.max(...ys)).toBeGreaterThan(1.5);
+  });
+
+  it('every act gives every kind finite bones over its whole loop', async () => {
+    for (const kind of ['red', 'white', 'gold'] as const) {
+      for (const act of DRAGON_ACTS) {
+        const r = make(`?r3d=dragon&kind=${kind}&act=${act}`);
+        await r.wait(() => built(r.step(1)[0]) === 1);
+        const bad = (): string | null => {
+          const f = r.step(1)[0];
+          for (const b of f.models?.built ?? []) { const i = Array.from(b.bones!).findIndex((v) => !Number.isFinite(v)); if (i >= 0) return `${kind} ${act}: bone value ${i} is ${b.bones![i]}`; }
+          return null;
+        };
+        for (let t = 0; t < actPeriod(act) + 0.2; t += 0.1) { r.step(2, 0.05); expect(bad()).toBeNull(); }
+        made.pop()!.dispose();
+      }
+    }
+  }, 120_000);
+
+  it('&at=<s> pins the act\'s clock and &t=<s> every clock: two loads give the same bones', async () => {
+    const bonesOf = async (search: string): Promise<Float32Array> => {
+      const r = make(search);
+      let f: FrameInput | undefined;
+      await r.wait(() => { f = r.step(1)[0]; return built(f) === 1; });
+      f = r.step(3)[2];
+      const b = Float32Array.from(f.models!.built![0].bones!);
+      made.pop()!.dispose();
+      return b;
+    };
+    const a = await bonesOf('?r3d=dragon&act=claw&at=0.3&t=3'), b = await bonesOf('?r3d=dragon&act=claw&at=0.3&t=3'), c = await bonesOf('?r3d=dragon&act=claw&at=0.1&t=3');
+    expect(Array.from(b)).toEqual(Array.from(a));
+    expect(Array.from(c)).not.toEqual(Array.from(a));
+    const d = await bonesOf('?r3d=dragon&act=walk&t=4'), e = await bonesOf('?r3d=dragon&act=walk&t=4');
+    expect(Array.from(e)).toEqual(Array.from(d));
+  }, 60_000);
+
+  it('&wallh and &hallh reach the stage\'s map; the page writes dragonMs', async () => {
+    const wall = (search: string): number => { const m = make(search).stage.world.map; return m.wallTop[0] / 16; };
+    expect(wall('?r3d=dragon&wallh=5')).toBe(5);
+    expect(wall('?r3d=dragon&wallh=1.5')).toBe(1.5);
+    const r = make('?r3d=dragon');
+    await r.wait(() => built(r.step(1)[0]) === 1);
+    r.step(40);
+    expect(typeof (window as unknown as { __r3d: { dragonMs: unknown } }).__r3d.dragonMs).toBe('number');
+  });
+
+  it('&three=1 stands the three apart so that none covers another (a diagonal, at least 3 tiles in each of x and z)', () => {
+    const p = ['red', 'white', 'gold'].map((k) => placeOf3(k as 'red' | 'white' | 'gold'));
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) expect(Math.abs(p[i].x - p[j].x)).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) expect(Math.abs(p[i].z - p[j].z)).toBeGreaterThanOrEqual(3);
   });
 
   it('&act=died: the dragon dies as in a run (`Died`, then no entity) and its body stays, with no skull', async () => {

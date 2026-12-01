@@ -45,7 +45,12 @@ const BALL_ID = 100;
  * instead, `row.gap` tiles apart beside and between the pillars, where the torches light all of them (with `&face=90&light=game`:
  * the three in the hall's own light).
  */
-const SPOT = { dx: -4, gap: 4.5, three: { dx: -3, dz: 3.5 }, row: { gap: 6.5, dz: -2 } } as const;
+const SPOT = { dx: -4, gap: 4.5, three: { dx: -3, dz: 3.5, step: 3 }, row: { gap: 6.5, dz: -2 } } as const;
+/** Where a kind stands in `&three=1` (tiles): a diagonal, `gap` apart in z and `three.step` in x, so none covers another from the camera. */
+export function placeOf3(k: DragonKind): { x: number; z: number } {
+  const i = KINDS.indexOf(k) - 1;
+  return { x: HALL_CENTRE.x + SPOT.three.dx + i * SPOT.three.step, z: HALL_CENTRE.z + SPOT.three.dz + i * SPOT.gap };
+}
 
 export const dragonMap = (): ReturnType<typeof hallMap> => hallMap([]);
 
@@ -108,7 +113,7 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
   const placeOf = (k: DragonKind): { x: number; z: number } => (state.three && opts.row
     ? { x: HALL_CENTRE.x + (KINDS.indexOf(k) - 1) * SPOT.row.gap, z: HALL_CENTRE.z + SPOT.row.dz }
     : state.three
-    ? { x: HALL_CENTRE.x + SPOT.three.dx, z: HALL_CENTRE.z + SPOT.three.dz + (KINDS.indexOf(k) - 1) * SPOT.gap }
+    ? placeOf3(k)
     : { x: HALL_CENTRE.x + SPOT.dx, z: HALL_CENTRE.z });
   Object.assign(at, placeOf(opts.three ? 'white' : opts.kind));
   if (opts.three && !q.has('light')) host?.setParams({ ...host.params, light: 'work' });
