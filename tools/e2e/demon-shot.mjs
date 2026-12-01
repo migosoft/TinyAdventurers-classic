@@ -1,13 +1,13 @@
 // Check shots of the built demon (#379) in the ?r3d=demon page: every act as a strip of six instants (the flight twelve), `stand` from four
 // sides, the effects, the wings' fold, the work light, the breath and a cast, wading at the lava's edge, two demons, and a lost device (the
-// built layer's drawn count before and after equal). Every page is pinned (`&at=<s>` into the act's loop, which pins `&t=3`), so a shot is the same picture every
+// built layer's drawn count before and after equal, for each kind). Every page is pinned (`&at=<s>` into the act's loop, which pins `&t=3`), so a shot is the same picture every
 // time. Fails on a console error, a "3D model <key>: ..." / "built figure <key>: ..." warning, a device-lost warning (but in the `lose` run) and a
 // page whose `window.__r3d.built` stays below 1.
 // Usage: node demon-shot.mjs [baseUrl] [outDir] [mode]     mode: webgl (default) or webgpu
 // Env: BROWSER (the executable), GPU=1 (a visible window on the real GPU with the notebook's start line, gpu.mjs), HEADED=1,
 //      READBACK=1 (also saves <name>-readback.png: the frame re-drawn off-screen and read back; a WebGPU canvas capture may be black),
 //      R3D_W / R3D_H (1280x768), ONLY=<regex> (only shots whose name matches), HIDE=0 (keep the panel on), ZOOM (default 4),
-//      KIND=ice (the ice demon; in `two` the second one stays the fire demon).
+//      KIND=fire|ice|both (default both: every shot is taken for each kind, named <kind>-<shot>; `two` is one of each and taken once).
 import { mkdirSync } from 'node:fs';
 import { launch, gpuOn, printGpu } from './gpu.mjs';
 import { VIEWPORT, saveReadback, watchPage } from './r3d-page.mjs';
@@ -44,12 +44,13 @@ shots.push({ name: 'back-zoom8', q: `&zoom=8&face=270${T}`, zoom: '8' });
 // The lava pool is tiles x 19..22, z 10..13 of the hall's map.
 shots.push({ name: 'wading', q: `&px=19.3&pz=11.5${T}` });
 shots.push({ name: 'wading-zoom8', q: `&px=19.3&pz=11.5&zoom=8&face=90${T}`, zoom: '8' });
-shots.push({ name: 'two', q: `&two=1&act=claws&at=0.6${T}`, built: 2 });
 
 const b = await launch(mode);
 // GPU=1 launches one start line for both modes: the page's own `backend` parameter then picks WebGL2 (webgl) or WebGPU (auto).
 const backend = mode === 'webgl' ? '&backend=webgl' : '';
-const kind = process.env.KIND === 'ice' ? '&kind=ice' : '';
+const kinds = process.env.KIND === 'fire' || process.env.KIND === 'ice' ? [process.env.KIND] : ['fire', 'ice'];
+// every shot for each kind, then `two` (one of each kind, so built 2)
+const all = [...kinds.flatMap((k) => shots.map((s) => ({ ...s, name: `${k}-${s.name}`, q: `&kind=${k}${s.q}` }))), { name: 'two', q: `&two=1&act=claws&at=0.6${T}`, built: 2 }];
 const errs = [];
 
 /** A new page on the demon page with `q`; its console problems go to `errs` tagged with `tag` (the loss run expects device-lost noise). */
@@ -59,7 +60,7 @@ async function open(q, tag, zoomOf = zoom, lose = false) {
   watchPage(p, tag, mine, () => lose);
   p.on('console', (m) => m.type() === 'warning' && /shader|uniform|validation|WGSL/i.test(m.text()) && mine.push(`${tag}: ${m.text()}`));
   p._mine = mine;
-  await p.goto(`${base}?r3d=demon&zoom=${zoomOf}${backend}${kind}${q}`);
+  await p.goto(`${base}?r3d=demon&zoom=${zoomOf}${backend}${q}`);
   await p.waitForFunction(() => window.__r3d?.frames > 10, null, { timeout: 40000 });
   await p.waitForFunction(() => window.__r3d?.built >= 1, null, { timeout: 60000 });
   return p;
@@ -72,13 +73,13 @@ async function snap(p, name) {
   if (!(await saveReadback(p, `${out}/${name}-readback.png`))) errs.push(`${name}: readback returned nothing`);
 }
 
-const first = await open(shots[0].q, 'start');
+const first = await open(all[0].q, 'start');
 console.log(`backend: ${await first.evaluate(() => window.__r3d.backend)}`);
 if (gpuOn) await printGpu(first);
 errs.push(...first._mine);
 await first.close();
 
-for (const s of shots) {
+for (const s of all) {
   if (only && !only.test(s.name)) continue;
   const t0 = Date.now();
   let p = null;
@@ -99,25 +100,26 @@ for (const s of shots) {
 }
 
 // A lost device: the stage's kit lives on, so the new view makes its own layer and picture from it; the built layers' drawn count (the demon's layer) before and after are equal.
-if (!only || only.test('lose')) {
+for (const k of kinds) {
+  if (only && !only.test(`${k}-lose`)) continue;
   let p = null;
   try {
-    p = await open(`&t=3${'&act=claws&at=0.6'}`, 'lose', zoom, true);
+    p = await open(`&kind=${k}&t=3&act=claws&at=0.6`, `${k}-lose`, zoom, true);
     await p.waitForTimeout(800);
-    await snap(p, 'lose-before');
+    await snap(p, `${k}-lose-before`);
     const before = await p.evaluate(() => ({ built: window.__r3d.built, drawn: window.__r3d.builtDrawn }));
-    console.log(`lose: forceLoss() returned ${await p.evaluate(() => window.__r3d.forceLoss())}`);
+    console.log(`${k}-lose: forceLoss() returned ${await p.evaluate(() => window.__r3d.forceLoss())}`);
     const f0 = await p.evaluate(() => window.__r3d.frames);
     await p.waitForFunction((n) => window.__r3d.frames >= n + 10, f0, { timeout: 30000 });
     await p.waitForTimeout(1500);
     const after = await p.evaluate(() => ({ built: window.__r3d.built, drawn: window.__r3d.builtDrawn }));
-    await snap(p, 'lose-after');
-    console.log(`lose: built ${before.built} before, ${after.built} after; built layers drew ${before.drawn} before, ${after.drawn} after`);
-    if (!(after.built >= 1)) errs.push('lose: no built demon after the loss');
-    if (!(before.drawn >= 1) || after.drawn !== before.drawn) errs.push(`lose: the built layer drew ${before.drawn} before the loss, ${after.drawn} after`);
+    await snap(p, `${k}-lose-after`);
+    console.log(`${k}-lose: built ${before.built} before, ${after.built} after; built layers drew ${before.drawn} before, ${after.drawn} after`);
+    if (!(after.built >= 1)) errs.push(`${k}-lose: no built demon after the loss`);
+    if (!(before.drawn >= 1) || after.drawn !== before.drawn) errs.push(`${k}-lose: the built layer drew ${before.drawn} before the loss, ${after.drawn} after`);
     errs.push(...p._mine.splice(0));
   } catch (e) {
-    errs.push(`lose: ${e.message}`);
+    errs.push(`${k}-lose: ${e.message}`);
   } finally {
     await p?.close().catch(() => {});
   }

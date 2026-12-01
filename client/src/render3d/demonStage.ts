@@ -5,7 +5,7 @@
 // Query: `&act=` (demonScript.ts), `&at=<s>` (pins the act's clock, seconds of its loop), `&face=<deg>` (a fixed aim), `&t=<s>` (pins the
 // page's clock: the stage steps to it from rest in steps of 1/30 s, then holds still), `&zoom=`, `&light=work`,
 // `&fx=frozen|chilled|stone`, `&px=&pz=` (the demon's place, tiles), `&slow=<n>` (the page's clock n times slower), `&demon=0` (no demon,
-// for the cost), `&fold=<0..1>` (both wings' fold, where the act does not set it), `&two=1` (a second demon 3 tiles west, always the fire one), `&kind=ice` (the ice demon). Readouts: `window.__r3d.built` and `window.__r3d.demonMs` (the mean of `Figures3d.frame` in ms).
+// for the cost), `&fold=<0..1>` (both wings' fold, where the act does not set it), `&two=1` (a second demon 3 tiles west, of the other kind), `&kind=ice` (the ice demon; the button "Ice demon" switches it). Readouts: `window.__r3d.built` and `window.__r3d.demonMs` (the mean of `Figures3d.frame` in ms).
 // `&at=` without `&t=` pins the page at 3 s.
 import { CONST, EFFECT, KIND, SIDE } from '../generated/defs';
 import { TERRAIN } from '../game/terrain-layers';
@@ -50,7 +50,7 @@ export function parseDemon(search: string): DemonOpts {
 export function createDemonStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setPageButtons' | 'syncPageButtons' | 'params' | 'setParams'>): Stage {
   const opts = parseDemon(search);
   const demon = { x: opts.px ?? HALL_CENTRE.x, z: opts.pz ?? HALL_CENTRE.z, aim: opts.face ?? WAY, head: 0, ox: 0, oz: 0 };
-  const state = { act: opts.act, origin: 0, frozen: opts.fx === 'frozen', chilled: opts.fx === 'chilled', stone: opts.fx === 'stone' };
+  const state = { act: opts.act, origin: 0, frozen: opts.fx === 'frozen', chilled: opts.fx === 'chilled', stone: opts.fx === 'stone', ice: opts.ice };
   const toggle = (name: string, key: 'frozen' | 'chilled' | 'stone') => ({ name, pressed: () => state[key], press: () => { state[key] = !state[key]; } });
   // `&at=` without `&t=` pins the page too (at 3 s).
   const pin = opts.pinned ?? (opts.at !== null ? 3 : null);
@@ -61,6 +61,7 @@ export function createDemonStage(assets: Assets, p: R3dParams, search: string, h
     name: 'demon', ready: builtOf(KIND.FireDemon)!.ready, at: demon, pin, slow: opts.slow,
     buttons: (now) => [
       ...DEMON_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),
+      { name: 'Ice demon', pressed: () => state.ice, press: () => { state.ice = !state.ice; } },
       toggle('Frozen', 'frozen'), toggle('Chilled', 'chilled'), toggle('Stone', 'stone'),
       { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },
     ],
@@ -77,9 +78,9 @@ export function createDemonStage(assets: Assets, p: R3dParams, search: string, h
       if (!opts.demon) return { ents: [], drain: null };
       const effects = (state.frozen ? 1 << EFFECT.Frozen : 0) | (state.chilled ? 1 << EFFECT.Chilled : 0) | (state.stone ? 1 << EFFECT.Petrified : 0);
       const one = (id: number, dx: number, kind: number): EntState => fxEnt(id, kind, demon.x + demon.ox + dx, demon.z + demon.oz, { side: SIDE.Hostile, aim: demon.aim, head: demon.head, ...demonAct(state.act, actClock(t)), effects });
-      const main = one(BOSS_ID, 0, opts.ice ? KIND.IceDemon : KIND.FireDemon);
-      // the second demon is always the fire one, so `&kind=ice&two=1` shows both kinds in one frame
-      return { ents: opts.two ? [main, one(BOSS_ID + 2, -3, KIND.FireDemon)] : [main], drain: null };
+      const main = one(BOSS_ID, 0, state.ice ? KIND.IceDemon : KIND.FireDemon);
+      // the second demon is the other kind, so `&two=1` shows both in one frame
+      return { ents: opts.two ? [main, one(BOSS_ID + 2, -3, state.ice ? KIND.FireDemon : KIND.IceDemon)] : [main], drain: null };
     },
     label: (clock) => `demon (#379): ${state.act}; act ${actClock(clock).toFixed(2)} of ${actPeriod(state.act).toFixed(2)} s; t ${clock.toFixed(2)} s; WASD moves the knight`,
   }, host);

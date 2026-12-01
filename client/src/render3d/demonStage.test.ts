@@ -116,7 +116,7 @@ describe('the ?r3d=demon stage', () => {
     DEMON_DEV.fold = null;
   });
 
-  it('&kind=ice makes the demon the ice one; a second demon stays the fire one', async () => {
+  it('&kind=ice makes the demon the ice one; a second demon is the fire one', async () => {
     expect(parseDemon('?r3d=demon').ice).toBe(false);
     expect(parseDemon('?kind=ice').ice).toBe(true);
     const r = make('?r3d=demon&kind=ice&two=1');
@@ -124,6 +124,19 @@ describe('the ?r3d=demon stage', () => {
     await r.wait(() => { last = r.step(1)[0]; return built(last) === 2; });
     expect(last!.models!.built!.map((b) => b.key).sort()).toEqual(['demon', 'iceDemon']);
     expect(last!.models!.built!.map((b) => b.temper).sort()).toEqual([-1, 1]);
+  });
+
+  it('&two=1 is one of each kind; the Ice demon button switches the page\'s kind', async () => {
+    const r = make('?r3d=demon&two=1');
+    let last: FrameInput | undefined;
+    await r.wait(() => { last = r.step(1)[0]; return built(last) === 2; });
+    expect(last!.models!.built!.map((b) => b.key).sort()).toEqual(['demon', 'iceDemon']);
+    const one = make('?r3d=demon');
+    await one.wait(() => built(one.step(1)[0]) === 1);
+    expect(one.step(1)[0].models!.built![0].key).toBe('demon');
+    one.buttons.find((b) => b.name === 'Ice demon')!.press();
+    await one.wait(() => one.step(1)[0].models!.built?.[0]?.key === 'iceDemon');
+    expect(one.step(1)[0].models!.built![0].key).toBe('iceDemon');
   });
 
   it('faces the knight unless &face= fixes the aim', async () => {
@@ -146,7 +159,7 @@ describe('the ?r3d=demon stage', () => {
     let last: FrameInput | undefined;
     await r.wait(() => { last = r.step(1)[0]; return built(last) === 1; });
     expect(last!.models!.built![0].stone).toBe(true);
-    expect(r.buttons.map((b) => b.name)).toEqual([...DEMON_ACTS, 'Frozen', 'Chilled', 'Stone', 'Work light']);
+    expect(r.buttons.map((b) => b.name)).toEqual([...DEMON_ACTS, 'Ice demon', 'Frozen', 'Chilled', 'Stone', 'Work light']);
     r.buttons.find((b) => b.name === 'Stone')!.press();
     expect(r.step(1)[0].models!.built![0].stone).toBe(false);
   });
