@@ -302,7 +302,8 @@ export class Figures3d {
   private readonly eyeLPool: MV3[] = [];
   private readonly eyeRPool: MV3[] = [];
   private readonly bladePool: MV3[][] = [];
-  private readonly magicPool: Array<{ gem: number; flare: number; chest?: number; mouth?: number }> = [];
+  private readonly magicPool: Array<NonNullable<DrawnFig['magic']>> = [];
+  private readonly muzzlePool: MV3[] = [];
   private readonly haloAt: MV3 = [0, 0, 0];
   private readonly haloRgb: MV3 = [0, 0, 0];
   /** The mouth and nostril vectors of the listed figures, by slot (reused). */
@@ -1156,7 +1157,8 @@ export class Figures3d {
     }
     if (dr.temper) lf.temper = dr.temper;
     const mg = (this.magicPool[slot] ??= { gem: 0, flare: 0 });
-    mg.gem = dr.magic.gem; mg.flare = dr.magic.flare; mg.chest = dr.magic.chest; mg.mouth = dr.magic.mouth;
+    mg.gem = dr.magic.gem; mg.flare = dr.magic.flare; mg.chest = dr.magic.chest; mg.mouth = dr.magic.mouth; mg.r = dr.magic.r; mg.rgb = dr.magic.rgb;
+    if (dr.anchors.muzzle) lf.muzzle = builtPoint(dr.anchors.muzzle, x, z, yb, dr.yaw, scale, stretch, (this.muzzlePool[slot] ??= [0, 0, 0]));
     lf.magic = mg;
     this.opener(e, !!foot.d || !!foot.under || this.states.sinking(e.id), x, z, y + up / 2 / TILE, isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
     return true;
@@ -1183,7 +1185,7 @@ export class Figures3d {
     f.yaw = yaw; f.swingY = handY; f.arc = s.swingArc ?? d.swing?.arc ?? 0; f.bite = bite;
     f.spectre = spectre; f.form = form; f.rig = rig;
     f.mouth = undefined; f.nostril = undefined;
-    f.gem = undefined; f.eyes = undefined; f.chest = undefined; f.magic = undefined;
+    f.gem = undefined; f.eyes = undefined; f.chest = undefined; f.magic = undefined; f.muzzle = undefined;
     f.eyeL = undefined; f.eyeR = undefined; f.blade = undefined; f.temper = d.temper;
     out.figs.push(f);
     return f;

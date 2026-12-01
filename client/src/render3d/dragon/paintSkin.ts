@@ -15,7 +15,7 @@ import type { DragonKind } from './look';
 type N = any;
 type V = readonly [number, number, number];
 
-/** `life`: the figure's clock s, the breath 0..1 (above 1 before a fire breath), the webbing's belly -1..1, spare; `glow`: belly, throat, mouth, eyes 0..1; `gaze`: to the left, down, the left wing's fold, the right wing's (1 folded). */
+/** `life`: the figure's clock s, the breath 0..1 (above 1 before a fire breath), the webbing's belly -1..1, 1 alive .. 0 dead; `glow`: belly, throat, mouth, eyes 0..1; `gaze`: to the left, down, the left wing's fold, the right wing's (1 folded). */
 export interface PoseUniforms { life: { value: Vector4 }; glow: { value: Vector4 }; gaze: { value: Vector4 } }
 
 /** A kind's colours (as the view shows them) and the counts of its wings' damage. */

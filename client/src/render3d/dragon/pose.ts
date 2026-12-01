@@ -44,6 +44,8 @@ export interface DragonPose {
   breathe: number;
   /** belly, throat, mouth, eyes: 0..1. */
   glow: [number, number, number, number];
+  /** 1 alive .. 0 dead for `dead.glow` s: what every glow is multiplied by, and what else goes out with them (the kind's own cold light). */
+  alive: number;
   /** Where the eyes look, off the head's own way: [to the left, down], -1..1. */
   gaze: [number, number];
   /** Builder units the body hangs above its foot. */
@@ -142,7 +144,7 @@ export function restPose(kind: DragonKind): DragonPose {
   return {
     root: new Float32Array(6), spine: new Float32Array((TRUNK_N + 1) * 3), neck: new Float32Array(NECK_N * 2), head: [0, 0, 0], jaw: 0,
     tail: new Float32Array(TAIL_N * 2), feet, feetYaw: new Float32Array(4), wings: [newWing(), newWing()],
-    fly: 0, beat: 0, billow: 0, breathe: 0, glow: [0, 0, 0, 0], gaze: [0, 0], lift: 0,
+    fly: 0, beat: 0, billow: 0, breathe: 0, glow: [0, 0, 0, 0], alive: 1, gaze: [0, 0], lift: 0,
   };
 }
 /** `perTile`: builder units per tile of this dragon (the figure's size). */
@@ -809,6 +811,7 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   pose.glow[0] = alive * clamp(GL.belly + GL.breath * br0 + (1 - GL.belly) * K.belly, 0, 1);
   pose.glow[1] = alive * clamp(GL.throat + (1 - GL.throat) * K.throat, 0, 1);
   pose.glow[2] = alive * clamp(K.mouth, 0, 1); pose.glow[3] = alive * GL.eyes;
+  pose.alive = alive;
 
   pose.breathe = br; pose.jaw = clamp(K.jaw, 0, 1);
   pose.fly = FS.air; pose.beat = frac(m.beat); pose.billow = FS.wing * strokeWay(m.beat - 0.04); pose.lift = FS.lift;

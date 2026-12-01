@@ -66,15 +66,15 @@ export interface BuiltDrawn {
   /** Builder units the body hangs above its foot (flight). */
   lift?: number;
   /** Builder units, model frame. */
-  anchors: { hand: V3; gem?: V3; eyes?: V3; chest?: V3; mouth?: V3; /** Five points along the blade's edge, grip to tip. */ blade?: V3[]; eyeL?: V3; eyeR?: V3 };
+  anchors: { hand: V3; gem?: V3; eyes?: V3; chest?: V3; mouth?: V3; /** Five points along the blade's edge, grip to tip. */ blade?: V3[]; eyeL?: V3; eyeR?: V3; /** Where its shots leave it (the dragon's mouth): a shot of this figure is drawn flying out of this point. */ muzzle?: V3 };
   /**
    * `face`: the way the halo shines (a unit vector, model frame): it fades as that way turns from the camera (the demon's eyes).
    * `tall`: its height as a share of its width (default 1). `lift`: builder units it is moved toward the camera, past what
    * lies over its place (default 0.45, the lich's).
    */
   halos: ReadonlyArray<{ at: V3; r: number; rgb: V3; face?: V3; tall?: number; lift?: number }>;
-  /** `chest`, `mouth`: 0..1 levels of a warm light at that anchor. */
-  magic: { gem: number; flare: number; chest?: number; mouth?: number };
+  /** `chest`, `mouth`: 0..1 levels of a light at that anchor; `r` its reach in tiles (default 3), `rgb` its colour (default: warm or cold by `temper`). */
+  magic: { gem: number; flare: number; chest?: number; mouth?: number; r?: number; rgb?: Readonly<V3> };
 }
 
 export interface BuiltFigure {

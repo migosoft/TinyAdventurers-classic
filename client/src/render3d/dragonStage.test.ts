@@ -13,7 +13,8 @@ import { LOOKS } from './dragon/look';
 import { SEAM_REACH, seamReach } from './dragon/paintSkin';
 import { setDragonSkin } from './dragon/skinFile';
 import { createDragonStage, parseDragon, reachOf } from './dragonStage';
-import { actPeriod, DRAGON_ACTS, dragonScript, FLIGHT, WALK, walkPath } from './dragonScript';
+import { actPeriod, ballFlown, DRAGON_ACTS, dragonScript, FLIGHT, WALK, walkPath } from './dragonScript';
+import { dragonTimes } from './dragon/pose';
 import type { FrameInput } from './view';
 
 vi.mock('./stageKit', async (orig) => ({
@@ -182,5 +183,23 @@ describe('the ?r3d=dragon stage', () => {
     expect(dragonScript('hurt', 0.05).flags).toBe(FLAG.HURT);
     expect(dragonScript('hurt', 0.5).flags).toBe(0);
     expect(dragonScript('dead', 1).flags).toBe(FLAG.DEAD);
+    // `ball`: the ball leaves when the pose ends and flies its range at its speed
+    const pose = dragonTimes('red').ball;
+    expect(ballFlown(pose - 0.01)).toBeNull();
+    expect(ballFlown(pose + 0.5)).toBeCloseTo(70, 9);
+    expect(ballFlown(pose + 2)).toBeNull();
+  });
+
+  it('&act=ball sends the ball as the server does: 6 px ahead of the middle at first, its owner in `extra`; it is drawn from the mouth', async () => {
+    const r = make('?r3d=dragon&act=ball&face=0');
+    await r.wait(() => built(r.step(1)[0]) === 1);
+    // (the page runs on: step to just after the ball left, in the first loop it leaves in)
+    let f = r.step(1)[0], tris = f.fx!.tris.n;
+    for (let i = 0; i < 200 && f.fx!.tris.n <= tris + 20; i++) { tris = Math.min(tris, f.fx!.tris.n); f = r.step(1)[0]; }
+    expect(f.fx!.tris.n).toBeGreaterThan(tris + 20);
+    // the ball's glow is up at the mouth, far above the ground line a shot flies on
+    const g = f.dynamic.glows, ys: number[] = [];
+    for (let i = 1; i < g.count * 12; i += 3) ys.push(g.position[i]);
+    expect(Math.max(...ys)).toBeGreaterThan(1.5);
   });
 });

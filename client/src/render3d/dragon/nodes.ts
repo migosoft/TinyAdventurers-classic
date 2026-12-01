@@ -67,9 +67,9 @@ export function dragonMaterials(o: { lighting: Lighting; sight: Sight; shared: F
       const shown: N = s.sheen ? sheened(s.albedo, s.sheen, Nn, varying(cameraWorldMatrix.mul(vec4(0, 0, -1, 0)).xyz), pal).toVar('dragonSheen') : s.albedo;
       const finished: N = lighting.finish(select(isStone, vec3(dot(s.albedo, vec3(...LUM))), shown.mul(tint.xyz)), lit);
       const glow: N = select(isStone, float(GLOW.stone), float(GLOW.gain)).toVar('dragonGlow');
-      // the kind's own light on its paint (the white dragon's cold; the others have none), whatever the room's light is
+      // the kind's own light on its paint (the white dragon's cold; the others have none), whatever the room's light is; it goes out with a dead dragon's glow
       const through: N = back ? s.emit.add(lighting.shoulder(s.thin.mul(back).mul(THIN))) : s.emit;
-      const lights: N = pal.cold.some((c) => c !== 0) ? through.add(s.albedo.mul(vec3(...pal.cold)).toVar('dragonCold')) : through;
+      const lights: N = pal.cold.some((c) => c !== 0) ? through.add(s.albedo.mul(vec3(...pal.cold)).mul((pose.life as N).w.toVar('dragonAlive')).toVar('dragonCold')) : through;
       const colour: N = finished.add(lights.mul(glow));
       // one invalid pixel (a NaN) is smeared by the bloom into a big black box: never let one out (a NaN compares false)
       const safe: N = select(dot(colour, colour).lessThan(1e8), colour, vec3(0)).toVar('dragonSafe');

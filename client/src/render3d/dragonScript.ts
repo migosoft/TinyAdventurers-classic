@@ -56,6 +56,13 @@ export function actPeriod(act: DragonAct): number {
 }
 
 const loop = (act: DragonAct, at: number): number => { const p = actPeriod(act); return at - Math.floor(at / p) * p; };
+/** The ball's flight (px/s, px): the Fireball's speed and range (`defs/abilities.rs`; the Frost Ball is its twin). The page's own copy: they are not exported. */
+const BALL = { speed: 140, range: 260 } as const;
+/** The act `ball`: how far (px) the ball has flown from its start `at` seconds into the loop; null before it leaves (the pose's end) and after its range. */
+export function ballFlown(at: number, kind: DragonKind = 'red'): number | null {
+  const flown = (loop('ball', at) - dragonTimes(kind).ball) * BALL.speed;
+  return flown >= 0 && flown <= BALL.range ? flown : null;
+}
 const send = (anim: number, animT: number, flags = 0): DragonSent => ({ anim, animT, flags, effects: 0, aim: 0, look: null, hurtDir: null });
 
 /** What a run would send for a dragon of `kind` `at` seconds into the act's loop (any `at`: the loop repeats). */

@@ -269,7 +269,7 @@ function figureRows(): FxRow[] {
   ];
 }
 
-/** The rows of the bosses (#308): the lich's nova, gaze and drain, the dragon's breath, bite, tail and landing, the ogre's slam, the demon's claw and scimitar, the ice demon's frost breath and ring of frost (#442). */
+/** The rows of the bosses (#308): the lich's nova, gaze and drain, the dragon's breath, bite, tail and landing, the white dragon's frost breath and landing (#377), the ogre's slam, the demon's claw and scimitar, the ice demon's frost breath and ring of frost (#442). */
 function bossRows(): FxRow[] {
   const mid = { x: 7.5, z: 7.5 };
   const boss = (name: string, kind: number, spec: (t: number) => Partial<EntState>, period = 3.5, o: { x?: number; z?: number; snap?: SnapExtras } = {}): FxRow => ({
@@ -295,6 +295,8 @@ function bossRows(): FxRow[] {
     boss('dragon bite', KIND.RedDragon, hold(ANIM.Bite, 0.3, 1), 3, { x: 5 }),
     boss('dragon tail', KIND.RedDragon, hold(ANIM.Tail, 0.3, 1), 3, { x: 7.5 }),
     boss('dragon landing', KIND.RedDragon, hold(ANIM.Land, 0.3, 1), 3),
+    boss('white dragon frost breath', KIND.WhiteDragon, hold(ANIM.Breath, 0.3, CONST.WHITE_DRAGON_BREATH_WINDUP + CONST.DRAGON_BREATH_TIME), 4, { x: 4.5 }),
+    boss('white dragon landing', KIND.WhiteDragon, hold(ANIM.Land, 0.3, 1), 3),
     boss('ogre slam', KIND.Ogre, hold(ANIM.Slam, 0.3, 1.2), 3),
     boss('demon claw', KIND.FireDemon, hold(ANIM.Melee, 0.3, 0.8), 2.5),
     boss('demon scimitar', KIND.FireDemon, hold(ANIM.Cleave, 0.3, CONST.DEMON_SCIMITAR_WINDUP + CONST.DEMON_SCIMITAR_RECOVER), 3),

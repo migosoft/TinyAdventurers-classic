@@ -156,19 +156,33 @@ function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
   const d = f.def;
   if (!d.mouth) return;
   const ctx = frame.ctx, T = out.tris, windup = d.windups?.[ANIM.Breath] ?? 0, m = f.mouth, cold = f.temper === -1, cols = cold ? FROST : FIRE;
+  // a large breather's breath (`breath.size`): more and larger motes in a jet that is white-hot at the mouth (`BREATH`)
+  const big = d.breath?.size, size = big ?? 1;
   if (f.anim === ANIM.Breath && f.animT >= windup) {
     if (!m) return;
-    const t0 = f.animT - windup, n = Math.max(4, Math.round(40 * ctx.detail));
+    // (a breath `size` times as large fills `size` squared times the room)
+    const t0 = f.animT - windup, n = Math.max(4, Math.round(40 * ctx.detail * size * size)), R = (d.breath?.reach ?? 115) / TILE;
+    // The cone begins where the mouth is: no mote flies back to a point behind a mouth that is far ahead of the body (a built dragon's).
+    const ca = Math.cos(f.aim), sa = Math.sin(f.aim), near = Math.max(0.35 * R, Math.min(0.9 * R, (m[0] - f.x) * ca + (m[2] - f.z) * sa));
     for (let i = 0; i < n; i++) {
       // each mote is born at its own moment within its first life (the breath builds up from the mouth), then repeats
       const sd = f.id * 977 + i, life = 0.45 + hash3(sd, 0, 1) * 0.25, t = t0 - hash3(sd, 0, 2) * life;
       if (t < 0) continue;
       const cyc = Math.floor(t / life), ph = t / life - cyc;
-      const spread = (hash3(sd, cyc, 3) * 2 - 1) * 0.38, reach = (0.35 + hash3(sd, cyc, 4) * 0.65) * (d.breath?.reach ?? 115) / TILE;
+      const spread = (hash3(sd, cyc, 3) * 2 - 1) * 0.38, reach = near + hash3(sd, cyc, 4) * (R - near);
       const gx = f.x + Math.cos(f.aim + spread) * reach, gz = f.z + Math.sin(f.aim + spread) * reach;
       const y = m[1] + (0.05 - m[1]) * ph * ph;
       rgbIn(cols[hash3(sd, cyc, 5) < 0.5 ? 0 : 1], c0);
-      dot(T, ctx.ax, m[0] + (gx - m[0]) * ph, y, m[2] + (gz - m[2]) * ph, PX * (1.5 + hash3(sd, cyc, 6) * 2), c0[0], c0[1], c0[2], 1 - ph * ph * ph);
+      let s = PX * (1.5 + hash3(sd, cyc, 6) * 2), go = ph;
+      if (big) {
+        // a jet: it leaves the mouth fast and slows; white-hot (or white with cold) at the mouth, cooling to the breath's own colours
+        // and, a fire, on to red; the motes swell as the jet opens
+        go = 1 - (1 - ph) ** BREATH.jet;
+        const young = (1 - ph) * (1 - ph), hot = BREATH.hot * young, cool = cold ? 0 : BREATH.cool * ph * ph, over = 1 + BREATH.over * young;
+        c0[0] = (c0[0] + (1 - c0[0]) * hot) * over; c0[1] = (c0[1] + (1 - c0[1]) * hot - c0[1] * cool) * over; c0[2] = (c0[2] + (1 - c0[2]) * hot * (cold ? 1 : 0.5) - c0[2] * cool) * over;
+        s *= big * (BREATH.swell[0] + (BREATH.swell[1] - BREATH.swell[0]) * ph);
+      }
+      dot(T, ctx.ax, m[0] + (gx - m[0]) * go, y, m[2] + (gz - m[2]) * go, s, c0[0], c0[1], c0[2], 1 - ph * ph * ph);
     }
     return;
   }
@@ -176,11 +190,11 @@ function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
   const nos = f.nostril, k = Math.max(3, Math.round(8 * ctx.detail));
   rgbIn(cold ? 0xd8f0ff : 0x706060, c1);
   // smoke rises 18 px/s; mist is heavy: it spreads twice as wide and sinks
-  const rise = cold ? -10 : 18, wide = cold ? 20 : 10;
+  const rise = (cold ? -10 : 18) * size, wide = (cold ? 20 : 10) * size;
   if (nos) {
     for (let i = 0; i < k; i++) {
       const t = f.animT / 0.9 + i / k, cyc = Math.floor(t), ph = t - cyc, sd = f.id * 53 + i;
-      dot(out.lit, ctx.ax, nos[0] + (hash3(sd, cyc, 0) - 0.5) * wide / TILE * ph, nos[1] + rise / TILE * 0.9 * ph, nos[2] + (hash3(sd, cyc, 1) - 0.5) * wide / TILE * ph, PX * 3, c1[0], c1[1], c1[2], 0.55 * (1 - ph));
+      dot(out.lit, ctx.ax, nos[0] + (hash3(sd, cyc, 0) - 0.5) * wide / TILE * ph, nos[1] + rise / TILE * 0.9 * ph, nos[2] + (hash3(sd, cyc, 1) - 0.5) * wide / TILE * ph, PX * 3 * size, c1[0], c1[1], c1[2], 0.55 * (1 - ph));
     }
   }
   if (m && !cold) {
@@ -188,10 +202,16 @@ function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
     const e = Math.max(3, Math.round(9 * ctx.detail));
     for (let i = 0; i < e; i++) {
       const t = f.animT / 0.3 + i / e, cyc = Math.floor(t), ph = t - cyc, sd = f.id * 59 + i;
-      dot(T, ctx.ax, m[0] + (hash3(sd, cyc, 0) - 0.5) * 12 / TILE * ph, m[1] + 6 / TILE * 0.3 * ph, m[2] + (hash3(sd, cyc, 1) - 0.5) * 12 / TILE * ph, PX * 1.5, c0[0], c0[1], c0[2], 1 - ph);
+      dot(T, ctx.ax, m[0] + (hash3(sd, cyc, 0) - 0.5) * 12 * size / TILE * ph, m[1] + 6 * size / TILE * 0.3 * ph, m[2] + (hash3(sd, cyc, 1) - 0.5) * 12 * size / TILE * ph, PX * 1.5 * size, c0[0], c0[1], c0[2], 1 - ph);
     }
   }
 }
+/**
+ * The look of a breath with a size, tuned by eye: `hot` how white a mote is at the mouth and `over` how far above full white it is there
+ * (it blooms, the view's bloom; none at quality Fast), `cool` how far a fire's mote has gone to red at its end, `jet` how much faster
+ * it leaves the mouth than it arrives, `swell` its size at the mouth and at its end (times the size).
+ */
+const BREATH = { hot: 0.7, over: 0.8, cool: 0.6, jet: 1.6, swell: [0.5, 0.85] } as const;
 
 // ---- the stone gaze ----
 const GAZE_GREY: MV3 = [0xb0 / 255, 0xb0 / 255, 0xb0 / 255], GAZE_CORE: MV3 = [1, 1, 1];
@@ -296,13 +316,15 @@ function builtLights(out: FxOut, f: DrawnFig, st: number, now: number): void {
   }
   // the demon's chest, mouth and blade: warm, or the Frost Bolt's cold for the cold one
   const c = f.temper === -1 ? COLD : WARM, kind = f.temper === -1 ? LIGHT_KIND.Magic : LIGHT_KIND.Fire;
+  // (a figure may name the chest's and the mouth's reach and colour: a dragon's are its size's and its fire's)
+  const own = m.rgb ?? c, r = m.r ?? 3;
   if (f.chest && m.chest) {
     const k = 0.5 * m.chest * f.alpha;
-    addLight(out, 'lc' + f.id, f.chest[0], f.foot + (f.chest[1] - f.foot) / st, f.chest[2], 3, c[0] * k, c[1] * k, c[2] * k, kind, FX_FIGURE_LIGHT_CAP);
+    addLight(out, 'lc' + f.id, f.chest[0], f.foot + (f.chest[1] - f.foot) / st, f.chest[2], r, own[0] * k, own[1] * k, own[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
   if (f.mouth && m.mouth) {
     const k = 0.8 * m.mouth * f.alpha;
-    addLight(out, 'lm' + f.id, f.mouth[0], f.foot + (f.mouth[1] - f.foot) / st, f.mouth[2], 3, c[0] * k, c[1] * k, c[2] * k, kind, FX_FIGURE_LIGHT_CAP);
+    addLight(out, 'lm' + f.id, f.mouth[0], f.foot + (f.mouth[1] - f.foot) / st, f.mouth[2], r, own[0] * k, own[1] * k, own[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
   if (f.blade) {
     // the spike's flicker; radius and level are first guesses

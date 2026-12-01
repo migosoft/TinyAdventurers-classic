@@ -10,6 +10,7 @@ import { onBone } from '../skin/bones';
 import { restBuf } from '../skin/rest';
 import { BONES, B, buildDragonSkin } from './body';
 import { LOOKS, type DragonKind } from './look';
+import { PALETTE } from './paintSkin';
 import { dragonPose, newDragonMem, restPose, type DragonMem } from './pose';
 import { dragonBones, placeDragon, placeOf, restPoints } from './skeleton';
 import { dragonSkin } from './skinFile';
@@ -32,7 +33,10 @@ const hitOf = (k: DragonKind): { r: number; h: number } => {
 export const unitOf = (k: DragonKind): number => (CONST.TILE * sizeOf(k)) / CONST.RED_DRAGON_SIZE;
 
 /** Where `BuiltDrawn.paint` holds what the paint reads (three uniforms of four floats: paintSkin.ts `PoseUniforms`). */
-export const PAINT_OF = { clock: 0, breathe: 1, billow: 2, belly: 4, throat: 5, mouth: 6, eyes: 7, gazeX: 8, gazeY: 9, foldL: 10, foldR: 11 } as const;
+export const PAINT_OF = { clock: 0, breathe: 1, billow: 2, alive: 3, belly: 4, throat: 5, mouth: 6, eyes: 7, gazeX: 8, gazeY: 9, foldL: 10, foldR: 11 } as const;
+
+/** The reach in tiles of the chest's and the mouth's light for a figure of one unit a tile (the general default of `builtLights`). */
+const LIGHT_REACH = 3;
 
 const v3 = (): V3 => [0, 0, 0];
 
@@ -41,10 +45,13 @@ interface DragonFigMem { mem: DragonMem; set: BoneSet; bones: Float32Array; draw
 function newMem(kind: DragonKind): () => DragonFigMem {
   return () => {
     const bones = new Float32Array(BONES * 16);
+    const mouth = v3();
     const drawn: BuiltDrawn = {
       body: newBuiltBuf(0, 0), glow: null, levels: [0, 1, 1, 0], yaw: 0, lift: 0, bones, temper: kind === 'white' ? -1 : 1, paint: new Float32Array(12),
-      anchors: { hand: v3(), mouth: v3(), chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3() },
-      halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0 },
+      // (its ball leaves the mouth)
+      anchors: { hand: v3(), mouth, muzzle: mouth, chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3() },
+      // its lights have the colour of its fire and reach as far as its size asks (a figure of one unit a tile: 3 tiles)
+      halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0, r: (LIGHT_REACH * unitOf(kind)) / CONST.TILE, rgb: PALETTE[kind].fire },
     };
     return { mem: newDragonMem(kind, CONST.TILE / unitOf(kind)), set: dragonBones(kind), bones, drawn, built: false };
   };
@@ -67,8 +74,10 @@ function drawOf(kind: DragonKind): BuiltFigure['draw'] {
       onBone(b, B.skull, p.eye, a.eyeL!); onBone(b, B.skull, eyeR, a.eyeR!); onBone(b, B.skull, eyes, a.eyes!);
       // what the paint reads; a held dragon keeps what it showed (its clock stands: `dragonPose`)
       const w = d.paint!, O = PAINT_OF, g = pose.glow;
-      w[O.clock] = m.mem.t; w[O.breathe] = pose.breathe; w[O.billow] = pose.billow;
+      w[O.clock] = m.mem.t; w[O.breathe] = pose.breathe; w[O.billow] = pose.billow; w[O.alive] = pose.alive;
       w[O.belly] = g[0]; w[O.throat] = g[1]; w[O.mouth] = g[2]; w[O.eyes] = g[3];
+      // the room is lit by what glows on the body: the belly's fire and the mouth's
+      d.magic.chest = w[O.belly]; d.magic.mouth = w[O.mouth];
       w[O.gazeX] = pose.gaze[0]; w[O.gazeY] = pose.gaze[1];
       w[O.foldL] = pose.wings[0].hand.fold; w[O.foldR] = pose.wings[1].hand.fold;
     }

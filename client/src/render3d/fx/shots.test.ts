@@ -5,9 +5,10 @@ import { TileMap } from '../../sim/map';
 import { newFxBuf } from '../models/fx';
 import { Effects3d, clearFxRegistry, type FxFrame } from './effects3d';
 import { PROJECTILES } from '../../game/anim/defs';
-import { registerShots, shotLook, shotTris } from './shots';
+import { launched, registerShots, shotLook, shotTris } from './shots';
+import { SHOT_LIFT } from '../camera';
 import { FxTris } from './tris';
-import type { FxCtx, FxOut } from './types';
+import type { DrawnFig, FxCtx, FxOut } from './types';
 
 const cam = { x: 0, z: 0, pitch: 0.9, yaw: 0.3 };
 const ctx: FxCtx = { cam, ax: { right: [Math.cos(0.3), 0, Math.sin(0.3)], up: [0, 1, 0] }, now: 1, detail: 1, ballDetail: 2, smokeTone: null };
@@ -105,5 +106,50 @@ describe('shots', () => {
     const a = newOut(); fx.frame(frame(1.1), a);
     expect(a.tris.n).toBe(0);
     expect(fx.records).toBe(0);
+  });
+
+  describe('a shot of a figure with a muzzle (the dragon\'s ball, #377)', () => {
+    const muzzle: [number, number, number] = [9, 3, 5.5], owner = { x: 5, z: 5, muzzle };
+    const AHEAD = 6 / 16;   // the server's spawn point: 6 px ahead of the body's middle (abilities.rs `spawn_shot`)
+    const at = (d: number): number[] => [...launched(5 + AHEAD + d, 5, 0, owner, [0, 0, 0])];
+    const reach = 2 * Math.hypot(muzzle[0] - 5 - AHEAD, muzzle[1] - SHOT_LIFT, muzzle[2] - 5);
+
+    it('is born in the muzzle and is on its own path after twice the muzzle\'s distance', () => {
+      const born = at(0);
+      for (let i = 0; i < 3; i++) expect(born[i]).toBeCloseTo(muzzle[i], 9);
+      expect(at(reach)).toEqual([5 + AHEAD + reach, SHOT_LIFT, 5]);
+      expect(at(reach + 3)).toEqual([5 + AHEAD + reach + 3, SHOT_LIFT, 5]);
+    });
+
+    it('flies forward and down all the way: never back, never up', () => {
+      let last = at(0);
+      for (let d = 0.1; d <= reach + 0.2; d += 0.1) {
+        const p = at(d);
+        expect(p[0]).toBeGreaterThanOrEqual(last[0] - 1e-9);
+        expect(p[1]).toBeLessThanOrEqual(last[1] + 1e-9);
+        last = p;
+      }
+    });
+
+    it('a shot without an owner in the frame, or of an owner without a muzzle, is drawn where it is', () => {
+      expect([...launched(7, 6, 0.3, undefined, [0, 0, 0])]).toEqual([7, SHOT_LIFT, 6]);
+      expect([...launched(7, 6, 0.3, { x: 5, z: 5 }, [0, 0, 0])]).toEqual([7, SHOT_LIFT, 6]);
+    });
+
+    it('the frame finds the owner by the shot\'s `extra` (owner id in its high half)', () => {
+      const e = { id: 20, kind: KIND.DragonFireball, x: (5 + AHEAD) * 16, y: 80, hp: 1, anim: 0, aim: 0, animMs: 0, flags: 0, extra: (7 << 16) | 3, effects: 0, side: 0, entangled: 0, mode: MOVE_MODE.Ground };
+      const figs = [{ id: 7, x: 5, z: 5, muzzle } as unknown as DrawnFig];
+      const height = (o: Partial<FxFrame>): number => {
+        const out = newOut();
+        new Effects3d(map).frame(frame(1, { ents: new Map([[20, e]]), ...o }), out);
+        const p = dump(out.tris);
+        let y = 0;
+        for (let i = 1; i < p.length; i += 3) y += p[i];
+        return y / (p.length / 3);
+      };
+      expect(height({ figs })).toBeGreaterThan(2.5);
+      expect(height({})).toBeLessThan(1);
+      expect(height({ figs: [{ ...figs[0], id: 8 }] })).toBeLessThan(1);
+    });
   });
 });

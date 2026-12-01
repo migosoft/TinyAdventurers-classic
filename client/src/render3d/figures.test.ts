@@ -14,6 +14,7 @@ import { setDemonSkin } from './demon/skinFile';
 import { BONES as BONES_DRAGON, buildDragonSkin } from './dragon/body';
 import { DRAGON_FIGURES } from './dragon/figure';
 import { LOOKS } from './dragon/look';
+import { PALETTE } from './dragon/paintSkin';
 import { setDragonSkin } from './dragon/skinFile';
 import { LICH_FIGURE } from './lich/figure';
 import { SOUTH } from './models/objectPose3d';
@@ -1357,7 +1358,14 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect(lf.mouth![1]).toBeGreaterThan(lf.foot);
       expect(lf.chest![1]).toBeGreaterThan(lf.foot);
       expect(out.casters.length).toBe(1);
+      // its shots leave the mouth; its lights reach with its size, in its fire's colour
+      expect([...lf.muzzle!]).toEqual([...lf.mouth!]);
+      expect(lf.magic!.r).toBeCloseTo(3, 9);
+      expect(lf.magic!.rgb).toBe(PALETTE.red.fire);
+      // a figure listed after it in the same slot's pool has no muzzle
+      expect(built([ent(30, KIND.Knight)], fg).figs[0].muzzle).toBeUndefined();
     });
+
   });
 
   it('scales the weapon by the model weaponScale', () => {

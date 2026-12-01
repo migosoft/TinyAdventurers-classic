@@ -11,13 +11,14 @@
 // `&fx=frozen|chilled|stone`: the dragons are sent with that effect (the stone paint, the chill's tint, the frozen hold).
 // `&three=1&row=1`: the three side by side where the torches reach all of them (add `&face=90&light=game`).
 // `&seam=spike`: the belly's seams glow only as far round as the look spike's did (ours reach further, paintSkin.ts).
+// `&act=ball` also sends the ball as the server does (it is drawn leaving the mouth).
 // Readouts: `window.__r3d.built` and `window.__r3d.dragonMs`.
 import { ANIM, CONST, EFFECT, HITBOX, KIND, SIDE } from '../generated/defs';
 import { BUILT_AS } from './built';
 import { DRAGON_FIGURES, GOLD_SIZE } from './dragon/figure';
 import type { DragonKind } from './dragon/look';
 import { SEAM_REACH, seamReach } from './dragon/paintSkin';
-import { actPeriod, DRAGON_ACTS, dragonScript, WALK, walkPath, type DragonAct } from './dragonScript';
+import { actPeriod, ballFlown, DRAGON_ACTS, dragonScript, WALK, walkPath, type DragonAct } from './dragonScript';
 import type { EntState } from '../game/world';
 import { fxEnt } from './fxStage';
 import type { FxTris } from './fx/tris';
@@ -33,6 +34,8 @@ const TILE = CONST.TILE;
 const BREATH_HALF = 0.38;
 /** The ids of the three dragons (the knight is 2, the torches 10 and up). */
 const ID: Record<DragonKind, number> = { red: 1, white: 3, gold: 5 };
+/** A dragon's ball has its id plus this. */
+const BALL_ID = 100;
 /**
  * The dragons stand west of the knight, offset from the hall's middle (tiles). With `&three=1` they stand in a column `gap` tiles apart
  * on the column `three.dx`, south of the pillars' row (the pillars at x 11 and 19, z 7, would cut a body's sight or blow out its head);
@@ -140,16 +143,18 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
       state.head = opts.lookSet || !free ? opts.look : Math.max(-HEAD, Math.min(HEAD, Math.atan2(Math.sin(toKnight - state.aim), Math.cos(toKnight - state.aim))));
     },
     ents(t) {
-      return {
-        drain: null,
-        ents: shown().map((k): EntState => {
-          // each kind is sent its own kit's times
-          const pl = placeOf(k), sent = dragonScript(state.act, actClock(t), k);
-          // `&rest=` moves the walk's standing time: the anim follows the path the stage walks
-          if (state.act === 'walk') sent.anim = state.moving ? ANIM.Move : ANIM.Idle;
-          return fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, pl.x + state.ox, pl.z + state.oz, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: state.head, effects: sent.effects | opts.effects, hurtDir: sent.hurtDir });
-        }),
-      };
+      const ents: EntState[] = [];
+      for (const k of shown()) {
+        // each kind is sent its own kit's times
+        const pl = placeOf(k), sent = dragonScript(state.act, actClock(t), k), x = pl.x + state.ox, z = pl.z + state.oz;
+        // `&rest=` moves the walk's standing time: the anim follows the path the stage walks
+        if (state.act === 'walk') sent.anim = state.moving ? ANIM.Move : ANIM.Idle;
+        ents.push(fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, x, z, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: state.head, effects: sent.effects | opts.effects, hurtDir: sent.hurtDir }));
+        // the ball, as the server sends it: from 6 px ahead of the body's middle along the aim, on the ground line, its owner in `extra`
+        const flown = state.act === 'ball' ? ballFlown(actClock(t), k) : null;
+        if (flown !== null) ents.push(fxEnt(BALL_ID + ID[k], k === 'white' ? KIND.FrostBall : KIND.DragonFireball, x + (Math.cos(state.aim) * (6 + flown)) / TILE, z + (Math.sin(state.aim) * (6 + flown)) / TILE, { side: SIDE.Hostile, aim: state.aim, extra: ID[k] << 16 }));
+      }
+      return { drain: null, ents };
     },
     floor: opts.circles ? (T): void => { for (const k of shown()) { const pl = placeOf(k); circlesOf(T, k, pl.x + state.ox, pl.z + state.oz, state.aim); } } : undefined,
     label: (clock) => `dragon (#377): ${state.three ? 'three' : state.kind}; ${state.act}; act ${actClock(clock).toFixed(2)} of ${actPeriod(state.act).toFixed(2)} s; t ${clock.toFixed(2)} s; WASD moves the knight`,

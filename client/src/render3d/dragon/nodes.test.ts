@@ -258,6 +258,8 @@ describe('the dragon materials', () => {
           expect(f.split('\n').filter((l) => /\* vec3(<f32>)?\( dragonGlow \)/.test(l)).length, k).toBe(1);
           const sum = f.split('\n').find((l) => /\* vec3(<f32>)?\( dragonGlow \)/.test(l))!;
           expect(sum, k).toMatch(/dragonCold/);
+          // it goes out with a dead dragon's glow: the cold is multiplied by the pose's `alive`
+          expect(f.split('\n').find((l) => /^\s*dragonCold = /.test(l))!, k).toMatch(/dragonAlive/);
         });
         o.dispose();
         const g = make('gold');

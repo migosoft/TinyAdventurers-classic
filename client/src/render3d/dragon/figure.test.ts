@@ -3,6 +3,7 @@ import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND } from '../../generated/defs';
 import { builtOf, builtWithKey, type BuiltIn } from '../built';
 import { BONES } from './body';
 import { DRAGON_FIGURES, GOLD_SIZE, PAINT_OF, standing } from './figure';
+import { PALETTE } from './paintSkin';
 import { DRAGON, defsFor, placeOf } from './skeleton';
 
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
@@ -95,6 +96,39 @@ describe('the dragon figures', () => {
     const held = Float32Array.from(w);
     f.draw(idle({ effects: 1 << EFFECT.Frozen }), 0.3, m);
     expect([...w]).toEqual([...held]);
+  });
+
+  it('its lights are the paint\'s glows: the chest by the belly, the mouth by the mouth, in the kind\'s own colour, reaching with its size', () => {
+    for (const k of kinds) {
+      const f = DRAGON_FIGURES[k], m = f.newMem(), O = PAINT_OF;
+      const d = f.draw(idle(), 0.016, m);
+      expect(d.magic.chest, k).toBe(d.paint![O.belly]);
+      expect(d.magic.chest, k).toBeGreaterThan(0.1);
+      expect(d.magic.mouth, k).toBe(0);
+      expect(d.magic.rgb, k).toEqual(PALETTE[k].fire);
+      // a demon's lights reach 3 tiles: a dragon's as much further as it is larger than a figure of one unit a tile
+      expect(d.magic.r, k).toBeCloseTo((3 * f.unit) / CONST.TILE, 9);
+      // the ball leaves the mouth: the muzzle is the mouth's point
+      expect(d.anchors.muzzle, k).toBe(d.anchors.mouth);
+      const b = f.draw(idle({ anim: ANIM.Breath, animT: CONST.DRAGON_BREATH_WINDUP + 0.3 }), 0.016, f.newMem());
+      expect(b.magic.mouth, k).toBe(b.paint![O.mouth]);
+      expect(b.magic.mouth, k).toBeGreaterThan(0.5);
+    }
+    // white: cyan to pale blue, never orange
+    const w = PALETTE.white.fire;
+    expect(w[2]).toBeGreaterThan(w[0]); expect(w[1]).toBeGreaterThan(w[0]);
+  });
+
+  it('a dead dragon\'s lights and its own cold go out with its glow', () => {
+    const f = DRAGON_FIGURES.white, m = f.newMem(), O = PAINT_OF;
+    const d = f.draw(idle(), 0.016, m);
+    expect(d.paint![O.alive]).toBe(1);
+    for (let i = 0; i < 14; i++) f.draw(idle({ flags: FLAG.DEAD }), 0.05, m);
+    expect(d.paint![O.alive]).toBeGreaterThan(0); expect(d.paint![O.alive]).toBeLessThan(1);
+    expect(d.magic.chest).toBeLessThan(0.3);
+    for (let i = 0; i < 18; i++) f.draw(idle({ flags: FLAG.DEAD }), 0.05, m);
+    expect(d.paint![O.alive]).toBe(0);
+    expect(d.magic.chest).toBe(0); expect(d.magic.mouth).toBe(0);
   });
 
   it('held (frozen) keeps its matrices; lift is 0 at rest', () => {
