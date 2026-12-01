@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decodeSkin, encodeSkin } from '../skin/file';
 import type { Skin, SkinPart } from '../skin/mesh';
-import { B, BONES, BONE_DEFS, NECK_N, PARTS, TAIL_N, TRUNK_N, boneDefs, buildDragonSkin, hardOf, restPoints } from './body';
+import { B, BONES, BONE_DEFS, HARD_TAG, NECK_N, PARTS, TAIL_N, TRUNK_N, boneDefs, buildDragonSkin, hardOf, restPoints } from './body';
 import { LOOKS, type DragonKind } from './look';
 
 const KINDS: DragonKind[] = ['red', 'white', 'gold'];
@@ -175,6 +175,18 @@ describe('the dragon skin', () => {
     const w = LOOKS.white, g = LOOKS.gold;
     expect(() => buildDragonSkin({ ...w, horns: { ...w.horns, cheek: 0 } }, 0.1)).toThrow(/frill.*cheek/);
     expect(() => buildDragonSkin({ ...g, spines: { ...g.spines, rows: 2 } }, 0.1)).toThrow(/webbed.*one row/);
+  });
+
+  it('a hard part carries its kind for the paint: info.x is the kind\'s tag, the same down the whole part, and survives the file', () => {
+    expect(Object.values(HARD_TAG).sort()).toEqual([0, 1 / 3, 2 / 3, 1]);
+    for (const k of KINDS) {
+      const hard = hardOf(LOOKS[k]), p = decodeSkin(encodeSkin(skins[k])).hard;
+      // the parts follow each other in the buffer, seven points a ring; the file keeps a tag to 1/127 and the four are 1/3 apart
+      let v = 0;
+      for (const h of hard) for (let i = 0; i < h.pts.length * 7; i++, v++) expect(Math.abs(p.info[v * 4] - HARD_TAG[h.kind]), `${k} ${h.name}`).toBeLessThan(0.01);
+      expect(v, k).toBe(p.position.length / 3);
+      expect(new Set(hard.map((h) => h.kind)).size, k).toBe(4);
+    }
   });
 
   it('survives the file and names its parts', () => {

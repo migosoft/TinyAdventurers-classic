@@ -14,7 +14,8 @@
 // - `wing`: the wing's arm and finger bones (info.x 1) and its webbing (info.x 0), `info` [bone, 0, 0, along]; `uv` is [panel + the
 //   way across the panel, the way out to the trailing edge]: panels 0 to 2 between the fingers, 3 down to the flank, 4 in front of the
 //   elbow, 5 the skin between webbed spines, 6 the cheek frill.
-// - `hard`: horns, thorns, teeth and claws, `info` [0, 1, tip, along]: `tip` 0 at the root to 1 at the point; `uv` is [tip, round].
+// - `hard`: horns, thorns, teeth and claws, `info` [kind, 1, tip, along]: `kind` the part's colour tag (`HARD_TAG`), `tip` 0 at the
+//   root to 1 at the point; `uv` is [tip, round].
 // The shapes and the mesher come from ../skin/sdf, the buffer, curve and tube helpers from ../skin/mesh; the webbing sheet, the belly's
 // chevrons and the lofted head are the dragon's own. Nothing here comes from the demon.
 import * as THREE from 'three/webgpu';
@@ -406,6 +407,8 @@ function toes(): { from: Px; pad: Px; d: Px; big: number; bone: string }[] {
 
 // ---------------------------------------------------------------- the hard parts: horns, thorns, teeth, claws
 /** A horn, thorn, tooth or claw: its middle line root to tip, its two half widths there (along `side` x the line, along `side`), its bone. */
+/** A hard part's colour tag in `info.x` (the file keeps it to 1/127, so the four are told apart at 1/6, 1/2 and 5/6). */
+export const HARD_TAG = { thorn: 0, horn: 1 / 3, claw: 2 / 3, tooth: 1 } as const;
 export interface Hard { kind: 'horn' | 'thorn' | 'tooth' | 'claw'; name: string; root: V; tip: V; bone: string; pts: V[]; rad: [number, number][]; side: V; along: number }
 
 /** Every hard part of a kind. */
@@ -497,7 +500,7 @@ function quill(b: Buf, h: Hard, seg = 7): void {
     const up = cross(t, sd);
     for (let j = 0; j < seg; j++) {
       const a = (j / seg) * Math.PI * 2, p = mad(mad(h.pts[i], sd, h.rad[i][1] * Math.cos(a)), up, h.rad[i][0] * Math.sin(a));
-      b.push(new THREE.Vector3(p[0], p[1], p[2]), i / (n - 1), j / seg, [0, 1, i / (n - 1), h.along], w);
+      b.push(new THREE.Vector3(p[0], p[1], p[2]), i / (n - 1), j / seg, [HARD_TAG[h.kind], 1, i / (n - 1), h.along], w);
     }
     if (i) for (let j = 0; j < seg; j++) {
       const a = v0 + (i - 1) * seg + j, c = v0 + (i - 1) * seg + ((j + 1) % seg);
