@@ -953,17 +953,14 @@ fn try_generate(seed: u64, river_plan: Option<RiverPlan>) -> Option<(Layout, Woo
         map = m;
         p
     });
-    // a bridge's deck and the tile beyond each end: no bush or creature there
+    // a bridge's deck and the ring of tiles round it: no bush or creature there
     let bridge_zone: HashSet<(i32, i32)> = pond
         .iter()
         .flat_map(|p| p.bridges.iter())
         .chain(river.iter().map(|r| &r.bridge))
         .flat_map(|b| {
             let r = b.rect;
-            let ends: Vec<(i32, i32)> = (0..if b.along_x { r.h } else { r.w })
-                .flat_map(|k| if b.along_x { [(r.x - 1, r.y + k), (r.x + r.w, r.y + k)] } else { [(r.x + k, r.y - 1), (r.x + k, r.y + r.h)] })
-                .collect();
-            (r.y..r.y + r.h).flat_map(move |y| (r.x..r.x + r.w).map(move |x| (x, y))).chain(ends)
+            (r.y - 1..r.y + r.h + 1).flat_map(move |y| (r.x - 1..r.x + r.w + 1).map(move |x| (x, y)))
         })
         .collect();
     let line = |x: i32| (centre(x) + 0.5) * TILE;
@@ -1651,18 +1648,10 @@ mod tests {
         let t = l.map.get(x, y);
         t == Tile::ShallowWater as u8 || t == Tile::DeepWater as u8
     }
-    /// The tiles a bridge's deck covers and the tile beyond each end of it.
+    /// The tiles a bridge's deck covers and the ring of tiles round it (a bush stood at the stone deck's corner).
     fn bridge_zone(b: &Bridge) -> Vec<(i32, i32)> {
         let r = b.rect;
-        let mut z: Vec<(i32, i32)> = tiles_of(r).collect();
-        for k in 0..if b.along_x { r.h } else { r.w } {
-            if b.along_x {
-                z.extend([(r.x - 1, r.y + k), (r.x + r.w, r.y + k)]);
-            } else {
-                z.extend([(r.x + k, r.y - 1), (r.x + k, r.y + r.h)]);
-            }
-        }
-        z
+        tiles_of(Rect { x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 }).collect()
     }
     fn zone_of(w: &Woodland) -> HashSet<(i32, i32)> {
         w.pond.iter().flat_map(|p| p.bridges.iter()).chain(w.river.iter().map(|r| &r.bridge)).flat_map(bridge_zone).collect()
