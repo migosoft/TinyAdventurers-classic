@@ -5,11 +5,16 @@
 // `&t=<s>` pins every clock, `&zoom=`, `&dry=1` leaves the water's surface out (the bed for look work). The stage owns one `PondScene` (the pond's field and its life: lily pads, reeds, frogs, dragonflies).
 // For looking at the life: `&at=frog:<i>` starts the knight on the land beside frog i, `&see=frog:<i>|pad:<i>|reed:<i>|fly:<i>` holds the camera on that thing,
 // `&scare=<from>,<to>` lets the knight count for the frogs only between these seconds (default always), so a pinned `t` shows a frog sitting, leaping, under, peeking and back.
+// The river (#361): `&pond=4..6` (4 a river without a ford, 5 one with a ford, 6 a pond whose outflow ends in the river), `&at=river` (on the bank,
+// upstream of the bridge), `ford` (on the bank beside the ford), `stonebridge` (the middle of the stone bridge; `stonebridge:w` and `:e` its ends),
+// `rivermouth` (where the brook enters the river). In the river's channel the knight drifts by the rules' current (`currentAt`; the page has no
+// drowning); key 1 or the panel's button drops him into the channel upstream of the bridge.
 import { ANIM, CONST, KIND, LEAF_PALETTE, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import type { PondInfo } from '../generated/PondInfo';
 import type { WoodlandInfo } from '../generated/WoodlandInfo';
 import demo from '../generated/pond-demo.json';
 import { TILE, TileMap } from '../sim/map';
+import { currentAt, halfAt, lineAt } from '../sim/water';
 import { atlasBounds } from './atlasBounds';
 import { closeCam, keysToWorld } from './camera';
 import { glowsOf, quadsOf, shadowsOf, type Dynamic } from './cards';
@@ -40,6 +45,8 @@ const KNIGHT_ID = 100;
 const KNIGHT_SPEED = 4; // tiles per second
 const ALL_VISIBLE = { isVisible: (): boolean => true };
 const NONE_IDS: ReadonlySet<number> = new Set();
+/** Rows upstream of the stone bridge where `at=river` stands and the knight is dropped into the channel. */
+const RIVER_UP = 7;
 /** With `&t=`: the water is stepped up to the pinned time in steps of this many seconds, over the last WARM_MAX seconds at most. */
 const WARM_STEP = 1 / 30, WARM_MAX = 60;
 
@@ -72,7 +79,7 @@ function nearestLand(map: TileMap, tx: number, tz: number, ok: (x: number, z: nu
   return null;
 }
 
-export function createPondStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setDaylight' | 'setSky'>): PondStage {
+export function createPondStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setDaylight' | 'setSky' | 'setPageButtons'>): PondStage {
   const q = new URLSearchParams(search);
   const n = Number(q.get('pond') ?? 1);
   const idx = Number.isInteger(n) && n >= 0 && n < demo.length ? n : 1;
@@ -83,8 +90,10 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
   // The view draws a copy (a bridge's tiles are water) with the pond's field, as a run does.
   const map = waterViewMap(rules, wl);
   const field = pondField(rules, pond, map); // the pond's own: its life, its middle and its bridge
-  setPondField(map, wl.river ? joinFields([field, riverField(wl.river, map)], field) : field);
-  setRoadEdge(map, roadEdge(wl.road, [...pond.bridges, ...(wl.river ? [wl.river.bridge] : [])], wl.seed));
+  const river = wl.river;
+  const waters = river ? joinFields([field, riverField(river, map)], field) : field; // the level's water: the pond's and the river's
+  setPondField(map, waters);
+  setRoadEdge(map, roadEdge(wl.road, [...pond.bridges, ...(river ? [river.bridge] : [])], wl.seed));
   const life = new PondLife(field, field.seed, plantFeet(wl.plants));
   const scene: PondScene = { field, life, step: (dt, figs) => life.step(dt, figs), push: (...a) => life.push(...a) };
   // `scare=from,to`: the seconds between which the knight counts for the frogs.
@@ -151,6 +160,19 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
       const d = field.decks[0];
       return d.alongX ? { x: d.x0 + 0.5, z: (d.z0 + d.z1) / 2 } : { x: (d.x0 + d.x1) / 2, z: d.z0 + 0.5 };
     }
+    if (river) {
+      const [bx, bz, bw, bh] = river.bridge.rect, up = bz + bh / 2 - river.flow * RIVER_UP;
+      /** Dry ground on the west bank at row `z`, two tiles from the water. */
+      const bank = (z: number): { x: number; z: number } | null => nearestLand(rules, lineAt(river, z) - halfAt(river, z) - 2.5, z, (x) => x < lineAt(river, z));
+      const end = /^stonebridge(?::(w|e))?$/.exec(at ?? '');
+      if (end) return { x: end[1] === 'w' ? bx + 0.5 : end[1] === 'e' ? bx + bw - 0.5 : bx + bw / 2, z: bz + bh / 2 };
+      if (at === 'river') return bank(up) ?? pondStart();
+      if (at === 'ford') return bank(river.ford ? river.ford[0] + river.ford[1] / 2 : up) ?? pondStart();
+      if (at === 'rivermouth') {
+        const m = waters.mouths.find((o) => Math.abs(o.x - lineAt(river, o.z)) < halfAt(river, o.z) + 2);
+        return (m && nearestLand(rules, m.x - m.dx * 1.5 - m.dz * 2, m.z - m.dz * 1.5 + m.dx * 2)) ?? bank(up) ?? pondStart();
+      }
+    }
     if (at === 'stream' && pond.streams.length) {
       const pts = pond.streams[0].points, i = Math.max(1, pts.length >> 1), m = pts[i], a = pts[i - 1];
       const len = Math.hypot(m[0] - a[0], m[1] - a[1]) || 1; // beside the point, 2 tiles along the perpendicular of the line
@@ -205,8 +227,23 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
     if (!rules.blocks(Math.floor(knight.x), Math.floor(nz), 'hero')) knight.z = nz;
   };
 
+  /** Drops the knight into the river's channel, RIVER_UP rows upstream of the bridge. */
+  const drop = (): void => {
+    if (!river) return;
+    const z = river.bridge.rect[1] + river.bridge.rect[3] / 2 - river.flow * RIVER_UP;
+    knight.x = lineAt(river, z);
+    knight.z = z;
+    focus = null;
+  };
+  if (river) host?.setPageButtons([{ name: 'Into the channel (1)', pressed: null, press: drop }]);
+
   return {
     world, scene, knight, body,
+    key(e: KeyboardEvent): boolean {
+      if (e.code !== 'Digit1' || !river) return false;
+      drop();
+      return true;
+    },
     built(view: View): void {
       const r = paint().result()!;
       view.setGround(r.bare!);
@@ -235,12 +272,18 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
         walk(w.x, w.z, KNIGHT_SPEED * rules.speedFactor(knight.x * TILE, knight.z * TILE, 'hero') * wade * c.dt);
         if (w.x !== 0) knight.aim = w.x < 0 ? Math.PI : 0;
       }
+      // The river's current carries him as the rules carry a swimmer (px/s; zero outside the channel's deep water).
+      const tile = rules.get(Math.floor(knight.x), Math.floor(knight.z));
+      if (river) {
+        const [cx, cz] = currentAt(river, tile, knight.x, knight.z);
+        if (cx || cz) walk(cx, cz, (Math.hypot(cx, cz) / TILE) * c.dt);
+      }
       cam.x = focus?.x ?? knight.x;
       cam.z = focus?.z ?? knight.z;
       const rings = scene.step(dt, scaring(seconds) ? [{ x: knight.x, z: knight.z }] : []);
       const ents: EntState[] = [{
         id: KNIGHT_ID, kind: KIND.Knight, x: knight.x * TILE, y: knight.z * TILE, hp: 10, anim: knight.moving ? ANIM.Move : ANIM.Idle, aim: knight.aim,
-        animMs: now * 1000, flags: 0, extra: 0, effects: 0, side: SIDE.Friendly, entangled: 0, mode: MOVE_MODE.Ground,
+        animMs: now * 1000, flags: 0, extra: 0, effects: 0, side: SIDE.Friendly, entangled: 0, mode: tile === TILE_ID.DeepWater ? MOVE_MODE.Swim : MOVE_MODE.Ground,
       }];
       c.timer.lap('sim');
       if (!c.view) return 0;

@@ -24,7 +24,7 @@ const assets = { image: {} as HTMLImageElement, frames };
 
 function setup(search: string) {
   const p = parseParams(search);
-  const host = { setDaylight: vi.fn(), setSky: vi.fn() };
+  const host = { setDaylight: vi.fn(), setSky: vi.fn(), setPageButtons: vi.fn() };
   const stage = createPondStage(assets, p, search, host);
   let f: FrameInput | null = null;
   const view = { draw: (i: FrameInput) => ((f = i), 0), maxTexture: 512, setGround: vi.fn(), setCover: vi.fn() };
@@ -73,6 +73,58 @@ describe('the ?r3d=pond stage (#360)', () => {
         expect(stage.scene.field.decks.length).toBe(demo[i].woodland!.pond.bridges.length);
       }
     }
+  }, 60_000);
+
+  it('the river\'s starts stand where they say (#361)', () => {
+    for (const i of [4, 5, 6]) {
+      const rules = rulesOf(i), river = demo[i].woodland!.river!, [bx, bz, bw, bh] = river.bridge.rect;
+      const start = (at: string) => setup(`?r3d=pond&pond=${i}&at=${at}`).stage.knight;
+      const dry = (k: { x: number; z: number }): void => {
+        expect(rules.blocks(Math.floor(k.x), Math.floor(k.z), 'hero')).toBe(false);
+        expect(isWater(rules.get(Math.floor(k.x), Math.floor(k.z)))).toBe(false);
+      };
+      // the bridge: its middle and its two ends, on the deck's Road tiles
+      for (const [at, x] of [['stonebridge', bx + bw / 2], ['stonebridge:w', bx + 0.5], ['stonebridge:e', bx + bw - 0.5]] as const) {
+        expect(start(at)).toMatchObject({ x, z: bz + bh / 2 });
+        expect(rules.get(Math.floor(x), Math.floor(bz + bh / 2))).toBe(TILE_ID.Road);
+      }
+      // the bank: dry ground within 5 tiles of the river's water, off the bridge
+      const bank = start('river');
+      dry(bank);
+      expect(Math.abs(bank.z - (bz + bh / 2))).toBeGreaterThan(4);
+      expect(Math.abs(bank.x - river.line[Math.floor(bank.z)]) - river.half[Math.floor(bank.z)]).toBeLessThan(5);
+      // the ford: beside its rows (a river without one: the bank)
+      const ford = start('ford');
+      dry(ford);
+      if (river.ford) expect(Math.abs(ford.z - (river.ford[0] + river.ford[1] / 2))).toBeLessThan(river.ford[1] / 2 + 2);
+      else expect(ford).toMatchObject({ x: bank.x, z: bank.z });
+      // the brook's mouth in the river (a river without a brook: the bank)
+      const mouth = start('rivermouth');
+      dry(mouth);
+      const brook = demo[i].woodland!.pond.streams.find((s) => s.river);
+      if (brook) { const [ex, ez] = brook.points[brook.points.length - 1]; expect(Math.hypot(mouth.x - ex / 16, mouth.z - ez / 16)).toBeLessThan(5); }
+      else expect(mouth).toMatchObject({ x: bank.x, z: bank.z });
+    }
+    expect(demo[5].woodland!.river!.ford).not.toBeNull();
+    expect(demo[6].woodland!.pond.streams.some((s) => s.river)).toBe(true);
+  }, 120_000);
+
+  it('the knight dropped into the channel drifts with the current to the bridge and rests there (#361)', () => {
+    const { stage, host, run } = setup('?r3d=pond&pond=4&at=stonebridge');
+    const river = demo[4].woodland!.river!, [, bz, , bh] = river.bridge.rect, rules = rulesOf(4);
+    expect(host.setPageButtons).toHaveBeenCalled();
+    expect(stage.key!({ code: 'Digit1' } as KeyboardEvent)).toBe(true);
+    const z0 = stage.knight.z;
+    expect(rules.get(Math.floor(stage.knight.x), Math.floor(z0))).toBe(TILE_ID.DeepWater);
+    run(20, 0.05); // one second: 2 tiles downstream
+    expect((stage.knight.z - z0) * river.flow).toBeCloseTo(CONST.CURRENT_SPEED / 16, 1);
+    run(400, 0.05);
+    // held at the parapet's row (or, at a gap, carried to the deck's edge): never past the bridge
+    const edge = river.flow > 0 ? bz : bz + bh;
+    expect((edge - stage.knight.z) * river.flow).toBeGreaterThan(-0.2);
+    expect((edge - stage.knight.z) * river.flow).toBeLessThan(1.1);
+    // a pond without a river has no such key
+    expect(setup('?r3d=pond&pond=0').stage.key!({ code: 'Digit1' } as KeyboardEvent)).toBe(false);
   }, 60_000);
 
   it('gives the water the hour\'s sky, and `&dry=1` leaves the surface out', () => {
