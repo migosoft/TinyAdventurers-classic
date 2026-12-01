@@ -103,7 +103,7 @@ import { ceilingMaterial, waterMaterial, type WaterSky } from './water/waterNode
 import { CEILING_LAYER, WATER_LAYER, mirrorPose, picturePasses, poolInView } from './water/passes';
 import { BUBBLE } from './lava/bubbles';
 import { buildLavaChunk, buildShimmerChunk, type LavaChunk } from './lava/lavaMesh';
-import { lavaMaterial, shimmerMaterial } from './lava/lavaNodes';
+import { figureShimmerMaterial, lavaMaterial, shimmerMaterial } from './lava/lavaNodes';
 import { FIELD_OLD, buildField, fieldMaterial as makeFieldMaterial, fieldUniforms } from './fieldMesh';
 import type { Opener } from './figures';
 import { SEE_DEFAULTS, discQuads, discTowards, type SeeLook } from './seeThrough';
@@ -209,6 +209,8 @@ export interface FrameInput {
   };
   /** The lava's surface (#344): the packed bubbles and rings of `Lava3d.step`, its clock, and whether the heat shimmer runs (`shimmers(params)`). Absent: a calm surface, no shimmer. */
   lavaPool?: { bubbles: Float32Array | null; stirs: Float32Array | null; now: number; heat: boolean };
+  /** The columns of hot air over the frame's fire demons (#442, `figureHeat` of fx/demonFx.ts): the foot (tiles), the half width and the height. Passed only while the heat shimmer runs (`shimmers(params)`); absent or empty: none. */
+  figureHeat?: readonly { x: number; y: number; z: number; r: number; h: number }[];
   /** The crystals (#380) and wall torches (#391): a big cluster whose light `off` names is drawn broken, a torch without its flame (the chunk is rebuilt only when a light of it switched); `now` is the clock of the lights' pulse (s), which the gems' glow and the flames follow. Absent: every one as it was, clock `t`. */
   wallLights?: { off: (lightId: number) => boolean; now: number };
 }
@@ -491,6 +493,9 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const torchesOff = new Set<number>();
   const shimmer = shimmerMaterial(sight, lighting.lavaTexture, map, toward);
   shimmer.setScene(sceneCopy.texture);
+  // The hot air over a fire demon (#442): the same wobble of the same copy, on quads of the frame (`FrameInput.figureHeat`).
+  const figShimmer = figureShimmerMaterial(sight, toward);
+  figShimmer.setScene(sceneCopy.texture);
   const mirrorCam = new OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   mirrorCam.up.set(0, -1, 0);
   mirrorCam.layers.set(0);
@@ -889,6 +894,15 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   fxDyn.mesh.renderOrder = 5;
   fxLitDyn.mesh.renderOrder = 5;
   smokeDyn.mesh.renderOrder = SMOKE_ORDER;
+  // The hot air over the fire demons (#442): as the lava's sheets, on the water's layer (drawn after the scene copy, which it shows), order 0.
+  const heatDyn = new DynMesh([['position', 3], ['uv', 2], ['foot', 2]], figShimmer.material);
+  const heatData: Record<string, Float32Array> = { position: new Float32Array(0), uv: new Float32Array(0), foot: new Float32Array(0) };
+  /** The corners of a column's quad as two triangles: across (-1..1) and up (0..1). */
+  const HEAT_QUAD = [-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1];
+  heatDyn.mesh.layers.set(WATER_LAYER);
+  heatDyn.mesh.renderOrder = 0;
+  heatDyn.mesh.visible = false;
+  scene.add(heatDyn.mesh);
   // The air (#307): specks and embers (additive), smoke and drops (blended) as camera-facing quads, and the haze sheets.
   const air = airMaterials(lighting, sight, { sun: world.painted, toward });
   const airBuf = newAirBuffers();
@@ -951,6 +965,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         sceneCopy = makeSceneCopy(half);
         water.setScene(sceneCopy.texture);
         shimmer.setScene(sceneCopy.texture);
+        figShimmer.setScene(sceneCopy.texture);
         halfPicture = half;
       }
       if (!copy) {
@@ -1244,7 +1259,23 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       water.setRipples(f.water?.ripples ?? null);
       if (f.water?.sky) water.setSky(f.water.sky);
       water.setFish(f.water?.fish ?? null);
-      lava.time.value = shimmer.time.value = f.lavaPool?.now ?? f.t;
+      lava.time.value = shimmer.time.value = figShimmer.time.value = f.lavaPool?.now ?? f.t;
+      // The hot air over the fire demons (#442): one upright quad each, turned to the camera, from the foot up.
+      const heats = f.figureHeat?.length ?? 0;
+      if (heats > 0) {
+        if (heatData.position.length < heats * 18) { heatData.position = new Float32Array(heats * 18); heatData.uv = new Float32Array(heats * 12); heatData.foot = new Float32Array(heats * 12); }
+        const cy = Math.cos(f.cam.yaw), sy = Math.sin(f.cam.yaw);
+        for (let i = 0; i < heats; i++) {
+          const q = f.figureHeat![i];
+          for (let v = 0; v < 6; v++) {
+            const u = HEAT_QUAD[v * 2], w = HEAT_QUAD[v * 2 + 1], o = i * 6 + v;
+            heatData.position[o * 3] = q.x + cy * q.r * u; heatData.position[o * 3 + 1] = q.y + q.h * w; heatData.position[o * 3 + 2] = q.z + sy * q.r * u;
+            heatData.uv[o * 2] = u; heatData.uv[o * 2 + 1] = w;
+            heatData.foot[o * 2] = q.x; heatData.foot[o * 2 + 1] = q.z;
+          }
+        }
+      }
+      heatDyn.set(heatData, heats * 6);
       crystal.time.value = flame.time.value = f.wallLights?.now ?? f.t;
       if (f.wallLights) {
         // A light that switched: its chunk's clusters are built again, broken or whole; its chunk's torches, with or without their flame.
@@ -1467,7 +1498,11 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       const fp = footprint(f.cam, p.halfW, p.halfH);
       // The warm-up frames draw both ways, whatever is in view: straight to the canvas, then as with pools in view (the target, the scene copy, the mirror) (#434).
       const pools = f.warm ? warmDraws++ % 2 === 1 : null;
-      const wp = picturePasses({ water: pools ?? poolInView(boxesOfWater(), fp), lava: pools ?? poolInView(boxesOfLava(), fp), reflect: f.water?.reflect ?? false, heat: f.lavaPool?.heat ?? false }, p.targetW, p.targetH);
+      // a fire demon is drawn (#442): its callers list the hot air only while the heat shimmer is on
+      const hotFigure = (f.figureHeat?.length ?? 0) > 0;
+      const wp = picturePasses({ water: pools ?? poolInView(boxesOfWater(), fp), lava: pools ?? poolInView(boxesOfLava(), fp), reflect: f.water?.reflect ?? false, heat: f.lavaPool?.heat ?? hotFigure, figure: hotFigure }, p.targetW, p.targetH);
+      // the figures' hot air shows the copy: drawn on no frame without it
+      heatDyn.mesh.visible = hotFigure && wp.copy;
       lastCopy = wp.copy;
       lastBloom = f.bloom;
       // The direct path (High at a whole zoom) draws to the canvas in 8 bit: no bloom there.
@@ -1584,6 +1619,8 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         for (const x of [...bridges, ...bridgeMats]) x.dispose();
         flame.material.dispose();
         shimmer.material.dispose();
+        figShimmer.material.dispose();
+        heatDyn.dispose();
         sceneCopy.dispose();
         mirrorTarget.dispose();
         idTarget.dispose();

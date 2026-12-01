@@ -24,6 +24,7 @@ import { glowsOf, quadsOf, shadowsOf, type Dynamic } from './cards';
 import { Effects3d } from './fx/effects3d';
 import { FxPass } from './fx/pass';
 import { landingAt } from './dips/shape';
+import { figureHeat, type FigureHeat } from './fx/demonFx';
 import { rng } from './fx/rand';
 import { fxEnt } from './fxStage';
 import { Figures3d, type FigureOut } from './figures';
@@ -138,7 +139,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
   const figures = new Figures3d({ ...galleryInit(), map }, assets.frames, atlasBounds(assets.image, assets.frames));
   const kit = createStageKit(assets);
   const readout = modelsReadouter(kit);
-  const pass = new FxPass(NONE), floor = (x: number, z: number): number => landingAt(map, x, z);
+  const pass = new FxPass(NONE), floor = (x: number, z: number): number => landingAt(map, x, z), heats: FigureHeat[] = [];
   const fx = new Effects3d(map);
   const water = new Water3d(map);
 
@@ -259,6 +260,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
           see: { openers: seenOpeners(fo.openers, ALL_VISIBLE, new Set()), look: seeLook(c.params) },
           lava: lava && game ? lava.texels : null, lavaVersion: 0, darkvision: null, casters, sight: SIGHT_OFF,
           ...(lo ? { lavaPool: { bubbles: lo.bubbles, stirs: lo.stirs, now: clock, heat: shimmers(c.params) } } : {}),
+          ...(shimmers(c.params) ? { figureHeat: figureHeat(fo.figs, NONE, heats) } : {}),
           models: { insts: fo.models, built: fo.built, kit }, water: { ripples: wo.ripples, now: clock, reflect: reflects(c.params) },
           fx: { tris: pass.blend, lit: pass.lit, smoke: pass.smoke }, field: { age: fx.fieldAge(clock), t: clock },
           wallLights: { off: (i) => field.lights.get(i)?.on === false, now: clock },

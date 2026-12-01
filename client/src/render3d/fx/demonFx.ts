@@ -373,6 +373,26 @@ export function drawDemonFx(out: FxOut, frame: FxFrame): void {
   }
 }
 
+/** A column of hot air over a figure, for `FrameInput.figureHeat`: the foot (tiles), the half width and the height (as drawn: stretched like the figure). */
+export interface FigureHeat { x: number; y: number; z: number; r: number; h: number }
+/** First guesses: the column's half width (tiles) and its height as a share of the figure's. */
+const HEAT_COLUMN = { r: 1.4, h: 1.7 } as const;
+/**
+ * The hot air of the frame's fire demons, written into `out` (its objects are reused): none for a cold demon, one held in ice or
+ * stone, a hidden or a faint one. The caller passes it to the view only while the heat shimmer is on (`shimmers(params)`).
+ */
+export function figureHeat(figs: readonly DrawnFig[], hidden: ReadonlySet<number>, out: FigureHeat[]): FigureHeat[] {
+  let n = 0;
+  for (let i = 0; i < figs.length; i++) {
+    const f = figs[i];
+    if (f.temper !== 1 || !f.blade || held(f) || hidden.has(f.id) || f.alpha < 0.05) continue;
+    const q = (out[n++] ??= { x: 0, y: 0, z: 0, r: 0, h: 0 });
+    q.x = f.x; q.y = f.foot; q.z = f.z; q.h = f.top * HEAT_COLUMN.h; q.r = HEAT_COLUMN.r;
+  }
+  out.length = n;
+  return out;
+}
+
 export function registerDemonFx(): void {
   registerFrameFx(drawDemonFx);
 }

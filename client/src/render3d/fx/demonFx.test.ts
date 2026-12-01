@@ -4,7 +4,7 @@ import { FIGURES } from '../../game/anim/defs';
 import { TileMap } from '../../sim/map';
 import { newGlowBuf } from '../cards';
 import { newFxBuf } from '../models/fx';
-import { DEMON_FX, DEMON_STORES, clearDemonFx, registerDemonFx, shown } from './demonFx';
+import { DEMON_FX, DEMON_STORES, clearDemonFx, figureHeat, registerDemonFx, shown } from './demonFx';
 import { Effects3d, clearFxRegistry, type FxFrame } from './effects3d';
 import { newSmokeBuf } from './smoke';
 import { FxTris } from './tris';
@@ -147,5 +147,20 @@ describe('the fire demon\'s effects', () => {
     fx.frame(frameOf(4 + STEP, [demon(1, {}, 5.5)], { floor }), newOut());
     const now = DEMON_STORES.get(1)!.puddles.filter((p) => p.age < 0.5 + 2 * STEP && p.age > STEP).map((p) => ({ x: p.x, y: p.y, z: p.z }));
     for (const p of was) expect(now).toContainEqual(p);
+  });
+
+  it('heat for a fire demon that is neither stone nor ice nor hidden, none for a cold one', () => {
+    const list = (figs: DrawnFig[], hidden: number[] = []): unknown[] => figureHeat(figs, new Set(hidden), []);
+    const one = list([demon(1)]) as { x: number; y: number; z: number; r: number; h: number }[];
+    expect(one).toHaveLength(1);
+    expect([one[0].x, one[0].y, one[0].z]).toEqual([5, 0, 5]);
+    expect(one[0].h).toBeGreaterThan(3.375 * ST);
+    expect(one[0].r).toBeGreaterThan(0.5);
+    expect(list([demon(1, { temper: -1 })])).toHaveLength(0);
+    expect(list([demon(1, { effects: 1 << EFFECT.Frozen })])).toHaveLength(0);
+    expect(list([demon(1, { effects: 1 << EFFECT.Petrified })])).toHaveLength(0);
+    expect(list([demon(1)], [1])).toHaveLength(0);
+    expect(list([demon(1, { alpha: 0.02 })])).toHaveLength(0);
+    expect(list([demon(1), demon(2, {}, 9)])).toHaveLength(2);
   });
 });

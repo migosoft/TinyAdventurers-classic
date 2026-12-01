@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CEILING_LAYER, WATER_LAYER, mirrorPose, picturePasses, poolInView } from './passes';
 
-const WATER = { water: true, lava: false, reflect: true, heat: true };
+const WATER = { water: true, lava: false, reflect: true, heat: true, figure: false };
 
 describe('the picture passes', () => {
   it('needs nothing without a pool in view', () => {
-    expect(picturePasses({ water: false, lava: false, reflect: true, heat: true }, 800, 600)).toEqual({ copy: false, mirror: null, shimmer: false });
+    expect(picturePasses({ water: false, lava: false, reflect: true, heat: true, figure: false }, 800, 600)).toEqual({ copy: false, mirror: null, shimmer: false });
   });
 
   it('copies for water as before, and mirrors at half size', () => {
@@ -19,13 +19,20 @@ describe('the picture passes', () => {
   });
 
   it('copies for lava only while the shimmer is on', () => {
-    expect(picturePasses({ water: false, lava: true, reflect: true, heat: true }, 800, 600)).toEqual({ copy: true, mirror: null, shimmer: true });
-    expect(picturePasses({ water: false, lava: true, reflect: true, heat: false }, 800, 600)).toEqual({ copy: false, mirror: null, shimmer: false });
+    expect(picturePasses({ water: false, lava: true, reflect: true, heat: true, figure: false }, 800, 600)).toEqual({ copy: true, mirror: null, shimmer: true });
+    expect(picturePasses({ water: false, lava: true, reflect: true, heat: false, figure: false }, 800, 600)).toEqual({ copy: false, mirror: null, shimmer: false });
+  });
+
+  it('copies for a fire demon only while the shimmer is on, without the lava\'s sheets or a mirror', () => {
+    const none = { water: false, lava: false, reflect: true };
+    expect(picturePasses({ ...none, heat: true, figure: true }, 800, 600)).toEqual({ copy: true, mirror: null, shimmer: false });
+    expect(picturePasses({ ...none, heat: false, figure: true }, 800, 600)).toEqual({ copy: false, mirror: null, shimmer: false });
+    expect(picturePasses({ ...none, lava: true, heat: true, figure: true }, 800, 600)).toEqual({ copy: true, mirror: null, shimmer: true });
   });
 
   it('never mirrors for lava', () => {
-    expect(picturePasses({ water: true, lava: true, reflect: true, heat: false }, 800, 600).mirror).toEqual({ w: 400, h: 300 });
-    expect(picturePasses({ water: false, lava: true, reflect: true, heat: true }, 800, 600).mirror).toBeNull();
+    expect(picturePasses({ water: true, lava: true, reflect: true, heat: false, figure: false }, 800, 600).mirror).toEqual({ w: 400, h: 300 });
+    expect(picturePasses({ water: false, lava: true, reflect: true, heat: true, figure: false }, 800, 600).mirror).toBeNull();
   });
 
   it('sees a pool at the screen edge', () => {

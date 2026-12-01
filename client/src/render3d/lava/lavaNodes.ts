@@ -5,7 +5,7 @@
 // light of lightNodes.ts. The shimmer re-draws the scene behind the air over the lava with a small rising wobble. The numbers are the
 // approved mockup's unless a comment says otherwise; its colours were tuned under a tone map, which the lava applies to itself (`GLOW`).
 import { MeshBasicNodeMaterial, Texture, Vector4, type NodeMaterial } from 'three/webgpu';
-import { Fn, If, Loop, attribute, dot, exp, float, floor, fract, length, max, mix, positionLocal, positionWorld, screenUV, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, attribute, dot, exp, float, floor, fract, length, max, mix, positionLocal, positionWorld, screenUV, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { sharedArray } from '../sharedArray';
 import type { Sight } from '../sightNodes';
 import type { ViewToward } from '../materials';
@@ -259,11 +259,7 @@ export function shimmerMaterial(sight: Sight, lavaLight: Texture, map: { w: numb
     // Only what the hero sees shimmers (all of it when the sight is off).
     const hard = sight.unseenAt(G).x.toVar();
     strength.mulAssign(sight.shown(hard, 0));
-    // The noise lies on the ground in the camera's frame, so it rises on the screen whichever way the camera is turned.
-    const ahead = T.xz.negate().div(max(length(T.xz), 1e-4)).toVar();
-    const g = vec2(dot(G, vec2(ahead.y.negate(), ahead.x)).mul(HEAT.freq[0]), dot(G, ahead).mul(HEAT.freq[1])).toVar();
-    const wobble = vec2(vnoise2(g.sub(vec2(0, time.mul(HEAT.rise[0])))), vnoise2(g.add(SHIMMER.seed).sub(vec2(0, time.mul(HEAT.rise[1]))))).sub(0.5);
-    return vec4(copy.sample(screenUV.add(wobble.mul(HEAT.offset).mul(strength))).rgb, smoothstep(0, SHIMMER.fade, strength));
+    return wobbled(copy, G, T, time, strength);
   });
 
   const m = new MeshBasicNodeMaterial();
@@ -278,4 +274,43 @@ export function shimmerMaterial(sight: Sight, lavaLight: Texture, map: { w: numb
       copy.value = c;
     },
   };
+}
+
+/** The scene copy read a little off by `HEAT`'s rising noise at the ray's ground point `G`, as far as `strength` (0..1) says. */
+function wobbled(copy: N, G: N, T: N, time: N, strength: N): N {
+  // The noise lies on the ground in the camera's frame, so it rises on the screen whichever way the camera is turned.
+  const ahead = T.xz.negate().div(max(length(T.xz), 1e-4)).toVar();
+  const g = vec2(dot(G, vec2(ahead.y.negate(), ahead.x)).mul(HEAT.freq[0]), dot(G, ahead).mul(HEAT.freq[1])).toVar();
+  const wobble = vec2(vnoise2(g.sub(vec2(0, time.mul(HEAT.rise[0])))), vnoise2(g.add(SHIMMER.seed).sub(vec2(0, time.mul(HEAT.rise[1]))))).sub(0.5);
+  return vec4(copy.sample(screenUV.add(wobble.mul(HEAT.offset).mul(strength))).rgb, smoothstep(0, SHIMMER.fade, strength));
+}
+
+/**
+ * The column of hot air over a fire demon (#442), first guesses: where across the quad (|u| 0 the middle, 1 the side) it fades out;
+ * the heights (v 0 the foot, 1 the top) between which it comes in and goes out; its strength against the lava's.
+ */
+export const FIGURE_HEAT = { side: [0.25, 1], rise: [0.15, 0.5], top: [0.6, 1], gain: 1 } as const;
+
+/**
+ * The hot air over a fire demon (#442): a camera-facing quad that shows the scene copy with `HEAT`'s wobble, as the lava's sheets do.
+ * Its strength is a soft column in the quad's own `uv` (u -1..1 across, v 0..1 up), times what the hero sees at the demon's `foot`
+ * (a vec2 attribute: its x and z, tiles). `toward`: the unit vector toward the eye.
+ */
+export function figureShimmerMaterial(sight: Sight, toward: ViewToward): ShimmerMaterial {
+  const time = uniform(0);
+  const P: N = positionWorld, T: N = toward, F = FIGURE_HEAT;
+  const copy = texture(new Texture());
+  const shown = Fn(() => {
+    const q: N = uv();
+    const column: N = float(1).sub(smoothstep(F.side[0], F.side[1], abs(q.x))).mul(smoothstep(F.rise[0], F.rise[1], q.y)).mul(float(1).sub(smoothstep(F.top[0], F.top[1], q.y)));
+    const strength: N = column.mul(F.gain).mul(sight.shown(sight.unseenAt(attribute('foot', 'vec2')).x, 0)).toVar();
+    // the same noise field as the lava's, at the ray's point on its level, so the two shimmers move as one air
+    const G: N = P.xz.add(T.xz.div(max(T.y, SHIMMER.viewMin)).mul(float(LAVA_LEVEL).sub(P.y))).toVar();
+    return wobbled(copy, G, T, time, strength);
+  });
+  const m = new MeshBasicNodeMaterial();
+  m.colorNode = shown();
+  m.transparent = true;
+  m.depthWrite = false;
+  return { material: m, time, setScene(c) { copy.value = c; } };
 }
