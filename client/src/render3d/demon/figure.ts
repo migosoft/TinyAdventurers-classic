@@ -78,7 +78,7 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   d.yaw = mem.face;
   d.lift = pose.lift * SKEL.perPose;   // builder units
   d.levels[0] = phase; d.levels[1] = 1; d.levels[2] = pose.heat; d.levels[3] = 0;
-  // shortcut: the chest's light is a plain pulse until the paint and glow of task 10 and 11 give it the crack's own, then read it there
+  // shortcut: the chest's light is a plain pulse until the glow of task 11 gives it the crack's own, then read it there
   d.magic.chest = stone ? 0 : 0.6 + 0.4 * Math.sin(phase * 2 * Math.PI);
   // the mouth's light while the breath channels
   d.magic.mouth = !held && s.anim === ANIM.Breath && s.animT >= CONST.DEMON_BREATH_WINDUP ? 1 : 0;

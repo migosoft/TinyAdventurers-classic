@@ -11,15 +11,16 @@ const PI = 3.14159;
 
 /**
  * The webbing's point: it really hangs in pleats between the fingers, deeper as they close, stirred by the air, bellied by a wing beat.
- * The pleats and the wave go along the skinned normal; the beat's belly is the spike's step back in the bind pose, taken through the bones.
+ * The spike's own double turn: its step goes along the already skinned normal and is then sent through the bones once more (three skins
+ * the normal before `begin_vertex` and the point after it), so the pleats lean as the spike's do when the wing bones turn far.
  */
 export function pleated(sk: { P: N; N: N; turn(v: N): N }, pose: PoseUniforms): { P: N; N: N } {
   const st: N = uv(), life: N = pose.life;
   const s: N = fract(st.x), t: N = st.y, span: N = sin(s.mul(PI)), free: N = step(st.x, 3.999);
   const pleat: N = sin(s.mul(PI * 5)).mul(sqrt(max(span, 0))).mul(t).mul(life.y.mul(0.1).add(0.022)).mul(mix(0.3, 1, free));
   const wave: N = sin(life.x.mul(1.4).add(st.x.mul(5)).add(t.mul(4))).mul(0.02).mul(t).mul(span);
-  const out: N = pleat.add(wave).toVar('demonPleat');
-  return { P: sk.P.add(sk.N.mul(out)).add(sk.turn(vec3(0, 0, life.z.mul(-0.2).mul(span).mul(t)))), N: sk.N };
+  const step3: N = sk.N.mul(pleat.add(wave)).add(vec3(0, 0, life.z.mul(-0.2).mul(span).mul(t))).toVar('demonPleat');
+  return { P: sk.P.add(sk.turn(step3)), N: sk.N };
 }
 
 /** A sheet's paint at `st`. Call at the top level: the relief's steps are screen derivatives. */

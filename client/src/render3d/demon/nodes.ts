@@ -124,11 +124,13 @@ export function demonMaterials(o: { lighting: Lighting; sight: Sight; shared: Fi
       const glow: N = select(isStone, float(GLOW.stone), float(GLOW.gain)).toVar('demonGlow');
       const emit: N = (back ? s.emit.add(s.thin.mul(back).mul(PAINT.thin)) : s.emit).mul(glow).toVar();
       // what the glow adds to the colour the spike would show there, kept above 1 where the glow itself is (that is what blooms)
+      // against the untinted albedo: a tint (a telegraph, a chill) colours the surface, not how much the glow adds
       const under: N = linear.mul(pow(max(lit.rgb, 0), vec3(2.2))).toVar();
       const colour: N = finished.add(shown(under.add(emit)).sub(shown(under)).max(0).mul(max(1, dot(emit, vec3(...BLOOM_LUM)))));
       // one invalid pixel (a NaN) is smeared by the bloom into a big black box: never let one out (a NaN compares false)
       const safe: N = select(dot(colour, colour).lessThan(1e8), colour, vec3(0)).toVar('demonSafe');
       const keep: N = s.keep ? keepOf(p, sight, { bySight: true }).and(s.keep) : keepOf(p, sight, { bySight: true });
+      // the sight after the guard: it only discards and mixes the safe colour with its own uniforms by the mask, so it makes no NaN
       return vec4(sight.apply(safe, p.P, seenXY), select(keep, float(1), float(0)));
     })();
     mat.alphaTest = 0.5;

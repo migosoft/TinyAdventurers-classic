@@ -128,7 +128,7 @@ describe('the demon materials', () => {
           const block = before(f, /^\s*demonGlow = (\w+);/);
           // the stone flag is the tint's fourth float (`packLook`), the one the albedo's grey reads too
           expect(block, k).toMatch(/(\w+) = \( (?:object\.)?(\w+)\.w > 0\.5 \);\s*if \( \1 \) \{\s*(\w+) = 0\.0;\s*\} else \{\s*\3 = [\d.]+;\s*\}\s*demonGlow = \3;$/);
-          expect(block, k).toContain(`= ${GLOW.gain.toFixed(1)};`);
+          expect(Number(/else \{\s*\w+ = ([\d.]+);/.exec(block)![1]), k).toBe(GLOW.gain);
           // every glow goes through it: the one sum of the emissive colours is multiplied by it
           expect(f.split('\n').filter((l) => /\* vec3(<f32>)?\( demonGlow \)/.test(l)).length, k).toBe(1);
         }
