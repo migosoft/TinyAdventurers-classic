@@ -1694,6 +1694,7 @@ export const PLANT_KIND = {
 } as const;
 
 export const BRIDGE_KIND = {
+  "Jetty": 2,
   "Stone": 1,
   "Wood": 0
 } as const;

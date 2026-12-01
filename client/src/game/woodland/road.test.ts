@@ -162,7 +162,7 @@ describe('the road and its tiles', () => {
   it.skipIf(!('road' in demo[0].woodland))('matches the Road tiles of the generated demo maps', () => {
     for (const m of demo) {
       const samples = (m.woodland as unknown as { road: number[] }).road;
-      const decks = (m.woodland.pond?.bridges ?? []) as BridgeInfo[];
+      const decks = (m.woodland.pond?.bridges ?? []) as unknown as BridgeInfo[];
       expect(samples.length).toBe(m.w);
       const onDeck = (x: number, y: number) => decks.some(({ rect: [dx, dy, dw, dh], road }) => road && x >= dx && x < dx + dw && y >= dy && y < dy + dh);
       for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.tiles[y * m.w + x] === TILE_ID.Road) expect(Math.abs(y - samples[x])).toBeLessThanOrEqual(1.5);
