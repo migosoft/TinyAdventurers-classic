@@ -87,7 +87,6 @@ fn export_defs() {
         "DASH_SPEED": ab::DASH_SPEED,
         "KNOCK_DECAY": ab::KNOCK_DECAY,
         "KNOCK_MIN_SPEED": ab::KNOCK_MIN_SPEED,
-        "CURRENT_SPEED": crate::dungeon::water_shapes::CURRENT_SPEED,
         "MIMIC_HOP_CYCLE": enemies::MIMIC_HOP_CYCLE,
         "MIMIC_HOP_AIR_START": enemies::MIMIC_HOP_AIR.0,
         "MIMIC_HOP_AIR_END": enemies::MIMIC_HOP_AIR.1,
@@ -122,6 +121,7 @@ fn export_defs() {
     });
     // A second object: one json! with all of them hits the macro recursion limit.
     let demon = json!({
+        "CURRENT_SPEED": crate::dungeon::water_shapes::CURRENT_SPEED,
         "DEMON_CLAW_WINDUP": demon_ability(AbilityId::Strike).windup,
         "DEMON_SCIMITAR_WINDUP": demon_ability(AbilityId::Cleave).windup,
         "DEMON_SWOOP_WINDUP": demon_ability(AbilityId::Swoop).windup,
