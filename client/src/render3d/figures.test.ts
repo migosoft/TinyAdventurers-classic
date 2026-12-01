@@ -1362,8 +1362,9 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect([...lf.muzzle!]).toEqual([...lf.mouth!]);
       expect(lf.magic!.r).toBeCloseTo(3, 9);
       expect(lf.magic!.rgb).toBe(PALETTE.red.fire);
-      // its breath is as large as it is
+      // its breath is as large as it is; it bears none of the demons' air effects
       expect(lf.breath).toBe(CONST.RED_DRAGON_SIZE);
+      expect(lf.air).toBeUndefined();
       // a figure listed after it in the same slot's pool has no muzzle
       expect(built([ent(30, KIND.Knight)], fg).figs[0].muzzle).toBeUndefined();
     });
@@ -1392,12 +1393,14 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
         expect(moved).toBeLessThan(0.5);
         // it breathes no more (the effects see a figure that stands, not one that breathes)
         expect(out.figs.find((f) => f.id === 21)!.anim).toBe(ANIM.Idle);
+        expect(out.figs.find((f) => f.id === 21)!.magic).toBeUndefined();
         for (let i = 0; i < 40; i++) out = step(fg, []);
         expect(out.built.length).toBe(1);
         expect(skulls(out)).toBe(0);
         const lf = out.figs.find((f) => f.id === 21)!;
         expect(lf.chest![1]).toBeLessThan(was.chest - 0.3);
-        expect(lf.magic!.chest).toBe(0); expect(lf.magic!.mouth).toBe(0);
+        // a lying body casts no light of its own and bears no air effects, whatever the figure (from the first dead frame on)
+        expect(lf.magic).toBeUndefined(); expect(lf.air).toBeUndefined();
         // and for the rest of the run
         for (let i = 0; i < 200; i++) out = step(fg, [], 0.1);
         expect(out.built.length).toBe(1);
@@ -1476,7 +1479,11 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
         try {
           for (const [kind, k] of [[KIND.Lich, withPicture()], [KIND.FireDemon, kit], [KIND.IceDemon, kit]] as const) {
             const fg = make(), l = look({ kit: k, ...all });
-            expect(fg.frame(frame([ent(11, kind)]), cam(), l).built.length, String(kind)).toBe(1);
+            const alive = fg.frame(frame([ent(11, kind)]), cam(), l);
+            expect(alive.built.length, String(kind)).toBe(1);
+            // the demons bear their air effects (fx/demonFx.ts), the lich none; none has a large breath
+            expect(alive.figs[0].air, String(kind)).toBe(kind === KIND.Lich ? undefined : 'demon');
+            expect(alive.figs[0].breath, String(kind)).toBeUndefined();
             fg.event({ t: 'Died', id: 11, x: at(0), y: 8, kind });
             const out = fg.frame(frame([]), cam(), l);
             expect(out.built, String(kind)).toEqual([]);

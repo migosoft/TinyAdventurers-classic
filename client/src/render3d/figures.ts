@@ -1193,7 +1193,8 @@ export class Figures3d {
     mg.gem = dr.magic.gem; mg.flare = dr.magic.flare; mg.chest = dr.magic.chest; mg.mouth = dr.magic.mouth; mg.r = dr.magic.r; mg.rgb = dr.magic.rgb;
     if (dr.anchors.muzzle) lf.muzzle = builtPoint(dr.anchors.muzzle, x, z, yb, dr.yaw, scale, stretch, (this.muzzlePool[slot] ??= [0, 0, 0]));
     lf.breath = dr.breath;
-    lf.magic = mg;
+    // a lying body casts no light of its own and bears no air effects, whatever the figure (they would last for the rest of the run)
+    if (!lying) { lf.magic = mg; lf.air = dr.air; }
     if (!lying) this.opener(e, !!foot.d || !!foot.under || this.states.sinking(e.id), x, z, y + up / 2 / TILE, isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
     return true;
   }
@@ -1219,7 +1220,7 @@ export class Figures3d {
     f.yaw = yaw; f.swingY = handY; f.arc = s.swingArc ?? d.swing?.arc ?? 0; f.bite = bite;
     f.spectre = spectre; f.form = form; f.rig = rig;
     f.mouth = undefined; f.nostril = undefined;
-    f.gem = undefined; f.eyes = undefined; f.chest = undefined; f.magic = undefined; f.muzzle = undefined; f.breath = undefined;
+    f.gem = undefined; f.eyes = undefined; f.chest = undefined; f.magic = undefined; f.muzzle = undefined; f.breath = undefined; f.air = undefined;
     f.eyeL = undefined; f.eyeR = undefined; f.blade = undefined; f.temper = d.temper;
     out.figs.push(f);
     return f;

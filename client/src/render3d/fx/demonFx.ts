@@ -397,8 +397,9 @@ export function drawDemonFx(out: FxOut, frame: FxFrame): void {
   const dtOf = (m: DemonStore): number => Math.max(0, Math.min(D.maxStep, now - m.t));
   for (let i = 0; i < frame.figs.length; i++) {
     const f = frame.figs[i];
-    // only a built figure bears them (`magic` is set on the built path alone): a card has a temper for its breath, and none of these
-    if (!f.temper || !f.magic || frame.hidden.has(f.id) || f.alpha < 0.05) continue;
+    // only a built figure that says so bears them (`air`, `BuiltDrawn.air`: the two demons): a card has a temper for its breath, and
+    // none of these; another built figure with a temper (a dragon) has its own look, and a lying body bears none
+    if (f.air !== 'demon' || !f.temper || !f.magic || frame.hidden.has(f.id) || f.alpha < 0.05) continue;
     let m = DEMON_STORES.get(f.id);
     const fresh = !m;
     if (!m) DEMON_STORES.set(f.id, (m = newStore(f.id, f.temper)));

@@ -52,7 +52,8 @@ function newMem(temper: 1 | -1): () => DemonFigMem {
     const drawn: BuiltDrawn = {
       body: newBuiltBuf(0, 0), glow: null, levels: [0, 1, 1, 0], yaw: 0, lift: 0, bones, temper, paint: new Float32Array(12),
       anchors: { hand: v3(), mouth: v3(), chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3(), blade: BLADE_U.map(v3) },
-      halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0 },
+      // (its body bears the air effects of fx/demonFx.ts)
+      halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0 }, air: 'demon',
     };
     // both eyes share the face's way
     const face = v3();

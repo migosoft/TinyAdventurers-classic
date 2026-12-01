@@ -68,6 +68,8 @@ export interface BuiltDrawn {
    * motes, each up to this much larger, in a jet that is white-hot at the mouth and begins there. Absent: the plain breath, as a card's.
    */
   breath?: number;
+  /** The air effects its body bears (`fx/demonFx.ts`: the demons' flames, embers and smoke, or mist, fog and snow, by `temper`). Absent: none. */
+  air?: 'demon';
   /** Builder units the body hangs above its foot (flight). */
   lift?: number;
   /** Builder units, model frame. */

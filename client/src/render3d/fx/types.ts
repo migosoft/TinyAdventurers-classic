@@ -59,8 +59,8 @@ export interface DrawnFig {
   gem?: V3; eyes?: V3; chest?: V3; /** The demon's eyes, and five points along its blade's edge (grip to tip); its temper (1 hot, -1 cold). */ eyeL?: V3; eyeR?: V3; blade?: V3[]; temper?: 1 | -1; magic?: { gem: number; flare: number; chest?: number; mouth?: number; r?: number; rgb?: V3 };
   /** Where a built figure's shots leave it (`BuiltDrawn.anchors.muzzle`: the dragon's mouth); a shot of this figure is drawn from here (`fx/shots.ts` `launched`). */
   muzzle?: V3;
-  /** A built figure's breath size (`BuiltDrawn.breath`); `undefined` for a card and a model. */
-  breath?: number;
+  /** A built figure's breath size (`BuiltDrawn.breath`) and the air effects it bears (`BuiltDrawn.air`); `undefined` for a card, a model and a lying body. */
+  breath?: number; air?: 'demon';
   /** Facing, world rad: a model's drawn yaw, else the aim. */
   yaw: number;
   /** World y the swoosh lies at: the model's shoulder, the card's hand. */
