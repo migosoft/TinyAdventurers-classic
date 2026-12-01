@@ -721,8 +721,12 @@ mod tests {
     #[test]
     fn the_river_travels() {
         use crate::dungeon::woodland::{generate, BridgeKind};
-        let find = |want: fn(&crate::dungeon::woodland::River) -> bool| (1..=2000u64).map(generate).map(|(_, w)| w).find(|w| w.river.as_ref().is_some_and(want)).expect("a seed");
-        let w = find(|r| r.ford.is_some());
+        // Fixed seeds (searching for a brook into the river takes 150 s in a debug build): the first with a ford, the
+        // first river without one, the first brook into the river. If the generator changes, the asserts below say which to re-pick.
+        let (w, plain, brook) = (generate(15).1, generate(9).1, generate(1061).1);
+        assert!(w.river.as_ref().is_some_and(|r| r.ford.is_some()), "seed 15: a river with a ford");
+        assert!(plain.river.as_ref().is_some_and(|r| r.ford.is_none()), "seed 9: a river without a ford");
+        assert!(brook.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.to_river)), "seed 1061: a brook into the river");
         let (src, info) = (w.river.as_ref().unwrap(), WoodlandInfo::from(&w).river.expect("the river is sent"));
         assert_eq!((info.seed, info.line.as_slice(), info.half.as_slice(), info.flow), (src.seed, src.shape.line.as_slice(), src.shape.half.as_slice(), src.shape.flow));
         let f = src.ford.unwrap();
@@ -731,11 +735,10 @@ mod tests {
         let (b, j) = (&src.bridge, &info.bridge);
         assert_eq!((j.rect, j.along_x, j.road, j.kind), ([b.rect.x, b.rect.y, b.rect.w, b.rect.h], b.along_x, b.road, BridgeKind::Stone as u8));
         assert_eq!(j.gaps, b.gaps.iter().map(|&(x, y)| [x, y]).collect::<Vec<_>>());
-        assert_eq!(WoodlandInfo::from(&find(|r| r.ford.is_none())).river.unwrap().ford, None);
+        assert_eq!(WoodlandInfo::from(&plain).river.unwrap().ford, None);
         // a brook that ends in the river says so; the pond's wooden bridges are wood
-        let w = (1..=2000u64).map(generate).map(|(_, w)| w).find(|w| w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.to_river))).expect("a brook into the river");
-        let p = WoodlandInfo::from(&w).pond.unwrap();
-        assert_eq!(p.streams.iter().map(|s| s.river).collect::<Vec<_>>(), w.pond.as_ref().unwrap().streams.iter().map(|s| s.to_river).collect::<Vec<_>>());
+        let p = WoodlandInfo::from(&brook).pond.unwrap();
+        assert_eq!(p.streams.iter().map(|s| s.river).collect::<Vec<_>>(), brook.pond.as_ref().unwrap().streams.iter().map(|s| s.to_river).collect::<Vec<_>>());
         assert!(p.bridges.iter().all(|b| b.kind == BridgeKind::Wood as u8 && b.gaps.is_empty()));
     }
 
