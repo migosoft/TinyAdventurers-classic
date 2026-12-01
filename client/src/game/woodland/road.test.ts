@@ -130,6 +130,13 @@ describe('a road bridge', () => {
     expect(Math.abs(edge.lineAt(half) - 43.5)).toBeGreaterThan(0.1);
   });
 
+  it('squares up to the nearest of two decks close together', () => {
+    const second: BridgeInfo = { rect: [151, 45, 1, 3], along_x: true, road: true }; // 4 tiles on: each inside the other's fade
+    const both = roadEdge(samples, [deck, second], SEED);
+    expect(both.lineAt(147.5)).toBeCloseTo(43.5, 9);
+    expect(both.lineAt(151.5)).toBeCloseTo(46.5, 9);
+  });
+
   it('ignores footbridges', () => {
     const foot = roadEdge(samples, [{ rect: [109, 52, 5, 1], along_x: true, road: false }], SEED);
     for (let x = 100; x < 125; x += 0.37) for (const y of [48, 52.5, 60]) expect(foot.insideAt(x, y)).toBe(plain.insideAt(x, y));
