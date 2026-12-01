@@ -251,32 +251,46 @@ pub struct WoodlandInfo {
     pub river: Option<RiverInfo>,
 }
 
-/// The river as far as the rules need it (task 3.4: the current): the centre line and half width of every row in
-/// tiles, and the flow (1 south, -1 north). The client's `sim/water.ts` computes the current from these tables.
-/// shortcut: seed, ford, ends and the bridge are not sent yet, the water field of task 3.5/3.6 adds them.
+/// The river: the centre line and half width of every row in tiles (`sim/water.ts` computes the current from
+/// them), the flow (1 south, -1 north), the seed that wobbles its banks, the ford as first row and row count,
+/// the two Barrier rows across the water, and the road's stone bridge.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct RiverInfo {
+    pub seed: u32,
     pub line: Vec<f64>,
     pub half: Vec<f64>,
     pub flow: i8,
+    pub ford: Option<[i32; 2]>,
+    pub ends: [i32; 2],
+    pub bridge: BridgeInfo,
 }
 
-/// A stream in flow order: points in px; `inflow` runs into the pond, else out of it.
+/// A stream in flow order: points in px; `inflow` runs into the pond, else out of it; `river` an outflow that ends in the river.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct StreamInfo {
     pub inflow: bool,
     pub points: Vec<[i32; 2]>,
+    pub river: bool,
 }
 
-/// A bridge deck as `[x, y, w, h]` in tiles; `along_x` is its travel axis, `road` a road bridge.
+/// A bridge deck as `[x, y, w, h]` in tiles; `along_x` is its travel axis, `road` a road bridge; `kind` a
+/// `BridgeKind` id; `gaps` the parapet tiles a stone bridge leaves open.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct BridgeInfo {
     pub rect: [i32; 4],
     pub along_x: bool,
     pub road: bool,
+    pub kind: u8,
+    pub gaps: Vec<[i32; 2]>,
+}
+
+impl From<&crate::dungeon::woodland::Bridge> for BridgeInfo {
+    fn from(b: &crate::dungeon::woodland::Bridge) -> Self {
+        BridgeInfo { rect: [b.rect.x, b.rect.y, b.rect.w, b.rect.h], along_x: b.along_x, road: b.road, kind: b.kind as u8, gaps: b.gaps.iter().map(|&(x, y)| [x, y]).collect() }
+    }
 }
 
 /// The woodland's water: the pond's shape (`blobs`: ellipses as `[cx, cy, rx, ry]` in tiles, their edge wobbled by
@@ -317,7 +331,15 @@ impl From<&crate::dungeon::woodland::Woodland> for WoodlandInfo {
             sun: SunInfo::from(w.sun),
             palette: w.palette as u8,
             road: w.road.clone(),
-            river: w.river.as_ref().map(|r| RiverInfo { line: r.shape.line.clone(), half: r.shape.half.clone(), flow: r.shape.flow }),
+            river: w.river.as_ref().map(|r| RiverInfo {
+                seed: r.seed,
+                line: r.shape.line.clone(),
+                half: r.shape.half.clone(),
+                flow: r.shape.flow,
+                ford: r.ford.map(|(a, n)| [a, n]),
+                ends: [r.ends.0, r.ends.1],
+                bridge: BridgeInfo::from(&r.bridge),
+            }),
             pond: w.pond.as_ref().map(|p| PondInfo {
                 seed: p.seed,
                 blobs: p.blobs.iter().map(|b| [b.cx, b.cy, b.rx, b.ry]).collect(),
@@ -327,9 +349,10 @@ impl From<&crate::dungeon::woodland::Woodland> for WoodlandInfo {
                     .map(|s| StreamInfo {
                         inflow: s.inflow,
                         points: s.points.iter().map(|&(x, y)| [(x * TILE).round() as i32, (y * TILE).round() as i32]).collect(),
+                        river: s.to_river,
                     })
                     .collect(),
-                bridges: p.bridges.iter().map(|b| BridgeInfo { rect: [b.rect.x, b.rect.y, b.rect.w, b.rect.h], along_x: b.along_x, road: b.road }).collect(),
+                bridges: p.bridges.iter().map(BridgeInfo::from).collect(),
             }),
         }
     }
@@ -693,6 +716,41 @@ mod tests {
         assert_eq!(i.points[0], [(s.points[0].0 * 16.0).round() as i32, (s.points[0].1 * 16.0).round() as i32]);
         let (b, j) = (&src.bridges[0], &info.bridges[0]);
         assert_eq!(j.rect, [b.rect.x, b.rect.y, b.rect.w, b.rect.h]);
+    }
+
+    #[test]
+    fn the_river_travels() {
+        use crate::dungeon::woodland::{generate, BridgeKind};
+        let find = |want: fn(&crate::dungeon::woodland::River) -> bool| (1..=2000u64).map(generate).map(|(_, w)| w).find(|w| w.river.as_ref().is_some_and(want)).expect("a seed");
+        let w = find(|r| r.ford.is_some());
+        let (src, info) = (w.river.as_ref().unwrap(), WoodlandInfo::from(&w).river.expect("the river is sent"));
+        assert_eq!((info.seed, info.line.as_slice(), info.half.as_slice(), info.flow), (src.seed, src.shape.line.as_slice(), src.shape.half.as_slice(), src.shape.flow));
+        let f = src.ford.unwrap();
+        assert_eq!(info.ford, Some([f.0, f.1]));
+        assert_eq!(info.ends, [src.ends.0, src.ends.1]);
+        let (b, j) = (&src.bridge, &info.bridge);
+        assert_eq!((j.rect, j.along_x, j.road, j.kind), ([b.rect.x, b.rect.y, b.rect.w, b.rect.h], b.along_x, b.road, BridgeKind::Stone as u8));
+        assert_eq!(j.gaps, b.gaps.iter().map(|&(x, y)| [x, y]).collect::<Vec<_>>());
+        assert_eq!(WoodlandInfo::from(&find(|r| r.ford.is_none())).river.unwrap().ford, None);
+        // a brook that ends in the river says so; the pond's wooden bridges are wood
+        let w = (1..=2000u64).map(generate).map(|(_, w)| w).find(|w| w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.to_river))).expect("a brook into the river");
+        let p = WoodlandInfo::from(&w).pond.unwrap();
+        assert_eq!(p.streams.iter().map(|s| s.river).collect::<Vec<_>>(), w.pond.as_ref().unwrap().streams.iter().map(|s| s.to_river).collect::<Vec<_>>());
+        assert!(p.bridges.iter().all(|b| b.kind == BridgeKind::Wood as u8 && b.gaps.is_empty()));
+    }
+
+    #[test]
+    fn bridge_kind_ids_match_the_client() {
+        use crate::dungeon::woodland::BridgeKind;
+        // client/src/render3d/trees/kinds.ts BRIDGE_KINDS has 2 entries; kinds.test.ts pins the same
+        // no `_` arm: a third variant fails to compile here
+        let id = |k: BridgeKind| match k {
+            BridgeKind::Wood => 0,
+            BridgeKind::Stone => 1,
+        };
+        for k in BridgeKind::ALL {
+            assert_eq!(k as u8, id(k));
+        }
     }
 
     #[test]
