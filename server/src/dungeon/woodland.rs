@@ -14,13 +14,14 @@ use rand_chacha::ChaCha8Rng;
 use std::collections::{HashSet, VecDeque};
 
 /// The playable stretch of road (tiles), between the two invisible walls.
-pub const WOODLAND_PLAY_W: i32 = 180;
+pub const WOODLAND_PLAY_W: i32 = 228;
 /// Forest and road beyond each invisible wall (#259), so the road does not visibly end; nothing lives there.
 /// The client's camera stops at the map's edge, so no screen sees past it.
 pub const WOODLAND_RUNOUT: i32 = 24;
-/// The client's ground image is 16 px a tile and must fit a 4096 px texture: at most 256 tiles (#427).
+/// The client's ground image is 16 px a tile: 4416 × 1536 px at 276 × 96 tiles, which needs a texture limit of
+/// 8192 (a discrete GPU; the client checks the device's limit) (#361).
 pub const WOODLAND_W: i32 = WOODLAND_PLAY_W + 2 * WOODLAND_RUNOUT;
-pub const WOODLAND_H: i32 = 72;
+pub const WOODLAND_H: i32 = 96;
 /// The road's clearing (#427), in tiles from the road's centre line: no tree nearer than `ROAD_CLEAR` and no
 /// grove's centre nearer than `ROAD_SPARSE`, so only a grove's rim and a lone tree reach into the strip between.
 /// A lone tree: one tile in `ROAD_SPARSE_ONE_IN` may grow one (rolled once a tile, not once a pass: the passes
@@ -627,14 +628,14 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
     let centre = |x: i32| -> f64 {
         let x = x as f64;
         // balancing
-        (h as f64 / 2.0 + 9.0 * (x / 29.0 + p1).sin() + 3.0 * (x / 11.0 + p2).sin()).clamp(24.0, (h - 25) as f64)
+        (h as f64 / 2.0 + 9.0 * (x / 29.0 + p1).sin() + 3.0 * (x / 11.0 + p2).sin()).clamp(32.0, (h - 33) as f64)
     };
     let noise = Noise::new(&mut rng, w, 9.0);
     // The playable part's first column and the one past its end (the old map's edges).
     let (x0, x1) = (WOODLAND_RUNOUT, WOODLAND_RUNOUT + WOODLAND_PLAY_W);
     // 2. The walkable band (a thicket border of 3 stays above and below; it runs to the map's ends).
     for x in 0..w {
-        let r = 20.0 + 4.0 * noise.at(x as f64); // balancing
+        let r = 30.0 + 4.0 * noise.at(x as f64); // balancing
         for y in 3..=h - 4 {
             if (y as f64 - centre(x)).abs() <= r {
                 map.set(x, y, Tile::Floor);
@@ -645,8 +646,8 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
     let mut clearings: Vec<Rect> = vec![];
     let mut ellipses: Vec<[f64; 4]> = vec![];
     let mut above = rng.random_bool(0.5);
-    for i in 0..6 {
-        let x = x0 + (24.0 + i as f64 * (WOODLAND_PLAY_W - 48) as f64 / 5.0 + rng.random_range(-5.0..=5.0)).round() as i32; // balancing
+    for i in 0..8 {
+        let x = x0 + (24.0 + i as f64 * (WOODLAND_PLAY_W - 48) as f64 / 7.0+ rng.random_range(-5.0..=5.0)).round() as i32; // balancing
         let (rx, ry) = (rng.random_range(5.0..=8.0), rng.random_range(4.0..=6.0)); // balancing
         let dy = rng.random_range(13.0..=18.0); // balancing: beyond the road's clearing
         let c = centre(x);
@@ -929,7 +930,7 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
     order.shuffle(&mut rng);
     let mut groups = 0;
     for &ci in &order {
-        if groups == 4 {
+        if groups == 5 {
             break;
         }
         let r = clearings[ci];
@@ -1166,19 +1167,56 @@ mod tests {
     }
 
     #[test]
+    fn the_map_is_276_by_96() {
+        assert_eq!((WOODLAND_W, WOODLAND_H, WALL_E - WALL_W), (276, 96, 223));
+    }
+
+    #[test]
+    fn there_are_eight_clearings() {
+        each(|seed, _, w| assert_eq!(w.clearings.len(), 8, "seed {seed}"));
+    }
+
+    #[test]
+    fn enemy_groups_fill_at_most_five_clearings() {
+        each(|seed, l, w| {
+            let used: HashSet<usize> = l.spawns.iter().filter_map(|s| w.clearings.iter().position(|r| r.contains(s.pos))).collect();
+            assert!(used.len() <= 5, "seed {seed}: {} clearings hold enemies", used.len());
+        });
+    }
+
+    #[test]
+    fn the_band_is_about_thirty_wide() {
+        let (mut sum, mut n) = (0.0, 0);
+        for seed in 0..50 {
+            let (l, w) = generate(seed);
+            for x in (WALL_W + 1)..WALL_E {
+                let c = w.road[x as usize];
+                if c - 36.0 < 3.0 || c + 36.0 > (WOODLAND_H - 4) as f64 {
+                    continue; // the border cuts the band here
+                }
+                let reach = (0..WOODLAND_H).filter(|&y| matches!(l.map.get(x, y), t if t == Tile::Floor as u8 || t == Tile::Road as u8)).map(|y| (y as f64 - c).abs()).fold(0.0, f64::max);
+                sum += reach;
+                n += 1;
+            }
+        }
+        let mean = sum / n as f64;
+        assert!((26.0..=34.0).contains(&mean), "mean reach {mean}");
+    }
+
+    #[test]
     fn counts_are_in_range() {
         each(|seed, l, w| {
-            // measured over these seeds in #427: 565 to 653 plants, 133 to 202 roadside trees, 132 to 151 ground bushes
-            assert!((500..=850).contains(&w.plants.len()), "seed {seed}: {} plants", w.plants.len());
+            // measured over these seeds in #361 at 276 × 96: 882 to 1010 plants, 278 to 382 roadside trees (#427 at 228 × 72: 565 to 653 and 133 to 202)
             let trees = w.plants.iter().filter(|p| p.kind != PlantKind::Bush && !on_thicket(l, p)).count();
-            assert!(trees >= 100, "seed {seed}: {trees} roadside trees");
+            assert!((800..=1100).contains(&w.plants.len()), "seed {seed}: {} plants", w.plants.len());
+            assert!(trees >= 250, "seed {seed}: {trees} roadside trees");
             let mut per: Vec<usize> = vec![0; w.clearings.len()];
             for s in &l.spawns {
                 let i = w.clearings.iter().position(|r| r.contains(s.pos)).expect("a spawn outside the clearings");
                 per[i] += 1;
             }
             let groups: Vec<usize> = per.into_iter().filter(|&n| n > 0).collect();
-            assert_eq!(groups.len(), 4, "seed {seed}: groups {groups:?}");
+            assert_eq!(groups.len(), 5, "seed {seed}: groups {groups:?}");
             assert!(groups.iter().all(|n| (2..=4).contains(n)), "seed {seed}: {groups:?}");
             assert!((15..=30).contains(&w.animals.len()), "seed {seed}: {} animals", w.animals.len());
             let looks: HashSet<(u8, u32, u8)> = w.plants.iter().filter(|p| on_thicket(l, p)).map(|p| (p.kind as u8, p.seed, p.scale_pct)).collect();
