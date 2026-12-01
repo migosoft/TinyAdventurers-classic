@@ -175,6 +175,36 @@ describe('the fire demon\'s effects', () => {
     expect(cold(2)).toEqual([0, 0, 0]);
   });
 
+  it('snow falls from the ice demon: small dots that drift down and end at the floor under them, within the budget', () => {
+    const S = DEMON_FX.ice.snow, floor = (x: number): number => (x < 5 ? -0.5 : 0);
+    for (const detail of [1, 0.5]) {
+      clearDemonFx();
+      let peak = 0, low = Infinity;
+      const out = run(new Effects3d(map), 0, 12, () => [demon(2, { temper: -1, kind: KIND.IceDemon })], { detail, floor }, () => {
+        const m = DEMON_STORES.get(2)!;
+        peak = Math.max(peak, m.snow.n);
+        for (let i = 0; i < m.snow.n; i++) {
+          const p = m.snow.items[i];
+          expect(p.vy).toBeLessThan(0);
+          // the floor under where it was born
+          expect([-0.5, 0]).toContain(p.floor);
+          expect(p.y).toBeGreaterThanOrEqual(p.floor - 0.05);
+          low = Math.min(low, p.y - p.floor);
+        }
+      });
+      expect(peak).toBeGreaterThan(30 * detail);
+      expect(peak).toBeLessThanOrEqual(Math.round(DEMON_FX.ice.budget.snow * detail));
+      // some reach the floor
+      expect(low).toBeLessThan(0.3);
+      // the blended list holds the snow and nothing else
+      expect(out.tris.n).toBeGreaterThan(0);
+      // a flake is one square, at least most of a picture pixel across
+      expect(out.tris.n).toBeLessThanOrEqual(cold(2)[2] * 2);
+      expect(S.least).toBeGreaterThanOrEqual(0.5 / 16);
+      expect(counts(2)).toEqual([0, 0, 0, 0, 0, 0]);
+    }
+  });
+
   it('forgets a demon 1 s after it left the frame; until then its flames burn out where they were', () => {
     const fx = new Effects3d(map);
     run(fx, 0, 2, swinging(1));

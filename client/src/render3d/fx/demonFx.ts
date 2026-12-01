@@ -3,7 +3,8 @@
 // the chest's cracks and smoke from the nostrils. Unlike the other figure effects these are stepped, not a function of the clock: a
 // flame keeps part of the blade's speed and a puddle lies where its drop fell. One store per demon id (as the Shade's `SMOKES`), seeded
 // from the id and a counter. The spike's lengths are builder units (`unit` tiles each, from the figure's drawn height); its heights are
-// stretched like the figure (`stretchOf`). The cold demon has a store and bears nothing of the fire's.
+// stretched like the figure (`stretchOf`). The cold demon has a store too and bears nothing of the fire's: a mist that sinks from its
+// blade (the spike's), frosty fog round its body and snow falling from it (`DEMON_FX.ice`).
 import { ANIM, EFFECT } from '../../generated/defs';
 import { has } from '../../game/effectBits';
 import { pushGlow } from '../cards';
@@ -50,7 +51,7 @@ export const DEMON_FX = {
   smoke: { rate: [2, 22], gust: [0.4, 0.6, 1.3], life: [1.2, 1.2], at: [0.07, 0.025, -0.06], side: 0.08, up: [0.22, 0.15], out: 0.12, size: [0.08, 0.06], grow: 2.5, rgb: [0.09, 0.07, 0.065], alpha: 0.16, fadeIn: 5, sides: 8 },
   /** The cold demon's. Its blade does not drip (the user's decision): no beads, drops or puddles. */
   ice: {
-    budget: { mist: 300, fog: 80 },
+    budget: { mist: 300, fog: 80, snow: 80 },
     /**
      * The blade's mist: the spike's ice branch of the tongues (soft rounds that sink, sway as the tongues do, swell and thin out), its
      * three colours the fire's with red and blue swapped. `grow`: [the size at birth, what it gains, how fast] as shares of `size`.
@@ -66,10 +67,16 @@ export const DEMON_FX = {
      * middle line (`ring` units out, up to `high` of its height), drifting outward and sinking a little, lit by the view's lights.
      */
     fog: { rate: 22, life: [2.5, 2], ring: [0.25, 0.45], high: 0.75, out: [0.02, 0.06], up: [-0.06, 0.04], size: [0.45, 0.35], grow: 0.6, rgb: [0.62, 0.72, 0.82], alpha: 0.1, fadeIn: 3, sides: 8 },
+    /**
+     * Snowflakes falling from the body (the spike's cold embers sink from the chest; these are the plan's: every number a first guess):
+     * small pale dots born within `ring` units of the figure's middle line, between `high` [least, spread] of its height, falling at
+     * `down` units/s and wandering sideways as the embers do, fading over the last `fade` units above the floor under their birth place.
+     */
+    snow: { rate: 14, life: [4, 3], ring: 1.3, high: [0.3, 0.6], side: 0.15, down: [-0.3, -0.3], size: [0.035, 0.03], least: PX * 0.75, rgb: [0.85, 0.93, 1], alpha: 0.9, fadeIn: 4, fade: 0.25, flicker: [5, 0.25] },
   },
 } as const;
 
-interface Part { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; seed: number; /** A bead's place along the edge while it hangs; -1 once it falls. */ u: number }
+interface Part { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; seed: number; /** A bead's place along the edge while it hangs; -1 once it falls. */ u: number; /** The height a snowflake ends at; -Infinity for the others. */ floor: number }
 /** The first `n` of `items` are alive. */
 export interface Pool { items: Part[]; n: number }
 export interface Puddle { x: number; y: number; z: number; age: number; size: number }
@@ -94,9 +101,9 @@ export function clearDemonFx(): void { DEMON_STORES.clear(); }
 const pool = (): Pool => ({ items: [], n: 0 });
 function born(p: Pool, cap: number): Part | null {
   if (p.n >= cap) return null;
-  const q = (p.items[p.n] ??= { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 1, size: 0, seed: 0, u: -1 });
+  const q = (p.items[p.n] ??= { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 1, size: 0, seed: 0, u: -1, floor: -Infinity });
   p.n++;
-  q.age = 0; q.u = -1;
+  q.age = 0; q.u = -1; q.floor = -Infinity;
   return q;
 }
 /** The last live part takes the dead one's place (the loops run from the end). */
@@ -211,6 +218,18 @@ function step(m: DemonStore, f: DrawnFig | null, dt: number, bear: boolean, deta
       p.vx = Math.cos(a) * vo; p.vy = F.up[0] + roll(m) * F.up[1]; p.vz = Math.sin(a) * vo;
       p.life = F.life[0] + roll(m) * F.life[1]; p.size = F.size[0] + roll(m) * F.size[1]; p.seed = roll(m) * 20;
     }
+    const S = I.snow;
+    due[7] += dt * S.rate * detail;
+    for (; due[7] > 1; due[7]--) {
+      const p = born(m.snow, Math.round(I.budget.snow * detail));
+      if (!p) continue;
+      const a = roll(m) * Math.PI * 2, r = S.ring * Math.sqrt(roll(m)) * U;
+      p.x = f.x + Math.cos(a) * r; p.y = f.foot + (S.high[0] + roll(m) * S.high[1]) * f.top; p.z = f.z + Math.sin(a) * r;
+      p.vx = (roll(m) - 0.5) * S.side; p.vy = S.down[0] + roll(m) * S.down[1]; p.vz = (roll(m) - 0.5) * S.side;
+      p.life = S.life[0] + roll(m) * S.life[1]; p.size = S.size[0] + roll(m) * S.size[1]; p.seed = roll(m) * 20;
+      // shortcut: the floor under its birth place, not under where it drifts to (it wanders a fraction of a tile); read the floor each step if snow is ever seen ending in the air beside a pit
+      p.floor = floor ? floor(p.x, p.z) : 0;
+    }
   }
   for (let i = 0; i < m.due.length; i++) m.due[i] = Math.min(m.due[i], 3);
 
@@ -251,6 +270,7 @@ function step(m: DemonStore, f: DrawnFig | null, dt: number, bear: boolean, deta
   drift(m, m.embers, dt, t);
   drift(m, m.smoke, dt, t);
   drift(m, m.fog, dt, t);
+  drift(m, m.snow, dt, t);
   for (let i = 0; i < m.puddles.length; i++) m.puddles[i].age += dt;
 }
 
@@ -268,12 +288,12 @@ function lick(m: DemonStore, q: Pool, lift: number, dt: number, t: number): void
   }
 }
 
-/** Embers and smoke rise and wander on a slow sway. */
+/** Embers and smoke rise and wander on a slow sway; so do the fog and the falling snow, which ends at its floor. */
 function drift(m: DemonStore, q: Pool, dt: number, t: number): void {
   const E = DEMON_FX.ember.sway;
   for (let i = q.n - 1; i >= 0; i--) {
     const p = q.items[i];
-    if ((p.age += dt) > p.life) { dead(q, i); continue; }
+    if ((p.age += dt) > p.life || p.y < p.floor) { dead(q, i); continue; }
     p.vx += Math.sin(t * E[0] + p.seed) * dt * E[1]; p.vz += Math.cos(t * E[2] + p.seed) * dt * E[3];
     move(m, p, dt);
   }
@@ -334,6 +354,12 @@ function draw(m: DemonStore, out: FxOut, ctx: FxCtx): void {
   for (let i = 0; i < m.fog.n; i++) {
     const p = m.fog.items[i], k = p.age / p.life;
     puff(out.lit, ax, p.x, p.y, p.z, (p.size * (1 + Fg.grow * k) * U) / 2, Fg.rgb, Fg.alpha * (1 - k) * Math.min(1, k * Fg.fadeIn) * al, Fg.sides);
+  }
+  const Sn = D.ice.snow;
+  for (let i = 0; i < m.snow.n; i++) {
+    const p = m.snow.items[i], k = p.age / p.life;
+    const a = Sn.alpha * (1 - k) * Math.min(1, k * Sn.fadeIn) * smooth(0, Sn.fade * U * m.st, p.y - p.floor) * (1 - Sn.flicker[1] + Sn.flicker[1] * Math.sin(m.clock * Sn.flicker[0] + p.seed)) * al;
+    dot(T, ax, p.x, p.y, p.z, Math.max(Sn.least, p.size * U), Sn.rgb[0], Sn.rgb[1], Sn.rgb[2], a);
   }
   const M = D.ice.mist;
   for (let i = 0; i < m.mist.n; i++) {
