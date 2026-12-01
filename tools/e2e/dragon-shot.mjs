@@ -34,7 +34,7 @@ shots.push({ name: 'look-30', q: `&look=30${T}` });
 const b = await launch(mode);
 const backend = mode === 'webgl' ? '&backend=webgl' : '';
 const kinds = ['red', 'white', 'gold'].includes(process.env.KIND) ? [process.env.KIND] : ['red', 'white', 'gold'];
-const all = [...kinds.flatMap((k) => shots.map((s) => ({ ...s, name: `${k}-${s.name}`, q: `&kind=${k}${s.q}` }))), { name: 'three', q: `&three=1${T}`, built: 3 }, { name: 'three-circles', q: `&three=1&circles=1${T}`, built: 3, zoom: '2' }];
+const all = [...kinds.flatMap((k) => shots.map((s) => ({ ...s, name: `${k}-${s.name}`, q: `&kind=${k}${s.q}` }))), { name: 'three', q: `&three=1${T}`, built: 3, zoom: '2' }, { name: 'three-circles', q: `&three=1&circles=1${T}`, built: 3, zoom: '2' }];
 const errs = [];
 
 /** A new page on the dragon page with `q`; its console problems go to `errs` tagged with `tag` (the loss run expects device-lost noise). */

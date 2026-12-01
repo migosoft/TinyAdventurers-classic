@@ -1075,7 +1075,8 @@ export class Figures3d {
     const dark = this.dark.has(e.id);
     const k = dark && this.darkFade ? this.fadeAlpha : 1;
     const fb = this.bounds(pose.frame);
-    const reach = ((fb.r - fb.l + 1) * sc) / 2 / TILE;
+    // The sight probes this far round the foot: the card's half width, or the figure's own body radius when that is larger (a built figure's size is its `hem`, not its card's).
+    const reach = Math.max(((fb.r - fb.l + 1) * sc) / 2 / TILE, (b.hem * sc) / TILE);
     const tint = modelTint(pose, s);
     if (falling) { const t = depthFade(y); tint[0] *= t; tint[1] *= t; tint[2] *= t; }
 

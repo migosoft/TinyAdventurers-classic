@@ -27,8 +27,12 @@ const TILE = CONST.TILE;
 const BREATH_HALF = 0.38;
 /** The ids of the three dragons (the knight is 2, the torches 10 and up). */
 const ID: Record<DragonKind, number> = { red: 1, white: 3, gold: 5 };
-/** The dragons stand west of the knight; with `&three=1` they stand in a column this many tiles apart. */
-const SPOT = { dx: -4, gap: 6 } as const;
+/**
+ * The dragons stand west of the knight, offset from the hall's middle (tiles). With `&three=1` they stand in a column `gap` tiles apart
+ * on the column `three.dx`, south of the pillars' row (the pillars at x 11 and 19, z 7, would cut a body's sight or blow out its head);
+ * the column reaches beyond the torches, so `three` also starts in the work light.
+ */
+const SPOT = { dx: -4, gap: 4.5, three: { dx: -3, dz: 3.5 } } as const;
 
 export const dragonMap = (): ReturnType<typeof hallMap> => hallMap([]);
 
@@ -80,7 +84,11 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
   const state = { act: opts.act, origin: 0, kind: opts.kind, three: opts.three, aim: opts.face ?? 0 };
   BUILT_AS.set(ID.gold, DRAGON_FIGURES.gold);
   const shown = (): readonly DragonKind[] => (state.three ? KINDS : [state.kind]);
-  const placeOf = (k: DragonKind): { x: number; z: number } => ({ x: at.x, z: at.z + (state.three ? (KINDS.indexOf(k) - 1) * SPOT.gap : 0) });
+  const placeOf = (k: DragonKind): { x: number; z: number } => (state.three
+    ? { x: HALL_CENTRE.x + SPOT.three.dx, z: HALL_CENTRE.z + SPOT.three.dz + (KINDS.indexOf(k) - 1) * SPOT.gap }
+    : { x: HALL_CENTRE.x + SPOT.dx, z: HALL_CENTRE.z });
+  Object.assign(at, placeOf(opts.three ? 'white' : opts.kind));
+  if (opts.three && !q.has('light')) host?.setParams({ ...host.params, light: 'work' });
   const pin = opts.pinned ?? (opts.at !== null ? 3 : null);
   const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
 
@@ -93,6 +101,9 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
       { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },
     ],
     sim(_dt, _t, knight): void {
+      // the camera and the facing follow the middle of what is shown
+      const mid = placeOf(state.three ? 'white' : state.kind);
+      at.x = mid.x; at.z = mid.z;
       state.aim = opts.face ?? Math.atan2(knight.z - at.z, knight.x - at.x);
     },
     ents(t) {

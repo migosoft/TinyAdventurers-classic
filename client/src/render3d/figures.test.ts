@@ -1315,6 +1315,37 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       } finally { vi.unstubAllGlobals(); }
     });
 
+    it('a red skin whose fetch fails, or whose file is cut short, leaves the red dragon a card with one warning each, and the white one built', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        for (const body of ['reject', 'short'] as const) {
+          warn.mockClear();
+          setDragonSkin('red', null);
+          setDragonSkin('white', buildDragonSkin(LOOKS.white, 0.3));
+          vi.stubGlobal('fetch', () => (body === 'reject' ? Promise.reject(new Error('gone')) : Promise.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
+          const ents = [dragon(KIND.RedDragon, 21), dragon(KIND.WhiteDragon, 22)];
+          built(ents);
+          await new Promise((r) => setTimeout(r, 20));
+          for (let i = 0; i < 3; i++) {
+            const out = built(ents);
+            expect(out.built.map((b) => b.key), body).toEqual(['whiteDragon']);
+            expect(owned(out.cards, 21) + owned(out.ghosts, 21), body).toBeGreaterThan(0);
+          }
+          const mine = warn.mock.calls.filter((c) => String(c[0]).includes('dragon-red-skin.bin'));
+          expect(mine.length, body).toBe(1);
+        }
+      } finally { vi.unstubAllGlobals(); warn.mockRestore(); }
+    });
+
+    it('the sight reach of a built figure is its own body radius where that is larger than its card\'s half width (a dragon\'s, not 2 tiles of card)', () => {
+      setDragonSkin('red', buildDragonSkin(LOOKS.red, 0.3));
+      // a card 16 px wide (half a tile): the old rule's reach would be 0.5 tile, however big the figure
+      const narrow = new Figures3d(init(), frames, () => ({ l: 0, r: 15, t: 0, w: 16, h: 16 }));
+      const b = built([dragon(KIND.RedDragon, 21)], narrow).built[0], f = DRAGON_FIGURES.red;
+      expect(b.reach).toBeCloseTo(f.hem / TILE, 9);
+      expect(b.reach).toBeGreaterThan(2.5);
+    });
+
     it('the built dragon stands on the floor at the exported size, with the oval on the floor and its anchors listed', () => {
       setDragonSkin('red', buildDragonSkin(LOOKS.red, 0.3));
       const fg = make(), out = built([dragon(KIND.RedDragon, 21)], fg), b = out.built[0], lf = out.figs[0];
