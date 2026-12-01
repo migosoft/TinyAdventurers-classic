@@ -17,8 +17,10 @@ export interface Mouth { x: number; z: number; dx: number; dz: number }
 /**
  * A bridge deck: its tile rect, the travel axis, whether it carries the road, its kind (`BRIDGE_KIND`) and the top height above the
  * ground (a stone bridge's: its crown, `deckY` has the height at a place). `gaps`, on a stone bridge: the parapet tiles left open.
+ * `wet`: whether the low and the high end of the travel axis lie over water (the tiles past the rect there are water: a jetty's tip,
+ * #474). Such an end just stops: the deck does not reach past its rect there and has no landing. Absent: both ends land.
  */
-export interface Deck { x0: number; z0: number; x1: number; z1: number; alongX: boolean; road: boolean; kind: number; y: number; gaps?: readonly (readonly [number, number])[] }
+export interface Deck { x0: number; z0: number; x1: number; z1: number; alongX: boolean; road: boolean; kind: number; y: number; gaps?: readonly (readonly [number, number])[]; wet?: readonly [boolean, boolean] }
 /**
  * The DRAWN water of a woodland pond. The tiles stay the truth for the rules (walking, slowing, drowning); what is drawn is the free
  * shape the server made the tiles from: the pond's body is `inside > 0` of its blobs (`pondShape.ts`; a body tile is water exactly
@@ -81,7 +83,7 @@ export const DEEP_MIN = 1.2; // the least bed depth at a DeepWater tile's centre
 const DEEP_PIT = 0.7, DEEP_RAMP = 0.2; // tiles: the radius of the hollow that keeps a DeepWater tile's centre DEEP_MIN deep where the shore is near; it starts this far from the shore
 const CORE = 0.5, REACH = 1.5; // stream: full current within CORE of the line, none REACH away // balancing
 const FADE = 3; // tiles into the pond, straight on from the end segment, over which the current dies // balancing
-const DECK_GROW = 0.5; // a deck reaches this far past its rect at both ends of its travel axis // balancing
+const DECK_GROW = 0.5; // a deck reaches this far past its rect at each end of its travel axis that lands (not at one over water, `Deck.wet`) // balancing
 const LAND_FROM = DECK_GROW, LAND_SOFT = 0.3; // tiles past a deck's rect where its landing is dry, and over which the drawn water fades toward it (#449)
 
 const FLOW_OUT = 1, FLOW_IN = 0.5; // a river's current: full strength from FLOW_IN tiles inside the DeepWater tiles' edge, none FLOW_OUT tiles outside it // balancing
@@ -237,10 +239,11 @@ export function bodyField(body: WaterBody, view: TileMap): PondField {
   for (let k = 0; k < W * H; k++) mask[k] *= 1 - smooth((fromTiles[k] / R - CLIP_NEAR) / (CLIP_FAR - CLIP_NEAR));
   // A bridge lands on dry ground (#449): the drawn water may reach into the floor tile past a deck's end, so it is cleared from the
   // landing (that tile, across the deck's width, from LAND_FROM past the rect), fading over LAND_SOFT: the shore lies under the deck.
-  for (const b of body.decks) {
-    const d = deckOf(b);
+  // An end over water (a jetty's tip, #474) has no landing: the pond stays whole there.
+  const decks: Deck[] = body.decks.map((b) => deckOf(b, view));
+  for (const d of decks) {
     const [a0, a1, c0, c1] = d.alongX ? [d.x0, d.x1, d.z0, d.z1] : [d.z0, d.z1, d.x0, d.x1];
-    for (const [l0, l1] of [[a0 - 1, a0 - LAND_FROM], [a1 + LAND_FROM, a1 + 1]]) {
+    for (const [l0, l1] of [[a0 - 1, a0 - LAND_FROM], [a1 + LAND_FROM, a1 + 1]].filter((_, end) => !d.wet?.[end])) {
       const [lx0, lx1, lz0, lz1] = d.alongX ? [l0, l1, c0, c1] : [c0, c1, l0, l1];
       const i0 = Math.max(0, Math.floor((lx0 - LAND_SOFT - ox) * R)), i1 = Math.min(W - 1, Math.ceil((lx1 + LAND_SOFT - ox) * R));
       const j0 = Math.max(0, Math.floor((lz0 - LAND_SOFT - oz) * R)), j1 = Math.min(H - 1, Math.ceil((lz1 + LAND_SOFT - oz) * R));
@@ -327,11 +330,10 @@ export function bodyField(body: WaterBody, view: TileMap): PondField {
   };
   const flowAt = body.flow ? riverFlow : streamFlow;
 
-  const decks: Deck[] = body.decks.map(deckOf);
   const deckAt = (x: number, z: number): number | null => {
     for (const d of decks) {
-      const gx = d.alongX ? DECK_GROW : 0, gz = d.alongX ? 0 : DECK_GROW;
-      if (x >= d.x0 - gx && x <= d.x1 + gx && z >= d.z0 - gz && z <= d.z1 + gz) return deckY(d, x, z);
+      const lo = d.wet?.[0] ? 0 : DECK_GROW, hi = d.wet?.[1] ? 0 : DECK_GROW;
+      if (d.alongX ? x >= d.x0 - lo && x <= d.x1 + hi && z >= d.z0 && z <= d.z1 : z >= d.z0 - lo && z <= d.z1 + hi && x >= d.x0 && x <= d.x1) return deckY(d, x, z);
     }
     return null;
   };
@@ -367,9 +369,15 @@ function streamCurve(p: [number, number][]): [number, number][] {
   return out;
 }
 
-function deckOf(b: BridgeInfo): Deck {
+/** The deck of a bridge on the view map `view` (its own tiles are water there): an end is `wet` when every tile past it, across the deck, is water. */
+function deckOf(b: BridgeInfo, view: TileMap): Deck {
   const [x, z, w, h] = b.rect, stone = b.kind === BRIDGE_KIND.Stone;
-  return { x0: x, z0: z, x1: x + w, z1: z + h, alongX: b.along_x, road: b.road, kind: b.kind, y: stone ? HUMP.lip + HUMP.crown : DECK_Y, ...(stone ? { gaps: b.gaps } : {}) };
+  const over = (a: number): boolean => {
+    for (let c = b.along_x ? z : x; c < (b.along_x ? z + h : x + w); c++) if (!isWater(b.along_x ? view.get(a, c) : view.get(c, a))) return false;
+    return true;
+  };
+  const wet: [boolean, boolean] = b.along_x ? [over(x - 1), over(x + w)] : [over(z - 1), over(z + h)];
+  return { x0: x, z0: z, x1: x + w, z1: z + h, alongX: b.along_x, road: b.road, kind: b.kind, y: stone ? HUMP.lip + HUMP.crown : DECK_Y, ...(stone ? { gaps: b.gaps } : {}), ...(wet[0] || wet[1] ? { wet } : {}) };
 }
 
 /**

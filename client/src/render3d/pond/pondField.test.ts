@@ -232,10 +232,11 @@ describe('pondField (#360)', () => {
     expect(surfaceAt(view, x + w / 2, z + h / 2)).toBe(WATER_LEVEL);
   });
 
-  /** The largest wet mask on the landing past each end of every deck: the floor tile past its rect, beyond the half tile the deck covers (its end ramp lies here), across its width. */
+  /** The largest wet mask on the landing past each end of every deck that lands (not a jetty's tip, #474): the floor tile past its rect, beyond the half tile the deck covers (its end ramp lies here), across its width. */
   function wetPastEnds(f: ReturnType<typeof pondField>): number {
     let most = 0;
     for (const d of f.decks) for (const end of [0, 1]) for (let a = 0; a <= 20; a++) for (let c = 0; c <= 10; c++) {
+      if (d.wet?.[end]) continue;
       const s = 0.5 + a / 40; // tiles past the rect's end
       const t = end ? (d.alongX ? d.x1 : d.z1) + s : (d.alongX ? d.x0 : d.z0) - s;
       const cr = (d.alongX ? d.z0 : d.x0) + (d.alongX ? d.z1 - d.z0 : d.x1 - d.x0) * (c / 10);
@@ -265,10 +266,50 @@ describe('pondField (#360)', () => {
     const before = Uint8Array.from(rules.tiles);
     const view = pondViewMap(rules, pond);
     expect(rules.tiles).toEqual(before);
-    const [bx, bz, bw, bh] = pond.bridges[0].rect;
+    // every bridge of the pond: since #474 level 1 has a jetty beside its road bridge, and a jetty's outer tiles are deep (water on both long sides)
+    expect(pond.bridges.length).toBeGreaterThan(1);
     for (let z = 0; z < rules.h; z++) for (let x = 0; x < rules.w; x++) {
-      const inside = x >= bx && x < bx + bw && z >= bz && z < bz + bh;
-      expect(view.get(x, z)).toBe(inside ? TILE_ID.ShallowWater : rules.get(x, z));
+      const inside = pond.bridges.some(({ rect: [bx, bz, bw, bh] }) => x >= bx && x < bx + bw && z >= bz && z < bz + bh);
+      if (inside) expect(isWater(view.get(x, z))).toBe(true);
+      else expect(view.get(x, z)).toBe(rules.get(x, z));
+    }
+  });
+
+  it('a deck end over water just stops: no reach past the rect, no landing cut into the pond (#474)', () => {
+    // a jetty of 3 tiles out from each shore of the round pond, along row 10 and along column 10
+    const water = tilesOf(ROUND), wetTile = (x: number, z: number): boolean => isWater(water.get(x, z));
+    const row = Array.from({ length: 21 }, (_, x) => x).filter((x) => wetTile(x, 10)), col = Array.from({ length: 21 }, (_, z) => z).filter((z) => wetTile(10, z));
+    const cases: { rect: [number, number, number, number]; along_x: boolean; wet: [boolean, boolean] }[] = [
+      { rect: [row[0], 10, 3, 1], along_x: true, wet: [false, true] },
+      { rect: [row[row.length - 1] - 2, 10, 3, 1], along_x: true, wet: [true, false] },
+      { rect: [10, col[0], 1, 3], along_x: false, wet: [false, true] },
+      { rect: [10, col[col.length - 1] - 2, 1, 3], along_x: false, wet: [true, false] },
+    ];
+    for (const c of cases) {
+      const pond: PondInfo = { ...ROUND, bridges: [{ rect: c.rect, along_x: c.along_x, road: false, kind: BRIDGE_KIND.Jetty, gaps: [] }] };
+      const rules = tilesOf(pond), [x, z, w, h] = c.rect;
+      for (let j = z; j < z + h; j++) for (let i = x; i < x + w; i++) rules.set(i, j, TILE_ID.Floor); // the server's jetty tiles are floor
+      const f = pondField(rules, pond), d = f.decks[0], where = `rect ${c.rect}`;
+      expect(d.wet, where).toEqual(c.wet);
+      // `s` tiles past the end `end` of the travel axis, on the deck's middle line
+      const past = (end: number, s: number): [number, number] => (c.along_x ? [end ? x + w + s : x - s, z + 0.5] : [x + 0.5, end ? z + h + s : z - s]);
+      const tip = c.wet[1] ? 1 : 0, shore = 1 - tip;
+      expect(f.deckAt(...past(tip, -0.1)), where).toBe(DECK_Y);
+      expect(f.deckAt(...past(tip, 0.1)), where).toBeNull();
+      expect(f.deckAt(...past(shore, 0.4)), where).toBe(DECK_Y);
+      expect(f.deckAt(...past(shore, 0.6)), where).toBeNull();
+      // the pond is whole past the tip, as without the jetty; the shore end lands dry
+      const plain = pondField(tilesOf(ROUND), ROUND);
+      for (const s of [0.1, 0.5, 0.9]) expect(f.wetAt(...past(tip, s)), where).toBe(plain.wetAt(...past(tip, s)));
+      expect(f.wetAt(...past(tip, 0.5)), where).toBeGreaterThan(0.5);
+      expect(wetPastEnds(f), where).toBeLessThanOrEqual(0.5);
+    }
+    // a bridge between two banks has no such end: its deck carries no mark (the footbridges, the road bridges, the river's stone bridge)
+    for (let i = 0; i < demo.length; i++) {
+      const { rules, pond } = level(i), river = demo[i].woodland!.river as unknown as RiverInfo | null;
+      const view = waterViewMap(rules, { pond, river } as unknown as WoodlandInfo);
+      const decks = [...pondField(rules, pond, view).decks, ...(river ? riverField(river, view).decks : [])];
+      for (const d of decks) expect(d.wet !== undefined, `level ${i} deck ${d.x0},${d.z0}`).toBe(d.kind === BRIDGE_KIND.Jetty);
     }
   });
 
