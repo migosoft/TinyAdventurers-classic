@@ -193,7 +193,15 @@ interface Fig {
   apart?: boolean;
   /** The built figure's memory (`BuiltFigure.newMem`, #358), made on its first built frame. */
   built?: unknown;
+  /** The entity a built figure that shows its own death (`BuiltFigure.lies`) was last drawn from: what its body is made of when it dies. */
+  lain?: EntState;
 }
+/**
+ * The body of a built figure whose pose shows its death (`BuiltFigure.lies`), kept from its `Died` on (the server sends a dead hostile
+ * monster no more, visibility.rs): `from` is what the event says of it, `e` the dead entity it is drawn from (null until its own entity
+ * is gone: the interpolation runs a little behind the event).
+ */
+interface Body { b: BuiltFigure; from: EntState; e: EntState | null }
 
 /** An image left behind: a vanished figure fading out, or a dash afterimage. */
 interface Image { card: Card; alpha0: number; secs: number; left: number }
@@ -311,6 +319,8 @@ export class Figures3d {
   private readonly nostrilPool: MV3[] = [];
   private models: FigureLook['models'] | null = null;
   private skulls: Skull[] = [];
+  /** The lying bodies of the run, by entity id (`Body`): they stay for the rest of the run, as a skull does. */
+  private readonly bodies = new Map<number, Body>();
   private coins: Coin[] = [];
   /** Arrows stuck where an arcing shot landed (#321); `born` null until the next frame stamps it. */
   private stuck: Array<StuckShot & { born: number | null }> = [];
@@ -389,6 +399,13 @@ export class Figures3d {
     if (lost === 'lost') return true;
     // A creature that drowned (#448) has been sinking out of sight: no skull, no body. One killed with its head still above water dies the ordinary way.
     if (this.motions.get(ev.id)?.under) return true;
+    // A built figure whose own pose shows its death (`BuiltFigure.lies`) leaves its body, not a skull: it goes on being drawn, dead,
+    // from where and how it was last drawn (or, never seen, from what the event says), for the rest of the run.
+    const lies = this.models ? (BUILT_AS.get(ev.id) ?? builtOf(ev.kind)) : null;
+    if (lies?.lies && lies.ready(this.models!.kit)) {
+      const from: EntState = { id: ev.id, kind: ev.kind, x: ev.x, y: ev.y, hp: 0, anim: ANIM.Idle, aim: 0, animMs: 0, flags: FLAG.DEAD, extra: 0, effects: 0, side: SIDE.Hostile, entangled: 0, mode: MOVE_MODE.Ground };
+      if (this.models!.is(from)) { this.bodies.set(ev.id, { b: lies, from, e: null }); return false; }
+    }
     if (ev.kind === KIND.Shade) {
       // The Shade's body fades out over 0.3 s as its veil (the effects') drifts apart.
       const fig = this.figs.get(ev.id);
@@ -460,6 +477,16 @@ export class Figures3d {
     if (!seen.has(f.you) && f.own.alive) {
       seen.add(f.you);
       if (this.figure(this.states.ownEntity(f, this.myKind), f, cam, out)) drawn++;
+    }
+    // The lying bodies. One whose entity is still sent is alive for these frames (the interpolation runs behind `Died`); one whose
+    // entity is sent again after it lay (a dev page's loop) is a body no more.
+    for (const [id, body] of this.bodies) {
+      if (seen.has(id)) { if (body.e) this.bodies.delete(id); continue; }
+      if (!this.models || !body.b.ready(this.models.kit)) continue;
+      // dead where and as it was last drawn: it stands (no attack, no effect on it), on the ground, and its own pose lays it down
+      body.e ??= { ...(this.figs.get(id)?.lain ?? body.from), anim: ANIM.Idle, animMs: 0, flags: FLAG.DEAD, effects: 0, extra: 0, hp: 0, mode: MOVE_MODE.Ground };
+      seen.add(id);
+      this.drawBuilt(body.e, f, cam, out, body.b);
     }
     this.count = drawn;
     this.states.prune(f.now);
@@ -1056,7 +1083,9 @@ export class Figures3d {
    * frame, kept in its memory) and goes to `out.built` as one `BuiltInst`. Its yaw is the figure's own eased facing (`BuiltDrawn.yaw`;
    * the snapshot's aim in world rad, the same angle a model's yaw is, `packInstance` turns +x to (cos, sin)). No weapon, afterimage,
    * lying pose or fall parts. False when it is not drawn: a dead one, unless the figure's own pose shows its death (`BuiltFigure.lies`:
-   * drawn for as long as the dead entity is sent, which today is only on a dev page: a run's server never sends a dead hostile monster).
+   * drawn while a dead entity is sent (a dev page) and, in a run, from its `Died` on as a body: `event` keeps it and `frame` goes on
+   * drawing it dead, because a run's server sends a dead hostile monster no more). Such a figure lying dead has no bar, casts no
+   * standing shadow and opens no wall.
    */
   private drawBuilt(e: EntState, f: RunFrame, cam: Cam, out: FigureOut, b: BuiltFigure): boolean {
     const { s, fig, dashing, mode, start } = this.figOf(e, f, FIGURES[e.kind]);
@@ -1069,6 +1098,10 @@ export class Figures3d {
     fig.last = null;
     // `fig.model` is true as for a model figure: a lich that dies after being drawn built leaves the 3D skull model, as every model figure does.
     fig.model = true;
+    // a figure that shows its own death: what it is drawn from now is what its body is made of when it dies (`event`, `Body`)
+    if (b.lies) fig.lain = e;
+    // such a figure lying dead: no bar or name, no shadow of a standing figure, and it opens no wall
+    const lying = !!b.lies && ((s.flags ?? 0) & FLAG.DEAD) !== 0;
     this.parts.delete(e.id);
     if (!pose.visible || foot.gone) return false;
 
@@ -1103,7 +1136,7 @@ export class Figures3d {
     });
 
     // The shadow caster: the figure's side outline at the foot (the rest pose's, baked into the atlas); a faller casts none.
-    if (pose.alpha >= 1 && this.shadowed(e.id) && !falling) {
+    if (pose.alpha >= 1 && this.shadowed(e.id) && !falling && !lying) {
       const card: Card = { frame: outlineFrame(b.outline ?? b.key), x, z, lift: this.lifted(y), flip: pose.left, originX: 0.5, footY: 1, scale: sc * (b.outlineScale ?? 1), tint: [1, 1, 1], mode: 0, alpha: 1 };   // the outline is baked in game px (the builder's unit is in it): only the pose's scale
       const c = casterOf(card, e.id, this.frames, cam);
       if (c) out.casters.push(c);
@@ -1137,7 +1170,7 @@ export class Figures3d {
     }
 
     const up = top + (dr.lift ?? 0) * b.unit * sc;   // the flier's body hangs above its foot
-    this.anchors.set(e.id, { x, z, y, height: up, tag: up + 3, head: up, cx: 0, alpha: pose.alpha, tagShown: !foot.d && !foot.under && !this.states.sinking(e.id), descending: !!foot.d || !!foot.under || this.states.sinking(e.id), effects: s.effects ?? 0 });
+    if (!lying) this.anchors.set(e.id, { x, z, y, height: up, tag: up + 3, head: up, cx: 0, alpha: pose.alpha, tagShown: !foot.d && !foot.under && !this.states.sinking(e.id), descending: !!foot.d || !!foot.under || this.states.sinking(e.id), effects: s.effects ?? 0 });
     const hand = dr.anchors.hand;
     const lf = this.listFig(out, cam, e, s, d, x, z, yb, top, pose.alpha * k, true, dr.yaw, builtPoint(hand, x, z, yb, dr.yaw, scale, stretch, this.haloAt)[1], -1, dashing);
     builtPoint(hand, x, z, yb, dr.yaw, scale, stretch, lf.hand as MV3);
@@ -1160,7 +1193,7 @@ export class Figures3d {
     mg.gem = dr.magic.gem; mg.flare = dr.magic.flare; mg.chest = dr.magic.chest; mg.mouth = dr.magic.mouth; mg.r = dr.magic.r; mg.rgb = dr.magic.rgb;
     if (dr.anchors.muzzle) lf.muzzle = builtPoint(dr.anchors.muzzle, x, z, yb, dr.yaw, scale, stretch, (this.muzzlePool[slot] ??= [0, 0, 0]));
     lf.magic = mg;
-    this.opener(e, !!foot.d || !!foot.under || this.states.sinking(e.id), x, z, y + up / 2 / TILE, isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
+    if (!lying) this.opener(e, !!foot.d || !!foot.under || this.states.sinking(e.id), x, z, y + up / 2 / TILE, isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
     return true;
   }
 

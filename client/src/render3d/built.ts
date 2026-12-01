@@ -83,7 +83,11 @@ export interface BuiltFigure {
   outline?: string;
   /** How much larger than the shared frame this figure's outline is drawn (default 1: the dragons of other sizes share the red one's). */
   outlineScale?: number;
-  /** Its pose shows its death (it sinks and lies there): it is drawn for as long as its entity is sent with `FLAG.DEAD`. Absent: a dead one is not drawn. */
+  /**
+   * Its pose shows its death (it sinks and lies there): it is drawn while its entity is sent with `FLAG.DEAD`, and when it dies in a
+   * run (`Died`, then the entity is sent no more) its body stays, drawn dead from the pose it was in, for the rest of the run, in place
+   * of a skull (`Figures3d.event`). Absent: a dead one is not drawn and leaves the skull.
+   */
   lies?: boolean;
   newMem(): unknown;
   draw(s: BuiltIn, dt: number, mem: unknown): BuiltDrawn;

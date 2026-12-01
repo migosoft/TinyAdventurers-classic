@@ -13,7 +13,7 @@ import { LOOKS } from './dragon/look';
 import { SEAM_REACH, seamReach } from './dragon/paintSkin';
 import { setDragonSkin } from './dragon/skinFile';
 import { createDragonStage, parseDragon, reachOf } from './dragonStage';
-import { actPeriod, ballFlown, DRAGON_ACTS, dragonScript, FLIGHT, WALK, walkPath } from './dragonScript';
+import { actPeriod, ballFlown, DRAGON_ACTS, dragonScript, FLIGHT, goneAt, WALK, walkPath } from './dragonScript';
 import { dragonTimes } from './dragon/pose';
 import type { FrameInput } from './view';
 
@@ -183,6 +183,9 @@ describe('the ?r3d=dragon stage', () => {
     expect(dragonScript('hurt', 0.05).flags).toBe(FLAG.HURT);
     expect(dragonScript('hurt', 0.5).flags).toBe(0);
     expect(dragonScript('dead', 1).flags).toBe(FLAG.DEAD);
+    // `died`: it stands, then it is gone for the rest of the loop (the stage sends `Died`); the next loop it lives again
+    expect(dragonScript('died', 1)).toMatchObject({ anim: ANIM.Idle, flags: 0 });
+    expect([goneAt('died', 0.4), goneAt('died', 0.6), goneAt('died', actPeriod('died') + 0.1), goneAt('died', actPeriod('died') + 1), goneAt('dead', 1), goneAt('died', -1)]).toEqual([null, 0, null, 1, null, null]);
     // `ball`: the ball leaves when the pose ends and flies its range at its speed
     const pose = dragonTimes('red').ball;
     expect(ballFlown(pose - 0.01)).toBeNull();
@@ -201,5 +204,24 @@ describe('the ?r3d=dragon stage', () => {
     const g = f.dynamic.glows, ys: number[] = [];
     for (let i = 1; i < g.count * 12; i += 3) ys.push(g.position[i]);
     expect(Math.max(...ys)).toBeGreaterThan(1.5);
+  });
+
+  it('&act=died: the dragon dies as in a run (`Died`, then no entity) and its body stays, with no skull', async () => {
+    const r = make('?r3d=dragon&act=died');
+    let f: FrameInput | undefined;
+    await r.wait(() => { f = r.step(1)[0]; return built(f) === 1; });
+    const standing = Float32Array.from(f!.models!.built![0].bones!);
+    // 4 s on: dead for at least 2 s whatever the loop's phase was (a loop is 8 s, it stands 0.5 s)
+    let moved = 0;
+    for (let i = 0; i < 120; i++) {
+      f = r.step(1)[0];
+      expect(built(f)).toBe(1);
+      expect(f.models!.insts.filter((m) => m.model === 'skull')).toEqual([]);
+      const b = f.models!.built![0].bones!;
+      let d = 0;
+      for (let k = 12; k < b.length; k += 16) d = Math.max(d, Math.abs(b[k + 1] - standing[k + 1]));
+      moved = Math.max(moved, d);
+    }
+    expect(moved).toBeGreaterThan(0.3);
   });
 });

@@ -15,6 +15,7 @@ import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
 import { TERRAIN } from '../game/terrain-layers';
 import type { EntState } from '../game/world';
+import type { PictureEv } from '../run/view';
 import { snap } from '../run/testing';
 import { TILE } from '../sim/map';
 import { atlasBounds } from './atlasBounds';
@@ -120,8 +121,11 @@ export interface HallBoss {
   slow?: number;
   /** Moves the boss by `dt` to page time `t`. */
   sim(dt: number, t: number, knight: { x: number; z: number }): void;
-  /** The boss's entities at page time `t` (`moveT`: the seconds the page has run, for a walk's frames) and the drain list a snapshot would carry. */
-  ents(t: number, moveT: number): { ents: EntState[]; drain: [number, number][] | null };
+  /**
+   * The boss's entities at page time `t` (`moveT`: the seconds the page has run, for a walk's frames) and the drain list a snapshot would
+   * carry. `events`: what a run would send with this step (the dragon page's `Died`); they go to the figures and the effects before the frame.
+   */
+  ents(t: number, moveT: number): { ents: EntState[]; drain: [number, number][] | null; events?: PictureEv[] };
   /** The label's text at page time `clock`. */
   label(clock: number): string;
   /** The page's buttons; `now` is the page time. */
@@ -192,6 +196,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
     const game = c.params.light === 'game';
     const ambient = game ? dungeonAmbient(c.params.amb) : WORK_AMBIENT;
     const mine = boss.ents(t, moveT);
+    if (mine.events) for (const ev of mine.events) { figures.event(ev); fx.event(ev, t, false); }
     const ents: EntState[] = [...torches, fxEnt(KNIGHT_ID, KIND.Paladin, knight.x, knight.z, { side: SIDE.Friendly, aim: knight.aim, anim: knight.moving ? ANIM.Move : ANIM.Idle, animMs: moveT * 1000 }), ...mine.ents];
     const frame = galleryFrame(ents, t, dt);
     if (mine.drain) frame.snap = snap({ drain: mine.drain, lights: [] }) as unknown as Snapshot;

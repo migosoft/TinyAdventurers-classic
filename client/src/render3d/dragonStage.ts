@@ -11,15 +11,17 @@
 // `&fx=frozen|chilled|stone`: the dragons are sent with that effect (the stone paint, the chill's tint, the frozen hold).
 // `&three=1&row=1`: the three side by side where the torches reach all of them (add `&face=90&light=game`).
 // `&seam=spike`: the belly's seams glow only as far round as the look spike's did (ours reach further, paintSkin.ts).
-// `&act=ball` also sends the ball as the server does (it is drawn leaving the mouth).
+// `&act=ball` also sends the ball as the server does (it is drawn leaving the mouth); `&act=died` is the death as a run sends it: `Died`
+// once, then no entity until the loop starts again (the body stays: `Figures3d`), where `&act=dead` keeps sending the dead entity.
 // Readouts: `window.__r3d.built` and `window.__r3d.dragonMs`.
 import { ANIM, CONST, EFFECT, HITBOX, KIND, SIDE } from '../generated/defs';
 import { BUILT_AS } from './built';
 import { DRAGON_FIGURES, GOLD_SIZE } from './dragon/figure';
 import type { DragonKind } from './dragon/look';
 import { SEAM_REACH, seamReach } from './dragon/paintSkin';
-import { actPeriod, ballFlown, DRAGON_ACTS, dragonScript, WALK, walkPath, type DragonAct } from './dragonScript';
+import { actPeriod, ballFlown, DRAGON_ACTS, dragonScript, goneAt, WALK, walkPath, type DragonAct } from './dragonScript';
 import type { EntState } from '../game/world';
+import type { PictureEv } from '../run/view';
 import { fxEnt } from './fxStage';
 import type { FxTris } from './fx/tris';
 import type { Host, Stage } from './host';
@@ -99,7 +101,7 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
   const opts = parseDragon(search), q = new URLSearchParams(search);
   const at = { x: HALL_CENTRE.x + SPOT.dx, z: HALL_CENTRE.z };
   /** `ox`, `oz`: how far the walking dragon is from its spot (tiles); `head`: the head's angle off the body's. */
-  const state = { act: opts.act, origin: 0, kind: opts.kind, three: opts.three, aim: opts.face ?? 0, ox: 0, oz: 0, head: opts.look, moving: true, turned: false };
+  const state = { act: opts.act, origin: 0, kind: opts.kind, three: opts.three, aim: opts.face ?? 0, ox: 0, oz: 0, head: opts.look, moving: true, turned: false, /** The death (`died`) whose `Died` was sent: the act's start and the loop's turn; null while the dragons live. */ died: null as string | null };
   BUILT_AS.set(ID.gold, DRAGON_FIGURES.gold);
   seamReach.value.fromArray(SEAM_REACH[opts.seam]);
   const shown = (): readonly DragonKind[] => (state.three ? KINDS : [state.kind]);
@@ -143,10 +145,16 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
       state.head = opts.lookSet || !free ? opts.look : Math.max(-HEAD, Math.min(HEAD, Math.atan2(Math.sin(toKnight - state.aim), Math.cos(toKnight - state.aim))));
     },
     ents(t) {
-      const ents: EntState[] = [];
+      const ents: EntState[] = [], events: PictureEv[] = [];
+      // the act `died`, as a run sends a death: `Died` once, and the entity no more until the loop starts again
+      const gone = goneAt(state.act, actClock(t)), mark = gone === null ? null : `${state.origin}:${gone}`;
       for (const k of shown()) {
         // each kind is sent its own kit's times
         const pl = placeOf(k), sent = dragonScript(state.act, actClock(t), k), x = pl.x + state.ox, z = pl.z + state.oz;
+        if (mark !== null) {
+          if (mark !== state.died) events.push({ t: 'Died', id: ID[k], x: x * TILE, y: z * TILE, kind: k === 'white' ? KIND.WhiteDragon : KIND.RedDragon });
+          continue;
+        }
         // `&rest=` moves the walk's standing time: the anim follows the path the stage walks
         if (state.act === 'walk') sent.anim = state.moving ? ANIM.Move : ANIM.Idle;
         ents.push(fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, x, z, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: state.head, effects: sent.effects | opts.effects, hurtDir: sent.hurtDir }));
@@ -154,7 +162,8 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
         const flown = state.act === 'ball' ? ballFlown(actClock(t), k) : null;
         if (flown !== null) ents.push(fxEnt(BALL_ID + ID[k], k === 'white' ? KIND.FrostBall : KIND.DragonFireball, x + (Math.cos(state.aim) * (6 + flown)) / TILE, z + (Math.sin(state.aim) * (6 + flown)) / TILE, { side: SIDE.Hostile, aim: state.aim, extra: ID[k] << 16 }));
       }
-      return { drain: null, ents };
+      state.died = mark;
+      return { drain: null, ents, events };
     },
     floor: opts.circles ? (T): void => { for (const k of shown()) { const pl = placeOf(k); circlesOf(T, k, pl.x + state.ox, pl.z + state.oz, state.aim); } } : undefined,
     label: (clock) => `dragon (#377): ${state.three ? 'three' : state.kind}; ${state.act}; act ${actClock(clock).toFixed(2)} of ${actPeriod(state.act).toFixed(2)} s; t ${clock.toFixed(2)} s; WASD moves the knight`,

@@ -5,7 +5,7 @@ import { ANIM, CONST, FLAG } from '../generated/defs';
 import type { DragonKind } from './dragon/look';
 import { dragonTimes } from './dragon/pose';
 
-export const DRAGON_ACTS = ['stand', 'walk', 'bite', 'claw', 'tail', 'breath', 'ball', 'takeoff', 'hover', 'hoverbreath', 'land', 'hurt', 'dead'] as const;
+export const DRAGON_ACTS = ['stand', 'walk', 'bite', 'claw', 'tail', 'breath', 'ball', 'takeoff', 'hover', 'hoverbreath', 'land', 'hurt', 'dead', 'died'] as const;
 export type DragonAct = (typeof DRAGON_ACTS)[number];
 
 /** What `BuiltIn` reads of an entity (the page adds `x`, `z`). */
@@ -24,7 +24,10 @@ function secsOf(act: keyof typeof ATTACKS, kind: DragonKind): number {
   return act === 'bite' ? T.bite + RECOVER.claw : act === 'claw' ? T.claw + RECOVER.claw : act === 'tail' ? T.tail + RECOVER.tail : act === 'breath' ? T.breath + T.channel : T.ball + RECOVER.ball;
 }
 const STAND = 4;
-/** The act `dead`: it stands `lead` s, then is dead for the rest of the loop. */
+/**
+ * The act `dead`: it stands `lead` s, then is dead for the rest of the loop (the entity is sent on with `FLAG.DEAD`, which no run does).
+ * The act `died` is the death as a run sends it: it stands `lead` s, then the stage sends `Died` once and the entity no more (`goneAt`).
+ */
 const DEAD = { lead: 0.5, period: 8 } as const;
 /**
  * The flight acts: `takeoff` stands `lead` s, takes off and hangs `climb` s (the climb goes on after the server's take-off); `land`
@@ -52,10 +55,18 @@ export function actPeriod(act: DragonAct): number {
   if (act === 'land') return FLIGHT.hang + CONST.DRAGON_LAND + FLIGHT.rest;
   if (act === 'hoverbreath') return ATTACKS.breath.period;
   if (act in ATTACKS) return ATTACKS[act as keyof typeof ATTACKS].period;
-  return act === 'dead' ? DEAD.period : STAND;
+  return act === 'dead' || act === 'died' ? DEAD.period : STAND;
+}
+/** The act `died`: which turn of the loop the dragon has died in `at` seconds in (its entity is sent no more until the loop starts again); null while it lives, and for every other act. */
+export function goneAt(act: DragonAct, at: number): number | null {
+  // (a pinned page's replay starts before the loop's start: it lives until then)
+  if (act !== 'died' || at < 0) return null;
+  const turn = Math.floor(at / DEAD.period);
+  return at - turn * DEAD.period >= DEAD.lead ? turn : null;
 }
 
 const loop = (act: DragonAct, at: number): number => { const p = actPeriod(act); return at - Math.floor(at / p) * p; };
+
 /** The ball's flight (px/s, px): the Fireball's speed and range (`defs/abilities.rs`; the Frost Ball is its twin). The page's own copy: they are not exported. */
 const BALL = { speed: 140, range: 260 } as const;
 /** The act `ball`: how far (px) the ball has flown from its start `at` seconds into the loop; null before it leaves (the pose's end) and after its range. */
@@ -69,7 +80,7 @@ const send = (anim: number, animT: number, flags = 0): DragonSent => ({ anim, an
 export function dragonScript(act: DragonAct, at: number, kind: DragonKind = 'red'): DragonSent {
   const s = loop(act, at), A = FLIGHT.hang, UP = FLAG.AIRBORNE;
   switch (act) {
-    case 'stand': return send(ANIM.Idle, s);
+    case 'stand': case 'died': return send(ANIM.Idle, s);
     case 'walk': return send(walkPath(s).moving ? ANIM.Move : ANIM.Idle, s);
     // each blow comes from another side: from the front, the right, behind, the left (the way it travels, world rad, the page's dragon facing east)
     case 'hurt': return { ...send(ANIM.Idle, s, s % HURT.every < HURT.secs ? FLAG.HURT : 0), hurtDir: Math.PI + (Math.floor(at / HURT.every) & 3) * (Math.PI / 2) };
