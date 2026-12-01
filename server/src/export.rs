@@ -156,6 +156,10 @@ fn export_defs() {
         "WHITE_DRAGON_TAIL_RANGE": white_ability(AbilityId::TailWhip).range + PLAYER_RADIUS,
         "WHITE_DRAGON_BITE_RANGE": white_ability(AbilityId::Bite).range + PLAYER_RADIUS,
         "WHITE_DRAGON_SMASH_RADIUS": white_ability(AbilityId::Smash).radius,
+        "WHITE_DRAGON_CLAW_WINDUP": white_ability(AbilityId::Strike).windup,
+        "WHITE_DRAGON_BITE_WINDUP": white_ability(AbilityId::Bite).windup,
+        "WHITE_DRAGON_TAIL_WINDUP": white_ability(AbilityId::TailWhip).windup,
+        "WHITE_DRAGON_BREATH_WINDUP": white_ability(AbilityId::FrostBreath).windup,
     });
     consts.as_object_mut().unwrap().extend(dragons.as_object().unwrap().clone());
     let lich = json!({

@@ -138,6 +138,9 @@ super::enum_list::listed_enum! {
         BurningScimitar = 60,
         IceClaws = 61,
         IceScimitar = 62,
+        // The white dragon's bite and claws (#377): the red ones' numbers, cold instead of heat.
+        FrostDragonBite = 63,
+        FrostDragonClaws = 64,
     }
 }
 
@@ -416,6 +419,8 @@ pub fn def(id: ItemId) -> ItemDef {
         I::SummonerRod => item("Summoner Rod", "weapon_red_magic_staff", winding(melee(K::Staff, 5.0, 1.2, 1.6, 0.0, phys(), at(9, 14)), 16.0, 0.25), NONE, &[], &[]),
         I::DragonBite => item("Dragon Bite", "", winding(melee(K::Bite, 28.0, 3.0, 0.70, 24.0, heat(), at(24, 10)), 24.0, 0.45), NONE, &[], &[]),
         I::DragonClaws => item("Dragon Claws", "", winding(melee(K::Claws, 20.0, 2.5, 1.60, 32.0, heat(), at(24, 10)), 18.0, 0.40), NONE, &[], &[]),
+        I::FrostDragonBite => item("Frost Dragon Bite", "", winding(melee(K::Bite, 28.0, 3.0, 0.70, 24.0, DamageSplit::split(&[(DamageType::Cold, 0.2)]), at(24, 10)), 24.0, 0.45), NONE, &[], &[]),
+        I::FrostDragonClaws => item("Frost Dragon Claws", "", winding(melee(K::Claws, 20.0, 2.5, 1.60, 32.0, DamageSplit::split(&[(DamageType::Cold, 0.2)]), at(24, 10)), 18.0, 0.40), NONE, &[], &[]),
         I::DragonTail => item("Dragon Tail", "", winding(melee(K::Tail, 25.0, 3.0, 2.40, 44.0, phys(), at(24, 10)), 24.0, 0.40), NONE, &[], &[]),
         I::DemonTail => item("Demon Tail", "", winding(melee(K::Tail, 20.0, 3.0, 2.40, 40.0, phys(), at(22, 14)), 22.0, 0.40), NONE, &[], &[]),
         I::DemonClaws => item("Demon Claws", "", winding(melee(K::Claws, 25.0, 1.6, 2.10, 56.0, heat(), at(22, 14)), 24.0, 0.45), NONE, &[], &[]),

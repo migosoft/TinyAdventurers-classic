@@ -1466,6 +1466,32 @@ export const ITEMS = {
     "slot": "Melee",
     "sprite": "weapon_red_gem_sword"
   },
+  "FrostDragonBite": {
+    "base": "28 damage · every 3 s · arc 0.7 · push 24 · wind-up 0.45 s",
+    "classes": [],
+    "grants": [],
+    "hero": false,
+    "kind": "Bite",
+    "name": "Frost Dragon Bite",
+    "prof": "Bite",
+    "props": [],
+    "req": [],
+    "slot": "Melee",
+    "sprite": ""
+  },
+  "FrostDragonClaws": {
+    "base": "20 damage · every 2.5 s · arc 1.6 · push 32 · wind-up 0.4 s",
+    "classes": [],
+    "grants": [],
+    "hero": false,
+    "kind": "Claws",
+    "name": "Frost Dragon Claws",
+    "prof": "Claws",
+    "props": [],
+    "req": [],
+    "slot": "Melee",
+    "sprite": ""
+  },
   "GhostTouch": {
     "base": "6 damage · every 1 s · arc 1.4 · wind-up 0.25 s",
     "classes": [],

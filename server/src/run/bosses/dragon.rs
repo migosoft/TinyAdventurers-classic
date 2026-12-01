@@ -35,21 +35,30 @@ pub struct Dragon {
     /// Seconds before the script may first choose each ability: when it opens, not how an ability works. It
     /// only gates the script's decision; the kit's cooldowns (`cds`) are the uses' alone.
     opening: Vec<(AbilityId, f64)>,
+    /// The kit's abilities in the two roles that differ between the red and the white dragon.
+    breath: AbilityId,
+    ball: AbilityId,
 }
 
-impl Default for Dragon {
-    fn default() -> Self {
+impl Dragon {
+    pub fn of(breath: AbilityId, ball: AbilityId) -> Dragon {
         Dragon {
             flight: Flight::new(FlightTimes { takeoff: DRAGON_TAKEOFF, air: DRAGON_FLIGHT, land: DRAGON_LAND, every: DRAGON_FLIGHT_EVERY }, DRAGON_FLIGHT_EVERY.0),
             action: None,
-            opening: OPENING.to_vec(),
+            // How long (s) after the fight starts each ability may first be used: the dragon does not open with all of them at once.
+            opening: vec![(breath, 3.0), (AbilityId::TailWhip, 2.0), (AbilityId::Strike, 1.5), (AbilityId::Bite, 2.0), (ball, 6.0)],
+            breath,
+            ball,
         }
     }
 }
 
-/// How long (s) after the fight starts each ability may first be used: the dragon does not open with all of
-/// them at once.
-const OPENING: [(AbilityId, f64); 5] = [(AbilityId::FireBreath, 3.0), (AbilityId::TailWhip, 2.0), (AbilityId::Strike, 1.5), (AbilityId::Bite, 2.0), (AbilityId::Fireball, 6.0)];
+#[cfg(test)]
+impl Default for Dragon {
+    fn default() -> Self {
+        Dragon::of(AbilityId::FireBreath, AbilityId::Fireball)
+    }
+}
 /// Strike frames after the hit (s): claw and bite, tail whip, fireball.
 const RECOVER_CLAW: f64 = 0.3;
 const RECOVER_TAIL: f64 = 0.5;
@@ -105,8 +114,8 @@ impl BossBehaviour for Dragon {
                 // The Breath animation already runs since the wind-up began; the use starts the channel.
                 Action::BreathWindup => {
                     let at = ahead(run, bi);
-                    monster_use(run, bi, AbilityId::FireBreath, at);
-                    self.action = Some((Action::Breath, kit(run, bi, AbilityId::FireBreath).duration));
+                    monster_use(run, bi, self.breath, at);
+                    self.action = Some((Action::Breath, kit(run, bi, self.breath).duration));
                 }
                 Action::Breath | Action::Recover => set_anim(run, bi, Anim::Idle),
                 Action::Tail => {
@@ -123,7 +132,7 @@ impl BossBehaviour for Dragon {
                 }
                 Action::Fireball => {
                     let at = target(run, bi).map_or_else(|| ahead(run, bi), |(_, ppos, _)| ppos);
-                    monster_use(run, bi, AbilityId::Fireball, at);
+                    monster_use(run, bi, self.ball, at);
                     self.action = Some((Action::Recover, RECOVER_FIREBALL));
                 }
             }
@@ -145,10 +154,10 @@ impl BossBehaviour for Dragon {
         let to_target = pos.angle_to(ppos);
         // The head follows the hero; the body turns only for a strike or a breath it wants to start.
         run.monsters[bi].look_to = Some(to_target);
-        let (breath, bite, claw) = (kit(run, bi, AbilityId::FireBreath), kit(run, bi, AbilityId::Bite), kit(run, bi, AbilityId::Strike));
-        if ready(run, bi, &self.opening, AbilityId::FireBreath) && dist < breath.range && face_for(run, bi, ppos, AbilityId::FireBreath) {
+        let (breath, bite, claw) = (kit(run, bi, self.breath), kit(run, bi, AbilityId::Bite), kit(run, bi, AbilityId::Strike));
+        if ready(run, bi, &self.opening, self.breath) && dist < breath.range && face_for(run, bi, ppos, self.breath) {
             self.start(run, bi, Action::BreathWindup, breath.windup, Anim::Breath);
-            announce_cast(run, Creature::Monster(bi), AbilityId::FireBreath, breath.windup, to_target);
+            announce_cast(run, Creature::Monster(bi), self.breath, breath.windup, to_target);
         } else if air {
             // Flying: hover after the party.
             if dist > HOVER_KEEP {
@@ -162,9 +171,9 @@ impl BossBehaviour for Dragon {
             self.start(run, bi, Action::Bite, bite.windup, Anim::Bite);
         } else if ready(run, bi, &self.opening, AbilityId::Strike) && dist <= claw.range + PLAYER_RADIUS - STRIKE_SLACK && face_for(run, bi, ppos, AbilityId::Strike) {
             self.start(run, bi, Action::Claw, claw.windup, Anim::Melee);
-        } else if ready(run, bi, &self.opening, AbilityId::Fireball) && face_for(run, bi, ppos, AbilityId::Fireball) {
+        } else if ready(run, bi, &self.opening, self.ball) && face_for(run, bi, ppos, self.ball) {
             self.start(run, bi, Action::Fireball, FIREBALL_POSE, Anim::Windup);
-            announce_cast(run, Creature::Monster(bi), AbilityId::Fireball, FIREBALL_POSE, to_target);
+            announce_cast(run, Creature::Monster(bi), self.ball, FIREBALL_POSE, to_target);
         } else if dist > 60.0 {
             let speed = run.monsters[bi].speed;
             path_toward(run, bi, ppos, speed, dt);
@@ -189,8 +198,12 @@ mod tests {
 
     /// A dragon run with heroes at `offs` from the dragon; only the abilities named are ready.
     fn dragon_with_ready(offs: &[Vec2], ready: &[AbilityId]) -> (Run, Dragon, usize) {
+        run_with_ready(BossId::RedDragon, Dragon::of(AbilityId::FireBreath, AbilityId::Fireball), offs, ready)
+    }
+
+    fn run_with_ready(boss: BossId, mut d: Dragon, offs: &[Vec2], ready: &[AbilityId]) -> (Run, Dragon, usize) {
         let classes = vec![ClassId::Paladin; offs.len()];
-        let mut run = test_run(&classes, BossId::RedDragon);
+        let mut run = test_run(&classes, boss);
         crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
         run.monsters[bi].aim = 0.0;
@@ -199,12 +212,11 @@ mod tests {
             p.mv.x = at.x + off.x;
             p.mv.y = at.y + off.y;
         }
-        for id in [AbilityId::Strike, AbilityId::Bite, AbilityId::TailWhip, AbilityId::FireBreath, AbilityId::Fireball] {
+        for id in [AbilityId::Strike, AbilityId::Bite, AbilityId::TailWhip, d.breath, d.ball] {
             if !ready.contains(&id) {
                 run.monsters[bi].cds.start(id, 99.0);
             }
         }
-        let mut d = Dragon::default();
         d.flight.t = 99.0;
         d.opening = Vec::new();
         (run, d, bi)
@@ -632,6 +644,66 @@ mod tests {
         d.flight.t = 99.0;
         drive(&mut run, &mut d, bi, DT);
         assert_eq!(run.monsters[bi].anim, Anim::Tail);
+    }
+
+    fn kit_of(boss: BossId, id: AbilityId) -> crate::sheet::ResolvedAbility {
+        let kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(boss), &crate::defs::bosses::attr_sources(boss).total(), &[]);
+        kit.get(id).unwrap_or_else(|| panic!("{boss:?} has {id:?}")).clone()
+    }
+
+    #[test]
+    fn the_white_kit_mirrors_the_red_kit() {
+        use crate::defs::damage::DamageType::{Cold, Heat};
+        for (red, white) in [(AbilityId::FireBreath, AbilityId::FrostBreath), (AbilityId::Strike, AbilityId::Strike), (AbilityId::Bite, AbilityId::Bite), (AbilityId::TailWhip, AbilityId::TailWhip)] {
+            let (r, w) = (kit_of(BossId::RedDragon, red), kit_of(BossId::WhiteDragon, white));
+            // The cooldown is not compared: it follows the Attributes, which the white dragon has fewer of.
+            assert_eq!((r.windup, r.duration, r.push, r.arc), (w.windup, w.duration, w.push, w.arc), "{white:?}");
+        }
+        for id in [AbilityId::Strike, AbilityId::Bite] {
+            let split = kit_of(BossId::WhiteDragon, id).split;
+            assert!(split.share(Cold) > 0.0 && split.share(Heat) == 0.0, "{id:?}");
+        }
+    }
+
+    /// Plays the dragon's real script for `secs`, a hero in reach, with every ability ready; what kinds of
+    /// projectiles and patches ever existed, and whether the hero was ever Frozen.
+    fn fight_kinds(boss: BossId, d: Dragon, secs: f64) -> (Vec<EntityKind>, bool) {
+        let (mut run, mut d, bi) = run_with_ready(boss, d, &[Vec2::new(60.0, 0.0)], &[AbilityId::Strike, AbilityId::Bite, AbilityId::TailWhip, AbilityId::FireBreath, AbilityId::Fireball, AbilityId::FrostBreath, AbilityId::FrostBall]);
+        d.opening = Dragon::of(d.breath, d.ball).opening;
+        let (mut kinds, mut frozen) = (Vec::new(), false);
+        for _ in 0..(secs / DT) as usize {
+            let cdt = run.monsters[bi].effects.cooldown_dt(DT);
+            run.monsters[bi].cds.tick(cdt);
+            d.tick(&mut run, DT);
+            tick_channel(&mut run, bi, DT);
+            run.players[0].hp = run.players[0].max_hp;
+            frozen |= run.players[0].effects.has(crate::defs::effects::EffectKind::Frozen);
+            for k in run.projectiles.iter().map(|p| p.kind).chain(run.hazards.iter().map(|h| h.kind)) {
+                if !kinds.contains(&k) {
+                    kinds.push(k);
+                }
+            }
+            run.projectiles.clear();
+        }
+        (kinds, frozen)
+    }
+
+    #[test]
+    fn the_white_dragon_never_uses_fire() {
+        let (kinds, frozen) = fight_kinds(BossId::WhiteDragon, Dragon::of(AbilityId::FrostBreath, AbilityId::FrostBall), 60.0);
+        for k in [EntityKind::Fireball, EntityKind::DragonFireball, EntityKind::FireBreath, EntityKind::FirePatch] {
+            assert!(!kinds.contains(&k), "{k:?}");
+        }
+        assert!(kinds.contains(&EntityKind::FrostBall) && kinds.contains(&EntityKind::FrostPatch), "{kinds:?}");
+        assert!(frozen, "a hero in the breath is frozen");
+    }
+
+    #[test]
+    fn the_red_dragon_is_unchanged_by_the_roles() {
+        // `dragon_flight_is_pinned` holds the red fight's value; here: the red fight never turns cold.
+        let (kinds, frozen) = fight_kinds(BossId::RedDragon, Dragon::of(AbilityId::FireBreath, AbilityId::Fireball), 30.0);
+        assert!(kinds.contains(&EntityKind::DragonFireball) && kinds.contains(&EntityKind::FirePatch), "{kinds:?}");
+        assert!(!kinds.contains(&EntityKind::FrostBall) && !kinds.contains(&EntityKind::FrostPatch) && !frozen);
     }
 
     /// One tick of the dragon's script and the turn pass, as `Run::step` does them.

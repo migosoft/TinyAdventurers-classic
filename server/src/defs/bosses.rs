@@ -34,8 +34,7 @@ pub fn def(id: BossId) -> BossDef {
         BossId::IceDemon => BossDef { kind: EntityKind::IceDemon, hp: 1300.0, radius: 11.0, grown: 0.0, speed: 50.0, attr_mods: Attributes::new(12, 4, 10, 4, 6, 10), weight: 40.0, abilities: &[Strike, Cleave, Swoop, RingOfFrost, TailWhip, FrostBall, FrostBreath, Smash], weapons: &[IceClaws, IceScimitar, DemonTail] },
         BossId::Lich => BossDef { kind: EntityKind::Lich, hp: 900.0, radius: 8.0, grown: 0.0, speed: 34.0, attr_mods: Attributes::new(0, 4, 4, 12, 8, 6), weight: 40.0, abilities: &[Nova, GloomBolts, BlindingCurse, SleepMist, StoneGaze, RaiseDead], weapons: &[] },
         BossId::RedDragon => dragon(EntityKind::RedDragon, RED_DRAGON_SIZE, 2000.0, Attributes::new(14, 0, 12, 6, 4, 10), &[Strike, AbilityId::Bite, TailWhip, FireBreath, Smash, Fireball], &[DragonClaws, DragonBite, DragonTail]),
-        // The white dragon holds the red one's kit until its own comes (#377).
-        BossId::WhiteDragon => dragon(EntityKind::WhiteDragon, WHITE_DRAGON_SIZE, 1700.0, Attributes::new(12, 0, 10, 4, 2, 8), &[Strike, AbilityId::Bite, TailWhip, FireBreath, Smash, Fireball], &[DragonClaws, DragonBite, DragonTail]),
+        BossId::WhiteDragon => dragon(EntityKind::WhiteDragon, WHITE_DRAGON_SIZE, 1700.0, Attributes::new(12, 0, 10, 4, 2, 8), &[Strike, AbilityId::Bite, TailWhip, FrostBreath, Smash, FrostBall], &[FrostDragonClaws, FrostDragonBite, DragonTail]),
     }
 }
 
@@ -157,12 +156,11 @@ mod tests {
         let kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(id), &attr_sources(id).total(), &[]);
         move |a| kit.get(a).unwrap_or_else(|| panic!("{id:?} has {a:?}")).clone()
     }
-    // Until the white dragon's own kit comes (task 4) both dragons hold the fire abilities.
-    fn breath_of(_id: BossId) -> AbilityId {
-        AbilityId::FireBreath
+    fn breath_of(id: BossId) -> AbilityId {
+        if id == BossId::WhiteDragon { AbilityId::FrostBreath } else { AbilityId::FireBreath }
     }
-    fn ball_of(_id: BossId) -> AbilityId {
-        AbilityId::Fireball
+    fn ball_of(id: BossId) -> AbilityId {
+        if id == BossId::WhiteDragon { AbilityId::FrostBall } else { AbilityId::Fireball }
     }
 
     #[test]
