@@ -8,7 +8,7 @@ import { joinFields, pondField, riverField, waterViewMap, type PondField } from 
 export interface RiverLevel { rules: TileMap; view: TileMap; wl: WoodlandInfo; river: RiverInfo; own: PondField; riverOnly: PondField; waters: PondField }
 const made = new Map<number, RiverLevel>();
 
-/** Demo level `i` (4 a river, 5 one with a ford, 6 a pond whose outflow ends in the river): the fields as a run joins them. */
+/** Demo level `i` (4 and 5 a river, 6 a pond whose outflow ends in the river): the fields as a run joins them. */
 export function riverLevel(i: number): RiverLevel {
   let l = made.get(i);
   if (!l) {

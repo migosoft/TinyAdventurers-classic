@@ -18,18 +18,16 @@ describe("the river's life (#361)", () => {
     expect(riverLife(riverLevel(4).own)).toBeNull();
   });
 
-  it('keeps to the calm shallows: nothing near the bridge, on a deck, in the ford, in the current, beyond the end rows or at the pond', () => {
+  it('keeps to the calm shallows: nothing near the bridge, on a deck, in the current, beyond the end rows or at the pond', () => {
     for (const i of LEVELS) {
-      const { river, waters } = riverLevel(i), life = riverLife(waters)!, ford = river.ford;
+      const { river, waters } = riverLevel(i), life = riverLife(waters)!;
       const clear = (x: number, z: number, what: string): void => {
         expect(fromDeck(river.bridge.rect, x, z), `${what} near the bridge, level ${i}`).toBeGreaterThanOrEqual(RIVER_LIFE.bridge);
         expect(waters.deckAt(x, z)).toBeNull();
         expect(waters.flowAt(x, z).s).toBeLessThanOrEqual(LIFE.calm);
         expect(z).toBeGreaterThan(river.ends[0] + 1);
         expect(z).toBeLessThan(river.ends[1]);
-        expect(Math.abs(x - lineAt(river, z))).toBeLessThan(halfAt(river, z) + RIVER_LIFE.beside);
-        if (ford) expect(z <= ford[0] - RIVER_LIFE.ford || z >= ford[0] + ford[1] + RIVER_LIFE.ford, `${what} in the ford`).toBe(true);
-      };
+        expect(Math.abs(x - lineAt(river, z))).toBeLessThan(halfAt(river, z) + RIVER_LIFE.beside);      };
       for (const p of life.pads) clear(p.x, p.z, 'pad');
       for (const c of life.clumps) for (const s of c.stalks) clear(c.x + s.dx, c.z + s.dz, 'reed');
       for (const g of life.frogs) { clear(g.hx, g.hz, 'frog'); clear(g.wx, g.wz, 'landing'); }
@@ -70,17 +68,15 @@ describe("the river's life (#361)", () => {
 describe("the river's fish (#361)", () => {
   const upstream = (river: Parameters<typeof currentAt>[0], z: number): number => { const [cx, cz] = currentAt(river, TILE_ID.DeepWater, lineAt(river, z), z); return Math.atan2(-cz, -cx); };
 
-  it('stand in the channel\'s deep water, in the current, away from the bridge and the ford', () => {
+  it('stand in the channel\'s deep water, in the current, away from the bridge', () => {
     for (const i of LEVELS) {
-      const { river, waters, rules } = riverLevel(i), fish = new RiverFish(waters, river), ford = river.ford;
+      const { river, waters, rules } = riverLevel(i), fish = new RiverFish(waters, river);
       expect(fish.count, `level ${i}`).toBeGreaterThanOrEqual(6);
       for (const h of fish.all) {
         expect(rules.get(Math.floor(h.x), Math.floor(h.z))).toBe(TILE_ID.DeepWater);
         expect(waters.depthAt(h.x, h.z)).toBeGreaterThanOrEqual(FISH.deep);
         expect(waters.flowAt(h.x, h.z).s).toBeGreaterThanOrEqual(RIVER_FISH.flow);
-        expect(h.row <= river.bridge.rect[1] - RIVER_FISH.bridge || h.row >= river.bridge.rect[1] + river.bridge.rect[3] + RIVER_FISH.bridge).toBe(true);
-        if (ford) expect(h.row <= ford[0] - RIVER_FISH.ford || h.row >= ford[0] + ford[1] + RIVER_FISH.ford).toBe(true);
-      }
+        expect(h.row <= river.bridge.rect[1] - RIVER_FISH.bridge || h.row >= river.bridge.rect[1] + river.bridge.rect[3] + RIVER_FISH.bridge).toBe(true);      }
     }
   });
 

@@ -185,17 +185,16 @@ export interface LifeWhere {
 /**
  * A river's life (#361): the pond's reeds, pads, frogs and dragonflies in its shallows, where the water is calm. The water moves, so
  * there are few pads and many reeds: `clumps` is per row of river (least, most; both banks together), the other counts are the
- * river's. Nothing within `bridge` tiles of the stone deck's rect (its parapets and cutwaters stand over a tile outside it), nothing
- * in the ford's rows or `ford` tiles before and after them, nothing beyond the river's two end rows (the thicket), nothing more than
+ * river's. Nothing within `bridge` tiles of the stone deck's rect (its parapets and cutwaters stand over a tile outside it), nothing beyond the river's two end rows (the thicket), nothing more than
  * `beside` tiles outside its half width (a pond's water is the pond's life's). // balancing
  */
-export const RIVER_LIFE = { pads: [0, 4], clumps: [0.4, 0.65], frogs: [2, 6], flies: [1, 4], bridge: 3, ford: 0.5, beside: 2 } as const;
+export const RIVER_LIFE = { pads: [0, 4], clumps: [0.4, 0.65], frogs: [2, 6], flies: [1, 4], bridge: 3, beside: 2 } as const;
 
 /** The life of the river of `waters` (the level's joined field); null: it has no river. Its seed is the river's. */
 export function riverLife(waters: PondField | undefined, plants: readonly PlantFoot[] = []): PondLife | null {
   const river = waters?.river;
   if (!waters || !river) return null;
-  const L = RIVER_LIFE, [x, z, w, h] = river.bridge.rect, rows = river.ends[1] - river.ends[0] - 1, ford = river.ford;
+  const L = RIVER_LIFE, [x, z, w, h] = river.bridge.rect, rows = river.ends[1] - river.ends[0] - 1;
   let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < river.line.length; i++) { lo = Math.min(lo, river.line[i] - river.half[i]); hi = Math.max(hi, river.line[i] + river.half[i]); }
   return new PondLife(waters, river.seed, plants, {
@@ -203,8 +202,7 @@ export function riverLife(waters: PondField | undefined, plants: readonly PlantF
     box: { x0: lo - L.beside, z0: river.ends[0] + 1, x1: hi + L.beside, z1: river.ends[1] },
     ok: (px, pz) => pz > river.ends[0] + 1 && pz < river.ends[1]
       && Math.abs(px - lineAt(river, pz)) < halfAt(river, pz) + L.beside
-      && Math.hypot(Math.max(x - px, 0, px - x - w), Math.max(z - pz, 0, pz - z - h)) >= L.bridge
-      && !(ford && pz > ford[0] - L.ford && pz < ford[0] + ford[1] + L.ford),
+      && Math.hypot(Math.max(x - px, 0, px - x - w), Math.max(z - pz, 0, pz - z - h)) >= L.bridge,
   });
 }
 

@@ -120,15 +120,15 @@ export class Fish {
  * A river's fish (#361) hold their place in the channel, nose upstream: one hangs in the current, lets itself be carried back a
  * little and darts forward to its place again. They stand in shoals of `shoal` fish (least, most), one shoal about every `every`
  * rows, each fish up to `spread` tiles (across, along) from its shoal's middle, which lies within `side` of the half width from the
- * centre line; a place needs the current's strength `flow` and lies `bridge` tiles from the stone deck's rect and `ford` rows from
- * the ford. A fish drifts back at a speed in `drift` (tiles/s) for a time in `hold` (s), then darts forward at `dart` and takes a
+ * centre line; a place needs the current's strength `flow` and lies `bridge` tiles from the stone deck's rect.
+ * A fish drifts back at a speed in `drift` (tiles/s) for a time in `hold` (s), then darts forward at `dart` and takes a
  * place up to `sway` tiles to the side of its last (never more than `spread[0]` from its own). Its nose swings by `yaw` radians.
  * A wading or swimming figure within `FISH.scare` sends it `flee` tiles up or down the river (away from the figure) at `fleeSpeed`;
  * it comes back at `back` tiles/s. `wag`: the speed (tiles/s) its tail beats for while it holds. The water draws at most `shown` of
  * them, those the screen shows. // balancing
  */
 export const RIVER_FISH = {
-  shown: 10, every: 8, shoal: [2, 3], spread: [0.9, 1.3], side: 0.45, flow: 0.9, bridge: 3, ford: 2.5,
+  shown: 10, every: 8, shoal: [2, 3], spread: [0.9, 1.3], side: 0.45, flow: 0.9, bridge: 3,
   drift: [0.12, 0.3], hold: [1.2, 3.5], dart: 1.5, sway: 0.3, yaw: 0.22,
   flee: 3.5, fleeSpeed: 3.2, back: 0.5, wag: 0.55,
 } as const;
@@ -143,7 +143,7 @@ export class RiverFish {
   /** `field`: the level's water (its depth and current); `river`: its river. The same fish for the same river. */
   constructor(private readonly field: PondField, private readonly river: RiverInfo) {
     const r = this.r = rng(river.seed ^ 0x2f15);
-    const F = RIVER_FISH, [, bz, , bh] = river.bridge.rect, ford = river.ford;
+    const F = RIVER_FISH, [, bz, , bh] = river.bridge.rect;
     const span = (q: readonly number[]): number => q[0] + r() * (q[1] - q[0]);
     for (let row = river.ends[0] + 3 + r() * F.every; row < river.ends[1] - 3; row += F.every * (0.75 + r() * 0.5)) {
       const mid = (r() - 0.5) * 2 * F.side * halfAt(river, row);
@@ -153,7 +153,6 @@ export class RiverFish {
           darting: false, t: span(F.hold), drift: span(F.drift), burst: 0, phase: r() * Math.PI * 2, x: 0, z: 0, a: 0,
         };
         if (h.row > bz - F.bridge && h.row < bz + bh + F.bridge) continue;
-        if (ford && h.row > ford[0] - F.ford && h.row < ford[0] + ford[1] + F.ford) continue;
         this.place(h);
         if (field.depthAt(h.x, h.z) >= FISH.deep + FISH.margin && field.flowAt(h.x, h.z).s >= F.flow) this.fish.push(h);
       }

@@ -11,15 +11,13 @@ describe('the look of a river (#361)', () => {
     expect(riverLook(riverLevel(4).own)).toBeNull();
   });
 
-  it('carries the river\'s tables, its flow and its ford', () => {
+  it('carries the river\'s tables and its flow', () => {
     for (const i of [4, 5, 6]) {
       const { river, waters } = riverLevel(i), look = riverLook(waters)!;
       expect(look.line).toBe(river.line);
       expect(look.half).toBe(river.half);
       expect(look.flow).toBe(river.flow);
-      expect(look.ford).toEqual(river.ford);
     }
-    expect(riverLook(riverLevel(5).waters)!.ford).not.toBeNull();
   });
 
   it('a wake trails downstream from every pier of the stone bridge, out of its cutwater, with the bow wave on the other side', () => {

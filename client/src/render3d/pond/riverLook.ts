@@ -12,8 +12,8 @@ import { riverDirection } from './riverShape';
  * plume). `bow`: the place of the pier's upstream nose, where the water piles up (a wake only).
  */
 export interface Wake { x: number; z: number; dx: number; dz: number; len: number; width: number; widen: number; edge: 0 | 1; bow?: { x: number; z: number } }
-/** `line` and `half`: the river's tables, one entry per map row (tiles). `flow`: 1 south, -1 north. `ford`: its first row and row count. */
-export interface RiverLook { line: readonly number[]; half: readonly number[]; flow: number; ford: [number, number] | null; wakes: Wake[] }
+/** `line` and `half`: the river's tables, one entry per map row (tiles). `flow`: 1 south, -1 north. */
+export interface RiverLook { line: readonly number[]; half: readonly number[]; flow: number; wakes: Wake[] }
 
 /** A pier's wake: its length (tiles), how much wider than the pier's half it starts, and its widening per tile. // balancing */
 export const PIER_WAKE = { len: 4.5, wider: 0.05, widen: 0.07 } as const;
@@ -38,5 +38,5 @@ export function riverLook(field: PondField | undefined): RiverLook | null {
     const x = m.x + m.dx * PLUME.out, z = m.z + m.dz * PLUME.out, t = dir(x, z);
     wakes.push({ x, z, dx: t.x, dz: t.z, len: PLUME.len, width: PLUME.width, widen: PLUME.widen, edge: 0 });
   }
-  return { line: river.line, half: river.half, flow: river.flow, ford: river.ford, wakes };
+  return { line: river.line, half: river.half, flow: river.flow, wakes };
 }

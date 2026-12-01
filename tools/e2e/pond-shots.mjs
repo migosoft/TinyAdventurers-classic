@@ -28,7 +28,7 @@ for (const pond of [4, 5, 6]) {
     shots.push({ name: `p${pond}-river-z6-h${hour}`, q: `&pond=${pond}&at=river&zoom=6&hour=${hour}` });
     shots.push({ name: `p${pond}-stonebridge-z2-h${hour}`, q: `&pond=${pond}&at=stonebridge&zoom=2&hour=${hour}` });
     for (const end of ['', ':w', ':e']) shots.push({ name: `p${pond}-stonebridge${end.replace(':', '-')}-z6-h${hour}`, q: `&pond=${pond}&at=stonebridge${end}&zoom=6&hour=${hour}` });
-    if (pond === 5) for (const zoom of [2, 4, 6]) shots.push({ name: `p${pond}-ford-z${zoom}-h${hour}`, q: `&pond=${pond}&at=ford&zoom=${zoom}&hour=${hour}` });
+    if (pond === 5) shots.push({ name: `p${pond}-ford-h${hour}`, q: `&pond=${pond}&at=ford&zoom=4&hour=${hour}` });
     if (pond === 6) for (const zoom of [4, 6]) shots.push({ name: `p${pond}-rivermouth-z${zoom}-h${hour}`, q: `&pond=${pond}&at=rivermouth&zoom=${zoom}&hour=${hour}` });
     // The river's life and fish (#361): a bank with reeds and a frog, a shoal holding in the channel.
     shots.push({ name: `p${pond}-riverfrog-h${hour}`, q: `&pond=${pond}&see=rfrog:0&zoom=6&hour=${hour}` });

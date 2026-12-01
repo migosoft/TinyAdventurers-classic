@@ -225,7 +225,7 @@ describe('the water and ceiling materials', () => {
 
       describe('with a river (#361)', () => {
         const LOOK = {
-          line: [2, 2.1, 2.2], half: [1.5, 1.5, 1.4], flow: 1, ford: null,
+          line: [2, 2.1, 2.2], half: [1.5, 1.5, 1.4], flow: 1,
           wakes: [{ x: 2, z: 1, dx: 0, dz: 1, len: 4, width: 0.5, widen: 0.1, edge: 1 as const, bow: { x: 2, z: 0.2 } }, { x: 3, z: 2, dx: 0, dz: 1, len: 5, width: 0.5, widen: 0.2, edge: 0 as const }],
         };
         const river = (look: typeof LOOK | null = LOOK): WaterMaterial => waterMaterial(sunny(), makeSight(), new Texture(), { w: 4, h: 3 }, viewTowardUniform(), { daylight: true, pond: { mouths: MOUTHS, river: look } });
