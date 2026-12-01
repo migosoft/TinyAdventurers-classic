@@ -779,8 +779,18 @@ fn place_river(map: &mut Map, plan: &RiverPlan, shape: RiverLine, by: i32, road0
     // the Barrier rows lie in thicket from bank to bank, one above the highest band row among the river's columns
     let open_row = |y: &i32| (x0..=x1).any(|x| map.get(x, *y) != Tile::Thicket as u8);
     let ends = ((3..map.h - 3).find(open_row)? - 1, (3..map.h - 3).rev().find(open_row)? + 1);
+    // the ford: all shallow, 15 rows or more from the road, with Floor beside the water in every row (else none)
+    let ford = plan.ford.map(|(below, dist, len)| (if below { by + dist } else { by - dist - len + 1 }, len)).filter(|&(f0, len)| {
+        f0 > ends.0 + 1
+            && f0 + len < ends.1
+            && (f0..f0 + len).all(|y| {
+                let xs: Vec<i32> = tiles.iter().filter(|t| t.1 == y).map(|t| t.0).collect();
+                map.get(xs.iter().min().unwrap() - 1, y) == Tile::Floor as u8 && map.get(xs.iter().max().unwrap() + 1, y) == Tile::Floor as u8
+            })
+    });
     let mut beyond = vec![];
     for &(x, y, t) in &tiles {
+        let t = if t == Tile::DeepWater && ford.is_some_and(|(f0, len)| (f0..f0 + len).contains(&y)) { Tile::ShallowWater } else { t };
         if y < ends.0 || y > ends.1 {
             beyond.push((x, y, t));
         } else if map.get(x, y) != Tile::Road as u8 {
@@ -811,7 +821,7 @@ fn place_river(map: &mut Map, plan: &RiverPlan, shape: RiverLine, by: i32, road0
             }
         }
     }
-    let river = River { shape, seed: plan.seed, ford: None, ends, bridge: Bridge { rect, along_x: true, road: true, kind: BridgeKind::Stone, gaps } };
+    let river = River { shape, seed: plan.seed, ford, ends, bridge: Bridge { rect, along_x: true, road: true, kind: BridgeKind::Stone, gaps } };
     all_reached(map, road0).then_some((river, beyond))
 }
 
@@ -2073,6 +2083,83 @@ mod tests {
                 runs += (run > 0) as i32;
             }
             assert!((1..=3).contains(&runs), "seed {seed}: {runs} gaps");
+        });
+    }
+
+    #[test]
+    fn the_ford_is_shallow_from_bank_to_bank() {
+        let (mut rivers, mut fords) = (0, 0);
+        each(|seed, l, w| {
+            let Some(r) = &w.river else { return };
+            rivers += 1;
+            let Some((f0, n)) = r.ford else { return };
+            fords += 1;
+            assert!((4..=6).contains(&n), "seed {seed}: a ford of {n} rows");
+            let by = deck_row(r);
+            assert!((f0 - by).abs().min((f0 + n - 1 - by).abs()) >= 15, "seed {seed}: the ford at {f0} is near the road");
+            for y in f0..f0 + n {
+                let xs: Vec<i32> = (0..WOODLAND_W).filter(|&x| river_tile(r, x, y)).collect();
+                assert!(xs.iter().all(|&x| l.map.get(x, y) == Tile::ShallowWater as u8), "seed {seed}: row {y} of the ford has deep water");
+                assert!(l.map.get(xs[0] - 1, y) == Tile::Floor as u8 && l.map.get(xs[xs.len() - 1] + 1, y) == Tile::Floor as u8, "seed {seed}: row {y} of the ford has no Floor on a bank");
+            }
+        });
+        eprintln!("rivers {rivers}, with a ford {fords}");
+        assert!(fords * 100 >= rivers * 25 && fords * 100 <= rivers * 65, "{fords} fords in {rivers} rivers");
+    }
+
+    #[test]
+    fn a_river_without_a_ford_is_crossed_only_by_the_bridge() {
+        each(|seed, l, w| {
+            let Some(r) = &w.river else { return };
+            let d = r.bridge.rect;
+            let mut m = l.map.clone();
+            for (x, y) in tiles_of(d) {
+                m.set(x, y, Tile::DeepWater); // the deck as water: deep water blocks the walk
+            }
+            let (sx, sy) = Map::tile_of(l.player_spawns[0]);
+            let far = bfs_hero(&m, sx, sy)[(deck_row(r) * WOODLAND_W + d.x + d.w) as usize];
+            assert_eq!(far, r.ford.is_some(), "seed {seed}: the far bank is reached {far} with a ford {:?}", r.ford);
+        });
+    }
+
+    #[test]
+    fn pond_and_river_keep_ten_columns_apart() {
+        let mut both = 0;
+        each(|seed, l, w| {
+            let Some(r) = &w.river else { return };
+            both += w.pond.is_some() as i32;
+            for y in 0..WOODLAND_H {
+                let wet: Vec<i32> = (0..WOODLAND_W).filter(|&x| river_tile(r, x, y)).collect();
+                for x in (0..WOODLAND_W).filter(|&x| is_water(l, x, y) && !river_tile(r, x, y)) {
+                    assert!(wet.iter().all(|&rx| (rx - x).abs() >= RIVER_POND_GAP), "seed {seed}: water {x},{y} within 10 columns of the river");
+                }
+            }
+        });
+        eprintln!("seeds with a pond and a river: {both}");
+        assert!(both > 0);
+    }
+
+    #[test]
+    fn no_chest_in_the_river() {
+        each(|seed, l, w| {
+            let Some(r) = &w.river else { return };
+            for c in &l.chests {
+                let (x, y) = Map::tile_of(c.pos);
+                assert!(!river_tile(r, x, y), "seed {seed}: a chest in the river");
+            }
+        });
+    }
+
+    #[test]
+    fn road_decks_keep_apart() {
+        each(|seed, _, w| {
+            let decks: Vec<Rect> = w.pond.iter().flat_map(|p| p.bridges.iter()).chain(w.river.iter().map(|r| &r.bridge)).filter(|b| b.road).map(|b| b.rect).collect();
+            for (i, a) in decks.iter().enumerate() {
+                for b in &decks[i + 1..] {
+                    let between = (b.x - (a.x + a.w)).max(a.x - (b.x + b.w));
+                    assert!(between >= 4, "seed {seed}: road decks {a:?} and {b:?} are {between} columns apart");
+                }
+            }
         });
     }
 
