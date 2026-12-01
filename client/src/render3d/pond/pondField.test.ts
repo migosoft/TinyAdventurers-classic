@@ -12,6 +12,7 @@ import type { RiverInfo } from '../../generated/RiverInfo';
 import type { WoodlandInfo } from '../../generated/WoodlandInfo';
 import { currentAt } from '../../sim/water';
 import { DECK_Y, DEEP_MIN, SHELF_BED, joinFields, pondField, pondOf, pondViewMap, riverField, setPondField, waterViewMap } from './pondField';
+import type { PondField } from './pondField';
 import { riverInsideAt } from './riverShape';
 import { inside } from './pondShape';
 
@@ -452,12 +453,38 @@ describe('the river\'s water field (#361)', () => {
     expect(pondOf(joinFields([rf], null))).toBeUndefined();
     expect(j.mouths).toHaveLength(2);
     expect(j.decks).toHaveLength(own.decks.length + 1);
+    const inBox = (f: PondField, x: number, z: number): boolean => x >= f.box.x0 && x < f.box.x1 && z >= f.box.z0 && z < f.box.z1;
+    let bankDiffers = 0, flowFromFirst = 0, flowFromSecond = 0;
     for (let z = 0; z < rules.h; z += 3.1) for (let x = 0; x < rules.w; x += 1.7) {
       const [a, b] = [own, rf];
       expect(j.wetAt(x, z)).toBeCloseTo(1 - (1 - a.wetAt(x, z)) * (1 - b.wetAt(x, z)), 12);
       expect(j.shoreAt(x, z)).toBe(Math.max(a.shoreAt(x, z), b.shoreAt(x, z)));
       expect(j.depthAt(x, z)).toBe(Math.max(a.depthAt(x, z), b.depthAt(x, z)));
+      const [ia, ib] = [inBox(a, x, z), inBox(b, x, z)];
+      if (ia && ib) {
+        // inside both boxes the bank is the smaller, the current the stronger one's
+        expect(j.bankAt(x, z)).toBe(Math.min(a.bankAt(x, z), b.bankAt(x, z)));
+        if (a.bankAt(x, z) !== b.bankAt(x, z)) bankDiffers++;
+        const [fa, fb, fj] = [a.flowAt(x, z), b.flowAt(x, z), j.flowAt(x, z)];
+        expect(fj.s).toBe(Math.max(fa.s, fb.s));
+        if (fa.s !== fb.s) {
+          const stronger = fa.s > fb.s ? fa : fb;
+          expect([fj.x, fj.z]).toEqual([stronger.x, stronger.z]);
+          if (fa.s > fb.s) flowFromFirst++; else flowFromSecond++;
+        }
+      } else if (ia || ib) {
+        expect(j.bankAt(x, z)).toBe((ia ? a : b).bankAt(x, z));
+      }
     }
+    // the tests above would pass on a join that ignores a rule only if no point tested it
+    expect(bankDiffers).toBeGreaterThan(0);
+    expect(flowFromFirst).toBeGreaterThan(0);
+    expect(flowFromSecond).toBeGreaterThan(0);
+    // a point on a deck only the river's field has is answered with the river's deck height
+    const rd = rf.decks[0], [dx, dz] = [(rd.x0 + rd.x1) / 2, (rd.z0 + rd.z1) / 2];
+    expect(own.deckAt(dx, dz)).toBeNull();
+    expect(rf.deckAt(dx, dz)).not.toBeNull();
+    expect(j.deckAt(dx, dz)).toBe(rf.deckAt(dx, dz));
     // the river's water is answered with the river's own numbers
     const { box } = rf, x = Math.round(river.line[40]) + 0.5;
     expect(j.shoreAt(x, 40.5)).toBe(rf.shoreAt(x, 40.5));
