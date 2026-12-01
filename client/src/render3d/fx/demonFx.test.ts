@@ -187,6 +187,18 @@ describe('the fire demon\'s effects', () => {
     expect(cold(1)).toEqual([0, 0, 0]);
   });
 
+  it('only a built figure bears them: a card with a temper (no `magic`) gets no store and draws nothing', () => {
+    // a card as `Figures3d` lists it: the def's temper and the frame's mouth, none of the built figure's anchors or levels
+    const card = (id: number, temper: 1 | -1): DrawnFig => demon(id, { temper, model: false, magic: undefined, blade: undefined, chest: undefined, eyeL: undefined, eyeR: undefined });
+    for (const temper of [-1, 1] as const) {
+      clearDemonFx();
+      let drawn = 0;
+      run(new Effects3d(map), 0, 3, () => [card(3, temper)], {}, (out) => { drawn += out.tris.n + out.lit.n + out.glows.n; });
+      expect(DEMON_STORES.has(3)).toBe(false);
+      expect(drawn).toBe(0);
+    }
+  });
+
   it('frosty fog hugs the ice demon\'s body: slow puffs in the lit list, within its budget; none while it is held', () => {
     const F = DEMON_FX.ice.fog, U = 3.375 / 2.68;
     for (const detail of [1, 0.5]) {
