@@ -60,7 +60,13 @@ const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a: V3): V3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 
 /** The bridge with the vertex ranges ([from, to)) of its parts, for the tests: the deck (earth and sets), the parapets, the rubble. */
-export interface StoneBridge { arrays: BridgeArrays; deck: [number, number]; parapet: [number, number]; rubble: [number, number] }
+export interface StoneBridge { arrays: BridgeArrays; deck: [number, number]; parapet: [number, number]; rubble: [number, number]; piers: [number, number][] }
+
+/** How far a pier's cutwater reaches outside the deck's rect, up and down the stream (tiles). */
+export const CUTWATER = WALL + CUT;
+
+/** Where the piers stand: each one's reach along the deck's way (tiles, from and to). The water stirs behind them (`pond/riverLook.ts`). */
+export const stonePiers = (deck: Deck): [number, number][] => stoneBridgeParts(deck).piers; // shortcut: builds the whole bridge for two numbers, once per level; split the arches' layout out if it is ever called per frame
 
 /** The stone bridge of a deck, in world tiles. The sets' tops lie at `deckY` (at most BASE under it) over the deck's reach. */
 export function buildStoneBridge(deck: Deck): BridgeArrays {
@@ -411,5 +417,6 @@ export function stoneBridgeParts(deck: Deck): StoneBridge {
   return {
     arrays: { position: new Float32Array(position), normal: new Float32Array(normal), colour: new Float32Array(colour), grain: new Float32Array(grain), index: Uint32Array.from({ length: total }, (_, i) => i), stone: true },
     deck: [deckFrom, deckTo], parapet: [deckTo, parapetTo], rubble: [parapetTo, total],
+    piers: arches.slice(1).map((h, i) => [arches[i].b, h.a]),
   };
 }

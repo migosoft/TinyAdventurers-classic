@@ -55,6 +55,8 @@ export interface PondField {
   box: { x0: number; z0: number; x1: number; z1: number };
   /** Only on a field joined with a river's: the pond's own field (null: the woodland has no pond), which the pond's fish and life are built for (`pondOf`). */
   own?: PondField | null;
+  /** The river this field (or one of the fields it joins) is of: its running water's look, its life and its fish read it. */
+  river?: RiverInfo;
 }
 
 /** The field the pond's fish and life are built for: a plain field is its own pond's; a joined one names it (none: undefined). */
@@ -401,9 +403,9 @@ export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): Po
 
 /** The river's field over the view map. */
 export function riverField(river: RiverInfo, view: TileMap): PondField {
-  return bodyField({
+  return { ...bodyField({
     inside: riverInsideAt(river), streams: [], decks: [river.bridge], seed: river.seed, box: riverBox(river), flow: riverDirection(river),
-  }, view);
+  }, view), river };
 }
 
 const within = (b: PondField['box'], x: number, z: number): boolean => x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1;
@@ -437,6 +439,7 @@ export function joinFields(fields: PondField[], own?: PondField | null): PondFie
     },
     deckAt: (x, z) => { for (let i = 0; i < n; i++) { const d = fields[i].deckAt(x, z); if (d !== null) return d; } return null; },
     mouths: fields.flatMap((f) => f.mouths), decks: fields.flatMap((f) => f.decks), seed: fields[0].seed, own, box,
+    river: fields.find((f) => f.river)?.river,
   };
 }
 

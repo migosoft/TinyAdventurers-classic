@@ -5,8 +5,9 @@
 // not the depth buffer. On top: the room mirrored in the water plane (a picture the view draws from below, passes.ts) and the glints of
 // the lights. Calm, large waves and the ripples of ripples.ts tilt the normal that all of it reads. The numbers are first guesses from
 // the mockup, tuned by eye.
-import { Matrix4, MeshBasicNodeMaterial, Texture, Vector3, Vector4, type NodeMaterial } from 'three/webgpu';
-import { Fn, If, Loop, abs, clamp, cos, dot, exp, float, fract, length, max, mix, normalize, positionWorld, pow, reflect, screenUV, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Matrix4, MeshBasicNodeMaterial, Texture, Vector2, Vector3, Vector4, type NodeMaterial } from 'three/webgpu';
+import { Fn, If, Loop, abs, clamp, cos, dot, exp, float, floor, fract, int, length, max, min, mix, normalize, positionWorld, pow, reflect, screenUV, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { CONST } from '../../generated/defs';
 import { sharedArray } from '../sharedArray';
 import type { Lighting } from '../lightNodes';
 import type { Sight } from '../sightNodes';
@@ -15,6 +16,7 @@ import { fbm2, vnoise2 } from '../noiseNodes';
 import { BED_RES, OUTLINE_EDGE, WATER_LEVEL } from '../dips/shape';
 import { FISH_AWAY, FISH_CAP, FISH_STRIDE } from '../pond/fish';
 import type { Mouth } from '../pond/pondField';
+import type { RiverLook } from '../pond/riverLook';
 import { PUDDLE_LEVEL } from '../stone/shape';
 import { DROP, RIPPLE, RIPPLE_CAP, RIPPLE_LIFE, RIPPLE_SPEED } from './ripples';
 
@@ -103,6 +105,34 @@ export const CURRENT = {
  */
 export const STIR = { before: 0.5, rise: 0.4, len: 3.2, width: 0.55, widen: 0.3, tilt: 0.2, flecks: 0.1, pale: 0.2, milk: [0.515, 0.66, 0.66] } as const;
 /**
+ * A river's current (#361): the brook's look at a river's size. Inside the river's banks (its tables; the share fades between
+ * `bank[0]` and `bank[1]` tiles outside its half width) the brook's fine pattern gives way to long pale streaks and slow wavelets,
+ * laid out along the river (across: tiles from its centre line; along: its rows) and carried downstream at `speed` tiles per second
+ * times the field's strength: the speed the rules carry a swimmer at, so a drifting figure and the water agree. Two phases of
+ * `cycle` seconds cross-fade, as the brook's. `weave`: the streaks stray up to `far` tiles to either side, by a noise of these
+ * cells per tile that does not move. `streak`: the noise cells per tile across and along the flow, a second layer `finer`
+ * by this factor with the share `fine`, the noise values between which a streak appears and its share of the light at full strength.
+ * `wavelet`: the cells per tile of the noise that tilts the surface and the tilt at full strength (quality Fast leaves them out).
+ */
+export const RIVER = {
+  speed: CONST.CURRENT_SPEED / 16, cycle: 2.4, bank: [0.7, 1.7],
+  weave: { across: 0.45, along: 0.31, far: 0.5 },
+  streak: { across: 2.13, along: 0.6, finer: 2.3, fine: 0.4, from: 0.56, to: 0.72, gain: 0.15 },
+  wavelet: { across: 1.7, along: 0.7, tilt: 0.14 },
+} as const; // balancing
+/**
+ * The stirred water behind a pier and where a brook comes in (`Wake` in pond/riverLook.ts): it is full `rise` tiles from its start
+ * and fades over the last 65 % of its length. Inside it the wavelets tilt the surface by `tilt` more, the streaks gain `flecks`, and
+ * the water takes `pale` of the stir's milk colour; where the current is weaker its pattern is still carried at `carry` of the full
+ * speed. `edge`: a pier's wake has an eddy line on either side, `width` wide (in half
+ * widths of the wake), broken where the streaks' noise is below `from` (whole from `to`), with `gain` of the light. `bow`: the water
+ * piled up before a pier's nose, an arc of radius `r` and thickness `width` (tiles) with `gain` of the light.
+ */
+export const WAKE = {
+  rise: 0.35, tilt: 0.2, flecks: 0.4, pale: 0.3, carry: 0.5,
+  edge: { width: 0.3, gain: 0.475, from: 0.35, to: 0.55 }, bow: { r: 0.55, width: 0.2, gain: 0.35 },
+} as const; // balancing
+/**
  * How the fish (pond/fish.ts) are drawn: dark shapes under the surface. Half a body's length (tiles) is `len` to `len + longer`, its
  * swim depth `depth` to `depth + deeper` (both by the fish's number). A body is `slim` of its length wide; the tail fin sits `tailAt`
  * lengths behind the middle, `tail` long and `tailWide` wide, a little fainter (`tailDim`). The body bends as a wave of `wave`
@@ -148,15 +178,79 @@ export interface WaterMaterial {
 }
 
 /** The current and the stir of a pond's water at the surface point: the tilt they add to the normal, the streaks' noise (0..1) and the strengths of the current and the stir there (0..1). */
-interface PondSurface { slope: N; streak: N; amt: N; stir: N }
+interface PondSurface { slope: N; streak: N; amt: N; stir: N; river: { foam: N; milk: N } | null }
+
+/**
+ * A river's running water (`RIVER`, `WAKE`) at the surface point: `rv`, the share of the river's look there (the rest is the
+ * brook's), the tilt it adds to the normal, the light its streaks, eddy lines and bow waves take (`foam`) and how cloudy the stirred
+ * water is (`milk`, 0..1). `len`: the field's flow strength. The tables go into the shader as one uniform array, the wakes as numbers.
+ */
+function riverSurface(k: { p: N; time: N; fine: N; len: N; look: RiverLook }): { rv: N; slope: N; foam: N; milk: N } {
+  const { p, time, look } = k, R = RIVER, S = R.streak, W = R.wavelet, n = look.line.length;
+  const rows = sharedArray(look.line.map((l, i) => new Vector2(l, look.half[i])), 'vec2');
+  // The row's centre line and half width (linear between row middles, as the rules'), and the place across the river.
+  const row: N = clamp(p.y.sub(0.5), 0, n - 1).toVar(), r0: N = floor(row).toVar();
+  const at = (i: N): N => rows.element(int(i));
+  const lh: N = mix(at(r0), at(min(r0.add(1), n - 1)), row.sub(r0)).toVar();
+  const c: N = p.x.sub(lh.x).toVar();
+  const rv: N = float(1).sub(smoothstep(lh.y.add(R.bank[0]), lh.y.add(R.bank[1]), abs(c))).toVar();
+  const s: N = k.len.mul(rv).toVar();
+  // The wakes: the stirred core, the eddy lines at its sides, the bow wave before a pier.
+  let coreAt: N = float(0), linesAt: N = float(0), bowAt: N = float(0);
+  for (const w of look.wakes) {
+    const d = p.sub(vec2(w.x, w.z)), dir = vec2(w.dx, w.dz);
+    const along: N = dot(d, dir), across = d.x.mul(w.dz).sub(d.y.mul(w.dx));
+    const env = smoothstep(0, WAKE.rise, along).mul(float(1).sub(smoothstep(w.len * 0.35, w.len, along)));
+    const side: N = abs(across).div(max(along, 0).mul(w.widen).add(w.width));
+    coreAt = max(coreAt, env.mul(exp(side.mul(side).negate())));
+    if (w.edge) {
+      const e = side.sub(1).div(WAKE.edge.width);
+      linesAt = max(linesAt, env.mul(exp(e.mul(e).negate())));
+    }
+    if (w.bow) {
+      const b = p.sub(vec2(w.bow.x, w.bow.z)), ring = length(b).sub(WAKE.bow.r).div(WAKE.bow.width);
+      bowAt = max(bowAt, exp(ring.mul(ring).negate()).mul(smoothstep(0, WAKE.bow.r, dot(b, dir).negate())));
+    }
+  }
+  const core: N = coreAt.toVar(), lines: N = linesAt.toVar(), bow: N = bowAt.mul(rv).toVar();
+  // Plain arithmetic, so a real branch: nothing of it runs on still water. xy: the wavelets' tilt (0 with quality Fast), z: the light of the streaks and lines.
+  const work: N = Fn(() => {
+    const v = vec3(0, 0, 0).toVar();
+    If(s.add(core).add(lines).add(bow).greaterThan(0.004), () => {
+      const ph: N = fract(time.div(R.cycle)), ph2: N = fract(time.div(R.cycle).add(0.5));
+      const w: N = abs(ph.mul(2).sub(1)).toVar();
+      const keep = float(1).div(sqrt(w.mul(w).add(float(1).sub(w).mul(float(1).sub(w)))));
+      // Along the river: its rows, counted downstream. The pattern is carried by the strength here, so it runs slower toward the banks.
+      const a: N = p.y.mul(look.flow), reach = max(s, core.mul(WAKE.carry)).mul(R.speed * R.cycle); // a plume in the shallows moves too
+      // The streaks weave: their place across is pushed about by a slow noise that stays where it is, as water runs round what lies on the bed.
+      const cw: N = c.add(vnoise2(vec2(c, a).mul(vec2(R.weave.across, R.weave.along))).sub(0.5).mul(2 * R.weave.far)).toVar();
+      const qa: N = vec2(cw, a.sub(reach.mul(ph))).toVar(), qb: N = vec2(cw.add(5.2), a.sub(reach.mul(ph2)).add(1.3)).toVar();
+      const lay = (q: N): N => vnoise2(q.mul(vec2(S.across, S.along))).mul(1 - S.fine).add(vnoise2(q.mul(vec2(S.across * S.finer, S.along * S.finer)).add(3.7)).mul(S.fine));
+      const streak: N = mix(lay(qa), lay(qb), w).sub(0.5).mul(keep).add(0.5).toVar();
+      const foam: N = smoothstep(S.from, S.to, streak).mul(s.mul(S.gain).add(core.mul(WAKE.flecks)))
+        .add(lines.mul(smoothstep(WAKE.edge.from, WAKE.edge.to, streak)).mul(WAKE.edge.gain)).add(bow.mul(WAKE.bow.gain));
+      const tilt: N = vec2(0, 0).toVar();
+      If(k.fine.greaterThan(0.5), () => {
+        const wave = (o: number): N => mix(vnoise2(qa.mul(vec2(W.across, W.along)).add(o)), vnoise2(qb.mul(vec2(W.across, W.along)).add(o)), w).sub(0.5).mul(keep);
+        tilt.assign(vec2(wave(0), wave(7.1)).mul(s.mul(W.tilt).add(core.mul(WAKE.tilt))));
+      });
+      v.assign(vec3(tilt, foam));
+    });
+    return v;
+  })().toVar();
+  return { rv, slope: work.xy, foam: work.z, milk: core.mul(WAKE.pale) };
+}
 
 /**
  * A pond's moving water (`CURRENT`, `STIR`). `flow`: the field's flow channels at the point; `mouths`: where the brooks enter (their
- * places go into the shader as numbers: they never move).
+ * places go into the shader as numbers: they never move). `river` (#361): the look of the level's river, whose water runs its own
+ * way (`riverSurface`); the brook's pattern fades out where the river's takes over.
  */
-function pondSurface(k: { p: N; time: N; fine: N; flow: N; mouths: readonly Mouth[] }): PondSurface {
+function pondSurface(k: { p: N; time: N; fine: N; flow: N; mouths: readonly Mouth[]; river?: RiverLook | null }): PondSurface {
   const { p, time, flow } = k;
-  const amt: N = clamp(length(flow), 0, 1).toVar();
+  const len: N = clamp(length(flow), 0, 1).toVar();
+  const river = k.river ? riverSurface({ p, time, fine: k.fine, len, look: k.river }) : null;
+  const amt: N = river ? len.mul(float(1).sub(river.rv)).toVar() : len;
   // The stir: a patch that fans out from each mouth along its direction.
   let stirAt: N = float(0);
   for (const m of k.mouths) {
@@ -178,7 +272,7 @@ function pondSurface(k: { p: N; time: N; fine: N; flow: N; mouths: readonly Mout
       const keep = float(1).div(sqrt(w.mul(w).add(float(1).sub(w).mul(float(1).sub(w)))));
       const reach = CURRENT.speed * CURRENT.cycle;
       const qa: N = p.sub(flow.mul(ph.mul(reach))).toVar(), qb: N = p.sub(flow.mul(ph2.mul(reach))).add(vec2(5.2, 1.3)).toVar();
-      const tap: N = flow.div(max(amt, 0.05)).mul(S.smear).toVar();
+      const tap: N = flow.div(max(len, 0.05)).mul(S.smear).toVar();
       const at = (q: N, steps: number): N => vnoise2(q.add(tap.mul(steps)).mul(S.freq));
       const line = (q: N): N => at(q, -1.5).add(at(q, -0.5)).add(at(q, 0.5)).add(at(q, 1.5)).div(4);
       const streak = mix(line(qa), line(qb), w).sub(0.5).mul(keep).add(0.5);
@@ -191,7 +285,7 @@ function pondSurface(k: { p: N; time: N; fine: N; flow: N; mouths: readonly Mout
     });
     return v;
   })().toVar();
-  return { slope: work.xy, streak: work.z, amt, stir };
+  return { slope: river ? work.xy.add(river.slope) : work.xy, streak: work.z, amt, stir, river };
 }
 
 /**
@@ -281,8 +375,9 @@ function daylightColour(k: {
   const murk = vec3(...DAY.murk).mul(mix(float(1), float(D.murk), smoothstep(D.from, D.to, depth)));
   const clear = k.copy.rgb.mul(caustics.add(1)).mul(T).add(murk.mul(light).mul(float(1).sub(T)));
   // In a pond: the fish in front of the bed, and the water churned cloudy where a brook comes in.
+  const milk = k.pond && (k.pond.river ? k.pond.stir.mul(STIR.pale).add(k.pond.river.milk) : k.pond.stir.mul(STIR.pale));
   const through = k.pond
-    ? mix(clear.mul(float(1).sub(fishShade({ p, V, Nw, depth, fish: k.pond.fish }))), vec3(...STIR.milk).mul(light), k.pond.stir.mul(STIR.pale).mul(smoothstep(0, DAY.sky.shore, depth)))
+    ? mix(clear.mul(float(1).sub(fishShade({ p, V, Nw, depth, fish: k.pond.fish }))), vec3(...STIR.milk).mul(light), milk.mul(smoothstep(0, DAY.sky.shore, depth)))
     : clear;
 
   // The sky in the surface, and over it what the mirror pass drew (its picture is clear, alpha 0, where nothing stands).
@@ -302,7 +397,7 @@ function daylightColour(k: {
   // The current's pale streaks, more of them in the stir: they take the light at the surface, so they show in a tree's shade too.
   const G = CURRENT.streak;
   const streaks = smoothstep(G.from, G.to, k.pond.streak).mul(k.pond.amt.mul(G.gain).add(k.pond.stir.mul(STIR.flecks)));
-  return still.add(light.mul(streaks).mul(smoothstep(0, DAY.edge.width, depth)));
+  return still.add(light.mul(k.pond.river ? streaks.add(k.pond.river.foam) : streaks).mul(smoothstep(0, DAY.edge.width, depth)));
 }
 
 /**
@@ -313,7 +408,7 @@ function daylightColour(k: {
  */
 export function waterMaterial(
   lighting: Lighting, sight: Sight, field: Texture, map: { w: number; h: number }, toward: ViewToward,
-  opts: { daylight?: boolean; pond?: { mouths: readonly Mouth[] } } = {},
+  opts: { daylight?: boolean; pond?: { mouths: readonly Mouth[]; river?: RiverLook | null } } = {},
 ): WaterMaterial {
   const time = uniform(0);
   // A free slot has age -1 and adds nothing (its strength is stale: only the age says whether a slot is live).
@@ -356,7 +451,7 @@ export function waterMaterial(
     : null;
   // A pond's water (#360): the current and the stir tilt the surface too.
   const fish = day && opts.pond ? sharedArray(Array.from({ length: FISH_CAP }, () => new Vector4(FISH_AWAY, FISH_AWAY, 0, 0)), 'vec4') : null;
-  const pond = day && opts.pond && fish ? { ...pondSurface({ p, time, fine: day.fine, flow: fieldAt.zw, mouths: opts.pond.mouths }), fish } : null;
+  const pond = day && opts.pond && fish ? { ...pondSurface({ p, time, fine: day.fine, flow: fieldAt.zw, mouths: opts.pond.mouths, river: opts.pond.river }), fish } : null;
   const slope: N = pond ? vec2(slopeX, slopeZ).add(pond.slope).toVar() : vec2(slopeX, slopeZ);
   const Nw: N = (pond ? normalize(vec3(slope.x.negate(), 1, slope.y.negate())) : normalize(vec3(slopeX.negate(), 1, slopeZ.negate()))).toVar();
 

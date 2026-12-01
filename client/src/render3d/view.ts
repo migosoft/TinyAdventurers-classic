@@ -97,6 +97,7 @@ import { GRATE_DEPTH } from './stone/laidMesh';
 import { buildDipChunk, dipClassChanged, type DipChunk } from './dips/dipMesh';
 import { dipMaterial } from './dips/dipNodes';
 import { BED_RES, LAVA_LEVEL, WATER_LEVEL, pondFieldOf } from './dips/shape';
+import { riverLook } from './pond/riverLook';
 import { FIELD_STRIDE, refreshWaterField, waterField } from './water/waterField';
 import { buildWaterChunk } from './water/waterMesh';
 import { ceilingMaterial, waterMaterial, type WaterSky } from './water/waterNodes';
@@ -469,7 +470,8 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   uploadField(0, wField.h - 1);
   // Cards, flames and glows are pushed toward the camera along the view ray (the demo's depth bias); set each frame. The water reads it as its view vector.
   const toward = viewTowardUniform();
-  const water = waterMaterial(lighting, sight, fieldTex, map, toward, { daylight: world.painted, pond: pondFieldOf(map) });
+  const waters = pondFieldOf(map);
+  const water = waterMaterial(lighting, sight, fieldTex, map, toward, { daylight: world.painted, pond: waters && { mouths: waters.mouths, river: riverLook(waters) } });
   // The copy of the opaque scene the water sees through, and the mirror picture: resized in place (the water's nodes keep the texture objects).
   const makeSceneCopy = (half: boolean): RenderTarget => {
     const t = new RenderTarget(1, 1, { depthBuffer: false, magFilter: NearestFilter, minFilter: NearestFilter, generateMipmaps: false, ...(half ? { type: HalfFloatType } : {}) });
