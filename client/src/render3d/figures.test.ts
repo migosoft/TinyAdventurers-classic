@@ -11,6 +11,10 @@ import { BUILT_OF_KIND, builtPoint } from './built';
 import { DEMON, DEMON_FIGURE } from './demon/figure';
 import { buildDemonSkin } from './demon/body';
 import { setDemonSkin } from './demon/skinFile';
+import { BONES as BONES_DRAGON, buildDragonSkin } from './dragon/body';
+import { DRAGON_FIGURES } from './dragon/figure';
+import { LOOKS } from './dragon/look';
+import { setDragonSkin } from './dragon/skinFile';
 import { LICH_FIGURE } from './lich/figure';
 import { SOUTH } from './models/objectPose3d';
 import { LIE_SINK, sideReach } from './models/pose3d';
@@ -1284,6 +1288,42 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       const second = built([ent(12, KIND.Knight)], painted(), fg).figs[0];
       expect(second).toBe(first);   // the same pooled object
       expect([second.blade, second.eyeL, second.eyeR, second.temper]).toEqual([undefined, undefined, undefined, undefined]);
+    });
+  });
+
+  describe('the dragons as built figures (#377)', () => {
+    const dragon = (kind: number, id: number, o: Partial<EntState> = {}) => ent(id, kind, o);
+    const built = (ents: EntState[], fg = make()) => fg.frame(frame(ents), cam(), look({ kit, ...all }));
+    const stub = () => vi.stubGlobal('fetch', () => new Promise(() => {}));
+    afterAll(() => { for (const k of ['red', 'white', 'gold'] as const) setDragonSkin(k, null); });
+
+    it('a red dragon is a card until its skin is loaded, and a built figure after; a missing white skin leaves the red one built', () => {
+      stub();
+      try {
+        for (const k of ['red', 'white', 'gold'] as const) setDragonSkin(k, null);
+        const plain = built([dragon(KIND.RedDragon, 21)]);
+        expect(plain.built).toEqual([]);
+        expect(owned(plain.cards, 21) + owned(plain.ghosts, 21)).toBeGreaterThan(0);
+        setDragonSkin('red', buildDragonSkin(LOOKS.red, 0.3));
+        const out = built([dragon(KIND.RedDragon, 21), dragon(KIND.WhiteDragon, 22), dragon(KIND.FireDemon, 23)]);
+        // the white dragon has no skin yet: a card, and no error; the red one is built
+        expect(out.built.map((b) => [b.key, b.owner])).toEqual([['dragon', 21]]);
+        expect(owned(out.cards, 22) + owned(out.ghosts, 22)).toBeGreaterThan(0);
+        expect(owned(out.cards, 21) + owned(out.ghosts, 21)).toBe(0);
+        setDragonSkin('white', buildDragonSkin(LOOKS.white, 0.3));
+        expect(built([dragon(KIND.WhiteDragon, 22)]).built.map((b) => b.key)).toEqual(['whiteDragon']);
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it('the built dragon stands on the floor at the exported size, with the oval on the floor and its anchors listed', () => {
+      setDragonSkin('red', buildDragonSkin(LOOKS.red, 0.3));
+      const fg = make(), out = built([dragon(KIND.RedDragon, 21)], fg), b = out.built[0], lf = out.figs[0];
+      expect(b.scale).toBeCloseTo(DRAGON_FIGURES.red.unit / TILE, 9);
+      expect(b.bones!.length).toBe(BONES_DRAGON * 16);
+      expect(fg.anchors.get(21)!.height).toBeCloseTo(CONST.RED_DRAGON_SIZE * 51, 6);
+      expect(lf.mouth![1]).toBeGreaterThan(lf.foot);
+      expect(lf.chest![1]).toBeGreaterThan(lf.foot);
+      expect(out.casters.length).toBe(1);
     });
   });
 

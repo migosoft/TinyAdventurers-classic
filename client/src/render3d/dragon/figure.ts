@@ -1,0 +1,96 @@
+// The dragons as built figures (#377): the pose and the skeleton glued into `BuiltFigure.draw`. The body is a static skin loaded from a file
+// (skinFile.ts), one per kind; a frame only places its bones and hands the matrices to the layer, which skins on the GPU. One memory per
+// dragon: its own pose memory, bone set and matrices, so two dragons never share a buffer and a frame allocates nothing.
+// Only `built.ts` imports this file. Its imports of `../built` are type-only (the registry there imports this file).
+import { newBuiltBuf, type BuiltBuf, type BuiltDrawn, type BuiltFigure, type BuiltIn, type V3 } from '../built';
+import { CONST, EFFECT, HITBOX, KIND } from '../../generated/defs';
+import { has } from '../../game/effectBits';
+import type { BoneSet } from '../skin/bones';
+import { onBone } from '../skin/bones';
+import { restBuf } from '../skin/rest';
+import { BONES, B, buildDragonSkin } from './body';
+import { LOOKS, type DragonKind } from './look';
+import { dragonPose, newDragonMem, restPose, type DragonMem } from './pose';
+import { dragonBones, placeDragon, placeOf, restPoints } from './skeleton';
+import { dragonSkin } from './skinFile';
+
+/** The gold dragon is this much bigger than the red one (it has no server kind: the page and the design give it its size). */
+export const GOLD_SIZE = 1.15;
+const KEYS: Record<DragonKind, string> = { red: 'dragon', white: 'whiteDragon', gold: 'goldDragon' };
+/** The cell of the coarse skin that makes the lamp's outline (units). */
+const REST_CELL = 0.06;
+
+/** The exported size of the kind against the model's (the model is built at the red size: one unit is one tile of the red dragon). */
+const sizeOf = (k: DragonKind): number => (k === 'red' ? CONST.RED_DRAGON_SIZE : k === 'white' ? CONST.WHITE_DRAGON_SIZE : GOLD_SIZE * CONST.RED_DRAGON_SIZE);
+/** The server's hit cylinder of the kind (game px); gold's is the red one's, scaled. */
+const hitOf = (k: DragonKind): { r: number; h: number } => {
+  const red = HITBOX[KIND.RedDragon];
+  if (k === 'red') return red;
+  return k === 'white' ? HITBOX[KIND.WhiteDragon] : { r: red.r * GOLD_SIZE, h: red.h * GOLD_SIZE };
+};
+/** Game px per builder unit: 16 px at the red size, in step with the server's size. */
+export const unitOf = (k: DragonKind): number => (CONST.TILE * sizeOf(k)) / CONST.RED_DRAGON_SIZE;
+
+const v3 = (): V3 => [0, 0, 0];
+
+interface DragonFigMem { mem: DragonMem; set: BoneSet; bones: Float32Array; drawn: BuiltDrawn; built: boolean }
+
+function newMem(kind: DragonKind): () => DragonFigMem {
+  return () => {
+    const bones = new Float32Array(BONES * 16);
+    const drawn: BuiltDrawn = {
+      body: newBuiltBuf(0, 0), glow: null, levels: [0, 1, 1, 0], yaw: 0, lift: 0, bones, temper: kind === 'white' ? -1 : 1,
+      anchors: { hand: v3(), mouth: v3(), chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3() },
+      halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0 },
+    };
+    return { mem: newDragonMem(), set: dragonBones(kind), bones, drawn, built: false };
+  };
+}
+
+function drawOf(kind: DragonKind): BuiltFigure['draw'] {
+  const p = restPoints(LOOKS[kind]), eyeR: V3 = [-p.eye[0], p.eye[1], p.eye[2]], eyes: V3 = [0, p.eye[1], p.eye[2]], hand = placeOf(kind, 'toesFR');
+  return (s: BuiltIn, dt: number, memory: unknown): BuiltDrawn => {
+    const m = memory as DragonFigMem, d = m.drawn, a = d.anchors;
+    const held = has(s.effects, EFFECT.Petrified) || has(s.effects, EFFECT.Frozen);
+    const pose = dragonPose(s, dt, m.mem);
+    // a held pose is the one the matrices already show
+    if (!(held && m.built)) {
+      placeDragon(m.set, pose, m.bones);
+      m.built = true;
+      const b = m.bones;
+      onBone(b, B.toesFR, hand, a.hand); onBone(b, B.jaw, p.mouth, a.mouth!); onBone(b, B.trunk2, p.chest, a.chest!);
+      onBone(b, B.skull, p.eye, a.eyeL!); onBone(b, B.skull, eyeR, a.eyeR!); onBone(b, B.skull, eyes, a.eyes!);
+    }
+    d.yaw = m.mem.face;
+    d.lift = pose.lift;
+    return d;
+  };
+}
+
+const rested = new Map<DragonKind, BuiltBuf>();
+/** The coarse skin at rest, skinned on the CPU once: the lamp outline's shape (called by the atlas script, never at load). */
+function restOf(kind: DragonKind): () => BuiltBuf {
+  return () => {
+    let r = rested.get(kind);
+    if (!r) {
+      const skin = buildDragonSkin(LOOKS[kind], REST_CELL), bones = new Float32Array(BONES * 16);
+      placeDragon(dragonBones(kind), restPose(), bones);
+      rested.set(kind, (r = restBuf([skin.body, skin.wing, skin.hard], bones)));
+    }
+    return r;
+  };
+}
+
+/** The figure of a dragon kind: keys `dragon`, `whiteDragon`, `goldDragon`. White and gold share the red one's outline frame, drawn at their own size (`outlineScale`). */
+export function dragonFigure(kind: DragonKind): BuiltFigure {
+  const hit = hitOf(kind), unit = unitOf(kind);
+  return {
+    key: KEYS[kind], picture: null,
+    ...(kind === 'red' ? {} : { outline: 'dragon', outlineScale: unit / unitOf('red') }),
+    unit, top: hit.h, hem: hit.r,
+    newMem: newMem(kind), draw: drawOf(kind), rest: restOf(kind),
+    // starts loading this kind's skin (once) and says when it is there
+    ready: () => dragonSkin(kind) !== null,
+  };
+}
+export const DRAGON_FIGURES: Record<DragonKind, BuiltFigure> = { red: dragonFigure('red'), white: dragonFigure('white'), gold: dragonFigure('gold') };

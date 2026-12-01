@@ -1,0 +1,112 @@
+// The stage of the ?r3d=dragon page (#377): the built dragons on the game's own code, no server. The lich's boss hall (`createHallStage`:
+// the torches on the pillars, the knight on WASD, the frame loop and the pinned replay) and a dragon an entity of its kind whose state
+// is what a run would send (`dragonScript`, dragonScript.ts). It looks at the knight (its body turns to him), or with `&face=` stands
+// fixed. The gold dragon has no kind: its entity is a red one that `BUILT_AS` (built.ts) draws as the gold figure.
+// Query: `&kind=red|white|gold`, `&three=1` (all three side by side, the knight beside for size), `&act=` (dragonScript.ts), `&at=<s>`
+// (pins the act's clock, seconds into its loop), `&slow=<n>` (the page's clock n times slower), `&face=<deg>` (a fixed aim),
+// `&look=<deg>` (the head's angle off the body's), `&circles=1` (the hit circle and the breath's cone on the floor, the server's),
+// `&wallh=`, `&hallh=`, `&t=<s>` (pins the page's clock), `&zoom=`, `&light=work`. `&at=` without `&t=` pins the page at 3 s.
+// Readouts: `window.__r3d.built` and `window.__r3d.dragonMs`.
+import { CONST, HITBOX, KIND, SIDE } from '../generated/defs';
+import { BUILT_AS } from './built';
+import { DRAGON_FIGURES, GOLD_SIZE } from './dragon/figure';
+import type { DragonKind } from './dragon/look';
+import { actPeriod, DRAGON_ACTS, dragonScript, type DragonAct } from './dragonScript';
+import type { EntState } from '../game/world';
+import { fxEnt } from './fxStage';
+import type { FxTris } from './fx/tris';
+import type { Host, Stage } from './host';
+import { createHallStage, HALL_CENTRE, HALL_H, HALL_W, hallMap, queryNum, WALL } from './lichStage';
+import { hallhParam, wallhParam, withHall, withHeight } from './heights';
+import type { R3dParams } from './params';
+import type { Assets } from './view';
+
+const KINDS: readonly DragonKind[] = ['red', 'white', 'gold'];
+const TILE = CONST.TILE;
+/** The server's half angle of the breath's cone (`BREATH_HALF_ARC`, abilities.rs). */
+const BREATH_HALF = 0.38;
+/** The ids of the three dragons (the knight is 2, the torches 10 and up). */
+const ID: Record<DragonKind, number> = { red: 1, white: 3, gold: 5 };
+/** The dragons stand west of the knight; with `&three=1` they stand in a column this many tiles apart. */
+const SPOT = { dx: -4, gap: 6 } as const;
+
+export const dragonMap = (): ReturnType<typeof hallMap> => hallMap([]);
+
+export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; slow: number; circles: boolean }
+
+export function parseDragon(search: string): DragonOpts {
+  const q = new URLSearchParams(search);
+  const num = (k: string): number | null => queryNum(q, k);
+  const kind = q.get('kind') as DragonKind, act = q.get('act') as DragonAct, face = num('face'), look = num('look'), slow = num('slow');
+  return {
+    kind: KINDS.includes(kind) ? kind : 'red', three: q.get('three') === '1', act: DRAGON_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'),
+    face: face === null ? null : (face * Math.PI) / 180, look: look === null ? 0 : (look * Math.PI) / 180, slow: slow !== null && slow > 0 ? slow : 1, circles: q.get('circles') === '1',
+  };
+}
+
+/** The hit circle (game px) and the breath's range (game px) of a kind: the server's exported numbers (gold's are the red ones' times its size). */
+export function reachOf(kind: DragonKind): { r: number; breath: number } {
+  if (kind === 'red') return { r: HITBOX[KIND.RedDragon].r, breath: CONST.DRAGON_BREATH_RANGE };
+  if (kind === 'white') return { r: HITBOX[KIND.WhiteDragon].r, breath: CONST.WHITE_DRAGON_BREATH_RANGE };
+  return { r: HITBOX[KIND.RedDragon].r * GOLD_SIZE, breath: CONST.DRAGON_BREATH_RANGE * GOLD_SIZE };
+}
+
+const RING: readonly [number, number, number] = [1, 0.9, 0.2], CONE: readonly [number, number, number] = [1, 0.5, 0.15];
+/** A thin flat strip on the floor from (ax, az) to (bx, bz), tiles. */
+function strip(T: FxTris, ax: number, az: number, bx: number, bz: number, c: readonly [number, number, number]): void {
+  const w = 0.5 / TILE, l = Math.hypot(bx - ax, bz - az) || 1, nx = (-(bz - az) / l) * w, nz = ((bx - ax) / l) * w, y = 0.03;
+  T.tri(ax - nx, y, az - nz, ax + nx, y, az + nz, bx + nx, y, bz + nz, c[0], c[1], c[2], 1);
+  T.tri(ax - nx, y, az - nz, bx + nx, y, bz + nz, bx - nx, y, bz - nz, c[0], c[1], c[2], 1);
+}
+/** The hit circle as a ring and the breath's cone (two edges and the arc), both from the body's centre. */
+export function circlesOf(T: FxTris, kind: DragonKind, x: number, z: number, aim: number): void {
+  const { r, breath } = reachOf(kind), steps = 48;
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2, b = ((i + 1) / steps) * Math.PI * 2;
+    strip(T, x + Math.cos(a) * (r / TILE), z + Math.sin(a) * (r / TILE), x + Math.cos(b) * (r / TILE), z + Math.sin(b) * (r / TILE), RING);
+  }
+  const R = breath / TILE, n = 16;
+  strip(T, x, z, x + Math.cos(aim - BREATH_HALF) * R, z + Math.sin(aim - BREATH_HALF) * R, CONE);
+  strip(T, x, z, x + Math.cos(aim + BREATH_HALF) * R, z + Math.sin(aim + BREATH_HALF) * R, CONE);
+  for (let i = 0; i < n; i++) {
+    const a = aim - BREATH_HALF + (i / n) * 2 * BREATH_HALF, b = aim - BREATH_HALF + ((i + 1) / n) * 2 * BREATH_HALF;
+    strip(T, x + Math.cos(a) * R, z + Math.sin(a) * R, x + Math.cos(b) * R, z + Math.sin(b) * R, CONE);
+  }
+}
+
+export function createDragonStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setPageButtons' | 'syncPageButtons' | 'params' | 'setParams'>): Stage {
+  const opts = parseDragon(search), q = new URLSearchParams(search);
+  const at = { x: HALL_CENTRE.x + SPOT.dx, z: HALL_CENTRE.z };
+  const state = { act: opts.act, origin: 0, kind: opts.kind, three: opts.three, aim: opts.face ?? 0 };
+  BUILT_AS.set(ID.gold, DRAGON_FIGURES.gold);
+  const shown = (): readonly DragonKind[] => (state.three ? KINDS : [state.kind]);
+  const placeOf = (k: DragonKind): { x: number; z: number } => ({ x: at.x, z: at.z + (state.three ? (KINDS.indexOf(k) - 1) * SPOT.gap : 0) });
+  const pin = opts.pinned ?? (opts.at !== null ? 3 : null);
+  const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
+
+  const stage = createHallStage(assets, p, withHall(withHeight(dragonMap(), wallhParam(q)), hallhParam(q), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
+    name: 'dragon', ready: (kit) => shown().every((k) => DRAGON_FIGURES[k].ready(kit)), at, pin, slow: opts.slow,
+    buttons: (now) => [
+      ...DRAGON_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),
+      ...KINDS.map((k) => ({ name: k, pressed: () => !state.three && state.kind === k, press: () => { state.kind = k; state.three = false; } })),
+      { name: 'three', pressed: () => state.three, press: () => { state.three = !state.three; } },
+      { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },
+    ],
+    sim(_dt, _t, knight): void {
+      state.aim = opts.face ?? Math.atan2(knight.z - at.z, knight.x - at.x);
+    },
+    ents(t) {
+      const sent = dragonScript(state.act, actClock(t));
+      return {
+        drain: null,
+        ents: shown().map((k): EntState => {
+          const pl = placeOf(k);
+          return fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, pl.x, pl.z, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: opts.look, effects: sent.effects });
+        }),
+      };
+    },
+    floor: opts.circles ? (T): void => { for (const k of shown()) { const pl = placeOf(k); circlesOf(T, k, pl.x, pl.z, state.aim); } } : undefined,
+    label: (clock) => `dragon (#377): ${state.three ? 'three' : state.kind}; ${state.act}; act ${actClock(clock).toFixed(2)} of ${actPeriod(state.act).toFixed(2)} s; t ${clock.toFixed(2)} s; WASD moves the knight`,
+  }, host);
+  return { ...stage, dispose(): void { BUILT_AS.delete(ID.gold); stage.dispose(); } };
+}

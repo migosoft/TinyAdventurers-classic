@@ -5,6 +5,7 @@ import { KIND } from '../generated/defs';
 import { DEMON_FIGURE, ICE_DEMON_FIGURE } from './demon/figure';
 import type { FigureKit } from './models/kit';
 import { LICH_FIGURE } from './lich/figure';
+import { DRAGON_FIGURES } from './dragon/figure';
 
 export type V3 = [number, number, number];
 
@@ -80,6 +81,8 @@ export interface BuiltFigure {
   key: string; /** The painted picture the layer reads; null: the figure draws without one. */ picture: string | null; /** Game px per builder unit. */ unit: number; /** Game px. */ top: number; hem: number;
   /** The key whose outline frame it shares when its own would not fit the atlas (the ice demon's is the fire demon's); else its own. */
   outline?: string;
+  /** How much larger than the shared frame this figure's outline is drawn (default 1: the dragons of other sizes share the red one's). */
+  outlineScale?: number;
   newMem(): unknown;
   draw(s: BuiltIn, dt: number, mem: unknown): BuiltDrawn;
   /** The rest pose's body without loose parts, for the lamp outline. */
@@ -89,10 +92,15 @@ export interface BuiltFigure {
 }
 
 /** The built figures by entity kind: the lich (#358) and the demons (#379, #442). */
-export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = { [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: ICE_DEMON_FIGURE };
+export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = {
+  [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: ICE_DEMON_FIGURE,
+  [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white,
+};
 export const builtOf = (kind: number): BuiltFigure | null => BUILT_OF_KIND[kind] ?? null;
-/** The built figure of a key (`BuiltFigure.key`). */
-export const builtWithKey = (key: string): BuiltFigure | null => Object.values(BUILT_OF_KIND).find((f) => f?.key === key) ?? null;
+/** Dev pages: entity ids drawn as another built figure than their kind's (the dragon page's gold dragon, which has no kind). Empty in a run. */
+export const BUILT_AS = new Map<number, BuiltFigure>();
+/** The built figure of a key (`BuiltFigure.key`); the gold dragon has no kind and is found here only. */
+export const builtWithKey = (key: string): BuiltFigure | null => [...Object.values(BUILT_OF_KIND), DRAGON_FIGURES.gold].find((f) => f?.key === key) ?? null;
 
 /** How bright a halo with a face is (the demon spike's `eyeGlows`): `toward` is its face against the way to the camera, 1 straight at it. */
 export const haloFade = (toward: number): number => Math.max(0, toward + 0.25) ** 0.7;

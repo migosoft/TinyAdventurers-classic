@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ANIM, CONST, FLAG } from '../generated/defs';
+import { isR3dDemo, r3dPage } from '../r3dFlag';
+import { parseParams, type R3dParams } from './params';
+import { renderPlan } from './quality';
+import type { PageButton } from './panel';
+import type { Stage, StageCtx } from './host';
+import { createKit, directRunner } from './models/kit';
+import { BUILT_AS } from './built';
+import { buildDragonSkin } from './dragon/body';
+import { LOOKS } from './dragon/look';
+import { setDragonSkin } from './dragon/skinFile';
+import { createDragonStage, parseDragon, reachOf } from './dragonStage';
+import { actPeriod, DRAGON_ACTS, dragonScript } from './dragonScript';
+import type { FrameInput } from './view';
+
+vi.mock('./stageKit', async (orig) => ({
+  ...(await orig<typeof import('./stageKit')>()),
+  createStageKit: () => createKit(() => ({ w: 16, h: 16, data: new Uint8ClampedArray(16 * 16 * 4).fill(255) }), directRunner),
+}));
+vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null);
+
+const frames: Record<string, { x: number; y: number; w: number; h: number }> = {};
+for (const n of ['lich', 'big_demon', 'knight_m', 'necromancer', 'imp', 'chort', 'wizzard_m']) for (const a of ['idle', 'run']) for (let i = 0; i < 4; i++) frames[`${n}_${a}_anim_f${i}`] = { x: 0, y: 0, w: 16, h: 28 };
+for (let i = 0; i < 4; i++) frames[`necromancer_anim_f${i}`] = { x: 0, y: 0, w: 16, h: 28 };
+const assets = { image: {} as HTMLImageElement, frames };
+
+// the skin files are not fetched here: coarse skins stand in
+beforeAll(() => { for (const k of ['red', 'white', 'gold'] as const) setDragonSkin(k, buildDragonSkin(LOOKS[k], 0.3)); }, 60_000);
+afterAll(() => { for (const k of ['red', 'white', 'gold'] as const) setDragonSkin(k, null); });
+
+const made: Stage[] = [];
+afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; });
+
+function make(search: string) {
+  (window as unknown as { __r3d: object }).__r3d = {};
+  const params = parseParams(search);
+  const buttons: PageButton[] = [];
+  const host = { params, setParams: (): void => {}, setPageButtons: (l: PageButton[]) => { buttons.splice(0, buttons.length, ...l); }, syncPageButtons(): void {} };
+  const stage = createDragonStage(assets, params, search, host as never);
+  made.push(stage);
+  let now = 0;
+  const out: FrameInput[] = [];
+  const view = { draw: (i: FrameInput) => (out.push(i), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
+  const step = (n: number, dt = 1 / 30): FrameInput[] => {
+    const mine: FrameInput[] = [];
+    for (let k = 0; k < n; k++) {
+      now += dt;
+      const before = out.length;
+      stage.frame({ now, dt, params: params as R3dParams, held: new Set<string>(), canvas: { w: 1280, h: 720 }, zoom: 2, plan: { ...renderPlan('balanced', 2, 1280, 720), halfW: 40, halfH: 40 }, canvasEl: null, view, timer: { lap() {}, renderStart() {} } } as unknown as StageCtx);
+      mine.push(...out.slice(before));
+    }
+    return mine;
+  };
+  const wait = async (until: () => boolean): Promise<void> => { for (let i = 0; i < 400 && !until(); i++) { await new Promise((r) => setTimeout(r, 5)); step(1); } };
+  return { stage, buttons, step, wait };
+}
+const built = (f: FrameInput): number => f.models?.built?.length ?? 0;
+
+describe('the ?r3d=dragon stage', () => {
+  it('is a dev page of its own', () => {
+    expect(r3dPage('?r3d=dragon')).toBe('dragon');
+    expect(isR3dDemo('?r3d=dragon')).toBe(true);
+  });
+
+  it('parses kind, three, act, at, slow, face, look, circles', () => {
+    expect(parseDragon('?r3d=dragon')).toMatchObject({ kind: 'red', three: false, act: 'stand', at: null, pinned: null, face: null, look: 0, slow: 1, circles: false });
+    const o = parseDragon('?kind=gold&three=1&act=breath&at=1.5&t=2&slow=4&face=90&look=30&circles=1');
+    expect(o).toMatchObject({ kind: 'gold', three: true, act: 'breath', at: 1.5, pinned: 2, slow: 4, circles: true });
+    expect(o.face).toBeCloseTo(Math.PI / 2, 9);
+    expect(o.look).toBeCloseTo(Math.PI / 6, 9);
+    expect(parseDragon('?kind=blue&act=nope&slow=0')).toMatchObject({ kind: 'red', act: 'stand', slow: 1 });
+    expect(reachOf('white').breath).toBe(CONST.WHITE_DRAGON_BREATH_RANGE);
+  });
+
+  it('three=1 shows red, white and gold and a knight', async () => {
+    const r = make('?r3d=dragon&three=1');
+    let last: FrameInput | undefined;
+    await r.wait(() => { last = r.step(1)[0]; return built(last) === 3; });
+    expect(last!.models!.built!.map((b) => b.key).sort()).toEqual(['dragon', 'goldDragon', 'whiteDragon']);
+    expect(last!.models!.built!.map((b) => b.temper).sort()).toEqual([-1, 1, 1]);
+    // the knight is a card beside them
+    expect(last!.dynamic.cards.count).toBeGreaterThan(0);
+    expect(BUILT_AS.size).toBe(1);
+    r.stage.dispose(); made.pop();
+    expect(BUILT_AS.size).toBe(0);
+  });
+
+  it('one dragon of the chosen kind; the buttons switch the act and the kind', async () => {
+    const r = make('?r3d=dragon&kind=white');
+    let last: FrameInput | undefined;
+    await r.wait(() => { last = r.step(1)[0]; return built(last) === 1; });
+    expect(last!.models!.built![0].key).toBe('whiteDragon');
+    expect(r.buttons.map((b) => b.name)).toEqual([...DRAGON_ACTS, 'red', 'white', 'gold', 'three', 'Work light']);
+    r.buttons.find((b) => b.name === 'gold')!.press();
+    await r.wait(() => r.step(1)[0].models!.built?.[0]?.key === 'goldDragon');
+    expect(r.step(1)[0].models!.built![0].key).toBe('goldDragon');
+  });
+
+  it('faces the knight unless &face= fixes the aim; &circles=1 adds triangles to the floor', async () => {
+    const yawAndTris = async (search: string): Promise<[number, number]> => {
+      const r = make(search);
+      let last: FrameInput | undefined;
+      await r.wait(() => { last = r.step(1)[0]; return built(last) === 1; });
+      return [last!.models!.built![0].yaw, last!.fx!.tris.n ?? 0];
+    };
+    expect((await yawAndTris('?r3d=dragon'))[0]).toBeCloseTo(Math.atan2(2.4, 5.6), 6);
+    expect((await yawAndTris('?r3d=dragon&face=180'))[0]).toBeCloseTo(Math.PI, 6);
+    expect((await yawAndTris('?r3d=dragon&circles=1'))[1]).toBeGreaterThan((await yawAndTris('?r3d=dragon'))[1]);
+  });
+
+  it('the script gives every act the anim and flags the server sends for it, with the kit\'s times', () => {
+    expect(new Set(DRAGON_ACTS).size).toBe(DRAGON_ACTS.length);
+    expect(dragonScript('stand', 1.5)).toMatchObject({ anim: ANIM.Idle, animT: 1.5, flags: 0 });
+    expect(dragonScript('stand', actPeriod('stand') + 1.5).animT).toBeCloseTo(1.5, 9);
+    expect(dragonScript('walk', 1).anim).toBe(ANIM.Move);
+    expect(dragonScript('claw', 0.1)).toMatchObject({ anim: ANIM.Melee, animT: 0.1 });
+    expect(dragonScript('bite', 0.1).anim).toBe(ANIM.Bite);
+    expect(dragonScript('tail', 0.1).anim).toBe(ANIM.Tail);
+    expect(dragonScript('ball', 0.1).anim).toBe(ANIM.Windup);
+    // the breath runs through its wind-up and its channel, then stands
+    const b = CONST.DRAGON_BREATH_WINDUP + CONST.DRAGON_BREATH_TIME;
+    expect(dragonScript('breath', b - 0.01).anim).toBe(ANIM.Breath);
+    expect(dragonScript('breath', b + 0.01).anim).toBe(ANIM.Idle);
+    expect(dragonScript('hoverbreath', 1).flags).toBe(FLAG.AIRBORNE);
+    expect(dragonScript('hover', 1).flags).toBe(FLAG.AIRBORNE);
+    // take-off for the kit's time, then airborne; the landing for its time, then on the ground
+    expect(dragonScript('takeoff', 0.4 + CONST.DRAGON_TAKEOFF / 2).anim).toBe(ANIM.TakeOff);
+    expect(dragonScript('takeoff', 0.4 + CONST.DRAGON_TAKEOFF + 0.1)).toMatchObject({ anim: ANIM.Idle, flags: FLAG.AIRBORNE });
+    expect(dragonScript('land', 1.2 + CONST.DRAGON_LAND / 2)).toMatchObject({ anim: ANIM.Land, flags: FLAG.AIRBORNE });
+    expect(dragonScript('land', 1.2 + CONST.DRAGON_LAND + 0.1).flags).toBe(0);
+    expect(dragonScript('hurt', 0.05).flags).toBe(FLAG.HURT);
+    expect(dragonScript('hurt', 0.5).flags).toBe(0);
+    expect(dragonScript('dead', 1).flags).toBe(FLAG.DEAD);
+  });
+});

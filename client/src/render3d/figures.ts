@@ -30,7 +30,7 @@ import { drownOf } from '../wire';
 import { opensWalls } from './openers';
 import type { DrawnFig, MimicCue, StuckShot } from './fx/types';
 import type { MV3 } from './fx/shapes';
-import { builtOf, builtPoint, haloFade, type BuiltFigure, type BuiltInst } from './built';
+import { BUILT_AS, builtOf, builtPoint, haloFade, type BuiltFigure, type BuiltInst } from './built';
 import type { FigureInst } from './models/instances';
 import type { FigureKit } from './models/kit';
 import { BONES, weaponBoneOf } from './models/bones';
@@ -237,6 +237,15 @@ const isFigureKind = (k: number): boolean => !(k === KIND.Torch || k === KIND.Cr
 const FROZEN_TINT = 0xa8d8ff;
 
 const UNTINTED = new WeakMap<FigureDef, FigureDef>();
+
+const UNSCALED = new WeakMap<FigureDef, FigureDef>();
+/** The definition of a built figure: untinted, and without the card's `scale` (a built figure's size is its own `unit`). The same copy each time. */
+function builtDef(d: FigureDef): FigureDef {
+  if (d.tint === undefined && d.scale === undefined) return d;
+  let u = UNSCALED.get(d);
+  if (!u) { u = { ...untinted(d) }; delete u.scale; UNSCALED.set(d, u); }
+  return u;
+}
 
 /** The definition without its `tint` (a model never wears it; the tint belongs to the card's sprite). The same copy each time; a definition with no tint is returned as it is. */
 export function untinted(d: FigureDef): FigureDef {
@@ -730,7 +739,7 @@ export class Figures3d {
    */
   private figure(e: EntState, f: RunFrame, cam: Cam, out: FigureOut): boolean {
     // A built figure (#358): drawn once it is ready (its picture painted, the demon's skin loaded); until then (and without models) it falls through to its card.
-    const built = this.models && FIGURES[e.kind] && this.models.is(e) ? builtOf(e.kind) : null;
+    const built = this.models && FIGURES[e.kind] && this.models.is(e) ? (BUILT_AS.get(e.id) ?? builtOf(e.kind)) : null;
     if (built && built.ready(this.models!.kit)) return this.drawBuilt(e, f, cam, out, built);
     const key = this.models && FIGURES[e.kind] && this.models.is(e) ? modelKeyOf(e.kind) : null;
     const m = key ? this.models!.kit.get(key) : null;
@@ -1050,7 +1059,7 @@ export class Figures3d {
   private drawBuilt(e: EntState, f: RunFrame, cam: Cam, out: FigureOut, b: BuiltFigure): boolean {
     const { s, fig, dashing, mode, start } = this.figOf(e, f, FIGURES[e.kind]);
     const d = fig.def;
-    const pose = figurePose(untinted(d), { ...s, screenAim: screenAim(cam.yaw, s.aim) }, f.dt, fig.mem, this.bounds);
+    const pose = figurePose(builtDef(d), { ...s, screenAim: screenAim(cam.yaw, s.aim) }, f.dt, fig.mem, this.bounds);
     const top = b.top;
     const foot = this.figFoot(e, s, f, { mode, start }, top / TILE);
     fig.body = null;
@@ -1091,7 +1100,7 @@ export class Figures3d {
 
     // The shadow caster: the figure's side outline at the foot (the rest pose's, baked into the atlas); a faller casts none.
     if (pose.alpha >= 1 && this.shadowed(e.id) && !falling) {
-      const card: Card = { frame: outlineFrame(b.outline ?? b.key), x, z, lift: this.lifted(y), flip: pose.left, originX: 0.5, footY: 1, scale: sc, tint: [1, 1, 1], mode: 0, alpha: 1 };   // the outline is baked in game px (the builder's unit is in it): only the pose's scale
+      const card: Card = { frame: outlineFrame(b.outline ?? b.key), x, z, lift: this.lifted(y), flip: pose.left, originX: 0.5, footY: 1, scale: sc * (b.outlineScale ?? 1), tint: [1, 1, 1], mode: 0, alpha: 1 };   // the outline is baked in game px (the builder's unit is in it): only the pose's scale
       const c = casterOf(card, e.id, this.frames, cam);
       if (c) out.casters.push(c);
     }

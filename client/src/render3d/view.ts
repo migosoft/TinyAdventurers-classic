@@ -76,6 +76,8 @@ import { builtWithKey, type BuiltInst } from './built';
 import { LichLayer, type BuiltLayer } from './lich/layer';
 import { lichMaterials } from './lich/nodes';
 import { DemonLayer } from './demon/layer';
+import { DragonLayer } from './dragon/layer';
+import { dragonMaterials } from './dragon/nodes';
 import { demonMaterials } from './demon/nodes';
 import type { RenderPlan } from './quality';
 import type { FrameTimer } from '../game/frameTimer';
@@ -840,6 +842,10 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const builtFactories: Record<string, (paint: Texture | null) => BuiltLayer> = {
     lich: (paint) => new LichLayer(scene, () => lichMaterials({ lighting, sight, shared: figures.shared, paint: paint! }), AIR_SKIP_LAYER),
     demon: () => new DemonLayer(scene, (kind) => demonMaterials({ lighting, sight, shared: figures.shared, kind }), AIR_SKIP_LAYER),
+    // the dragons (#377): each kind has its own skin, so its own layer
+    dragon: () => new DragonLayer(scene, 'red', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'red' })),
+    whiteDragon: () => new DragonLayer(scene, 'white', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'white' })),
+    goldDragon: () => new DragonLayer(scene, 'gold', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'gold' })),
   };
   const layerOf = (key: string): string => (key === 'iceDemon' ? 'demon' : key);
   const builtLayers = new Map<string, { layer: BuiltLayer; paint: Texture | null }>();

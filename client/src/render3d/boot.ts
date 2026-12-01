@@ -9,6 +9,7 @@ import type { LoadingScreen } from '../ui/loading';
 import { createCoveStage } from './coveStage';
 import { createDemoStage } from './demoStage';
 import { createDemonStage } from './demonStage';
+import { createDragonStage } from './dragonStage';
 import { createFxStage } from './fxStage';
 import { createGalleryStage } from './galleryStage';
 import { createLichStage } from './lichStage';
@@ -102,6 +103,12 @@ export async function bootLich(el: HTMLElement, search: string): Promise<void> {
 export async function bootDemon(el: HTMLElement, search: string): Promise<void> {
   const p = parseParams(search);
   await startHost(el, search, 'demo', (assets, host) => createDemonStage(assets, p, search, host));
+}
+
+/** `?r3d=dragon` (#377): the built dragons (red, white, gold) in a boss hall with a knight for size, no server needed. */
+export async function bootDragon(el: HTMLElement, search: string): Promise<void> {
+  const p = parseParams(search);
+  await startHost(el, search, 'demo', (assets, host) => createDragonStage(assets, p, search, host));
 }
 
 /** `?r3d=stone` (#380): the stonework's level (caves, a border passage, a laid hall and rooms), no server needed. Zoom 2 unless the URL picks one. */
