@@ -838,11 +838,11 @@ fn pond_demo_levels() -> Vec<(crate::dungeon::Layout, crate::dungeon::woodland::
     use crate::dungeon::woodland::Woodland;
     // Levels 0 to 3 are pond-only (no river: the client's pond tests assume it), 4 and 5 have the river (#361).
     let wanted: [fn(&Woodland) -> bool; 6] = [
-        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && p.bridges.is_empty()),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && p.bridges.iter().all(|b| b.kind == crate::dungeon::woodland::BridgeKind::Jetty)),
         // exclusive cases (#431: with more footbridges the first match was one seed for all three)
-        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().all(|s| s.inflow) && p.streams.iter().any(|s| s.inflow) && p.bridges.iter().any(|b| b.road) && p.bridges.iter().all(|b| b.road)),
-        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.inflow) && p.streams.iter().any(|s| !s.inflow) && p.bridges.iter().all(|b| b.road)),
-        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && p.bridges.iter().any(|b| !b.road)),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().all(|s| s.inflow) && p.streams.iter().any(|s| s.inflow) && p.bridges.iter().any(|b| b.road) && p.bridges.iter().all(|b| b.road || b.kind == crate::dungeon::woodland::BridgeKind::Jetty)),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.inflow) && p.streams.iter().any(|s| !s.inflow) && p.bridges.iter().all(|b| b.road || b.kind == crate::dungeon::woodland::BridgeKind::Jetty)),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && p.bridges.iter().any(|b| !b.road && b.kind == crate::dungeon::woodland::BridgeKind::Wood)),
         |w| w.river.is_some(),
         |w| w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.to_river)),
     ];

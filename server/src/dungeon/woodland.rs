@@ -93,6 +93,9 @@ const STREAM_STRAIGHT: i32 = 3;
 /// The chance of a bridge over a narrow arm of the pond.
 // balancing
 const POND_BRIDGE_PCT: u32 = 70;
+/// A pond without a footbridge gets a jetty of 3 to 7 tiles (#474).
+const JETTY_MIN: usize = 3;
+const JETTY_MAX: usize = 7;
 /// The river (#361) rolls from its own stream and is placed before the pond, so a pond keeps clear of it.
 const RIVER_SALT: u64 = 0x5249_5645_5233_3631;
 /// The chance of a river, its width (tiles), the columns its centre keeps from the playable
@@ -179,6 +182,8 @@ crate::defs::enum_list::listed_enum! {
     pub enum BridgeKind: u8 {
         Wood = 0,
         Stone = 1,
+        /// A pond's dead-end deck out from the shore (#474).
+        Jetty = 2,
     }
 }
 
@@ -613,6 +618,7 @@ fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, e
             outflow = plan_stream(&mut rng, &ctx, false, false, apart, bank);
         }
         let used: HashSet<(i32, i32)> = [&inflow, &outflow].into_iter().flatten().flat_map(|s| s.tiles.iter().chain(&s.wide).copied()).collect();
+        let jetty_pick: u32 = rng.random(); // always drawn: what follows does not depend on whether a jetty is placed
         let mut bridge: Option<(Bridge, Vec<(i32, i32)>)> = None;
         if rng.random_range(0..100) < POND_BRIDGE_PCT {
             // a straight line of 2 to 8 pond tiles (shallow or deep) with Floor at both ends
@@ -661,18 +667,60 @@ fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, e
             if !all_reached(&m, road0) {
                 continue;
             }
+            // a pond without a footbridge gets a jetty (floor attached to the shore: reach cannot change)
+            let jetty = if pond_bridge.is_none() { jetty_line(&pond_map, &water, &used, &tiles, jetty_pick) } else { None };
+            for &(x, y) in jetty.iter().flat_map(|b| b.1.iter()) {
+                m.set(x, y, Tile::Floor);
+            }
             let mut wet: Vec<(i32, i32)> = tiles.clone();
             wet.extend(streams.iter().flat_map(|s| s.tiles.iter().chain(&s.wide).copied()));
             let (x0, x1) = (wet.iter().map(|t| t.0).min().unwrap(), wet.iter().map(|t| t.0).max().unwrap());
             let (y0, y1) = (wet.iter().map(|t| t.1).min().unwrap(), wet.iter().map(|t| t.1).max().unwrap());
             let mut bridges: Vec<Bridge> = streams.iter().filter_map(|s| s.road_bridge.clone()).collect();
             bridges.extend(pond_bridge.map(|b| b.0.clone()));
+            bridges.extend(jetty.map(|b| b.0));
             let streams = streams.iter().map(|s| Stream { points: s.points.clone(), inflow: s.inflow, to_river: s.to_river }).collect();
             return Some((m, Pond { streams, bridges, seed: pond_seed, blobs: blobs.clone(), bounds: Rect { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } }));
         }
         // every variant failed the check: a failed try, the next one places another pond
     }
     None
+}
+
+/// A jetty (#474): a straight line of `JETTY_MIN..=JETTY_MAX` pond-body tiles out from a Floor shore tile, with water
+/// on both long sides from its second tile on. It ends on deep water where it can (the shortest such line), else as
+/// far out as it goes; lines that reach deep water win. `pick` chooses among the candidates.
+fn jetty_line(map: &Map, water: &HashSet<(i32, i32)>, used: &HashSet<(i32, i32)>, tiles: &[(i32, i32)], pick: u32) -> Option<(Bridge, Vec<(i32, i32)>)> {
+    let wet = |x: i32, y: i32| is_water_tile(map.get(x, y));
+    let mut lines: Vec<(Vec<(i32, i32)>, bool)> = vec![];
+    for &(x, y) in tiles {
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let shore = (x - dx, y - dy);
+            if map.get(shore.0, shore.1) != Tile::Floor as u8 || !playable_x(shore.0) || used.contains(&shore) {
+                continue;
+            }
+            let line: Vec<(i32, i32)> = (0..JETTY_MAX as i32)
+                .map(|i| (i, (x + dx * i, y + dy * i)))
+                .take_while(|&(i, (px, py))| water.contains(&(px, py)) && !used.contains(&(px, py)) && wet(px, py) && (i == 0 || (wet(px + dy, py + dx) && wet(px - dy, py - dx))))
+                .map(|t| t.1)
+                .collect();
+            if line.len() >= JETTY_MIN {
+                let deep = (JETTY_MIN..=line.len()).find(|&k| map.get(line[k - 1].0, line[k - 1].1) == Tile::DeepWater as u8);
+                lines.push((line[..deep.unwrap_or(line.len())].to_vec(), deep.is_some()));
+            }
+        }
+    }
+    if lines.iter().any(|l| l.1) {
+        lines.retain(|l| l.1);
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    let tiles = lines.swap_remove(pick as usize % lines.len()).0;
+    let (x0, x1) = (tiles.iter().map(|t| t.0).min()?, tiles.iter().map(|t| t.0).max()?);
+    let (y0, y1) = (tiles.iter().map(|t| t.1).min()?, tiles.iter().map(|t| t.1).max()?);
+    let rect = Rect { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    Some((Bridge { rect, along_x: rect.w > 1, road: false, kind: BridgeKind::Jetty, gaps: vec![] }, tiles))
 }
 
 /// 1 to 3 willows on the pond's dry shore: water within `WILLOW_SHORE`, open ground (no road, water or trunk) on
@@ -1705,7 +1753,7 @@ mod tests {
         each(|_, l, w| {
             let Some(p) = &w.pond else { return };
             n += 1;
-            bridged += p.bridges.iter().any(|b| !b.road) as u64;
+            bridged += p.bridges.iter().any(|b| b.kind == BridgeKind::Wood && !b.road) as u64;
             streams[p.streams.len()] += 1;
             spans.push(p.blobs.iter().map(|b| b.cx + b.rx).fold(f64::MIN, f64::max) - p.blobs.iter().map(|b| b.cx - b.rx).fold(f64::MAX, f64::min));
             let body = pond_body(l, w);
@@ -1725,6 +1773,107 @@ mod tests {
         assert!(s[1] >= 20.0 && s[0] >= 12.0 && s[2] <= 34.0, "span p10/median/p90 {s:?}");
         assert!((n * 60 / 100..=n * 80 / 100).contains(&bridged), "{bridged} bridged of {n}");
         assert!(share <= 0.35, "median deep share {share}");
+    }
+
+    fn jetties(w: &Woodland) -> Vec<&Bridge> {
+        w.pond.iter().flat_map(|p| p.bridges.iter()).filter(|b| b.kind == BridgeKind::Jetty).collect()
+    }
+    /// A jetty's tiles from the shore out, the pond's body before they became Floor, and the shore tile.
+    fn jetty_tiles(b: &Bridge) -> Vec<(i32, i32)> {
+        tiles_of(b.rect).collect()
+    }
+
+    /// #474: a pond has a footbridge or a jetty, never both. Measured over 300 seeds: see the eprintln.
+    #[test]
+    fn every_pond_has_a_footbridge_or_a_jetty_never_both() {
+        let (mut ponds, mut foot, mut jetty, mut neither) = (0, 0, 0, 0);
+        each(|seed, _, w| {
+            let Some(p) = &w.pond else { return };
+            let f = p.bridges.iter().filter(|b| b.kind == BridgeKind::Wood && !b.road).count();
+            let j = jetties(w).len();
+            assert!(f + j <= 1, "seed {seed}: {f} footbridges and {j} jetties");
+            ponds += 1;
+            foot += f;
+            jetty += j;
+            neither += (f + j == 0) as u64;
+        });
+        eprintln!("ponds {ponds}: footbridge {foot}, jetty {jetty}, neither {neither}");
+        assert!(neither * 100 < ponds * 5, "{neither} of {ponds} ponds have neither");
+    }
+
+    #[test]
+    fn a_jetty_is_a_straight_line_out_from_the_shore() {
+        let (mut lens, mut deep) = (vec![], 0);
+        each(|seed, l, w| {
+            let Some(p) = &w.pond else { return };
+            let before: std::collections::HashMap<(i32, i32), Tile> = blob_tiles(&p.blobs, p.seed).into_iter().map(|(x, y, t)| ((x, y), t)).collect();
+            let brook: HashSet<(i32, i32)> = p.streams.iter().flat_map(|s| path_tiles(&s.points)).collect();
+            for b in jetties(w) {
+                let tiles = jetty_tiles(b);
+                assert!(!b.road && b.gaps.is_empty() && (3..=7).contains(&tiles.len()), "seed {seed}: {} tiles", tiles.len());
+                assert!((b.rect.w == 1) != (b.rect.h == 1) || tiles.len() == 1, "seed {seed}: not a line");
+                assert_eq!(b.along_x, b.rect.w > 1, "seed {seed}");
+                let (dx, dy) = if b.along_x { (1, 0) } else { (0, 1) };
+                // the tile at the shore (rect order: first or last) needs no water at its sides
+                let root = if before.contains_key(&(tiles[0].0 - dx, tiles[0].1 - dy)) { tiles.len() - 1 } else { 0 };
+                for (i, &(x, y)) in tiles.iter().enumerate() {
+                    assert!(before.contains_key(&(x, y)) && !brook.contains(&(x, y)), "seed {seed}: {x},{y} was not the pond body");
+                    assert_eq!(l.map.get(x, y), Tile::Floor as u8, "seed {seed}");
+                    if i != root {
+                        let wet = |x: i32, y: i32| is_water(l, x, y);
+                        assert!(wet(x + dy, y + dx) && wet(x - dy, y - dx), "seed {seed}: {x},{y} has dry sides");
+                    }
+                }
+                // the shore: Floor on the line's axis at one end, water beyond the other end or the pond's edge
+                let (first, last) = (tiles[0], tiles[tiles.len() - 1]);
+                let ends = [(first.0 - dx, first.1 - dy), (last.0 + dx, last.1 + dy)];
+                assert!(ends.iter().any(|s| l.map.get(s.0, s.1) == Tile::Floor as u8 && !before.contains_key(s)), "seed {seed}: no shore at the jetty's root");
+                lens.push(tiles.len());
+                deep += [first, last].iter().any(|t| before.get(t) == Some(&Tile::DeepWater)) as usize;
+            }
+        });
+        lens.sort();
+        eprintln!("jetties {}: length min/median/max {}/{}/{}, ending over deep water {deep}", lens.len(), lens[0], lens[lens.len() / 2], lens[lens.len() - 1]);
+        assert!(lens.len() > 20);
+    }
+
+    #[test]
+    fn a_jetty_ends_over_deep_water_where_it_can() {
+        let mut deep = 0;
+        let mut n = 0;
+        each(|seed, _, w| {
+            let Some(p) = &w.pond else { return };
+            let before: std::collections::HashMap<(i32, i32), Tile> = blob_tiles(&p.blobs, p.seed).into_iter().map(|(x, y, t)| ((x, y), t)).collect();
+            for b in jetties(w) {
+                let tiles = jetty_tiles(b);
+                // the shore end is the end whose outer neighbour is not pond body
+                let (dx, dy) = if b.along_x { (1, 0) } else { (0, 1) };
+                let (a, z) = (tiles[0], tiles[tiles.len() - 1]);
+                let a_shore = !before.contains_key(&(a.0 - dx, a.1 - dy));
+                let tip = if a_shore { z } else { a };
+                n += 1;
+                if before.get(&tip) == Some(&Tile::DeepWater) {
+                    deep += 1;
+                    // the shortest line that gets there: no shorter prefix ends on deep water (length >= 3)
+                    let inner: Vec<(i32, i32)> = if a_shore { tiles[2..tiles.len() - 1].to_vec() } else { tiles[1..tiles.len() - 2].to_vec() };
+                    assert!(inner.iter().all(|t| before.get(t) != Some(&Tile::DeepWater)), "seed {seed}: not the shortest line to deep water");
+                }
+            }
+        });
+        eprintln!("jetties {n}, ending over deep water {deep}");
+        assert!(deep * 2 > n, "{deep} of {n} jetties end over deep water");
+    }
+
+    #[test]
+    fn the_river_has_no_jetty() {
+        each(|seed, _, w| {
+            if let Some(r) = &w.river {
+                assert_ne!(r.bridge.kind, BridgeKind::Jetty, "seed {seed}");
+            }
+            if w.pond.is_none() {
+                assert!(jetties(w).is_empty(), "seed {seed}");
+            }
+        });
     }
 
     #[test]
@@ -1869,7 +2018,7 @@ mod tests {
     fn a_pond_bridge_is_a_plank_across_water() {
         let mut n = 0;
         each(|seed, l, w| {
-            for b in w.pond.iter().flat_map(|p| p.bridges.iter()).filter(|b| !b.road) {
+            for b in w.pond.iter().flat_map(|p| p.bridges.iter()).filter(|b| !b.road && b.kind == BridgeKind::Wood) {
                 n += 1;
                 let r = b.rect;
                 let (len, wid) = if b.along_x { (r.w, r.h) } else { (r.h, r.w) };

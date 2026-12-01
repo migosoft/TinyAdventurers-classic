@@ -733,7 +733,7 @@ mod tests {
         // a brook that ends in the river says so; the pond's wooden bridges are wood
         let p = WoodlandInfo::from(&brook).pond.unwrap();
         assert_eq!(p.streams.iter().map(|s| s.river).collect::<Vec<_>>(), brook.pond.as_ref().unwrap().streams.iter().map(|s| s.to_river).collect::<Vec<_>>());
-        assert!(p.bridges.iter().all(|b| b.kind == BridgeKind::Wood as u8 && b.gaps.is_empty()));
+        assert!(p.bridges.iter().all(|b| b.kind != BridgeKind::Stone as u8 && b.gaps.is_empty()));
     }
 
     #[test]
