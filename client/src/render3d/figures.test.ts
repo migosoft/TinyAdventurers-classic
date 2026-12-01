@@ -1360,7 +1360,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect(out.casters.length).toBe(1);
       // its shots leave the mouth; its lights reach with its size, in its fire's colour
       expect([...lf.muzzle!]).toEqual([...lf.mouth!]);
-      expect(lf.magic!.r).toBeCloseTo(3, 9);
+      expect(lf.magic!.r).toBeCloseTo(7.5, 9);
       expect(lf.magic!.rgb).toBe(PALETTE.red.fire);
       // its breath is as large as it is; it bears none of the demons' air effects
       expect(lf.breath).toBe(CONST.RED_DRAGON_SIZE);

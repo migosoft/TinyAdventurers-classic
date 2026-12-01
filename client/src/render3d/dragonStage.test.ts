@@ -243,10 +243,13 @@ describe('the ?r3d=dragon stage', () => {
     const wall = (search: string): number => { const m = make(search).stage.world.map; return m.wallTop[0] / 16; };
     expect(wall('?r3d=dragon&wallh=5')).toBe(5);
     expect(wall('?r3d=dragon&wallh=1.5')).toBe(1.5);
+    const top = (search: string): number => make(search).stage.world.map.maxTop;
+    expect(top('?r3d=dragon&hallh=12')).toBe(192);
+    expect(top('?r3d=dragon&hallh=12')).toBeGreaterThan(top('?r3d=dragon'));
     const r = make('?r3d=dragon');
     await r.wait(() => built(r.step(1)[0]) === 1);
     r.step(40);
-    expect(typeof (window as unknown as { __r3d: { dragonMs: unknown } }).__r3d.dragonMs).toBe('number');
+    expect(Number.isFinite((window as unknown as { __r3d: { dragonMs: unknown } }).__r3d.dragonMs)).toBe(true);
   });
 
   it('&three=1 stands the three apart so that none covers another (a diagonal, at least 3 tiles in each of x and z)', () => {

@@ -72,4 +72,17 @@ describe('run and render3d imports', () => {
       expect(from.filter((s) => /\/(demon|dragon)(\/|$)/.test(s) || /^\.\.\/(demon|dragon)\b/.test(s)), f).toEqual([]);
     }
   });
+  it('render3d/dragon/, dragonStage.ts and dragonScript.ts import nothing from the demon (its folder, stage or script), type imports included', () => {
+    const files = [...walkTs('render3d/dragon'), 'render3d/dragonStage.ts', 'render3d/dragonScript.ts'];
+    expect(files).toContain('render3d/dragon/figure.ts');
+    // `from '../demon/x'`, `'./demon/x'`, `'./demonStage'`, `'./demonScript'`: the same raw-text regex, so `import type` and re-exports count
+    const demon = /\/demon(\/|Stage|Script|$)/;
+    expect(demon.test('../demon/pose')).toBe(true);
+    expect(demon.test('./demonStage')).toBe(true);
+    expect(demon.test('../skin/layer')).toBe(false);
+    for (const f of files) {
+      const from = [...read(f).matchAll(/\bfrom\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+      expect(from.filter((s) => demon.test(s)), f).toEqual([]);
+    }
+  });
 });

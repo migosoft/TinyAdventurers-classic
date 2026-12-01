@@ -16,7 +16,7 @@ import { dragonBones, placeDragon, placeOf, restPoints } from './skeleton';
 import { dragonSkin } from './skinFile';
 
 /** The gold dragon is this much bigger than the red one (it has no server kind: the page and the design give it its size). */
-export const GOLD_SIZE = 1.15;
+export const GOLD_SIZE = LOOKS.gold.size;
 const KEYS: Record<DragonKind, string> = { red: 'dragon', white: 'whiteDragon', gold: 'goldDragon' };
 /** The cell of the coarse skin that makes the lamp's outline (units). */
 const REST_CELL = 0.06;
@@ -32,10 +32,10 @@ const hitOf = (k: DragonKind): { r: number; h: number } => {
 /** Game px per builder unit: 16 px at the red size, in step with the server's size. */
 export const unitOf = (k: DragonKind): number => (CONST.TILE * sizeOf(k)) / CONST.RED_DRAGON_SIZE;
 
-/** Where `BuiltDrawn.paint` holds what the paint reads (three uniforms of four floats: paintSkin.ts `PoseUniforms`). */
+/** Where `BuiltDrawn.paint` holds what the paint reads (three uniforms of four floats: paintSkin.ts `PoseUniforms`). Slot `life.y` (the breath, written every frame) is read by no shader: a spare. */
 export const PAINT_OF = { clock: 0, breathe: 1, billow: 2, alive: 3, belly: 4, throat: 5, mouth: 6, eyes: 7, gazeX: 8, gazeY: 9, foldL: 10, foldR: 11 } as const;
 
-/** The reach in tiles of the chest's and the mouth's light for a figure of one unit a tile (the general default of `builtLights`). */
+/** The reach in tiles of the chest's and the mouth's light per unit of the kind's size (`sizeOf`: 7.5 red, 6 white, 8.625 gold). */
 const LIGHT_REACH = 3;
 
 const v3 = (): V3 => [0, 0, 0];
@@ -52,8 +52,8 @@ function newMem(kind: DragonKind): () => DragonFigMem {
       breath: sizeOf(kind),
       // (its ball leaves the mouth)
       anchors: { hand: v3(), mouth, muzzle: mouth, chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3() },
-      // its lights have the colour of its fire and reach as far as its size asks (a figure of one unit a tile: 3 tiles)
-      halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0, r: (LIGHT_REACH * unitOf(kind)) / CONST.TILE, rgb: PALETTE[kind].fire },
+      // its lights have the colour of its fire and reach as far as its size asks (LIGHT_REACH tiles per unit of size)
+      halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0, r: LIGHT_REACH * sizeOf(kind), rgb: PALETTE[kind].fire },
     };
     return { mem: newDragonMem(kind, CONST.TILE / unitOf(kind)), set: dragonBones(kind), bones, drawn, built: false };
   };

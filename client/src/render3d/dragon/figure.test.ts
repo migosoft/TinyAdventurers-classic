@@ -3,6 +3,7 @@ import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND } from '../../generated/defs';
 import { builtOf, builtWithKey, type BuiltIn } from '../built';
 import { BONES } from './body';
 import { DRAGON_FIGURES, GOLD_SIZE, PAINT_OF, standing } from './figure';
+import { LOOKS } from './look';
 import { PALETTE } from './paintSkin';
 import { DRAGON, defsFor, placeOf } from './skeleton';
 
@@ -56,6 +57,9 @@ describe('the dragon figures', () => {
     expect(DRAGON_FIGURES.red.unit).toBe(16);
     expect(DRAGON_FIGURES.white.unit).toBeCloseTo((16 * CONST.WHITE_DRAGON_SIZE) / CONST.RED_DRAGON_SIZE, 9);
     expect(DRAGON_FIGURES.gold.unit).toBeCloseTo(16 * GOLD_SIZE, 9);
+    // the looks' sizes are the server's ratio (one source: they cannot drift)
+    expect(LOOKS.white.size).toBeCloseTo(CONST.WHITE_DRAGON_SIZE / CONST.RED_DRAGON_SIZE, 9);
+    expect(LOOKS.red.size).toBe(1);
     // `top` is the model's own standing head (the skull's top, horns not counted), per kind: above its back, well under the server's hit height
     for (const k of kinds) {
       const f = DRAGON_FIGURES[k], s = standing(k);
@@ -106,8 +110,9 @@ describe('the dragon figures', () => {
       expect(d.magic.chest, k).toBeGreaterThan(0.1);
       expect(d.magic.mouth, k).toBe(0);
       expect(d.magic.rgb, k).toEqual(PALETTE[k].fire);
-      // a demon's lights reach 3 tiles: a dragon's as much further as it is larger than a figure of one unit a tile
-      expect(d.magic.r, k).toBeCloseTo((3 * f.unit) / CONST.TILE, 9);
+      // 3 tiles per unit of size: 7.5 red, 6 white, 8.625 gold
+      expect(d.magic.r, k).toBeCloseTo({ red: 3 * CONST.RED_DRAGON_SIZE, white: 3 * CONST.WHITE_DRAGON_SIZE, gold: 3 * GOLD_SIZE * CONST.RED_DRAGON_SIZE }[k], 9);
+      expect(d.magic.r, k).toBeCloseTo({ red: 7.5, white: 6, gold: 8.625 }[k], 9);
       // the ball leaves the mouth: the muzzle is the mouth's point
       expect(d.anchors.muzzle, k).toBe(d.anchors.mouth);
       const b = f.draw(idle({ anim: ANIM.Breath, animT: CONST.DRAGON_BREATH_WINDUP + 0.3 }), 0.016, f.newMem());
