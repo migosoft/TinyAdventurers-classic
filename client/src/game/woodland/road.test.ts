@@ -11,7 +11,7 @@ const wavy = (p1: number, p2: number): number[] => Array.from({ length: W }, (_,
 const flat = (c: number): number[] => new Array<number>(W).fill(c);
 const PHASES: [number, number][] = [[0, 0], [1.3, 4.1], [1.1, 1.45], [5.2, 2.6], [3.3, 0.4]]; // the third has both sines peaking together: the clamp cuts
 /** The road deck over column `x` of a line: the column's three Road rows, as the generator lays it. */
-const deckAt = (samples: number[], x: number): BridgeInfo => ({ rect: [x, Math.ceil(samples[x] - 1.5), 1, 3], along_x: true, road: true });
+const deckAt = (samples: number[], x: number): BridgeInfo => ({ rect: [x, Math.ceil(samples[x] - 1.5), 1, 3], along_x: true, road: true, kind: 0, gaps: [] });
 /** The column where a line is steepest. */
 function steepestOf(samples: number[]): number {
   let steep = 1;
@@ -110,7 +110,7 @@ describe('the road\'s width', () => {
 
 describe('a road bridge', () => {
   const samples = Array.from({ length: W }, (_, x) => 43.3 + (x - 147) * 0.5); // arrives slanted and 0.2 tiles off the deck's middle
-  const deck: BridgeInfo = { rect: [147, 42, 1, 3], along_x: true, road: true };
+  const deck: BridgeInfo = { rect: [147, 42, 1, 3], along_x: true, road: true, kind: 0, gaps: [] };
   const edge = roadEdge(samples, [deck], SEED), plain = roadEdge(samples, [], SEED);
 
   it('gets the line level at the deck\'s middle, three tiles wide', () => {
@@ -133,14 +133,14 @@ describe('a road bridge', () => {
   });
 
   it('squares up to the nearest of two decks close together', () => {
-    const second: BridgeInfo = { rect: [151, 45, 1, 3], along_x: true, road: true }; // 4 tiles on: each inside the other's fade
+    const second: BridgeInfo = { rect: [151, 45, 1, 3], along_x: true, road: true, kind: 0, gaps: [] }; // 4 tiles on: each inside the other's fade
     const both = roadEdge(samples, [deck, second], SEED);
     expect(both.lineAt(147.5)).toBeCloseTo(43.5, 9);
     expect(both.lineAt(151.5)).toBeCloseTo(46.5, 9);
   });
 
   it('ignores footbridges', () => {
-    const foot = roadEdge(samples, [{ rect: [109, 52, 5, 1], along_x: true, road: false }], SEED);
+    const foot = roadEdge(samples, [{ rect: [109, 52, 5, 1], along_x: true, road: false, kind: 0, gaps: [] }], SEED);
     for (let x = 100; x < 125; x += 0.37) for (const y of [48, 52.5, 60]) expect(foot.insideAt(x, y)).toBe(plain.insideAt(x, y));
   });
 });

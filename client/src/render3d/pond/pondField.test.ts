@@ -3,6 +3,9 @@ import { TILE_ID } from '../../generated/defs';
 import type { PondInfo } from '../../generated/PondInfo';
 import demo from '../../generated/pond-demo.json';
 import { TileMap } from '../../sim/map';
+
+/** Demo levels 0 to 3 are pond-only; 4 to 6 have the river (#361), which these pond tests do not cover. */
+const POND_LEVELS = 4;
 import { DEEP_BED, SHALLOW_BED, bedAt, inDipMesh, isWater, surfaceAt, walkBedAt, waterMaskAt, WATER_LEVEL } from '../dips/shape';
 import { waterCell } from '../water/waterMesh';
 import { DECK_Y, DEEP_MIN, SHELF_BED, pondField, pondViewMap, setPondField } from './pondField';
@@ -94,7 +97,7 @@ describe('pondField (#360)', () => {
 
   it('on the demo levels: a shallow tile away from the deep ones is shelf, a deep tile is deep (#431)', () => {
     let shelf = 0, deep = 0;
-    for (let i = 0; i < demo.length; i++) {
+    for (let i = 0; i < POND_LEVELS; i++) {
       const { rules, pond } = level(i);
       const view = pondViewMap(rules, pond), f = pondField(rules, pond, view);
       for (let z = 0; z < rules.h; z++) for (let x = 0; x < rules.w; x++) {
@@ -108,7 +111,7 @@ describe('pondField (#360)', () => {
   });
 
   it('on the demo levels: deep tiles are deep, the body\'s tiles are drawn wet, the drawn water keeps to the water tiles', () => {
-    for (let i = 0; i < demo.length; i++) {
+    for (let i = 0; i < POND_LEVELS; i++) {
       const { rules, pond } = level(i);
       const view = pondViewMap(rules, pond), f = pondField(rules, pond, view);
       for (let z = 0; z < rules.h; z++) for (let x = 0; x < rules.w; x++) {
@@ -147,7 +150,7 @@ describe('pondField (#360)', () => {
 
   it('a brook is narrower than its tiles and opens toward the pond', () => {
     // A straight stream along +x at z = 5.5 into a round pond at (20.5, 5.5).
-    const pond: PondInfo = { seed: 3, blobs: [[20.5, 5.5, 4, 4]], bridges: [], streams: [{ inflow: true, points: [[40, 88], [88, 88], [136, 88], [184, 88], [272, 88]] }] };
+    const pond: PondInfo = { seed: 3, blobs: [[20.5, 5.5, 4, 4]], bridges: [], streams: [{ inflow: true, points: [[40, 88], [88, 88], [136, 88], [184, 88], [272, 88]], river: false }] };
     const m = tilesOf(pond, 30, 12);
     for (let x = 2; x < 17; x++) m.set(x, 5, TILE_ID.ShallowWater);
     const f = pondField(m, pond);
@@ -179,7 +182,7 @@ describe('pondField (#360)', () => {
 
   // A straight stream along +x at z = 5.5 on a plain map; the inflow ends at x = 10, the outflow starts at x = 10.
   const straight = (inflow: boolean) => pondField(new TileMap(30, 12, new Uint8Array(360).fill(TILE_ID.Floor)),
-    { seed: 1, blobs: [], bridges: [], streams: [{ inflow, points: [[inflow ? 80 : 160, 88], [inflow ? 160 : 240, 88]] }] });
+    { seed: 1, blobs: [], bridges: [], streams: [{ inflow, points: [[inflow ? 80 : 160, 88], [inflow ? 160 : 240, 88]], river: false }] });
 
   it('the current runs three tiles into the pond', () => {
     const f = straight(true);
@@ -243,7 +246,7 @@ describe('pondField (#360)', () => {
       expect(wetPastEnds(pondField(rules, pond))).toBeLessThanOrEqual(0.5);
     }
     // the worst case: dry end tiles inside the pond's shape, with water around them (a footbridge over (10, 6..8) between the floor tiles (10, 5) and (10, 9))
-    const pond: PondInfo = { ...ROUND, bridges: [{ rect: [10, 6, 1, 3], along_x: false, road: false }] };
+    const pond: PondInfo = { ...ROUND, bridges: [{ rect: [10, 6, 1, 3], along_x: false, road: false, kind: 0, gaps: [] }] };
     const rules = tilesOf(pond);
     for (let z = 5; z <= 9; z++) rules.set(10, z, TILE_ID.Floor); // the server's bridge tiles are floor too
     const f = pondField(rules, pond);
@@ -282,7 +285,7 @@ describe('pondField (#360)', () => {
     // a deck along x on row 2 from x 1 to 7: decks stand on Floor in the rules map
     for (let x = 1; x <= 7; x++) m.set(x, 2, TILE_ID.Floor);
     m.set(5, 1, TILE_ID.DeepWater); // deep on one long side only
-    const pond: PondInfo = { seed: 1, blobs: [], streams: [], bridges: [{ rect: [1, 2, 7, 1], along_x: true, road: false }] };
+    const pond: PondInfo = { seed: 1, blobs: [], streams: [], bridges: [{ rect: [1, 2, 7, 1], along_x: true, road: false, kind: 0, gaps: [] }] };
     const view = pondViewMap(m, pond);
     expect(view.get(3, 2)).toBe(TILE_ID.DeepWater);
     expect(view.get(5, 2)).toBe(TILE_ID.ShallowWater);
@@ -302,7 +305,7 @@ describe('pondField (#360)', () => {
 
   it('the bed of the demo ponds is unchanged by the dungeon pools\' slope (#448)', () => {
     const rows: string[] = [];
-    for (let i = 0; i < demo.length; i++) {
+    for (let i = 0; i < POND_LEVELS; i++) {
       const { rules, pond } = level(i), f = pondField(rules, pond, pondViewMap(rules, pond));
       let row = '';
       for (let z = 0; z < rules.h; z += 2) for (let x = 0; x < rules.w; x += 2) row += f.depthAt(x + 0.3, z + 0.7).toFixed(4) + ' ';

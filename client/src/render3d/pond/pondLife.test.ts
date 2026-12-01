@@ -14,7 +14,7 @@ const fieldOf = (i: number): PondField => {
   const rules = new TileMap(demo[i].w, demo[i].h, Uint8Array.from(demo[i].tiles));
   return pondField(rules, demo[i].woodland!.pond as unknown as PondInfo);
 };
-const FIELDS = demo.map((_, i) => fieldOf(i));
+const FIELDS = demo.slice(0, 4).map((_, i) => fieldOf(i)); // levels 0 to 3 are pond-only; 4 to 6 have the river (#361)
 const SEEDS = Array.from({ length: 50 }, (_, i) => i * 7919 + 3);
 const each = (f: (life: PondLife, field: PondField) => void): void => {
   for (const field of FIELDS) for (const seed of SEEDS) f(new PondLife(field, seed), field);
