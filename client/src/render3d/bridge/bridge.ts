@@ -7,15 +7,18 @@
 import { BRIDGE_KIND } from '../../generated/defs';
 import type { Deck, PondField } from '../pond/pondField';
 import { faceNormal } from '../stone/crystals';
+import { buildStoneBridge } from './stoneBridge';
 
 export interface BridgeArrays {
   position: Float32Array; normal: Float32Array; /** rgb 0..1: the piece's own tone */ colour: Float32Array;
   /** Along the wood and across it on the face (tiles), and the piece's seed: the material paints the grain in art pixels from it. */
   grain: Float32Array;
   index: Uint32Array;
+  /** The river's stone bridge (#361): drawn with the stone's paint (`stoneBridgeMaterial`), `grain` holding a stone face's own coordinates. */
+  stone?: boolean;
 }
 /** The vertex streams and their widths, for the view's geometry and the tests. */
-export const BRIDGE_ATTRS: [keyof Omit<BridgeArrays, 'index'>, number][] = [['position', 3], ['normal', 3], ['colour', 3], ['grain', 3]];
+export const BRIDGE_ATTRS: [keyof Omit<BridgeArrays, 'index' | 'stone'>, number][] = [['position', 3], ['normal', 3], ['colour', 3], ['grain', 3]];
 
 /** Wood (the cove plants' wood ramp, pack colours): planks, the darker timber of beams and posts, the kerb and rail, a fresh cut. */
 const PLANK = 0xb0704a, TIMBER = 0x62352b, POLE = 0x8f4029, CUT = 0xc28a5c;
@@ -52,7 +55,7 @@ const rgbOf = (c: number): V3 => [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 
 const blend = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 /** A seeded stream of numbers in 0..1 (mulberry32). */
-function stream(seed: number): () => number {
+export function stream(seed: number): () => number {
   let s = seed >>> 0;
   return () => {
     s = (s + 0x6d2b79f5) >>> 0;
@@ -186,7 +189,7 @@ export function buildBridge(deck: Deck): BridgeArrays {
   return { position: new Float32Array(position), normal: new Float32Array(normal), colour: new Float32Array(colour), grain: new Float32Array(grain), index: Uint32Array.from({ length: count }, (_, i) => i) };
 }
 
-/** The wooden bridges of a map's water, one a deck; none without water. The river's stone bridge has no model yet (#361). */
+/** The bridges of a map's water, one a deck: wooden ones, and the river's stone bridge (`stone`, #361); none without water. */
 export function bridgesOf(field: PondField | undefined): BridgeArrays[] {
-  return field ? field.decks.filter((d) => d.kind !== BRIDGE_KIND.Stone).map(buildBridge) : [];
+  return field ? field.decks.map((d) => (d.kind === BRIDGE_KIND.Stone ? buildStoneBridge(d) : buildBridge(d))) : [];
 }

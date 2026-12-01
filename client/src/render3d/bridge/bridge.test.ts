@@ -148,8 +148,10 @@ describe('bridgesOf', () => {
   it('one bridge a deck', () => {
     expect(bridgesOf({ decks: ALL } as PondField).length).toBe(3);
   });
-  it('the river\'s stone bridge has no wooden model (#361)', () => {
-    expect(bridgesOf({ decks: [...ALL, { ...ROAD, kind: BRIDGE_KIND.Stone }] } as PondField).length).toBe(3);
+  it('the river\'s stone bridge is none of the wooden ones (#361; stoneBridge.test.ts)', () => {
+    const all = bridgesOf({ decks: [...ALL, { ...ROAD, x1: 36, kind: BRIDGE_KIND.Stone }] } as PondField);
+    expect(all.map((a) => !!a.stone)).toEqual([false, false, false, true]);
+    for (let i = 0; i < 3; i++) expect(all[i]).toEqual(buildBridge(ALL[i]));
   });
 });
 
