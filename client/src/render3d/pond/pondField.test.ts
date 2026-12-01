@@ -11,7 +11,7 @@ import { waterCell } from '../water/waterMesh';
 import type { RiverInfo } from '../../generated/RiverInfo';
 import type { WoodlandInfo } from '../../generated/WoodlandInfo';
 import { currentAt } from '../../sim/water';
-import { DECK_Y, DEEP_MIN, SHELF_BED, joinFields, pondField, pondOf, pondViewMap, riverField, setPondField, waterViewMap } from './pondField';
+import { DECK_Y, DEEP_MIN, HUMP, SHELF_BED, joinFields, pondField, pondOf, pondViewMap, riverField, setPondField, waterViewMap } from './pondField';
 import type { PondField } from './pondField';
 import { riverInsideAt } from './riverShape';
 import { inside } from './pondShape';
@@ -403,7 +403,7 @@ describe('the river\'s water field (#361)', () => {
           expect(v.s).toBeGreaterThan(0.9); expect(v.x).toBeCloseTo(cx / l, 6); expect(v.z).toBeCloseTo(cz / l, 6); channel++;
         }
         if (view.get(x, z) === TILE_ID.ShallowWater && toDeepTile(view, x + 0.5, z + 0.5) >= 1.5) { expect(v.s).toBeLessThan(0.02); shallow++; }
-        if (onDeck && view.get(x, z) === TILE_ID.DeepWater) { expect(f.deckAt(x + 0.5, z + 0.5)).toBe(DECK_Y); expect(v.s).toBeGreaterThan(0.9); under++; }
+        if (onDeck && view.get(x, z) === TILE_ID.DeepWater) { expect(f.deckAt(x + 0.5, z + 0.5)).not.toBeNull(); expect(v.s).toBeGreaterThan(0.9); under++; }
       }
       expect(channel).toBeGreaterThan(100);
       expect(shallow).toBeGreaterThan(20);
@@ -412,11 +412,17 @@ describe('the river\'s water field (#361)', () => {
     }
   });
 
-  it('the deck is DECK_Y over the stone bridge, flat, and nothing elsewhere', () => {
+  it('the deck is the hump over the stone bridge (the same across it), and nothing elsewhere', () => {
     const { river, f } = riverLevel(4), [bx, by, bw, bh] = river.bridge.rect;
     expect(f.decks).toHaveLength(1);
-    expect(f.decks[0]).toMatchObject({ road: true, kind: BRIDGE_KIND.Stone, y: DECK_Y });
-    for (let k = 0; k <= 10; k++) expect(f.deckAt(bx + (bw * k) / 10, by + (bh * (k % 5)) / 5)).toBe(DECK_Y);
+    expect(f.decks[0]).toMatchObject({ road: true, kind: BRIDGE_KIND.Stone, y: HUMP.lip + HUMP.crown, gaps: river.bridge.gaps });
+    for (let k = 0; k <= 10; k++) {
+      const y = f.deckAt(bx + (bw * k) / 10, by + (bh * (k % 5)) / 5)!;
+      expect(y).toBe(f.deckAt(bx + (bw * k) / 10, by + bh / 2)); // level across the way
+      expect(y).toBeGreaterThan(0);
+      expect(y).toBeLessThanOrEqual(HUMP.lip + HUMP.crown + 1e-12);
+      if (k > 0) expect(Math.sign(y - f.deckAt(bx + (bw * (k - 1)) / 10, by)!)).toBe(k <= 5 ? 1 : -1); // up to the crown, down from it
+    }
     expect(f.deckAt(bx + bw / 2, by - 1.5)).toBeNull();
     expect(f.deckAt(bx - 1, by + 1)).toBeNull();
   });

@@ -3,7 +3,7 @@ import type { PondInfo } from '../../generated/PondInfo';
 import type { RiverInfo } from '../../generated/RiverInfo';
 import type { StreamInfo } from '../../generated/StreamInfo';
 import type { WoodlandInfo } from '../../generated/WoodlandInfo';
-import { TILE_ID } from '../../generated/defs';
+import { BRIDGE_KIND, TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
 import { DEEP_BED, SHALLOW_BED, isWater, pondFieldOf, setPondField } from '../dips/shape';
 
@@ -14,8 +14,11 @@ export { pondFieldOf, setPondField };
 
 /** Where an inflow meets the pond, and the flow direction there (tiles; the direction is a unit vector). */
 export interface Mouth { x: number; z: number; dx: number; dz: number }
-/** A bridge deck: its tile rect, the travel axis, whether it carries the road, its kind (`BRIDGE_KIND`) and the top height above the ground. */
-export interface Deck { x0: number; z0: number; x1: number; z1: number; alongX: boolean; road: boolean; kind: number; y: number }
+/**
+ * A bridge deck: its tile rect, the travel axis, whether it carries the road, its kind (`BRIDGE_KIND`) and the top height above the
+ * ground (a stone bridge's: its crown, `deckY` has the height at a place). `gaps`, on a stone bridge: the parapet tiles left open.
+ */
+export interface Deck { x0: number; z0: number; x1: number; z1: number; alongX: boolean; road: boolean; kind: number; y: number; gaps?: readonly (readonly [number, number])[] }
 /**
  * The DRAWN water of a woodland pond. The tiles stay the truth for the rules (walking, slowing, drowning); what is drawn is the free
  * shape the server made the tiles from: the pond's body is `inside > 0` of its blobs (`pondShape.ts`; a body tile is water exactly
@@ -317,7 +320,7 @@ export function bodyField(body: WaterBody, view: TileMap): PondField {
   const deckAt = (x: number, z: number): number | null => {
     for (const d of decks) {
       const gx = d.alongX ? DECK_GROW : 0, gz = d.alongX ? 0 : DECK_GROW;
-      if (x >= d.x0 - gx && x <= d.x1 + gx && z >= d.z0 - gz && z <= d.z1 + gz) return d.y;
+      if (x >= d.x0 - gx && x <= d.x1 + gx && z >= d.z0 - gz && z <= d.z1 + gz) return deckY(d, x, z);
     }
     return null;
   };
@@ -354,8 +357,23 @@ function streamCurve(p: [number, number][]): [number, number][] {
 }
 
 function deckOf(b: BridgeInfo): Deck {
-  const [x, z, w, h] = b.rect;
-  return { x0: x, z0: z, x1: x + w, z1: z + h, alongX: b.along_x, road: b.road, kind: b.kind, y: DECK_Y };
+  const [x, z, w, h] = b.rect, stone = b.kind === BRIDGE_KIND.Stone;
+  return { x0: x, z0: z, x1: x + w, z1: z + h, alongX: b.along_x, road: b.road, kind: b.kind, y: stone ? HUMP.lip + HUMP.crown : DECK_Y, ...(stone ? { gaps: b.gaps } : {}) };
+}
+
+/**
+ * The stone bridge's humpback (#361): its deck's height is a function of the place along the way alone. It leaves the ground `lip`
+ * high at both ends of the deck's reach, climbs over `ramp` of the way (a share of it) and is gently round between: `round` is the
+ * share of the crown that is one long arc from end to end. A figure visibly climbs it and none is hidden behind it. // balancing
+ */
+export const HUMP = { lip: 0.012, crown: 0.6, ramp: 0.28, round: 0.25 } as const;
+
+/** The height of a deck's top at (x, z), which lies in its reach: flat for wood, the hump for the stone bridge. The field (`deckAt`) and the bridge's mesh share it. */
+export function deckY(d: Deck, x: number, z: number): number {
+  if (d.kind !== BRIDGE_KIND.Stone) return d.y;
+  const [a0, a1, a] = d.alongX ? [d.x0, d.x1, x] : [d.z0, d.z1, z];
+  const u = Math.min(1, Math.max(0, (a - (a0 - DECK_GROW)) / (a1 - a0 + 2 * DECK_GROW)));
+  return HUMP.lip + HUMP.crown * ((1 - HUMP.round) * smooth(Math.min(u, 1 - u) / HUMP.ramp) + HUMP.round * Math.sin(Math.PI * u));
 }
 
 /** The pond's field. `viewMap` is the view copy (`waterViewMap`) when the caller has one already; else it is made here. */
