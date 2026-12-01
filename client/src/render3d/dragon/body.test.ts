@@ -63,7 +63,8 @@ describe('the dragon skin', () => {
     for (const n of ['eye', 'mouth', 'nostril'] as const) for (let c = 0; c < 3; c++) expect(white[n][c] - red[n][c]).toBeCloseTo(ws[c] - rs[c], 9);
   });
 
-  it('every point hangs on at most four bones whose weights sum to 1', () => {
+  // (a loop over every point of three skins: slow on a loaded machine, so it has the heavy tests' time)
+  it('every point hangs on at most four bones whose weights sum to 1', { timeout: 60_000 }, () => {
     for (const k of KINDS) for (const [name, p] of Object.entries(skins[k])) {
       const nv = p.position.length / 3;
       expect(nv, `${k} ${name}`).toBeGreaterThan(0);

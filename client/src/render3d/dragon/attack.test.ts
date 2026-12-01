@@ -181,8 +181,8 @@ describe('the dragon\'s attacks', () => {
     // it sweeps wide and is quick there
     expect(swing, kind).toBeGreaterThan(1.5);
     expect(Math.abs(fastest.t - W), kind).toBeLessThan(0.08);
-    // the wave runs out along the tail: each link further out is at its quickest later
-    // (the links between swing with the wave that runs along the lash; the tip's is after the root's)
+    // the whip runs out along the tail: the link near the tip is at its quickest later than the link near the root
+    // (only those two are compared: the links between also swing with the wave that runs along the lash)
     expect(peakT[2], kind).toBeGreaterThan(peakT[0]);
     // the lash stays near the server's whip: inside its arc, at a hero's height, no part of the tail is further out than the
     // exported range and half a unit, and it does reach a hero standing behind (3 units out)
@@ -271,8 +271,11 @@ describe('the dragon\'s attacks', () => {
         }
         const paw: V3 = [d.pose.feet[foot * 4 + 2], 0, -d.pose.feet[foot * 4]], tip = d.at(B.tail15);
         const dir = what === 'mouth' ? d.dirOf(d.mouth()) : what === 'paw' ? d.dirOf(paw) : d.dirOf([tip[2], 0, -tip[0]]) + Math.PI;
-        // (the tip sweeps about 11 degrees a frame as it passes; after a fast turn the tail still trails that turn, and the server's whip is an arc of 2.4 rad behind)
-        expect(Math.abs(wrap(dir - d.inp.aim)), `${kind} ${what} ${mode}`).toBeLessThan((what !== 'tip' ? 5 : mode === 'still' ? 12 : 60) * DEG);
+        // The tail's tip, measured for the three kinds: 1.0 degrees off the line behind with a still aim, 4.3 after a swing, 39.8 while
+        // the aim goes on turning through the wind-up (the tail trails that turn; the server's whip is an arc of 2.4 rad, 69 degrees
+        // to either side). The bounds are those and a few degrees.
+        const most = what !== 'tip' ? 5 : mode === 'still' ? 4 : mode === 'swung' ? 8 : 44;
+        expect(Math.abs(wrap(dir - d.inp.aim)), `${kind} ${what} ${mode}`).toBeLessThan(most * DEG);
       }
     }
   }));
@@ -386,7 +389,7 @@ describe('the dragon\'s attacks', () => {
   });
 
   it('no NaN and no snap over every act of the page, at 60 and at 30 fps, for each kind', () => each((kind) => {
-    /** Degrees a 60th of a second: the body's bones; a leg's, and any bone's inside an attack (a strike is quick: the bound is a speed there). */
+    /** Degrees: `CALM` a frame for the body's bones (a 60th of a second in an attack's follow-through); `QUICK` a 60th of a second for a leg's, and for any bone's while an attack's anim is sent (a strike is quick). */
     const CALM = 15, QUICK = 30;
     const leg = BONE_DEFS.map(([n]) => /^(blade|upperF|lowerF|wrist|footF|toesF|thigh|shin|ankle|footH|toesH)[LR]$/.test(n));
     for (const act of DRAGON_ACTS) for (const fps of [60, 30]) {
@@ -399,15 +402,16 @@ describe('the dragon\'s attacks', () => {
         inp.anim = s.anim; inp.animT = s.animT; inp.flags = s.flags;
         placeDragon(set, dragonPose(inp, k ? 1 / fps : 0, mem), out);
         for (let i = 0; i < out.length; i++) if (!Number.isFinite(out[i])) throw new Error(`${kind} ${act} ${fps}: not a number at ${k / fps}`);
-        // (an attack still runs out in the figure after its anim is no longer sent: its follow-through is part of it)
-        const quiet = s.anim === ANIM.Idle && s.flags === 0 && mem.act === 0 && mem.old === 0;
+        // `sent`: an attack's or the flight's anim is sent (a strike is quick). An attack that still runs out in the figure after its
+        // anim is no longer sent is its follow-through: the calm bound as a speed (measured 8.6 degrees a 60th, the white tail's tip)
+        const sent = s.anim !== ANIM.Idle || s.flags !== 0, through = !sent && (mem.act !== 0 || mem.old !== 0);
         if (k > 1) for (let b = 0; b < BONES; b++) {
           // the angle between this frame's turn and the last one's
           let tr = 0;
           for (let a = 0; a < 9; a++) tr += set.wr[b * 9 + a] * prev[b * 9 + a];
           // (the ribs scale the trunk's bones: their turn is read from the third column alone)
           const c = /^trunk/.test(BONE_DEFS[b][0]) ? set.wr[b * 9 + 6] * prev[b * 9 + 6] + set.wr[b * 9 + 7] * prev[b * 9 + 7] + set.wr[b * 9 + 8] * prev[b * 9 + 8] : (tr - 1) / 2;
-          const deg = Math.acos(Math.max(-1, Math.min(1, c))) / DEG, bound = (leg[b] || !quiet ? QUICK : CALM) * (leg[b] || !quiet ? 60 / fps : 1);
+          const deg = Math.acos(Math.max(-1, Math.min(1, c))) / DEG, bound = leg[b] || sent ? (QUICK * 60) / fps : through ? (CALM * 60) / fps : CALM;
           if (deg / bound > worst) { worst = deg / bound; name = `${BONE_DEFS[b][0]} ${deg.toFixed(1)} deg at ${(k / fps).toFixed(3)} s`; }
         }
         prev.set(set.wr);
