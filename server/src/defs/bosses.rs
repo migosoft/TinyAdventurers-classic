@@ -45,7 +45,7 @@ pub const WHITE_DRAGON_SIZE: f64 = 0.8 * RED_DRAGON_SIZE;
 const DRAGON_BASE_RADIUS: f64 = 17.0;
 /// The old dragon's body height and flight lift (px), which the size multiplies.
 pub const DRAGON_BASE_HEIGHT: f64 = 51.0;
-pub const DRAGON_BASE_LIFT: f64 = 17.0;
+pub const FLIGHT_BASE_LIFT: f64 = 17.0;
 
 /// A dragon's size (1 for the other bosses).
 pub fn size(id: BossId) -> f64 {

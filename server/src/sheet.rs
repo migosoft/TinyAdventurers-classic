@@ -1353,7 +1353,7 @@ mod tests {
         let sheet = hero_sheet(ClassId::Paladin, &Build::start(ClassId::Paladin)).unwrap();
         for id in [AbilityId::PoisonCoat, AbilityId::Haste, AbilityId::WarCry, AbilityId::Purify, AbilityId::Entangle] {
             let r = resolve_ability(&ab::def(id), &sheet.attrs, &[sheet.melee.clone()], Body::of(PLAYER_RADIUS)).unwrap();
-let longer = apply_mods(r.clone(), &[AbilityMod::DurationAdd(2.0)]);
+            let longer = apply_mods(r.clone(), &[AbilityMod::DurationAdd(2.0)]);
             assert!(!r.effect.is_empty(), "{id:?} has own effects");
             assert!(longer.effect.iter().all(|e| e.secs == r.duration + 2.0), "{id:?}: the effects follow the duration");
             assert_eq!(longer.duration, r.duration + 2.0, "{id:?}");

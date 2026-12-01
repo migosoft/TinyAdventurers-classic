@@ -37,6 +37,8 @@ pub struct Theme {
     pub stone: StoneLayout,
     pub hall: (i32, i32),
     pub body: i32,
+    /// The boss's body radius in px, rounded up (what the hall's chasms must leave room for).
+    pub radius: i32,
 }
 
 impl Theme {
@@ -49,14 +51,14 @@ impl Theme {
             BossId::Lich => (Liquid::Water, StoneLayout::Laid),
         };
         let body = (2.0 * bosses::def(boss).radius / 16.0).ceil() as i32;
-        Theme { liquid, stone, hall: bosses::hall(boss), body }
+        Theme { liquid, stone, hall: bosses::hall(boss), body, radius: bosses::def(boss).radius.ceil() as i32 }
     }
 
     /// Fixtures for the generator's tests: laid stone with water or lava.
     #[cfg(test)]
-    pub const WATER: Theme = Theme { liquid: Liquid::Water, stone: StoneLayout::Laid, hall: (26, 20), body: 2 };
+    pub const WATER: Theme = Theme { liquid: Liquid::Water, stone: StoneLayout::Laid, hall: (26, 20), body: 2, radius: 11 };
     #[cfg(test)]
-    pub const LAVA: Theme = Theme { liquid: Liquid::Lava, stone: StoneLayout::Laid, hall: (26, 20), body: 2 };
+    pub const LAVA: Theme = Theme { liquid: Liquid::Lava, stone: StoneLayout::Laid, hall: (26, 20), body: 2, radius: 11 };
 }
 
 /// Mixed into the seed for the haunts' own random stream.
@@ -270,7 +272,7 @@ fn try_generate(rng: &mut ChaCha8Rng, theme: Theme) -> Option<Dungeon> {
     // Chasms in the boss hall (stream 9), so knockback matters in the boss fight.
     let mut hall_rng = rng.clone();
     hall_rng.set_stream(9);
-    place_boss_chasms(&mut hall_rng, &mut map, &boss, theme.body);
+    place_boss_chasms(&mut hall_rng, &mut map, &boss, theme.body, theme.radius);
     // The demon's hall also gets a lava pool (it walks through lava unharmed and at full speed).
     if theme.liquid == Liquid::Lava {
         place_boss_lava(&mut hall_rng, &mut map, &boss, theme.body);
@@ -581,13 +583,60 @@ fn place_terrain(rng: &mut ChaCha8Rng, map: &mut Map, rooms: &[Room], theme: The
 /// pits. They keep clear of the entrance and the boss's start, leave gaps of
 /// at least the boss's body (3 at least) around pits and one less beside strips,
 /// and are undone if they cut any of the hall's floor off from the entrance.
-fn place_boss_chasms(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect, body: i32) {
-    put_boss_chasms(rng, map, r, 3.max(body), 2.max(body - 1), clear_square(body));
+fn place_boss_chasms(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect, body: i32, radius: i32) {
+    put_boss_chasms(rng, map, r, 3.max(body), 2.max(body - 1), clear_square(body), radius);
 }
 
-fn put_boss_chasms(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect, pit_gap: i32, strip_gap: i32, clear: i32) {
+/// Every floor tile of the hall lies within the body's radius plus two tiles of a spot where the body (a
+/// square of `radius` px, as the collision sees it) stands wholly on floor and which it can walk to from the
+/// hall's centre (steps of half a tile). So no floor is left that the boss cannot get near.
+fn body_reaches(map: &Map, r: &Rect, radius: i32) -> bool {
+    const T: i32 = 16;
+    const STEP: i32 = 8;
+    let stands = |px: i32, py: i32| {
+        let (x0, x1) = ((px - radius).div_euclid(T), (px + radius - 1).div_euclid(T));
+        let (y0, y1) = ((py - radius).div_euclid(T), (py + radius - 1).div_euclid(T));
+        (y0..=y1).all(|y| (x0..=x1).all(|x| map.get(x, y) == Tile::Floor as u8))
+    };
+    let (nx, ny) = (r.w * T / STEP + 1, r.h * T / STEP + 1);
+    let at = |i: i32, j: i32| (r.x * T + i * STEP, r.y * T + j * STEP);
+    let (cx, cy) = r.center();
+    let start = ((cx * T + T / 2 - r.x * T) / STEP, (cy * T + T / 2 - r.y * T) / STEP);
+    let ok = |i: i32, j: i32| i >= 0 && j >= 0 && i < nx && j < ny && { let (px, py) = at(i, j); stands(px, py) };
+    if !ok(start.0, start.1) {
+        return false;
+    }
+    let mut seen = vec![false; (nx * ny) as usize];
+    let mut queue = VecDeque::from([start]);
+    seen[(start.1 * nx + start.0) as usize] = true;
+    let need = radius + 2 * T;
+    let mut covered = vec![false; (r.w * r.h) as usize];
+    while let Some((i, j)) = queue.pop_front() {
+        let (px, py) = at(i, j);
+        for ty in (py - need).div_euclid(T)..=(py + need).div_euclid(T) {
+            for tx in (px - need).div_euclid(T)..=(px + need).div_euclid(T) {
+                if r.contains_tile(tx, ty) {
+                    let (dx, dy) = (tx * T + T / 2 - px, ty * T + T / 2 - py);
+                    if dx * dx + dy * dy <= need * need {
+                        covered[((ty - r.y) * r.w + tx - r.x) as usize] = true;
+                    }
+                }
+            }
+        }
+        for (di, dj) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            let (ni, nj) = (i + di, j + dj);
+            if ok(ni, nj) && !seen[(nj * nx + ni) as usize] {
+                seen[(nj * nx + ni) as usize] = true;
+                queue.push_back((ni, nj));
+            }
+        }
+    }
+    (r.y..r.y + r.h).all(|y| (r.x..r.x + r.w).all(|x| map.get(x, y) != Tile::Floor as u8 || covered[((y - r.y) * r.w + x - r.x) as usize]))
+}
+
+fn put_boss_chasms(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect, pit_gap: i32, strip_gap: i32, clear: i32, radius: i32) {
     let keep_clear = |x: i32, y: i32| hall_keep_clear(r, clear, x, y);
-    let connected = |map: &Map| hall_connected(map, r);
+    let connected = |map: &Map| hall_connected(map, r) && body_reaches(map, r, radius);
     let strips = rng.random_range(1..=2);
     let pits = rng.random_range(1..=2);
     for k in 0..strips + pits {
@@ -1631,9 +1680,9 @@ mod tests {
 
     #[test]
     fn for_boss_sets_liquid_and_stone() {
-        assert_eq!(Theme::for_boss(BossId::Lich), Theme { liquid: Liquid::Water, stone: StoneLayout::Laid, hall: (26, 20), body: 1 });
-        assert_eq!(Theme::for_boss(BossId::RedDragon), Theme { liquid: Liquid::Water, stone: StoneLayout::Rock, hall: (38, 28), body: 6 });
-        assert_eq!(Theme::for_boss(BossId::FireDemon), Theme { liquid: Liquid::Lava, stone: StoneLayout::Zones, hall: (26, 20), body: 2 });
+        assert_eq!(Theme::for_boss(BossId::Lich), Theme { liquid: Liquid::Water, stone: StoneLayout::Laid, hall: (26, 20), body: 1, radius: 8 });
+        assert_eq!(Theme::for_boss(BossId::RedDragon), Theme { liquid: Liquid::Water, stone: StoneLayout::Rock, hall: (38, 28), body: 6, radius: 43 });
+        assert_eq!(Theme::for_boss(BossId::FireDemon), Theme { liquid: Liquid::Lava, stone: StoneLayout::Zones, hall: (26, 20), body: 2, radius: 11 });
     }
 
     /// The dungeon after its quarter turn: a room's size either way round.
@@ -1654,7 +1703,7 @@ mod tests {
 
     #[test]
     fn a_wide_boss_gets_a_38_by_28_hall_and_the_cove_stays() {
-        let theme = Theme { liquid: Liquid::Water, stone: StoneLayout::Rock, hall: (38, 28), body: 6 };
+        let theme = Theme { liquid: Liquid::Water, stone: StoneLayout::Rock, hall: (38, 28), body: 6, radius: 43 };
         for seed in 0..8 {
             let d = generate(seed, theme);
             assert!(size_is(d.boss_hall(), (38, 28)), "seed {seed}");
@@ -1689,7 +1738,7 @@ mod tests {
         let mut with_chasm = 0;
         for seed in 0..40u64 {
             let mut map = plain_hall(&r);
-            place_boss_chasms(&mut ChaCha8Rng::seed_from_u64(seed), &mut map, &r, body);
+            place_boss_chasms(&mut ChaCha8Rng::seed_from_u64(seed), &mut map, &r, body, 43);
             let cells: Vec<(i32, i32)> = (r.y..r.y + r.h).flat_map(|y| (r.x..r.x + r.w).map(move |x| (x, y))).filter(|&(x, y)| map.get(x, y) == Tile::Chasm as u8).collect();
             with_chasm += !cells.is_empty() as i32;
             // Group the chasm cells (touching, 8 ways); a group is a pit (at most 3 across) or a strip.
@@ -1719,7 +1768,9 @@ mod tests {
                 }
             }
             assert!(hall_connected(&map, &r), "seed {seed}: floor cut off");
+            assert!(body_reaches(&map, &r, 43), "seed {seed}: floor the body (radius 43) cannot get near");
         }
+        eprintln!("halls with a chasm: {with_chasm} of 40");
         assert!(with_chasm >= 20, "{with_chasm} of 40 halls have a chasm");
     }
 
@@ -1729,9 +1780,9 @@ mod tests {
         for (body, strip_gap) in [(2, 2), (1, 2)] {
             for seed in 0..20u64 {
                 let (mut a, mut b) = (plain_hall(&r), plain_hall(&r));
-                place_boss_chasms(&mut ChaCha8Rng::seed_from_u64(seed), &mut a, &r, body);
+                place_boss_chasms(&mut ChaCha8Rng::seed_from_u64(seed), &mut a, &r, body, if body == 2 { 11 } else { 8 });
                 // The reference: the fixed gaps of the function before this change (3 round a pit, 2 beside a strip, a 3-tile centre).
-                put_boss_chasms(&mut ChaCha8Rng::seed_from_u64(seed), &mut b, &r, 3, strip_gap, 3);
+                put_boss_chasms(&mut ChaCha8Rng::seed_from_u64(seed), &mut b, &r, 3, strip_gap, 3, 0);
                 assert_eq!(a.tiles, b.tiles, "body {body} seed {seed}");
             }
         }

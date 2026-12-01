@@ -197,9 +197,9 @@ impl EntityKind {
     pub fn flight_lift(self) -> f64 {
         use EntityKind::*;
         match self {
-            FireDemon | IceDemon => bosses::DRAGON_BASE_LIFT,
-            RedDragon => bosses::DRAGON_BASE_LIFT * bosses::RED_DRAGON_SIZE,
-            WhiteDragon => bosses::DRAGON_BASE_LIFT * bosses::WHITE_DRAGON_SIZE,
+            FireDemon | IceDemon => bosses::FLIGHT_BASE_LIFT,
+            RedDragon => bosses::FLIGHT_BASE_LIFT * bosses::RED_DRAGON_SIZE,
+            WhiteDragon => bosses::FLIGHT_BASE_LIFT * bosses::WHITE_DRAGON_SIZE,
             _ => 0.0,
         }
     }
