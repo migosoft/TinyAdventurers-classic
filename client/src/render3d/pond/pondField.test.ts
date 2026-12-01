@@ -275,6 +275,19 @@ describe('pondField (#360)', () => {
     }
   });
 
+  it('a deck tile is deep water when both long sides are, else shallow (#361)', () => {
+    const m = new TileMap(9, 5, new Uint8Array(45).fill(TILE_ID.Floor));
+    for (let x = 1; x <= 7; x++) for (let z = 1; z <= 3; z++) m.set(x, z, TILE_ID.ShallowWater);
+    for (let x = 2; x <= 4; x++) for (let z = 1; z <= 3; z++) m.set(x, z, TILE_ID.DeepWater);
+    // a deck along x on row 2 from x 1 to 7: decks stand on Floor in the rules map
+    for (let x = 1; x <= 7; x++) m.set(x, 2, TILE_ID.Floor);
+    const pond: PondInfo = { seed: 1, blobs: [], streams: [], bridges: [{ rect: [1, 2, 7, 1], along_x: true, road: false }] };
+    const view = pondViewMap(m, pond);
+    expect(view.get(3, 2)).toBe(TILE_ID.DeepWater);
+    expect(view.get(6, 2)).toBe(TILE_ID.ShallowWater);
+    expect(view.get(1, 2)).toBe(TILE_ID.ShallowWater);
+  });
+
   it('a map without a pond is untouched', () => {
     const m = tilesOf(ROUND);
     const before = [bedAt(m, 10.5, 10.5), bedAt(m, 6.1, 10.5), walkBedAt(m, 10.5, 10.5), waterMaskAt(m, 6.1, 10.5), surfaceAt(m, 10.5, 10.5)];

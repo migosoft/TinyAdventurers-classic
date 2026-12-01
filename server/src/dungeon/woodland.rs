@@ -65,11 +65,11 @@ const SUNKEN_SALT: u64 = 0x5355_4e4b_3435_39;
 // balancing
 const POND_PCT: u32 = 60;
 const POND_TRIES: usize = 30;
-const POND_BLOBS: std::ops::RangeInclusive<usize> = 2..=4;
-const POND_FIRST_RX: std::ops::RangeInclusive<f64> = 5.0..=8.0;
-const POND_FIRST_RY: std::ops::RangeInclusive<f64> = 3.5..=5.5;
-const POND_NEXT_RX: std::ops::RangeInclusive<f64> = 3.0..=6.0;
-const POND_NEXT_RY: std::ops::RangeInclusive<f64> = 3.0..=4.5;
+const POND_BLOBS: std::ops::RangeInclusive<usize> = 3..=5;
+const POND_FIRST_RX: std::ops::RangeInclusive<f64> = 6.0..=12.0;
+const POND_FIRST_RY: std::ops::RangeInclusive<f64> = 4.0..=8.0;
+const POND_NEXT_RX: std::ops::RangeInclusive<f64> = 3.0..=8.0;
+const POND_NEXT_RY: std::ops::RangeInclusive<f64> = 3.0..=6.0;
 const POND_NEXT_AT: std::ops::RangeInclusive<f64> = 0.5..=0.9;
 const POND_ROAD_GAP: std::ops::RangeInclusive<f64> = 5.0..=8.0;
 /// Placement: columns kept free after the start and before the end ellipse, a water tile's distance from the
@@ -514,20 +514,20 @@ fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, e
         let used: HashSet<(i32, i32)> = [&inflow, &outflow].into_iter().flatten().flat_map(|s| s.tiles.iter().chain(&s.wide).copied()).collect();
         let mut bridge: Option<(Bridge, Vec<(i32, i32)>)> = None;
         if rng.random_range(0..100) < POND_BRIDGE_PCT {
-            // a straight line of 2 to 5 shallow tiles with Floor at both ends
-            let shallow = |x: i32, y: i32| pond_map.get(x, y) == Tile::ShallowWater as u8 && water.contains(&(x, y)) && !used.contains(&(x, y));
+            // a straight line of 2 to 8 pond tiles (shallow or deep) with Floor at both ends
+            let shallow = |x: i32, y: i32| is_water_tile(pond_map.get(x, y)) && water.contains(&(x, y)) && !used.contains(&(x, y));
             let dry = |x: i32, y: i32| pond_map.get(x, y) == floor && playable_x(x) && !used.contains(&(x, y));
             let mut lines: Vec<(Bridge, Vec<(i32, i32)>)> = vec![];
             for &(x, y) in &tiles {
                 for (dx, dy) in [(1, 0), (0, 1)] {
-                    let k = (0..=5).take_while(|&k| shallow(x + dx * k, y + dy * k)).count() as i32;
+                    let k = (0..=8).take_while(|&k| shallow(x + dx * k, y + dy * k)).count() as i32;
                     // a plank has water on both long sides of at least one of its tiles
                     let wet = |x: i32, y: i32| is_water_tile(pond_map.get(x, y));
                     let across = (0..k).any(|i| {
                         let (px, py) = (x + dx * i, y + dy * i);
                         wet(px + dy, py + dx) && wet(px - dy, py - dx)
                     });
-                    if (2..=5).contains(&k) && across && dry(x - dx, y - dy) && dry(x + dx * k, y + dy * k) {
+                    if (2..=8).contains(&k) && across && dry(x - dx, y - dy) && dry(x + dx * k, y + dy * k) {
                         let rect = Rect { x, y, w: if dx == 1 { k } else { 1 }, h: if dy == 1 { k } else { 1 } };
                         lines.push((Bridge { rect, along_x: dx == 1, road: false }, (0..k).map(|i| (x + dx * i, y + dy * i)).collect()));
                     }
@@ -1426,7 +1426,9 @@ mod tests {
         assert!((SEEDS * 40 / 100..=SEEDS * 70 / 100).contains(&n), "{n} of {SEEDS} seeds have a pond");
     }
 
-    /// #431: bigger ponds, wide shallow shelves, a footbridge in about half of the ponds.
+    /// #431: bigger ponds, wide shallow shelves, a footbridge in most ponds. Measured in #361 over 300 seeds:
+    /// 190 ponds (63 %), span p10/median/p90 15.8 / 20.7 / 26.0 tiles, median deep share 0.29, 134 bridged (70 %).
+    /// Target span 14 / 22 / 30: the median sits a little under, the bound is 20.
     #[test]
     fn ponds_are_big_shallow_and_often_bridged() {
         let (mut n, mut bridged, mut streams) = (0u64, 0u64, [0u64; 3]);
@@ -1451,8 +1453,8 @@ mod tests {
         let share = q(&mut shares, 0.5);
         eprintln!("ponds {n}, span p10/med/p90 {s:?}, water {wt:?}, deep {d:?}, deep share med {share:.2}, bridged {bridged} ({}%), streams 0/1/2 {streams:?}", bridged * 100 / n);
         assert!((SEEDS * 55 / 100..=SEEDS * 65 / 100).contains(&n), "{n} ponds");
-        assert!(s[1] >= 13.0, "median span {}", s[1]);
-        assert!((n * 40 / 100..=n * 60 / 100).contains(&bridged), "{bridged} bridged of {n}");
+        assert!(s[1] >= 20.0 && s[0] >= 12.0 && s[2] <= 34.0, "span p10/median/p90 {s:?}");
+        assert!((n * 60 / 100..=n * 80 / 100).contains(&bridged), "{bridged} bridged of {n}");
         assert!(share <= 0.35, "median deep share {share}");
     }
 
@@ -1601,7 +1603,7 @@ mod tests {
                 n += 1;
                 let r = b.rect;
                 let (len, wid) = if b.along_x { (r.w, r.h) } else { (r.h, r.w) };
-                assert!((2..=5).contains(&len) && wid == 1, "seed {seed}: deck {r:?}");
+                assert!((2..=8).contains(&len) && wid == 1, "seed {seed}: deck {r:?}");
                 assert!(tiles_of(r).all(|(x, y)| l.map.get(x, y) == Tile::Floor as u8), "seed {seed}: deck is not Floor");
                 let side = |x: i32, y: i32| if b.along_x { [(x, y - 1), (x, y + 1)] } else { [(x - 1, y), (x + 1, y)] };
                 assert!(tiles_of(r).any(|(x, y)| side(x, y).iter().all(|&(sx, sy)| is_water(l, sx, sy))), "seed {seed}: no water beside the deck");
@@ -1610,6 +1612,17 @@ mod tests {
             }
         });
         assert!(n > 0);
+    }
+
+    #[test]
+    fn some_footbridge_crosses_deep_water() {
+        let deep = (1..=300).any(|seed| {
+            let (_, w) = generate(seed);
+            let Some(p) = &w.pond else { return false };
+            let body = blob_tiles(&p.blobs, p.seed);
+            p.bridges.iter().filter(|b| !b.road).any(|b| tiles_of(b.rect).any(|(x, y)| body.iter().any(|&(bx, by, t)| (bx, by) == (x, y) && t == Tile::DeepWater)))
+        });
+        assert!(deep);
     }
 
     #[test]
