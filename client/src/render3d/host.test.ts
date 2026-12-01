@@ -434,6 +434,10 @@ describe('startHost: the mouse wheel zoom', () => {
     b.host.cue({ tiles: 24, secs: 1.5 });
     frames(120);
     expect(window.__r3d!.zoom).toBe(4);
+    // The cue was dropped, not kept pending: once the URL zoom is cleared the view is at the start zoom.
+    b.host.setParams({ ...b.host.params, zoom: null });
+    frames(120);
+    expect(window.__r3d!.zoom).toBe(7);
     b.host.stop();
   });
 

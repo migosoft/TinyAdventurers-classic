@@ -142,6 +142,13 @@ describe('WheelZoom.cue (#377)', () => {
     expect(900 / (16 * 24)).toBeLessThan(l.min);
     expect(run(z, 200, 900, 768).at(-1)).toBeCloseTo(l.min, 6);
   });
+  it('a cue of 0 s is at its end on the next frame, even with dt 0, and finite', () => {
+    const z = new WheelZoom();
+    z.cue({ tiles: 24, secs: 0 });
+    const v = z.frame(0, 1280, 768);
+    expect(Number.isFinite(v)).toBe(true);
+    expect(v).toBeCloseTo(END, 6);
+  });
   it('a second cue while one runs replaces it, and still never zooms in', () => {
     const z = new WheelZoom();
     z.cue(CUE);

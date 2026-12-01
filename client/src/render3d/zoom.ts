@@ -91,7 +91,7 @@ export class WheelZoom {
     if (this.ease) {
       const e = this.ease;
       e.t += dt;
-      const k = Math.min(1, e.t / e.secs);
+      const k = e.secs > 0 ? Math.min(1, e.t / e.secs) : 1;
       if (k >= 1) {
         this.shown = this.target;
         this.ease = null;
