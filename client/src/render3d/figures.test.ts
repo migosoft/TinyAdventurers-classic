@@ -38,6 +38,7 @@ import demo from '../generated/pond-demo.json';
 import type { PondInfo } from '../generated/PondInfo';
 import { DECK_Y, pondField, pondViewMap, setPondField } from './pond/pondField';
 import { SHADOW_Y } from './cards';
+import { figureHeat } from './fx/demonFx';
 
 const FIG = { w: 16, h: 28 };
 const frames: FrameRects = {};
@@ -1224,6 +1225,8 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect(f.figs[0].foot - g.figs[0].foot).toBeCloseTo(up, 9);
       expect(f.figs[0].chest![1] - g.figs[0].chest![1]).toBeGreaterThan(up * 0.8);   // the hover's pose differs a little from the standing one
       expect(f.shadows.position[1]).toBeCloseTo(g.shadows.position[1], 9);
+      // the hot air over it (#442) starts at the body in the air, not on the floor under it
+      expect(figureHeat(f.figs, new Set(), [])[0].y - figureHeat(g.figs, new Set(), [])[0].y).toBeCloseTo(up, 9);
     });
 
     it('a petrified demon is stone and gives no chest light', () => {

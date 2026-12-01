@@ -100,7 +100,7 @@ import { BED_RES, LAVA_LEVEL, WATER_LEVEL, pondFieldOf } from './dips/shape';
 import { FIELD_STRIDE, refreshWaterField, waterField } from './water/waterField';
 import { buildWaterChunk } from './water/waterMesh';
 import { ceilingMaterial, waterMaterial, type WaterSky } from './water/waterNodes';
-import { CEILING_LAYER, WATER_LAYER, mirrorPose, picturePasses, poolInView } from './water/passes';
+import { CEILING_LAYER, WATER_LAYER, figureHeatDrawn, mirrorPose, picturePasses, poolInView } from './water/passes';
 import { BUBBLE } from './lava/bubbles';
 import { buildLavaChunk, buildShimmerChunk, type LavaChunk } from './lava/lavaMesh';
 import { figureShimmerMaterial, lavaMaterial, shimmerMaterial } from './lava/lavaNodes';
@@ -1344,7 +1344,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       if (f.models?.built) figureSight(f.models.built, frameMask);
       figures.frame(f.models, (id) => slotOf.get(id) ?? -1);
       builtFrame(f.models);
-      if (f.warm) for (const d of [cards, ghosts, decals, shadows, glows, smokeDyn, fxDyn, fxLitDyn, airAdd, airBlend, hazeDyn]) d.warm();
+      if (f.warm) for (const d of [cards, ghosts, decals, shadows, glows, smokeDyn, fxDyn, fxLitDyn, airAdd, airBlend, hazeDyn, heatDyn]) d.warm();   // `heatDyn` is shown below, on the warm frames that make the copy
       if (!!f.warm !== chunksWarm) setChunksWarm(!!f.warm);
       timer?.lap('models');
       lighting.setLights(f.lights);
@@ -1502,7 +1502,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       const hotFigure = (f.figureHeat?.length ?? 0) > 0;
       const wp = picturePasses({ water: pools ?? poolInView(boxesOfWater(), fp), lava: pools ?? poolInView(boxesOfLava(), fp), reflect: f.water?.reflect ?? false, heat: f.lavaPool?.heat ?? hotFigure, figure: hotFigure }, p.targetW, p.targetH);
       // the figures' hot air shows the copy: drawn on no frame without it
-      heatDyn.mesh.visible = hotFigure && wp.copy;
+      heatDyn.mesh.visible = figureHeatDrawn({ figure: hotFigure, warm: !!f.warm, copy: wp.copy });
       lastCopy = wp.copy;
       lastBloom = f.bloom;
       // The direct path (High at a whole zoom) draws to the canvas in 8 bit: no bloom there.

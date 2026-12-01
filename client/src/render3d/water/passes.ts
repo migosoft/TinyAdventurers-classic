@@ -34,6 +34,13 @@ export function picturePasses(
   };
 }
 
+/**
+ * Whether the hot air over the fire demons (#442) is drawn this frame: only on a frame with the copy it shows. A warm-up frame (#434)
+ * with the copy draws it without a fire demon too (one empty triangle), so its pipeline is built under the loading screen and not when
+ * the boss is first seen.
+ */
+export const figureHeatDrawn = (i: { figure: boolean; warm: boolean; copy: boolean }): boolean => (i.figure || i.warm) && i.copy;
+
 /** A camera position and target mirrored in the plane y = level; the mirror camera's up is (0, -1, 0). */
 export function mirrorPose(
   pos: readonly [number, number, number], target: readonly [number, number, number], level: number,

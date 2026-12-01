@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CEILING_LAYER, WATER_LAYER, mirrorPose, picturePasses, poolInView } from './passes';
+import { CEILING_LAYER, WATER_LAYER, figureHeatDrawn, mirrorPose, picturePasses, poolInView } from './passes';
 
 const WATER = { water: true, lava: false, reflect: true, heat: true, figure: false };
 
@@ -28,6 +28,15 @@ describe('the picture passes', () => {
     expect(picturePasses({ ...none, heat: true, figure: true }, 800, 600)).toEqual({ copy: true, mirror: null, shimmer: false });
     expect(picturePasses({ ...none, heat: false, figure: true }, 800, 600)).toEqual({ copy: false, mirror: null, shimmer: false });
     expect(picturePasses({ ...none, lava: true, heat: true, figure: true }, 800, 600)).toEqual({ copy: true, mirror: null, shimmer: true });
+  });
+
+  it('draws the figures\' hot air only with the copy; a warm-up frame with the copy draws it without a fire demon, so its pipeline is built then', () => {
+    expect(figureHeatDrawn({ figure: true, warm: false, copy: true })).toBe(true);
+    expect(figureHeatDrawn({ figure: true, warm: false, copy: false })).toBe(false);
+    expect(figureHeatDrawn({ figure: false, warm: false, copy: true })).toBe(false);
+    // the warm-up frames draw as with pools in view every other frame (#434): that one builds it
+    expect(figureHeatDrawn({ figure: false, warm: true, copy: picturePasses({ ...WATER, figure: false }, 800, 600).copy })).toBe(true);
+    expect(figureHeatDrawn({ figure: false, warm: true, copy: false })).toBe(false);
   });
 
   it('never mirrors for lava', () => {
