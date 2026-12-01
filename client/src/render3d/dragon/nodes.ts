@@ -1,33 +1,42 @@
-// The dragons' materials in TSL (#377): the skin drawn with bone matrices in the vertex stage (`skinned`), one flat colour a part (the paint
-// comes in a later task), lit by the view's own lights as the lich is. The vertex stage, the light, the sight and the stipple are the
-// lich's and the models' own. One dragon per material set: its place, look and bones are its own uniforms.
+// The dragons' materials in TSL (#377): the skin drawn with bone matrices in the vertex stage (`skinned`), painted in the shader from
+// each point's place on the resting body (paintSkin.ts, paintWing.ts) and lit by the view's own lights. The vertex stage, the light, the
+// sight and the stipple are the lich's and the models' own; the skinning, the relief's normal and the face normal are the shared skin
+// tools' (skin/nodes.ts). One dragon per material set: its place, look, pose and bones are its own uniforms. A kind differs only in
+// its row of `PALETTE` and its rest points.
+//
+// The paint's colours are as the view shows them: the albedo goes to the light as it is. A glow is added after the light and its
+// shoulder, as it is, so a glow above 1 blooms (the view's bloom, off at quality Fast).
 import { DoubleSide, MeshBasicNodeMaterial, Matrix4, Vector4 } from 'three/webgpu';
-import { Fn, dot, faceDirection, float, normalize, select, uniform, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, dot, faceDirection, float, max, normalize, select, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { Lighting } from '../lightNodes';
 import type { Sight } from '../sightNodes';
 import { FIGURE_SHADE, keepOf, type FigureShared } from '../models/nodes';
 import { vertexOf, type LichUniforms } from '../lich/nodes';
-import { skinned } from '../skin/nodes';
+import { bumped, faceNormal, skinned, type Painted } from '../skin/nodes';
 import type { SkinMats } from '../skin/layer';
-import { BONES, PARTS } from './body';
-import type { DragonKind } from './look';
+import { BONES, PARTS, restPoints } from './body';
+import { LOOKS, type DragonKind } from './look';
+import { PALETTE, paintBody, paintHard, type PoseUniforms } from './paintSkin';
+import { billowed, paintWing } from './paintWing';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
 const LUM = [0.299, 0.587, 0.114] as const;
-/** The flat colour of each part (sRGB as shown), a first guess until the paint: the body, the wing's skin and webbing, the horns, teeth and claws. */
-export const COLOURS: Record<DragonKind, Record<(typeof PARTS)[number], readonly [number, number, number]>> = {
-  red: { body: [0.55, 0.12, 0.09], wing: [0.42, 0.08, 0.07], hard: [0.82, 0.76, 0.62] },
-  white: { body: [0.8, 0.88, 0.95], wing: [0.66, 0.78, 0.9], hard: [0.62, 0.76, 0.9] },
-  gold: { body: [0.85, 0.65, 0.15], wing: [0.7, 0.5, 0.1], hard: [0.95, 0.9, 0.7] },
-};
+/** The glow, tuned by eye: `gain` scales every emissive colour; a stone dragon's is `stone`. */
+export const GLOW = { gain: 1, stone: 0 } as const;
+/** How much of the light behind the webbing comes through it (tuned by eye). */
+export const THIN = 0.25;
 
-export interface DragonMats extends SkinMats { body: MeshBasicNodeMaterial; wing: MeshBasicNodeMaterial; hard: MeshBasicNodeMaterial; kind: DragonKind }
+/** The shared figure uniforms and the pose's (the dragon's own: paintSkin.ts). */
+export type DragonUniforms = LichUniforms & { pose: PoseUniforms };
+export interface DragonMats extends SkinMats { body: MeshBasicNodeMaterial; wing: MeshBasicNodeMaterial; hard: MeshBasicNodeMaterial; kind: DragonKind; u: DragonUniforms }
 
 export function dragonMaterials(o: { lighting: Lighting; sight: Sight; shared: FigureShared; kind: DragonKind }): DragonMats {
-  const { lighting, sight } = o;
+  const { lighting, sight } = o, pal = PALETTE[o.kind], pts = restPoints(LOOKS[o.kind]);
   const root = uniform(new Vector4()), scale = uniform(1), tint = uniform(new Vector4(1, 1, 1, 0)), seen = uniform(new Vector4(1, 0, 0, -1)), flags = uniform(new Vector4()), levels = uniform(new Vector4(0, 1, 1, 0));
+  // (a `Vector4`'s own w is 1; the wings start folded)
+  const pose = { life: uniform(new Vector4(0, 0, 0, 0)), glow: uniform(new Vector4(0, 0, 0, 0)), gaze: uniform(new Vector4(0, 0, 1, 1)) };
   const un = { root, scale, tint, seen, flags };
   const seenXY = vec2(seen.y, seen.z);
   const bones = uniformArray(Array.from({ length: BONES }, () => new Matrix4()), 'mat4');
@@ -36,20 +45,37 @@ export function dragonMaterials(o: { lighting: Lighting; sight: Sight; shared: F
   const make = (part: (typeof PARTS)[number]): MeshBasicNodeMaterial => {
     const mat = new MeshBasicNodeMaterial();
     mat.side = DoubleSide;   // the webbing is seen from both sides
-    const p = vertexOf(o.shared, un, mat, true, skinned(bones));
+    const sk = skinned(bones);
+    const p = vertexOf(o.shared, un, mat, true, part === 'wing' ? billowed(sk, pose) : sk);
     mat.colorNode = Fn(() => {
-      const Nn: N = normalize(p.N).mul(faceDirection).toVar();
-      const lit0 = lighting.lightAt(p.P, Nn, 1 - FIGURE_SHADE, { self: seen.w.add(0.5).floor(), darkOnly: flags.x });
+      // Everything that takes a screen derivative (the relief's steps, the scales' fade, the face normal) and the light stand here at
+      // the top level; the paint's own branches hold none.
+      const info: N = attribute('info', 'vec4'), rest: N = attribute('position', 'vec3');
+      const side: N = normalize(p.N).mul(faceDirection).toVar();
+      const s: Painted = part === 'body' ? paintBody(rest, attribute('normal', 'vec3'), info, uv(), pose, pal, pts) : part === 'wing' ? paintWing(rest, info, uv(), pal) : paintHard(info, uv(), pal);
+      // the webbing bellies and pleats, so its normal is the triangle's; the arm's is the skin's
+      const base: N = part === 'wing' ? select(info.x.greaterThan(0.5), side, faceNormal(p.P, side)) : side;
+      const Nn: N = (s.hx ? bumped(base, p.P, s.hx, s.hy) : base).toVar('dragonNormal');
+      const opts = { self: seen.w.add(0.5).floor(), darkOnly: flags.x };
+      const lit0 = lighting.lightAt(p.P, Nn, 1 - FIGURE_SHADE, opts);
       const lit = { rgb: lit0.rgb.toVar('figLit'), dv: lit0.dv.toVar('figDv') };
-      const flat: N = vec3(...COLOURS[o.kind][part]);
+      // light from behind comes through the thin skin: the view's lights seen from the other side
+      const back: N = s.thin ? max(lighting.lightAt(p.P, Nn.negate(), 0, opts).rgb, 0).toVar('dragonBack') : null;
       // as the models: the tint multiplies the albedo, a stone albedo is its luminance and untinted
-      const finished: N = lighting.finish(select(isStone, vec3(dot(flat, vec3(...LUM))), flat.mul(tint.xyz)), lit);
-      return vec4(sight.apply(finished, p.P, seenXY), select(keepOf(p, sight, { bySight: true }), float(1), float(0)));
+      const finished: N = lighting.finish(select(isStone, vec3(dot(s.albedo, vec3(...LUM))), s.albedo.mul(tint.xyz)), lit);
+      const glow: N = select(isStone, float(GLOW.stone), float(GLOW.gain)).toVar('dragonGlow');
+      const lights: N = back ? s.emit.add(lighting.shoulder(s.thin.mul(back).mul(THIN))) : s.emit;
+      const colour: N = finished.add(lights.mul(glow));
+      // one invalid pixel (a NaN) is smeared by the bloom into a big black box: never let one out (a NaN compares false)
+      const safe: N = select(dot(colour, colour).lessThan(1e8), colour, vec3(0)).toVar('dragonSafe');
+      const keep: N = s.keep ? keepOf(p, sight, { bySight: true }).and(s.keep) : keepOf(p, sight, { bySight: true });
+      // the sight after the guard: it only discards and mixes the safe colour with its own uniforms, so it makes no NaN
+      return vec4(sight.apply(safe, p.P, seenXY), select(keep, float(1), float(0)));
     })();
     mat.alphaTest = 0.5;
     return mat;
   };
 
   const body = make('body'), wing = make('wing'), hard = make('hard');
-  return { body, wing, hard, bones, kind: o.kind, u: { root, scale, tint, seen, flags, levels } as LichUniforms, dispose: () => { body.dispose(); wing.dispose(); hard.dispose(); } };
+  return { body, wing, hard, bones, kind: o.kind, u: { root, scale, tint, seen, flags, levels, pose } as DragonUniforms, dispose: () => { body.dispose(); wing.dispose(); hard.dispose(); } };
 }

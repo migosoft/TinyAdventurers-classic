@@ -20,6 +20,8 @@ export class DragonLayer extends SkinLayer<DragonMats> {
       make,
       geometries: (skin) => PARTS.map((k) => geometryOf(skin[k])),
       meshes: (mats, geoms, add) => PARTS.map((part, k): Mesh => add(geoms[k], mats[part], FIGURE_ORDER)),
+      // `PAINT_OF` (figure.ts): three uniforms of four floats
+      paint: (mats, p) => { const pose = mats.u.pose; pose.life.value.fromArray(p, 0); pose.glow.value.fromArray(p, 4); pose.gaze.value.fromArray(p, 8); },
     });
   }
 }

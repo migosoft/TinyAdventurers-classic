@@ -1,0 +1,200 @@
+// The paint of the dragon's body and of its horns, thorns, teeth and claws (#377), in TSL: small scales laid on the resting skin (so they
+// never slide when the bones move), gradients of colour (a dark back through the flank to a pale underside, darker toward the tail's tip
+// and the feet), the belly's plates with dark seams whose middle glows in waves running to the head, the mouth, the throat's charge and
+// the slit eye. Colours are the look spike's (#358), as the view shows them. Nothing here is light or shadow: the game's light does that.
+//
+// Every colour and count comes from `PALETTE[kind]`; the code has no branch by kind. Its own file (with the pose's uniforms) because
+// the paint files build their shader functions when they load, before nodes.ts has.
+import type { Vector4 } from 'three/webgpu';
+import { Loop, If, abs, clamp, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, mix, normalize, pow, select, sign, sin, smoothstep, sqrt, vec2, vec3 } from 'three/tsl';
+import { fn, hash1, hash3, type Painted } from '../skin/nodes';
+import { BELLY_PERIOD, BELLY_SWEEP } from './body';
+import type { DragonKind } from './look';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+type V = readonly [number, number, number];
+
+/** `life`: the figure's clock s, the breath 0..1 (above 1 before a fire breath), the webbing's belly -1..1, spare; `glow`: belly, throat, mouth, eyes 0..1; `gaze`: to the left, down, the left wing's fold, the right wing's (1 folded). */
+export interface PoseUniforms { life: { value: Vector4 }; glow: { value: Vector4 }; gaze: { value: Vector4 } }
+
+/** A kind's colours (as the view shows them) and the counts of its wings' damage. */
+export interface Palette {
+  /** The scales; `back`: what the back's are multiplied by; `drift`: which channels a scale's random warmth goes to. */
+  skin: V; back: V; drift: V;
+  /** The belly's plates, and their seams' glow. */
+  belly: V; seam: V;
+  /** Thorns root to point, horns, claws, teeth. */
+  thorn: V; thornTip: V; horn: V; claw: V; tooth: V;
+  /** The mouth's inside, and its light while a breath charges and runs. */
+  mouth: V; fire: V;
+  /** The eye, from the slit outward. */
+  eyeIn: V; eyeOut: V;
+  /** The wing: its arm and fingers, the webbing in a panel's middle and toward its edge, the light that comes through it, the skin of spine webs and frill. */
+  arm: V; wingMid: V; wingEdge: V; thin: V; web: V;
+  /** The webbing's damage the paint cuts: holes and rips a wing, and the seed they are scattered by. */
+  tears: { holes: number; rips: number; seed: number };
+}
+
+// white and gold: the spike's sets as they are, until their own task tunes them
+export const PALETTE: Record<DragonKind, Palette> = {
+  red: {
+    skin: [0.74, 0.12, 0.075], back: [0.5, 0.42, 0.45], drift: [1, 1.6, 0],
+    belly: [0.8, 0.54, 0.22], seam: [1, 0.3, 0.06],
+    thorn: [0.66, 0.3, 0.15], thornTip: [0.2, 0.08, 0.06], horn: [0.27, 0.15, 0.1], claw: [0.15, 0.1, 0.09], tooth: [0.93, 0.87, 0.7],
+    mouth: [0.3, 0.05, 0.04], fire: [1, 0.58, 0.14],
+    eyeIn: [1, 0.86, 0.36], eyeOut: [0.74, 0.1, 0.04],
+    arm: [0.52, 0.09, 0.07], wingMid: [0.9, 0.34, 0.13], wingEdge: [0.5, 0.08, 0.07], thin: [1, 0.42, 0.12], web: [0.8, 0.3, 0.12],
+    tears: { holes: 12, rips: 4, seed: 0 },
+  },
+  white: {
+    skin: [0.88, 0.91, 0.95], back: [0.72, 0.8, 0.93], drift: [0, 0.7, 1.5],
+    belly: [0.62, 0.71, 0.83], seam: [0.3, 0.85, 1],
+    thorn: [0.88, 0.95, 1], thornTip: [0.42, 0.62, 0.86], horn: [0.66, 0.75, 0.87], claw: [0.28, 0.34, 0.44], tooth: [0.96, 0.97, 0.99],
+    mouth: [0.2, 0.26, 0.42], fire: [0.6, 0.92, 1],
+    eyeIn: [0.88, 0.98, 1], eyeOut: [0.12, 0.4, 0.8],
+    arm: [0.66, 0.74, 0.84], wingMid: [0.78, 0.87, 0.96], wingEdge: [0.27, 0.4, 0.6], thin: [0.55, 0.8, 1], web: [0.7, 0.8, 0.92],
+    tears: { holes: 5, rips: 2, seed: 500 },
+  },
+  gold: {
+    skin: [0.8, 0.58, 0.14], back: [0.72, 0.66, 0.56], drift: [1, 1.2, 0],
+    belly: [0.9, 0.76, 0.4], seam: [1, 0.86, 0.4],
+    thorn: [0.9, 0.72, 0.3], thornTip: [0.5, 0.3, 0.08], horn: [0.5, 0.36, 0.14], claw: [0.26, 0.18, 0.08], tooth: [0.96, 0.92, 0.8],
+    mouth: [0.36, 0.14, 0.05], fire: [1, 0.8, 0.3],
+    eyeIn: [1, 0.96, 0.62], eyeOut: [0.8, 0.38, 0.04],
+    arm: [0.62, 0.42, 0.1], wingMid: [0.92, 0.7, 0.26], wingEdge: [0.5, 0.3, 0.08], thin: [1, 0.8, 0.3], web: [0.9, 0.62, 0.2],
+    tears: { holes: 3, rips: 1, seed: 1300 },
+  },
+};
+
+export const v3 = (a: readonly number[]): N => vec3(a[0], a[1], a[2]);
+export const one = (x: N): N => float(1).sub(x);
+
+/**
+ * Tuned by eye. `SCALE`: `freq` scales a unit (a scale is about 1 / freq units across), `jit` how far a scale's seed strays from its
+ * row, `high` the relief's height in units, `fade` the scale's width in pixels below which the pattern fades to its mean (a pattern
+ * finer than the pixels would crawl as the dragon moves).
+ */
+export const SCALE = { freq: 16, jit: 0.32, high: 0.009, fade: [2, 1] } as const;
+/** The seams' glow: `belly`, `throat`: how bright at glow 1; `k`, `rate`: the waves' number a unit along the spine and their speed (rad/s), toward the head; `wash`: the plates' own warmth as the throat charges. */
+export const SEAM = { belly: 4.5, throat: 3.4, k: 3.3, rate: 2.6, wash: 0.22 } as const;
+/** The eyes' and the mouth's light at glow 1. */
+export const LIGHT = { eye: 1.15, mouth: 2.2 } as const;
+
+/** A scale's overlap runs this way on the resting body: toward the tail and down the legs. */
+const LAP = [0, -0.6, -0.8] as const;
+/**
+ * Scales: cells whose seeds sit in rows along the body, each row half a scale off its neighbours beside and above (so the flank and
+ * the back both show laid rows). x: how far from the nearest groove, y: a random number of the scale, z: how far the point lies from
+ * the scale's middle toward its root (the end the scale before it laps over; below 0 toward its free rim).
+ */
+export const scales = fn('dragonScales', 'vec3', [['x', 'vec3']], ([x]) => {
+  const n: N = floor(x).toVar(), f: N = fract(x).toVar();
+  const d1: N = float(8).toVar(), d2: N = float(8).toVar(), cr: N = vec3(0).toVar(), ci: N = vec3(0).toVar();
+  const loop = (name: string, start: number, body: (i: N) => void): void => { (Loop as N)({ start, end: 1, type: 'int', condition: '<=', name }, (v: N) => body(v[name])); };
+  loop('sj', -1, (j) => loop('si', -1, (i) => loop('sk', -2, (k) => {
+    const g: N = vec3(float(i), float(j), float(k)).toVar(), c: N = n.add(g).toVar();
+    const o: N = hash3(c).sub(0.5).mul(SCALE.jit).add(0.5).toVar();
+    // (never below 0: GLSL's mod)
+    const row: N = c.x.add(c.y);
+    o.z.addAssign(row.sub(floor(row.mul(0.5)).mul(2)).mul(0.5));
+    const r: N = g.add(o).sub(f).toVar(), d: N = dot(r, r).toVar();
+    If(d.lessThan(d1), () => { d2.assign(d1); d1.assign(d); cr.assign(r); ci.assign(c); }).ElseIf(d.lessThan(d2), () => { d2.assign(d); });
+  })));
+  return vec3(sqrt(d2).sub(sqrt(d1)), hash1(ci), dot(cr, v3(LAP)));
+});
+
+/**
+ * The scaled skin at the rest point `p`: `tone` what the skin's colour is multiplied by (per channel: a scale's warmth drifts), `h`
+ * the relief's height. `on`: 0 where there are no scales. Call at the top level: the fade takes a screen derivative.
+ */
+export function scaled(p: N, pal: Palette, on: N): { tone: N; h: N } {
+  const c: N = scales(p.mul(SCALE.freq)).toVar();
+  // how many pixels a scale is wide
+  const px: N = float(1).div(length(fwidth(p)).mul(SCALE.freq).max(1e-4));
+  const fine: N = smoothstep(SCALE.fade[1], SCALE.fade[0], px).mul(on).toVar();
+  const dome: N = smoothstep(0, 0.2, c.x).toVar();
+  // each scale: dark in the groove and at its root, lighter toward its free rim; a little brighter or duller than its neighbours
+  const m: N = dome.mul(0.4).add(0.62).mul(one(c.z.mul(0.5))).add(c.y.sub(0.5).mul(0.18));
+  const warm: N = fract(c.y.mul(7.31)).mul(0.13).mul(dome);
+  const tone: N = mix(vec3(0.9), vec3(m).add(v3(pal.drift).mul(warm)), fine);
+  return { tone, h: dome.mul(float(0.5).sub(c.z.mul(1.1))).mul(SCALE.high).mul(fine) };
+}
+
+/**
+ * The body's paint. `p`, `nr`: the rest point and the rest normal; `info`: [belly, 0, 0, along]; `st`: the skin laid flat (body.ts);
+ * `pts`: the kind's rest points. Call at the top level: the relief's steps are screen derivatives.
+ */
+export function paintBody(p: N, nr: N, info: N, st: N, pose: PoseUniforms, pal: Palette, pts: { eye: readonly number[]; mouth: readonly number[]; chest: readonly number[] }): Painted {
+  const clock: N = (pose.life as N).x, glow: N = pose.glow as N, gaze: N = pose.gaze as N;
+  const belly: N = info.x, along: N = info.w, n: N = normalize(nr).toVar();
+  // one px of the head's measures (body.ts: the eye stands 2.02 px off the middle)
+  const U = pts.eye[0] / 2.02, eyeY = pts.eye[1];
+
+  // ---- the eye: an almond with a slit, yellow round it running out to red, a dark rim
+  const e: N = vec3(abs(p.x).sub(pts.eye[0]), p.y.sub(pts.eye[1]), p.z.sub(pts.eye[2])).toVar();
+  const eu: N = e.z.div(0.95 * U).toVar(), ev: N = e.y.add(eu.mul(0.14 * U)).div(0.52 * U).toVar();
+  const er: N = length(vec2(eu, ev.div(sqrt(max(one(eu.mul(eu)), 0.08))))).toVar();
+  const eyeM: N = one(smoothstep(0.92, 1.02, er)).mul(one(smoothstep(0.7 * U, 0.9 * U, abs(e.x)))).toVar();
+  // the slit follows the gaze: an eye on the head's side looks to its own side by turning back
+  const su: N = eu.add(gaze.x.mul(sign(p.x)).mul(0.3)), sv: N = ev.sub(gaze.y.mul(0.25));
+  const slit: N = one(smoothstep(0.07, 0.14, abs(su))).mul(one(smoothstep(0.78, 0.94, abs(sv))));
+  const iris: N = mix(v3(pal.eyeIn), v3(pal.eyeOut), smoothstep(0.12, 0.78, er));
+  const eyeC: N = mix(mix(iris, v3(pal.eyeOut).mul(0.14), smoothstep(0.8, 0.9, er)), vec3(0.02, 0.01, 0.01), slit).toVar();
+
+  // ---- the mouth's inside: what faces the mouth's line between skull and jaw
+  const skull = [0, pts.mouth[1] + 0.8 * U, pts.mouth[2] - 8.4 * U];
+  const mq: N = vec3(p.x.div(1.9 * U), p.y.sub(skull[1] - 0.72 * U).div(1.05 * U), p.z.sub(skull[2] + 4.9 * U).div(4.5 * U));
+  const mouthM: N = one(smoothstep(0.8, 1, length(mq))).mul(smoothstep(0.35, 0.7, abs(n.y))).toVar();
+
+  // ---- the belly's plates: chevrons, each lighter toward its free rim, dark seams between them, darker toward the flanks
+  // (on the head only the jaw's underside has them: the lips are scaled)
+  const lips: N = smoothstep(skull[2] - U, skull[2] + U, p.z).mul(smoothstep(skull[1] - 2.1 * U, skull[1] - 1.5 * U, p.y));
+  const lat: N = one(belly).toVar(), plateM: N = smoothstep(0.02, 0.2, belly).mul(one(mouthM)).mul(one(lips)).toVar();
+  const band: N = fract(st.y.div(BELLY_PERIOD).add(lat.mul(BELLY_SWEEP))).toVar();
+  const seam: N = one(smoothstep(0.1, 0.2, band)).mul(smoothstep(0, 0.02, band));
+  const plate: N = v3(pal.belly).mul(band.mul(0.42).add(0.62)).mul(one(seam.mul(0.72))).mul(mix(1, 0.5, smoothstep(0.55, 1, lat)));
+
+  // ---- the scaled skin, with the gradients
+  const skinM: N = one(plateM).mul(one(eyeM)).mul(one(mouthM)).toVar();
+  const sc = scaled(p, pal, skinM);
+  // which way the back faces: up over trunk, tail and head, backward where the neck stands upright
+  const up: N = p.y.div(eyeY), neck: N = smoothstep(0.45, 0.6, up).mul(one(smoothstep(0.82, 0.95, up)));
+  const dors: N = dot(n, normalize(vec3(0, one(neck.mul(0.85)), neck.negate()))).toVar();
+  let skin: N = v3(pal.skin).mul(sc.tone).mul(mix(vec3(1), v3(pal.back), smoothstep(0.3, 0.95, dors)));
+  // the underside pales toward the plates' colour
+  skin = mix(skin, v3(pal.belly).mul(sc.tone), smoothstep(-0.3, -0.95, dors).mul(0.4));
+  // darker toward the tail's tip and the feet
+  skin = skin.mul(mix(0.5, 1, smoothstep(0, 0.2, along))).mul(mix(0.6, 1, smoothstep(0.04, 0.5, p.y)));
+
+  let albedo: N = mix(skin, plate, plateM);
+  albedo = mix(albedo, v3(pal.mouth), mouthM);
+  albedo = mix(albedo, eyeC.mul(0.35), eyeM);
+
+  // ---- the glows
+  const core: N = clamp(one(abs(band.sub(0.1)).div(0.09)), 0, 1).mul(one(smoothstep(0.12, 0.8, lat))).mul(plateM).toVar();
+  const wave: N = pow(sin(st.y.mul(SEAM.k).sub(clock.mul(SEAM.rate))).mul(0.5).add(0.5), 2.5).mul(0.95).add(0.18);
+  // the throat: the neck's underside, from above the chest to the jaw
+  const throat: N = smoothstep(pts.chest[1] + 0.25, pts.chest[1] + 1.1, p.y).mul(plateM).toVar();
+  let emit: N = v3(pal.seam).mul(core.mul(wave).mul(glow.x.mul(SEAM.belly).add(throat.mul(glow.y).mul(SEAM.throat))));
+  emit = emit.add(v3(pal.seam).mul(throat.mul(glow.y).mul(glow.y).mul(SEAM.wash).mul(one(smoothstep(0.3, 0.9, lat)))));
+  emit = emit.add(v3(pal.fire).mul(mouthM.mul(glow.z).mul(LIGHT.mouth)));
+  emit = emit.add(eyeC.mul(eyeM.mul(glow.w).mul(LIGHT.eye)));
+
+  const h: N = sc.h.toVar();
+  return { albedo, emit, hx: dFdx(h), hy: dFdy(h) };
+}
+
+/** The hard parts' paint: `info` [kind (`HARD_TAG`), 1, tip, along]. Thorns and horns are dark at the root. */
+export function paintHard(info: N, st: N, pal: Palette): Painted {
+  const tag: N = info.x, tip: N = info.z;
+  // the grain runs root to point, a few streaks round the part
+  const grain: N = sin(st.y.mul(Math.PI * 6).add(tip.mul(5))).mul(0.09).add(0.95);
+  const thorn: N = mix(mix(v3(pal.thorn).mul(0.45), v3(pal.thorn), smoothstep(0, 0.3, tip)), v3(pal.thornTip), smoothstep(0.5, 1, tip)).mul(grain);
+  // a horn: growth rings, paler toward the point
+  const horn: N = v3(pal.horn).mul(mix(0.55, 1, smoothstep(0, 0.3, tip))).mul(sin(tip.mul(70)).mul(0.1).add(0.95)).mul(grain).mul(mix(1, 1.9, smoothstep(0.45, 1, tip)));
+  const claw: N = v3(pal.claw).mul(mix(1, 2.2, smoothstep(0.4, 1, tip)));
+  const tooth: N = v3(pal.tooth).mul(mix(0.72, 1, smoothstep(0, 0.45, tip)));
+  const albedo: N = select(tag.lessThan(1 / 6), thorn, select(tag.lessThan(0.5), horn, select(tag.lessThan(5 / 6), claw, tooth)));
+  return { albedo, emit: vec3(0) };
+}

@@ -44,6 +44,18 @@ describe('DragonLayer', () => {
     layer.dispose();
   });
 
+  it('copies an owner\'s paint values into that owner\'s pose uniforms only', () => {
+    const scene = new Scene(), mats: DragonMats[] = [], layer = new DragonLayer(scene, 'red', () => { const m = make('red')(); mats.push(m); return m; });
+    const paint = Float32Array.from({ length: 12 }, (_, i) => i + 1);
+    layer.frame([inst(1, { paint }), inst(2)], (id) => id);
+    const [a, b] = mats;
+    expect(a.u.pose.life.value.toArray()).toEqual([1, 2, 3, 4]);
+    expect(a.u.pose.glow.value.toArray()).toEqual([5, 6, 7, 8]);
+    expect(a.u.pose.gaze.value.toArray()).toEqual([9, 10, 11, 12]);
+    expect(b.u.pose.life.value.toArray()).toEqual([0, 0, 0, 0]);
+    layer.dispose();
+  });
+
   it('a red layer and a white layer share nothing: geometry, materials, uniforms, bones', () => {
     const scene = new Scene(), r: DragonMats[] = [], w: DragonMats[] = [];
     const red = new DragonLayer(scene, 'red', () => { const m = make('red')(); r.push(m); return m; });

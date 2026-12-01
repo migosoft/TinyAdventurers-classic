@@ -31,6 +31,9 @@ const hitOf = (k: DragonKind): { r: number; h: number } => {
 /** Game px per builder unit: 16 px at the red size, in step with the server's size. */
 export const unitOf = (k: DragonKind): number => (CONST.TILE * sizeOf(k)) / CONST.RED_DRAGON_SIZE;
 
+/** Where `BuiltDrawn.paint` holds what the paint reads (three uniforms of four floats: paintSkin.ts `PoseUniforms`). */
+export const PAINT_OF = { clock: 0, breathe: 1, billow: 2, belly: 4, throat: 5, mouth: 6, eyes: 7, gazeX: 8, gazeY: 9, foldL: 10, foldR: 11 } as const;
+
 const v3 = (): V3 => [0, 0, 0];
 
 interface DragonFigMem { mem: DragonMem; set: BoneSet; bones: Float32Array; drawn: BuiltDrawn; built: boolean }
@@ -39,7 +42,7 @@ function newMem(kind: DragonKind): () => DragonFigMem {
   return () => {
     const bones = new Float32Array(BONES * 16);
     const drawn: BuiltDrawn = {
-      body: newBuiltBuf(0, 0), glow: null, levels: [0, 1, 1, 0], yaw: 0, lift: 0, bones, temper: kind === 'white' ? -1 : 1,
+      body: newBuiltBuf(0, 0), glow: null, levels: [0, 1, 1, 0], yaw: 0, lift: 0, bones, temper: kind === 'white' ? -1 : 1, paint: new Float32Array(12),
       anchors: { hand: v3(), mouth: v3(), chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3() },
       halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0 },
     };
@@ -62,6 +65,12 @@ function drawOf(kind: DragonKind): BuiltFigure['draw'] {
       if (m.mem.side > 0) onBone(b, B.toesFL, handL, a.hand); else onBone(b, B.toesFR, hand, a.hand);
       onBone(b, B.jaw, p.mouth, a.mouth!); onBone(b, B.trunk2, p.chest, a.chest!);
       onBone(b, B.skull, p.eye, a.eyeL!); onBone(b, B.skull, eyeR, a.eyeR!); onBone(b, B.skull, eyes, a.eyes!);
+      // what the paint reads; a held dragon keeps what it showed (its clock stands: `dragonPose`)
+      const w = d.paint!, O = PAINT_OF, g = pose.glow;
+      w[O.clock] = m.mem.t; w[O.breathe] = pose.breathe; w[O.billow] = pose.billow;
+      w[O.belly] = g[0]; w[O.throat] = g[1]; w[O.mouth] = g[2]; w[O.eyes] = g[3];
+      w[O.gazeX] = pose.gaze[0]; w[O.gazeY] = pose.gaze[1];
+      w[O.foldL] = pose.wings[0].hand.fold; w[O.foldR] = pose.wings[1].hand.fold;
     }
     d.yaw = m.mem.face;
     d.lift = pose.lift;
