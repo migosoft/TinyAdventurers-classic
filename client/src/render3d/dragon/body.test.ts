@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decodeSkin, encodeSkin } from '../skin/file';
 import type { Skin, SkinPart } from '../skin/mesh';
-import { B, BONES, BONE_DEFS, NECK_N, PARTS, TAIL_N, TRUNK_N, boneDefs, buildDragonSkin, hardOf } from './body';
+import { B, BONES, BONE_DEFS, NECK_N, PARTS, TAIL_N, TRUNK_N, boneDefs, buildDragonSkin, hardOf, restPoints } from './body';
 import { LOOKS, type DragonKind } from './look';
 
 const KINDS: DragonKind[] = ['red', 'white', 'gold'];
@@ -31,7 +31,36 @@ describe('the dragon skin', () => {
     expect(TRUNK_N).toBe(3);
     // the kinds share names, order and parents; only the places differ (each kind's proportions)
     for (const k of KINDS) expect(boneDefs(LOOKS[k]).map((d) => [d[0], d[1]]), k).toEqual(BONE_DEFS.map((d) => [d[0], d[1]]));
-    expect(boneDefs(LOOKS.red)).toEqual(BONE_DEFS);
+    // the shared table holds no places: a kind's places come only from boneDefs(look)
+    for (const d of BONE_DEFS) expect(d.length).toBe(2);
+    // and each call hands out its own copies: changing one changes nothing later
+    const first = boneDefs(LOOKS.white), kept = first.map((d) => [...d[2]]);
+    for (const d of first) { d[2][0] += 5; d[2][1] = -1; d[2][2] *= 2; }
+    expect(boneDefs(LOOKS.white).map((d) => d[2])).toEqual(kept);
+  });
+
+  it('rest points come per kind: the chest on the trunk, eye, nostril and mouth with the kind\'s own skull', () => {
+    const at = (k: DragonKind) => new Map(boneDefs(LOOKS[k]).map((d) => [d[0], d[2]]));
+    for (const k of KINDS) {
+      const p = restPoints(LOOKS[k]), b = at(k), skull = b.get('skull')!;
+      // the chest's point lies in the middle plane, under the spine between trunk2 and the shoulders, above the floor
+      expect(p.chest[0]).toBe(0);
+      expect(p.chest[2]).toBeGreaterThan(b.get('trunk2')![2]);
+      expect(p.chest[2]).toBeLessThanOrEqual(b.get('shoulders')![2] + 1e-9);
+      expect(p.chest[1]).toBeLessThan(b.get('trunk2')![1]);
+      expect(p.chest[1]).toBeGreaterThan(0.5);
+      expect(p.chest).toEqual(restPoints(LOOKS.red).chest);
+      // the head's points sit on the head: in front of the skull's joint, within the head's length of it; the eye is the eye bone's place
+      for (const q of [p.eye, p.nostril, p.mouth]) { expect(q[2]).toBeGreaterThan(skull[2]); expect(dist(q, skull)).toBeLessThan(1.3); }
+      expect(p.eye).toEqual(b.get('eyeL'));
+      expect(p.mouth[0]).toBe(0);
+      expect(p.mouth[1]).toBeLessThan(p.nostril[1]);
+      expect(p.mouth[2]).toBeGreaterThan(b.get('jaw')![2]);
+    }
+    // white's neck is shorter: its skull, and with it eye and mouth, are elsewhere than red's, by the same step
+    const red = restPoints(LOOKS.red), white = restPoints(LOOKS.white), rs = at('red').get('skull')!, ws = at('white').get('skull')!;
+    expect(dist(rs, ws)).toBeGreaterThan(0.1);
+    for (const n of ['eye', 'mouth', 'nostril'] as const) for (let c = 0; c < 3; c++) expect(white[n][c] - red[n][c]).toBeCloseTo(ws[c] - rs[c], 9);
   });
 
   it('every point hangs on at most four bones whose weights sum to 1', () => {
@@ -51,7 +80,8 @@ describe('the dragon skin', () => {
   });
 
   it('is the same bytes every time, for each kind', () => {
-    const bytes = (k: DragonKind) => Buffer.from(encodeSkin(buildDragonSkin(LOOKS[k], 0.1)));
+    // a copy of the look is a look the builder has not seen, so joints and spine are worked out anew too, not only the mesh
+    const bytes = (k: DragonKind) => Buffer.from(encodeSkin(buildDragonSkin({ ...LOOKS[k] }, 0.1)));
     for (const k of KINDS) expect(bytes(k).equals(bytes(k)), k).toBe(true);
   }, 60_000);
 
@@ -106,7 +136,7 @@ describe('the dragon skin', () => {
     expect(webs('white')).toBeGreaterThan(0);
     expect(webs('gold')).toBeGreaterThan(webs('white'));
     // the trunk and the legs are the red one's: the same places, whatever the size
-    const red = new Map(BONE_DEFS.map((d) => [d[0], d[2]])), white = new Map(boneDefs(LOOKS.white).map((d) => [d[0], d[2]]));
+    const red = new Map(boneDefs(LOOKS.red).map((d) => [d[0], d[2]])), white = new Map(boneDefs(LOOKS.white).map((d) => [d[0], d[2]]));
     for (const n of ['hips', 'trunk0', 'trunk1', 'trunk2', 'shoulders', 'upperFL', 'toesFR', 'thighL', 'toesHR']) expect(white.get(n), n).toEqual(red.get(n));
     // and its neck is shorter, its tail a little shorter
     const run = (m: Map<string, readonly number[]>, names: string[]) => names.slice(1).reduce((s, n, i) => s + dist(m.get(n)!, m.get(names[i])!), 0);
@@ -128,8 +158,22 @@ describe('the dragon skin', () => {
       // over the trunk and the tail's first half the spine runs back to front, so behind is toward -z (the tail's tip curls up)
       const back = hard.filter((h) => h.kind === 'thorn' && /^(hips|trunk\d|tail\d)$/.test(h.bone));
       expect(back.length).toBeGreaterThan(8);
-      for (const t of back) expect(t.tip[2], `${k} ${t.bone}`).toBeLessThan(t.root[2]);
+      for (const t of back) {
+        expect(t.tip[2], `${k} ${t.bone}`).toBeLessThan(t.root[2]);
+        // and by its hook, not only by the little every thorn is set back: measured against the spine there (the stretch its bone
+        // carries, toward the head), the tip lies back by more than a fifth of the thorn's length (a thorn without hook: a tenth)
+        const tail = /^tail(\d+)$/.exec(t.bone), a = at.get(tail ? `tail${Number(tail[1]) + 1}` : t.bone)!, b = at.get(tail ? t.bone : t.bone === 'hips' ? 'trunk0' : t.bone === 'trunk2' ? 'shoulders' : `trunk${Number(t.bone.slice(5)) + 1}`)!;
+        const T = [0, 1, 2].map((c) => (b[c] - a[c]) / dist(a, b));
+        const lean = -[0, 1, 2].reduce((s, c) => s + (t.tip[c] - t.root[c]) * T[c], 0) / dist(t.tip, t.root);
+        expect(lean, `${k} ${t.bone}`).toBeGreaterThan(0.2);
+      }
     }
+  });
+
+  it('refuses a look it cannot build: a frill without cheek horns, webbed spines in two rows', () => {
+    const w = LOOKS.white, g = LOOKS.gold;
+    expect(() => buildDragonSkin({ ...w, horns: { ...w.horns, cheek: 0 } }, 0.1)).toThrow(/frill.*cheek/);
+    expect(() => buildDragonSkin({ ...g, spines: { ...g.spines, rows: 2 } }, 0.1)).toThrow(/webbed.*one row/);
   });
 
   it('survives the file and names its parts', () => {

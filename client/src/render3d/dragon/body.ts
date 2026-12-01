@@ -3,8 +3,8 @@
 // pose is the standing stance: low and wide on four bent legs, the neck in an S, the wings folded along the flanks, so the skin is
 // weighted in the pose it is seen in most. The spine lies in the middle plane (the tail's loose curve is the pose's).
 //
-// Every kind has the same bones (names, order, parents: `BONE_DEFS` is the red dragon's); a kind's proportions (`DragonLook`) move the
-// places of its neck, tail and wing joints, so each kind's skin goes with `boneDefs(look)`. Its size is not built in.
+// Every kind has the same bones (`BONE_DEFS`: names, order, parents, no places); a kind's proportions (`DragonLook`) move the places
+// of its neck, tail and wing joints, so places and anchors come only per kind (`boneDefs(look)`, `restPoints(look)`). Its size is not built in.
 //
 // Three parts, built ahead of time by scripts/build-dragon-skin.ts (no browser is needed):
 // - `body`: the skin, a blend of rounded shapes turned into one mesh (../skin/sdf). `info` is [belly, 0, 0, along]: `belly` 1 on the
@@ -20,7 +20,7 @@
 import * as THREE from 'three/webgpu';
 import { ball, cone, cross, dot, field, norm, plate, skin, type Prim, type SdfMesh, type Tag, type V } from '../skin/sdf';
 import { Buf, chain, part, tube, type Skin, type SkinPart, type Wt } from '../skin/mesh';
-import { LOOKS, type DragonLook } from './look';
+import type { DragonLook } from './look';
 
 export const TAIL_N = 16, NECK_N = 8, TRUNK_N = 3;
 export const PARTS = ['body', 'wing', 'hard'] as const;
@@ -207,10 +207,10 @@ function atS(r: Rig, s: number): Sample {
 /** How far round from the underside's middle line the belly plates reach (radians): narrower toward the tail's tip. */
 const bellyAngle = (r: Rig, s: number): number => 0.55 + 0.42 * smooth(0, 0.8 * r.sOf[J_TAIL0], s);
 
-/** Every bone of a kind: name, parent, bind place. Parents come before their children; names, order and parents are the same for every kind. */
-export function boneDefs(look: DragonLook): [name: string, parent: string | null, at: V][] {
-  const r = rig(look), D: [string, string | null, V][] = [];
-  const d = (n: string, p: string | null) => D.push([n, p, r.at[n]]);
+/** The bones every kind has: name and parent, parents before their children. It holds no places: those are a kind's own (`boneDefs`). */
+export const BONE_DEFS: readonly (readonly [name: string, parent: string | null])[] = (() => {
+  const D: [string, string | null][] = [];
+  const d = (n: string, p: string | null) => D.push([n, p]);
   d('hips', null);
   for (let i = 0; i < TRUNK_N; i++) d(`trunk${i}`, i ? `trunk${i - 1}` : 'hips');
   d('shoulders', `trunk${TRUNK_N - 1}`);
@@ -225,20 +225,24 @@ export function boneDefs(look: DragonLook): [name: string, parent: string | null
   }
   d('eyeL', 'skull'); d('eyeR', 'skull');
   return D;
+})();
+/** Every bone of a kind with its bind place (a fresh copy): the only source of places, because neck, tail and wing joints differ per kind. */
+export function boneDefs(look: DragonLook): [name: string, parent: string | null, at: V][] {
+  const r = rig(look);
+  return BONE_DEFS.map(([n, p]) => [n, p, [...r.at[n]]]);
 }
-/** The red dragon's bones; every kind has these names, in this order, with these parents. */
-export const BONE_DEFS: readonly [name: string, parent: string | null, at: V][] = boneDefs(LOOKS.red);
 export const BONES = BONE_DEFS.length;
 export const B: Record<string, number> = Object.fromEntries(BONE_DEFS.map((d, i) => [d[0], i]));
 const id = (n: string): number => { const i = B[n]; if (i === undefined) throw new Error(n); return i; };
 
-/** A kind's rest points: the left eye and a nostril (on `skull`), the mouth (on `jaw`), the chest's glow (on `trunk2`). */
+/**
+ * A kind's rest points: the left eye and a nostril (on `skull`), the mouth (on `jaw`), the chest's glow (on `trunk2`). There are no
+ * constants for them: the head's place is a kind's own, so they come only from here.
+ */
 export function restPoints(look: DragonLook): { eye: V; mouth: V; nostril: V; chest: V } {
   const [f, u] = rig(look).head, H = (q: Px): V => P(f + q[0], u + q[1], q[2]);
   return { eye: H(EYE_H), mouth: H(MOUTH_H), nostril: H(NOSTRIL_H), chest: at(CHEST_P) };
 }
-/** The red dragon's rest points. */
-export const { eye: EYE, mouth: MOUTH, nostril: NOSTRIL, chest: CHEST } = restPoints(LOOKS.red);
 
 // ---------------------------------------------------------------- shapes of the dragon's own
 const one = (p: Prim): Prim[] => [p];
@@ -615,6 +619,8 @@ function laidOut(r: Rig, m: SdfMesh): { info: Float32Array; uv: Float32Array } {
 
 /** Builds a kind's three parts. `cell` is the skin's fineness (the look's for the game, coarser for tests). */
 export function buildDragonSkin(look: DragonLook, cell = look.cell): Skin {
+  if (look.horns.frill > 0 && !(look.horns.cheek > 0)) throw new Error(`dragon look ${look.kind}: a cheek frill (horns.frill) needs cheek horns (horns.cheek > 0) to hang between`);
+  if (look.spines.webbed && look.spines.rows !== 1) throw new Error(`dragon look ${look.kind}: webbed spines need one row (spines.rows 1); with two the skin would stretch across the back`);
   const r = rig(look), prims = bodyPrims(r);
   const lo: V = [0, 1e9, 1e9], hi: V = [0, -1e9, -1e9];
   for (const p of prims) {
