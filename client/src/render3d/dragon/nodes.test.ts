@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { SRC } from '../../testutil/importWalk';
 import { DataTexture, DoubleSide, GLSLNodeBuilder, MeshBasicNodeMaterial, Texture, WGSLNodeBuilder } from 'three/webgpu';
 import { Fn, float, positionWorld, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { makeLighting, type Lighting } from '../lightNodes';
@@ -69,6 +72,57 @@ describe('the dragon materials', () => {
     expect(PALETTE.white.skin).not.toEqual(PALETTE.red.skin);
     expect(GLOW.gain).toBeGreaterThan(0);
     expect(GLOW.stone).toBe(0);
+  });
+
+  it('a kind is a row of the table: the paint\'s code never asks which kind it paints', () => {
+    for (const f of ['paintSkin.ts', 'paintWing.ts', 'nodes.ts']) {
+      const code = readFileSync(join(SRC, 'render3d/dragon', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+      expect(code, f).not.toMatch(/kind\s*[!=]==?|[!=]==?\s*['"](red|white|gold)['"]|switch\s*\(\s*(o\.)?kind|case\s+['"](red|white|gold)['"]/);
+      // the only use of a kind is the table's index
+      for (const m of code.matchAll(/['"](red|white|gold)['"]/g)) expect(`${f}: ${m[0]}`).toBe('a kind\'s name outside the table');
+    }
+  });
+
+  const lum = (c: readonly number[]): number => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+  it('the three read apart by lightness, not by hue alone: white lightest, red darkest, a clear step between', () => {
+    for (const row of ['skin', 'wingMid', 'arm'] as const) {
+      expect(lum(PALETTE.white[row]) - lum(PALETTE.gold[row]), row).toBeGreaterThan(0.15);
+      expect(lum(PALETTE.gold[row]) - lum(PALETTE.red[row]), row).toBeGreaterThan(0.2);
+    }
+    // seen from above it is the back that shows
+    const back = (k: DragonKind): number => lum(PALETTE[k].skin.map((c, i) => c * PALETTE[k].back[i]));
+    expect(back('white') - back('gold')).toBeGreaterThan(0.15);
+    expect(back('gold') - back('red')).toBeGreaterThan(0.2);
+  });
+
+  it('the white dragon is cold: nothing of it glows or shines warm, and its skin runs to blue', () => {
+    const p = PALETTE.white;
+    for (const row of ['seam', 'fire', 'thin', 'eyeIn', 'eyeOut', 'mouth'] as const) {
+      expect(p[row][2], row).toBeGreaterThan(p[row][0]);
+      expect(p[row][2], row).toBeGreaterThanOrEqual(p[row][1]);
+    }
+    // the gradient: a back bluer than the flank, scales drifting to blue, the line between them too
+    expect(p.back[2]).toBeGreaterThan(p.back[0]);
+    expect(p.drift[2]).toBeGreaterThan(p.drift[0]);
+    expect(p.between[2]).toBeGreaterThan(p.between[0]);
+    // its seam glow stands apart from its pale skin by more than hue: far less red
+    expect(p.skin[0] - p.seam[0]).toBeGreaterThan(0.5);
+    // little damage against the red one's wings
+    expect(p.tears.holes + p.tears.rips).toBeLessThan((PALETTE.red.tears.holes + PALETTE.red.tears.rips) / 2);
+  });
+
+  it('the gold dragon is gold: red above green above blue everywhere, a yellow glow, scales that differ more than the others\'', () => {
+    const p = PALETTE.gold;
+    for (const row of ['skin', 'belly', 'seam', 'fire', 'thorn', 'wingMid', 'arm', 'thin', 'eyeIn', 'eyeOut'] as const) {
+      expect(p[row][0], row).toBeGreaterThan(p[row][1]);
+      expect(p[row][1], row).toBeGreaterThan(p[row][2]);
+    }
+    // yellow, not the red dragon's orange: the seam's green is most of its red
+    expect(p.seam[1] / p.seam[0]).toBeGreaterThan(0.75);
+    expect(PALETTE.red.seam[1] / PALETTE.red.seam[0]).toBeLessThan(0.5);
+    expect(p.vary).toBeGreaterThan(PALETTE.red.vary);
+    expect(p.vary).toBeGreaterThan(PALETTE.white.vary);
+    expect(p.tears.holes + p.tears.rips).toBeLessThan((PALETTE.red.tears.holes + PALETTE.red.tears.rips) / 2);
   });
 
   it('the seams\' reach round the belly: ours by default, the look spike\'s on request', () => {

@@ -9,6 +9,7 @@
 // far ahead of the dragon's centre: what a claw or a bite reaches). The aim turns at the server's speed.
 // `&wallh=`, `&hallh=`, `&t=<s>` (pins the page's clock), `&zoom=`, `&light=work`. `&at=` without `&t=` pins the page at 3 s.
 // `&fx=frozen|chilled|stone`: the dragons are sent with that effect (the stone paint, the chill's tint, the frozen hold).
+// `&three=1&row=1`: the three side by side where the torches reach all of them (add `&face=90&light=game`).
 // `&seam=spike`: the belly's seams glow only as far round as the look spike's did (ours reach further, paintSkin.ts).
 // Readouts: `window.__r3d.built` and `window.__r3d.dragonMs`.
 import { ANIM, CONST, EFFECT, HITBOX, KIND, SIDE } from '../generated/defs';
@@ -35,13 +36,15 @@ const ID: Record<DragonKind, number> = { red: 1, white: 3, gold: 5 };
 /**
  * The dragons stand west of the knight, offset from the hall's middle (tiles). With `&three=1` they stand in a column `gap` tiles apart
  * on the column `three.dx`, south of the pillars' row (the pillars at x 11 and 19, z 7, would cut a body's sight or blow out its head);
- * the column reaches beyond the torches, so `three` also starts in the work light.
+ * the column reaches beyond the torches, so `three` also starts in the work light. `&row=1` stands the three in a row west to east
+ * instead, `row.gap` tiles apart beside and between the pillars, where the torches light all of them (with `&face=90&light=game`:
+ * the three in the hall's own light).
  */
-const SPOT = { dx: -4, gap: 4.5, three: { dx: -3, dz: 3.5 } } as const;
+const SPOT = { dx: -4, gap: 4.5, three: { dx: -3, dz: 3.5 }, row: { gap: 6.5, dz: -2 } } as const;
 
 export const dragonMap = (): ReturnType<typeof hallMap> => hallMap([]);
 
-export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean; /** The walk's standing time at an end (s). */ rest: number; /** Tiles the knight starts ahead of the dragon's centre (east, or along `&face=`); null: the hall's own place. */ hero: number | null; /** The effect bits the dragons are sent with (`&fx=`). */ effects: number; /** How far round the belly's seams glow (`&seam=spike`: the look spike's band). */ seam: keyof typeof SEAM_REACH }
+export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean; /** The walk's standing time at an end (s). */ rest: number; /** Tiles the knight starts ahead of the dragon's centre (east, or along `&face=`); null: the hall's own place. */ hero: number | null; /** The effect bits the dragons are sent with (`&fx=`). */ effects: number; /** How far round the belly's seams glow (`&seam=spike`: the look spike's band). */ seam: keyof typeof SEAM_REACH; /** With `three`: side by side between the torches (`&row=1`). */ row: boolean }
 const FX: Record<string, number> = { frozen: 1 << EFFECT.Frozen, chilled: 1 << EFFECT.Chilled, stone: 1 << EFFECT.Petrified };
 /** The furthest the head turns after the knight (rad): the dragon's neck, as the server has it. */
 const HEAD = (120 * Math.PI) / 180;
@@ -55,7 +58,7 @@ export function parseDragon(search: string): DragonOpts {
   return {
     kind: KINDS.includes(kind) ? kind : 'red', three: q.get('three') === '1', act: DRAGON_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'),
     face: face === null ? null : (face * Math.PI) / 180, look: look === null ? 0 : (look * Math.PI) / 180, lookSet: look !== null, slow: slow !== null && slow > 0 ? slow : 1, circles: q.get('circles') === '1', rest: Math.max(0, num('rest') ?? WALK.rest), hero: num('hero'),
-    effects: FX[q.get('fx') ?? ''] ?? 0, seam: q.get('seam') === 'spike' ? 'spike' : 'ours',
+    effects: FX[q.get('fx') ?? ''] ?? 0, seam: q.get('seam') === 'spike' ? 'spike' : 'ours', row: q.get('row') === '1',
   };
 }
 
@@ -97,7 +100,9 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
   BUILT_AS.set(ID.gold, DRAGON_FIGURES.gold);
   seamReach.value.fromArray(SEAM_REACH[opts.seam]);
   const shown = (): readonly DragonKind[] => (state.three ? KINDS : [state.kind]);
-  const placeOf = (k: DragonKind): { x: number; z: number } => (state.three
+  const placeOf = (k: DragonKind): { x: number; z: number } => (state.three && opts.row
+    ? { x: HALL_CENTRE.x + (KINDS.indexOf(k) - 1) * SPOT.row.gap, z: HALL_CENTRE.z + SPOT.row.dz }
+    : state.three
     ? { x: HALL_CENTRE.x + SPOT.three.dx, z: HALL_CENTRE.z + SPOT.three.dz + (KINDS.indexOf(k) - 1) * SPOT.gap }
     : { x: HALL_CENTRE.x + SPOT.dx, z: HALL_CENTRE.z });
   Object.assign(at, placeOf(opts.three ? 'white' : opts.kind));

@@ -22,10 +22,15 @@ export interface PoseUniforms { life: { value: Vector4 }; glow: { value: Vector4
 export interface Palette {
   /** The scales; `back`: what the back's are multiplied by; `drift`: which channels a scale's random warmth goes to. */
   skin: V; back: V; drift: V;
+  /**
+   * `between`: what the bare skin between two scales is multiplied by (pigment, as on a lizard: the thin line where no scale lies; it
+   * is the same from every side and under every light). `vary`: how far one scale's brightness lies from another's.
+   */
+  between: V; vary: number;
   /** The belly's plates, and their seams' glow. */
   belly: V; seam: V;
   /** Thorns root to point, horns, claws, teeth. */
-  thorn: V; thornTip: V; horn: V; claw: V; tooth: V;
+  thornRoot: V; thorn: V; thornTip: V; horn: V; claw: V; tooth: V;
   /** The mouth's inside, and its light while a breath charges and runs. */
   mouth: V; fire: V;
   /** The eye, from the slit outward. */
@@ -36,33 +41,34 @@ export interface Palette {
   tears: { holes: number; rips: number; seed: number };
 }
 
-// white and gold: the spike's sets as they are, until their own task tunes them
+// Each tuned by eye on the real card, in the hall's torch light and the work light. The three are told apart by lightness first
+// (white lightest, red darkest), then by hue: red is fire, white is ice (nothing of it is warm), gold is fire in yellow.
 export const PALETTE: Record<DragonKind, Palette> = {
   red: {
-    skin: [0.74, 0.12, 0.075], back: [0.5, 0.42, 0.45], drift: [1, 1.6, 0],
+    skin: [0.74, 0.12, 0.075], back: [0.5, 0.42, 0.45], drift: [1, 1.6, 0], between: [0.62, 0.62, 0.62], vary: 0.2,
     belly: [0.8, 0.54, 0.22], seam: [1, 0.3, 0.06],
-    thorn: [0.66, 0.3, 0.15], thornTip: [0.2, 0.08, 0.06], horn: [0.27, 0.15, 0.1], claw: [0.15, 0.1, 0.09], tooth: [0.93, 0.87, 0.7],
+    thornRoot: [0.3, 0.135, 0.068], thorn: [0.66, 0.3, 0.15], thornTip: [0.2, 0.08, 0.06], horn: [0.27, 0.15, 0.1], claw: [0.15, 0.1, 0.09], tooth: [0.93, 0.87, 0.7],
     mouth: [0.3, 0.05, 0.04], fire: [1, 0.58, 0.14],
     eyeIn: [1, 0.86, 0.36], eyeOut: [0.74, 0.1, 0.04],
     arm: [0.52, 0.09, 0.07], wingMid: [0.9, 0.34, 0.13], wingEdge: [0.5, 0.08, 0.07], thin: [1, 0.42, 0.12], web: [0.8, 0.3, 0.12],
     tears: { holes: 12, rips: 4, seed: 0 },
   },
   white: {
-    skin: [0.88, 0.91, 0.95], back: [0.72, 0.8, 0.93], drift: [0, 0.7, 1.5],
-    belly: [0.62, 0.71, 0.83], seam: [0.3, 0.85, 1],
-    thorn: [0.88, 0.95, 1], thornTip: [0.42, 0.62, 0.86], horn: [0.66, 0.75, 0.87], claw: [0.28, 0.34, 0.44], tooth: [0.96, 0.97, 0.99],
-    mouth: [0.2, 0.26, 0.42], fire: [0.6, 0.92, 1],
-    eyeIn: [0.88, 0.98, 1], eyeOut: [0.12, 0.4, 0.8],
-    arm: [0.66, 0.74, 0.84], wingMid: [0.78, 0.87, 0.96], wingEdge: [0.27, 0.4, 0.6], thin: [0.55, 0.8, 1], web: [0.7, 0.8, 0.92],
-    tears: { holes: 5, rips: 2, seed: 500 },
+    skin: [0.93, 0.96, 1], back: [0.66, 0.81, 0.98], drift: [0, 0.7, 1.5], between: [0.7, 0.84, 1], vary: 0.12,
+    belly: [0.6, 0.76, 0.93], seam: [0.2, 0.88, 1],
+    thornRoot: [0.46, 0.68, 0.96], thorn: [0.92, 0.97, 1], thornTip: [0.72, 0.9, 1], horn: [0.5, 0.66, 0.9], claw: [0.26, 0.34, 0.48], tooth: [0.96, 0.97, 1],
+    mouth: [0.16, 0.24, 0.45], fire: [0.55, 0.9, 1],
+    eyeIn: [0.85, 0.97, 1], eyeOut: [0.1, 0.38, 0.85],
+    arm: [0.7, 0.8, 0.93], wingMid: [0.84, 0.92, 1], wingEdge: [0.34, 0.5, 0.74], thin: [0.5, 0.8, 1], web: [0.72, 0.84, 0.97],
+    tears: { holes: 4, rips: 1, seed: 500 },
   },
   gold: {
-    skin: [0.8, 0.58, 0.14], back: [0.72, 0.66, 0.56], drift: [1, 1.2, 0],
-    belly: [0.9, 0.76, 0.4], seam: [1, 0.86, 0.4],
-    thorn: [0.9, 0.72, 0.3], thornTip: [0.5, 0.3, 0.08], horn: [0.5, 0.36, 0.14], claw: [0.26, 0.18, 0.08], tooth: [0.96, 0.92, 0.8],
-    mouth: [0.36, 0.14, 0.05], fire: [1, 0.8, 0.3],
-    eyeIn: [1, 0.96, 0.62], eyeOut: [0.8, 0.38, 0.04],
-    arm: [0.62, 0.42, 0.1], wingMid: [0.92, 0.7, 0.26], wingEdge: [0.5, 0.3, 0.08], thin: [1, 0.8, 0.3], web: [0.9, 0.62, 0.2],
+    skin: [0.92, 0.66, 0.16], back: [0.84, 0.72, 0.5], drift: [0.5, 1.5, 1.2], between: [0.74, 0.54, 0.28], vary: 0.3,
+    belly: [0.96, 0.84, 0.48], seam: [1, 0.86, 0.3],
+    thornRoot: [0.5, 0.3, 0.08], thorn: [0.94, 0.74, 0.28], thornTip: [0.55, 0.3, 0.07], horn: [0.52, 0.36, 0.13], claw: [0.27, 0.18, 0.08], tooth: [0.96, 0.92, 0.8],
+    mouth: [0.38, 0.14, 0.05], fire: [1, 0.82, 0.3],
+    eyeIn: [1, 0.95, 0.55], eyeOut: [0.82, 0.4, 0.04],
+    arm: [0.68, 0.46, 0.1], wingMid: [0.95, 0.72, 0.24], wingEdge: [0.55, 0.32, 0.07], thin: [1, 0.8, 0.3], web: [0.93, 0.66, 0.2],
     tears: { holes: 3, rips: 1, seed: 1300 },
   },
 };
@@ -73,11 +79,9 @@ export const one = (x: N): N => float(1).sub(x);
 /**
  * Tuned by eye. `SCALE`: `freq` scales a unit (a scale is about 1 / freq units across), `jit` how far a scale's seed strays from its
  * row, `high` the relief's height in units, `fade` the scale's width in pixels below which the pattern fades to its mean (a pattern
- * finer than the pixels would crawl as the dragon moves), `vary` how far one scale's brightness lies from another's,
- * `between` how much darker the bare skin between two scales is than a scale (pigment, as on a lizard: the thin line where no scale
- * lies; it is the same from every side and under every light).
+ * finer than the pixels would crawl as the dragon moves), `mean` the tone of a scale of middle brightness.
  */
-export const SCALE = { freq: 16, jit: 0.32, high: 0.009, fade: [2, 1], vary: 0.2, between: 0.38 } as const;
+export const SCALE = { freq: 16, jit: 0.32, high: 0.009, fade: [2, 1], mean: 0.98 } as const;
 /** The seams' glow: `belly`, `throat`: how bright at glow 1; `k`, `rate`: the waves' number a unit along the spine and their speed (rad/s), toward the head; `wash`: the plates' own warmth as the throat charges. */
 export const SEAM = { belly: 4.5, throat: 3.4, k: 3.3, rate: 2.6, wash: 0.22 } as const;
 /**
@@ -126,11 +130,11 @@ export function scaled(p: N, pal: Palette, on: N): { tone: N; h: N } {
   If(on.greaterThan(0), () => { c.assign(scales(p.mul(SCALE.freq))); });
   const dome: N = smoothstep(0, 0.2, c.x).toVar();
   // A scale's colour is pigment only: each a little brighter or duller than its neighbours and drifting in warmth, and the bare
-  // skin between two scales darker (`SCALE.between`). No scale is darker at its root or lighter at its rim: that would be the shade
-  // of the scale lying over it, which the relief gets from the real light.
-  const m: N = c.y.sub(0.5).mul(SCALE.vary).add(0.98).mul(one(one(dome).mul(SCALE.between)));
-  const warm: N = fract(c.y.mul(7.31)).mul(0.13).mul(dome);
-  const tone: N = mix(vec3(0.9), vec3(m).add(v3(pal.drift).mul(warm)), fine);
+  // skin between two scales in its own colour (`Palette.between`). No scale is darker at its root or lighter at its rim: that would
+  // be the shade of the scale lying over it, which the relief gets from the real light.
+  const m: N = c.y.sub(0.5).mul(pal.vary).add(SCALE.mean);
+  const warm: N = fract(c.y.mul(7.31)).mul(0.13);
+  const tone: N = mix(vec3(0.9), mix(v3(pal.between).mul(SCALE.mean), vec3(m).add(v3(pal.drift).mul(warm)), dome), fine);
   return { tone, h: dome.mul(float(0.5).sub(c.z.mul(1.1))).mul(SCALE.high).mul(fine) };
 }
 
@@ -203,7 +207,7 @@ export function paintHard(info: N, st: N, pal: Palette): Painted {
   const tag: N = info.x, tip: N = info.z;
   // the grain runs root to point, a few streaks round the part
   const grain: N = sin(st.y.mul(Math.PI * 6).add(tip.mul(5))).mul(0.09).add(0.95);
-  const thorn: N = mix(mix(v3(pal.thorn).mul(0.45), v3(pal.thorn), smoothstep(0, 0.3, tip)), v3(pal.thornTip), smoothstep(0.5, 1, tip)).mul(grain);
+  const thorn: N = mix(mix(v3(pal.thornRoot), v3(pal.thorn), smoothstep(0, 0.3, tip)), v3(pal.thornTip), smoothstep(0.5, 1, tip)).mul(grain);
   // a horn: growth rings, paler toward the point
   const horn: N = v3(pal.horn).mul(mix(0.55, 1, smoothstep(0, 0.3, tip))).mul(sin(tip.mul(70)).mul(0.1).add(0.95)).mul(grain).mul(mix(1, 1.9, smoothstep(0.45, 1, tip)));
   const claw: N = v3(pal.claw).mul(mix(1, 2.2, smoothstep(0.4, 1, tip)));

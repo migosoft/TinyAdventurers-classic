@@ -83,6 +83,19 @@ describe('the ?r3d=dragon stage', () => {
     expect(parseDragon('?r3d=dragon').seam).toBe('ours');
     expect(parseDragon('?seam=spike').seam).toBe('spike');
     expect(parseDragon('?seam=nope').seam).toBe('ours');
+    expect(parseDragon('?three=1').row).toBe(false);
+    expect(parseDragon('?three=1&row=1').row).toBe(true);
+  });
+
+  it('three=1&row=1 stands the three side by side between the torches, the white one in the middle', async () => {
+    const r = make('?r3d=dragon&three=1&row=1&face=90');
+    let last: FrameInput | undefined;
+    await r.wait(() => { last = r.step(1)[0]; return built(last) === 3; });
+    const at = Object.fromEntries(last!.models!.built!.map((b) => [b.key, b]));
+    expect(at.dragon.z).toBe(at.whiteDragon.z);
+    expect(at.goldDragon.z).toBe(at.whiteDragon.z);
+    expect(at.whiteDragon.x - at.dragon.x).toBeGreaterThan(5);
+    expect(at.goldDragon.x - at.whiteDragon.x).toBeGreaterThan(5);
   });
 
   it('&seam=spike narrows the seams\' glow while the page lives', () => {
