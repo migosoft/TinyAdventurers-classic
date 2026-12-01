@@ -1692,6 +1692,11 @@ export const PLANT_KIND = {
   "Willow": 5
 } as const;
 
+export const BRIDGE_KIND = {
+  "Stone": 1,
+  "Wood": 0
+} as const;
+
 export const ENEMY_KINDS = {
   "Boar": {
     "max_hp": 40.0,
