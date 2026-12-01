@@ -42,7 +42,7 @@ export function geometryOf(p: SkinPart): BufferGeometry {
   g.setAttribute('position', new BufferAttribute(p.position, 3));
   g.setAttribute('normal', new BufferAttribute(p.normal, 3));
   g.setAttribute('info', new BufferAttribute(p.info, 4));
-  // body and tail have no uv; the skin's material reads the teeth's (in the tubes), so they get zeros
+  // a part without uv gets zeros: one material may draw parts with and without them
   g.setAttribute('uv', new BufferAttribute(p.uv ?? new Float32Array((p.position.length / 3) * 2), 2));
   g.setAttribute('skinIndex', new BufferAttribute(Uint16Array.from(p.skinIndex), 4));
   g.setAttribute('skinWeight', new BufferAttribute(p.skinWeight, 4));

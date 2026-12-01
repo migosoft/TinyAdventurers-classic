@@ -5,12 +5,12 @@ import * as THREE from 'three/webgpu';
 import type { Tag, V } from './sdf';
 
 /**
- * One part of a figure, ready to skin. Positions are in the model's bind pose; `info` is [open, horn, tip, dark] (the leather
- * tag puts 2 in x); each point hangs on up to four bones (`skinIndex` is a byte: at most 256 bones).
+ * One part of a figure, ready to skin. Positions are in the model's bind pose; `info` is four numbers per point whose meaning is the
+ * figure's own (the demon's is documented in demon/body.ts, the dragon's in dragon/body.ts); each point hangs on up to four bones (`skinIndex` is a byte: at most 256 bones).
  */
 export interface SkinPart {
   position: Float32Array; normal: Float32Array; info: Float32Array; uv: Float32Array | null; skinIndex: Uint8Array; skinWeight: Float32Array; index: Uint32Array;
-  /** body only: the first `solid` indices are everything but the crystal parts. */
+  /** Where a figure splits a part's index in two draws: the first `solid` indices are the first draw (which triangles come last is the figure's own). */
   solid?: number;
 }
 /** A figure's parts by name, in build order. */

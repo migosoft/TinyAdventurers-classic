@@ -1,7 +1,7 @@
 // A skin figure's skin as a file, built ahead of time by a script in client/scripts and fetched by the game (#377, generalized from the
 // demon's file of #379). Little endian, version 2: 'TADS', version, hash of the sources that built it, the part count; then per part
 // its name (a length, then the ASCII name padded with zeros to 4 bytes), points, indices, `solid` (0xffffffff if none), whether it has
-// uvs; then position f32x3, uv f32x2, index u32, normal i8x4 (x127), info u8x4 (x127: the leather tag's 2 fits), skinIndex u8x4,
+// uvs; then position f32x3, uv f32x2, index u32, normal i8x4 (x127), info u8x4 (x127: values from 0 to 2 fit), skinIndex u8x4,
 // skinWeight u8x4 (x255). The 4-byte arrays come first and the names are padded so each array stays aligned (a typed array on an odd
 // offset throws). shortcut: assumes a little-endian host (every browser we support is), upgrade never.
 import type { Skin, SkinPart } from './mesh';
