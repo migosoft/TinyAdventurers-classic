@@ -68,7 +68,8 @@ export function paintWing(p: N, info: N, st: N, pal: Palette): Painted {
   // ---- the webbing: orange-red in the middle, dark toward the edge and along the fingers, creased, burnt round every tear
   const edge: N = smoothstep(0.5, 0.97, t.add(blot.sub(0.5).mul(0.25)));
   const between: N = smoothstep(0, 0.14, b).toVar();
-  // creases run out from the wrist (more of them in the broad panel down to the flank), faint arcs lie across, veins wander
+  // creases run out from the wrist (more of them in the broad panel down to the flank): relief only, the light shows them;
+  // faint arcs lie across, veins wander (both pigment)
   const lines: N = abs(fract(s.mul(mix(5.5, 10.5, step(2.999, st.x))).add(st.x.sub(s).mul(0.37)).add(sin(t.mul(9)).mul(0.05))).sub(0.5)).mul(2);
   const crease: N = one(smoothstep(0, 0.16, lines)).mul(smoothstep(0.05, 0.5, t)).mul(step(st.x, 3.999)).toVar();
   const arcs: N = max(sin(t.mul(42).add(blot.mul(5))).sub(0.75), 0).mul(4);
@@ -76,7 +77,7 @@ export function paintWing(p: N, info: N, st: N, pal: Palette): Painted {
   const grain: N = vnoise(vec3(st.x.mul(60), t.mul(48), 2.2));
   const rim: N = smoothstep(0, 0.035, gap).toVar();
   const web: N = mix(v3(pal.wingMid), v3(pal.wingEdge), edge).mul(blot.mul(0.34).add(0.8)).mul(grain.mul(0.12).add(0.94))
-    .mul(between.mul(0.42).add(0.58)).mul(one(crease.mul(0.22))).mul(one(arcs.mul(0.07))).mul(one(vein.mul(0.2))).mul(rim.mul(0.72).add(0.28)).mul(smoothstep(0, 0.3, t).mul(0.34).add(0.66));
+    .mul(between.mul(0.42).add(0.58)).mul(one(arcs.mul(0.07))).mul(one(vein.mul(0.2))).mul(rim.mul(0.72).add(0.28)).mul(smoothstep(0, 0.3, t).mul(0.34).add(0.66));
   const sailC: N = v3(pal.web).mul(sin(s.mul(PI)).max(0).mul(0.4).add(0.6));
 
   // ---- the arm and the fingers: the body's scaled skin

@@ -10,6 +10,7 @@ import { createKit, directRunner } from './models/kit';
 import { BUILT_AS } from './built';
 import { buildDragonSkin } from './dragon/body';
 import { LOOKS } from './dragon/look';
+import { SEAM_REACH, seamReach } from './dragon/paintSkin';
 import { setDragonSkin } from './dragon/skinFile';
 import { createDragonStage, parseDragon, reachOf } from './dragonStage';
 import { actPeriod, DRAGON_ACTS, dragonScript, FLIGHT, WALK, walkPath } from './dragonScript';
@@ -78,6 +79,17 @@ describe('the ?r3d=dragon stage', () => {
     expect(parseDragon('?fx=chilled').effects).toBe(1 << EFFECT.Chilled);
     expect(parseDragon('?fx=frozen').effects).toBe(1 << EFFECT.Frozen);
     expect(parseDragon('?fx=nope').effects).toBe(0);
+    // `&seam=spike`: the seams glow only as far round as the look spike's
+    expect(parseDragon('?r3d=dragon').seam).toBe('ours');
+    expect(parseDragon('?seam=spike').seam).toBe('spike');
+    expect(parseDragon('?seam=nope').seam).toBe('ours');
+  });
+
+  it('&seam=spike narrows the seams\' glow while the page lives', () => {
+    const r = make('?r3d=dragon&seam=spike');
+    expect(seamReach.value.toArray()).toEqual([...SEAM_REACH.spike]);
+    r.stage.dispose(); made.pop();
+    expect(seamReach.value.toArray()).toEqual([...SEAM_REACH.ours]);
   });
 
   it('three=1 shows red, white and gold and a knight', async () => {

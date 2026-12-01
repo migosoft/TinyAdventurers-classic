@@ -1,19 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { DataTexture, DoubleSide, GLSLNodeBuilder, Texture, WGSLNodeBuilder } from 'three/webgpu';
-import { makeLighting } from '../lightNodes';
-import { makeSight } from '../sightNodes';
+import { DataTexture, DoubleSide, GLSLNodeBuilder, MeshBasicNodeMaterial, Texture, WGSLNodeBuilder } from 'three/webgpu';
+import { Fn, float, positionWorld, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { makeLighting, type Lighting } from '../lightNodes';
+import { makeSight, type Sight } from '../sightNodes';
 import { fragment, fragmentTextures, readsInBranches, vertex, type Builder } from '../shaderCode.testutil';
 import { makeFigureShared } from '../models/nodes';
 import { geometryOf } from '../skin/layer';
 import { BONES, PARTS, buildDragonSkin } from './body';
 import { LOOKS, type DragonKind } from './look';
 import { GLOW, dragonMaterials } from './nodes';
-import { PALETTE } from './paintSkin';
+import { PALETTE, SEAM_REACH, seamReach } from './paintSkin';
 
 const KINDS: DragonKind[] = ['red', 'white', 'gold'];
-function make(kind: DragonKind = 'red') {
-  const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
-  return dragonMaterials({ lighting, sight: makeSight(), shared: makeFigureShared(), kind });
+const world = (): { lighting: Lighting; sight: Sight } => ({ lighting: makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false }), sight: makeSight() });
+function make(kind: DragonKind = 'red', w = world()) {
+  return dragonMaterials({ ...w, shared: makeFigureShared(), kind });
+}
+/** A material that only asks the world's light and sight, as every figure does: what it binds is not the paint's. */
+function unpainted(w: { lighting: Lighting; sight: Sight }): MeshBasicNodeMaterial {
+  const mat = new MeshBasicNodeMaterial();
+  mat.colorNode = Fn(() => {
+    const lit = w.lighting.lightAt(positionWorld, vec3(0, 1, 0), 0, { self: float(0), darkOnly: uniform(0) });
+    return vec4(w.sight.apply(w.lighting.finish(vec3(0.5), lit), positionWorld, vec2(0, 0)), w.sight.shown(float(0), float(0)));
+  })();
+  return mat;
 }
 
 const DERIVATIVE = /\b(fwidth|dFdx|dFdy|dpdx|dpdy)\s*\(/;
@@ -61,10 +71,18 @@ describe('the dragon materials', () => {
     expect(GLOW.stone).toBe(0);
   });
 
+  it('the seams\' reach round the belly: ours by default, the look spike\'s on request', () => {
+    expect(seamReach.value.toArray()).toEqual([...SEAM_REACH.ours]);
+    seamReach.value.fromArray(SEAM_REACH.spike);
+    expect(seamReach.value.toArray()).toEqual([0.08, 0.62]);
+    seamReach.value.fromArray(SEAM_REACH.ours);
+    expect(SEAM_REACH.ours).toEqual([0.12, 0.8]);
+  });
+
   for (const [name, B] of [['GLSL', GLSLNodeBuilder], ['WGSL', WGSLNodeBuilder]] as [string, Builder][]) {
     describe(name, () => {
       const skin = buildDragonSkin(LOOKS.red, 0.3);
-      const m = make('red');
+      const w = world(), m = make('red', w);
       const built = PARTS.map((k) => {
         const g = geometryOf(skin[k]), mat = m[k];
         return { k, f: fragment(B, mat, { compare: true, geometry: g }), v: vertex(B, mat, { compare: true, geometry: g }), tex: fragmentTextures(B, mat, { compare: true, geometry: g }) };
@@ -74,13 +92,13 @@ describe('the dragon materials', () => {
         for (const { f, v } of built) {
           expect(v.length).toBeGreaterThan(0);
           expect(f).toMatch(/lightAmbient/);
-          if (B === WGSLNodeBuilder) expect(v).toMatch(new RegExp(`array< mat4x4<f32>, ${BONES} >`));
+          // what the vertex stage declares: one array of matrices, a matrix 64 bytes, within a uniform buffer's 65536
+          const arrays = [...v.matchAll(B === WGSLNodeBuilder ? /array< mat4x4<f32>, (\d+) >/g : /^\s*mat4 \w+\[\s*(\d+)\s*\];/gm)].map((a) => Number(a[1]));
+          expect(arrays).toEqual([BONES]);
+          expect(arrays[0] * 64).toBeLessThan(65536);
           expect(v).toMatch(/skinIndex/);
           expect(v).toMatch(/skinWeight/);
         }
-        // a skeleton may grow to 128 bones (body.test.ts) and still fit
-        expect(BONES).toBeLessThanOrEqual(128);
-        expect(128 * 16 * 4).toBeLessThan(65536);
       });
 
       it('white and gold build from the same code with their own numbers', () => {
@@ -96,10 +114,25 @@ describe('the dragon materials', () => {
         }
       });
 
-      it('no picture is read: the paint binds no texture the plain lit hard parts do not', () => {
-        const plain = built.find((b) => b.k === 'hard')!.tex;
+      it('no picture is read: no part binds a texture that an unpainted lit material of the same world does not', () => {
+        const plain = fragmentTextures(B, unpainted(w), { compare: true });
         expect(plain.length).toBeGreaterThan(0);
-        for (const { tex } of built) expect(tex.filter((t) => !plain.includes(t))).toEqual([]);
+        for (const { k, tex } of built) expect(tex.filter((t) => !plain.includes(t)), k).toEqual([]);
+      });
+
+      it('the scale search runs only where there are scales: inside a branch, its fade\'s derivative outside', () => {
+        for (const k of ['body', 'wing'] as const) {
+          const f = built.find((b) => b.k === k)!.f;
+          const calls = f.split('\n').filter((l) => /= dragonScales\s*\(/.test(l));
+          expect(calls.length, k).toBe(1);
+          expect(f, k).toMatch(/if \( [^\n]* \) \{\s*\w+ = dragonScales\s*\(/);
+        }
+      });
+
+      it('how far round the seams glow is a uniform (the dev page\'s &seam=spike)', () => {
+        const f = built.find((b) => b.k === 'body')!.f;
+        expect(f).toMatch(/dragonSeam/);
+        for (const k of ['wing', 'hard'] as const) expect(built.find((b) => b.k === k)!.f, k).not.toMatch(/dragonSeam/);
       });
 
       it('the light and every derivative stand outside branches', () => {

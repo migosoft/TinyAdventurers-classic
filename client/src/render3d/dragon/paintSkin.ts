@@ -5,8 +5,8 @@
 //
 // Every colour and count comes from `PALETTE[kind]`; the code has no branch by kind. Its own file (with the pose's uniforms) because
 // the paint files build their shader functions when they load, before nodes.ts has.
-import type { Vector4 } from 'three/webgpu';
-import { Loop, If, abs, clamp, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, mix, normalize, pow, select, sign, sin, smoothstep, sqrt, vec2, vec3 } from 'three/tsl';
+import { Vector2, type Vector4 } from 'three/webgpu';
+import { Loop, If, abs, clamp, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, mix, normalize, pow, select, sign, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
 import { fn, hash1, hash3, type Painted } from '../skin/nodes';
 import { BELLY_PERIOD, BELLY_SWEEP } from './body';
 import type { DragonKind } from './look';
@@ -73,11 +73,20 @@ export const one = (x: N): N => float(1).sub(x);
 /**
  * Tuned by eye. `SCALE`: `freq` scales a unit (a scale is about 1 / freq units across), `jit` how far a scale's seed strays from its
  * row, `high` the relief's height in units, `fade` the scale's width in pixels below which the pattern fades to its mean (a pattern
- * finer than the pixels would crawl as the dragon moves).
+ * finer than the pixels would crawl as the dragon moves), `vary` how far one scale's brightness lies from another's,
+ * `between` how much darker the bare skin between two scales is than a scale (pigment, as on a lizard: the thin line where no scale
+ * lies; it is the same from every side and under every light).
  */
-export const SCALE = { freq: 16, jit: 0.32, high: 0.009, fade: [2, 1] } as const;
+export const SCALE = { freq: 16, jit: 0.32, high: 0.009, fade: [2, 1], vary: 0.2, between: 0.38 } as const;
 /** The seams' glow: `belly`, `throat`: how bright at glow 1; `k`, `rate`: the waves' number a unit along the spine and their speed (rad/s), toward the head; `wash`: the plates' own warmth as the throat charges. */
 export const SEAM = { belly: 4.5, throat: 3.4, k: 3.3, rate: 2.6, wash: 0.22 } as const;
+/**
+ * How far round from the belly's middle line a seam glows (full at the first, none at the second; 1 is the plates' edge). `ours`
+ * reaches further than the look spike's: from the game's camera the underside's middle is never seen on a standing dragon.
+ */
+export const SEAM_REACH = { ours: [0.12, 0.8], spike: [0.08, 0.62] } as const;
+/** The reach every dragon's seams have: one uniform for all, because only the dev page's `&seam=spike` moves it. */
+export const seamReach = uniform(new Vector2(...SEAM_REACH.ours)).setName('dragonSeam');
 /** The eyes' and the mouth's light at glow 1. */
 export const LIGHT = { eye: 1.15, mouth: 2.2 } as const;
 
@@ -109,13 +118,17 @@ export const scales = fn('dragonScales', 'vec3', [['x', 'vec3']], ([x]) => {
  * the relief's height. `on`: 0 where there are no scales. Call at the top level: the fade takes a screen derivative.
  */
 export function scaled(p: N, pal: Palette, on: N): { tone: N; h: N } {
-  const c: N = scales(p.mul(SCALE.freq)).toVar();
-  // how many pixels a scale is wide
+  // how many pixels a scale is wide (the derivative stands outside the branch below)
   const px: N = float(1).div(length(fwidth(p)).mul(SCALE.freq).max(1e-4));
   const fine: N = smoothstep(SCALE.fade[1], SCALE.fade[0], px).mul(on).toVar();
+  // the cell search only where there are scales (not on the plates, not on the webbing)
+  const c: N = vec3(0.2, 0.5, 0).toVar();
+  If(on.greaterThan(0), () => { c.assign(scales(p.mul(SCALE.freq))); });
   const dome: N = smoothstep(0, 0.2, c.x).toVar();
-  // each scale: dark in the groove and at its root, lighter toward its free rim; a little brighter or duller than its neighbours
-  const m: N = dome.mul(0.4).add(0.62).mul(one(c.z.mul(0.5))).add(c.y.sub(0.5).mul(0.18));
+  // A scale's colour is pigment only: each a little brighter or duller than its neighbours and drifting in warmth, and the bare
+  // skin between two scales darker (`SCALE.between`). No scale is darker at its root or lighter at its rim: that would be the shade
+  // of the scale lying over it, which the relief gets from the real light.
+  const m: N = c.y.sub(0.5).mul(SCALE.vary).add(0.98).mul(one(one(dome).mul(SCALE.between)));
   const warm: N = fract(c.y.mul(7.31)).mul(0.13).mul(dome);
   const tone: N = mix(vec3(0.9), vec3(m).add(v3(pal.drift).mul(warm)), fine);
   return { tone, h: dome.mul(float(0.5).sub(c.z.mul(1.1))).mul(SCALE.high).mul(fine) };
@@ -172,7 +185,7 @@ export function paintBody(p: N, nr: N, info: N, st: N, pose: PoseUniforms, pal: 
   albedo = mix(albedo, eyeC.mul(0.35), eyeM);
 
   // ---- the glows
-  const core: N = clamp(one(abs(band.sub(0.1)).div(0.09)), 0, 1).mul(one(smoothstep(0.12, 0.8, lat))).mul(plateM).toVar();
+  const core: N = clamp(one(abs(band.sub(0.1)).div(0.09)), 0, 1).mul(one(smoothstep((seamReach as N).x, (seamReach as N).y, lat))).mul(plateM).toVar();
   const wave: N = pow(sin(st.y.mul(SEAM.k).sub(clock.mul(SEAM.rate))).mul(0.5).add(0.5), 2.5).mul(0.95).add(0.18);
   // the throat: the neck's underside, from above the chest to the jaw
   const throat: N = smoothstep(pts.chest[1] + 0.25, pts.chest[1] + 1.1, p.y).mul(plateM).toVar();
