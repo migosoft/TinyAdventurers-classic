@@ -43,7 +43,9 @@ describe('the road line', () => {
     for (const [p1, p2] of PHASES) {
       const samples = wavy(p1, p2);
       // Squaring up to a deck costs height the line makes up beside it: with decks on the steepest stretches (0.58) the S may reach 1.25.
-      for (const [decks, limit] of [[[], 1], [[deckAt(samples, steepestOf(samples)), deckAt(samples, 60), deckAt(samples, 147)], 1.25]] as [BridgeInfo[], number][]) {
+      // Each deck is level at its own row (#361), so two decks whose level stretches touch would make a step: the steepest one only where it is clear of the others.
+      const steep = [steepestOf(samples)].filter((x) => Math.abs(x - 60) > 2 * DECK_FADE && Math.abs(x - 147) > 2 * DECK_FADE);
+      for (const [decks, limit] of [[[], 1], [[...steep.map((x) => deckAt(samples, x)), deckAt(samples, 60), deckAt(samples, 147)], 1.25]] as [BridgeInfo[], number][]) {
         const edge = roadEdge(samples, decks, SEED);
         let steepest = 0;
         for (let x = -3; x < W + 3; x += 1 / 16) steepest = Math.max(steepest, Math.abs(edge.lineAt(x + 1 / 16) - edge.lineAt(x)) * 16);
