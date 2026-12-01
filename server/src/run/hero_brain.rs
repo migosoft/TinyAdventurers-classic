@@ -14,7 +14,7 @@ use crate::defs::abilities::{self as ab, Shape};
 use crate::defs::companions::KNIGHT_ESCORT;
 use crate::defs::effects::EffectKind;
 use crate::defs::classes::PLAYER_RADIUS;
-use crate::dungeon::Mover;
+use crate::dungeon::{Map, Mover};
 use crate::math::Vec2;
 use crate::protocol::InputMsg;
 use crate::sheet::ResolvedAbility;
@@ -140,15 +140,40 @@ fn shots_of(a: &ResolvedAbility) -> u16 {
     }
 }
 
+/// The centre of the safe tile (`Map::safe`) fewest steps from `pos` for a swimmer (a breadth-first walk over the
+/// tiles it can enter, within `NEAREST_SAFE_REACH` tiles); `None` when there is none. shortcut: 4-neighbour steps,
+/// so a diagonal bank may lose a tie to a straight one; upgrade when a bot is seen to dither between two banks.
+fn nearest_safe(map: &Map, pos: Vec2) -> Option<Vec2> {
+    let start = Map::tile_of(pos);
+    let r = NEAREST_SAFE_REACH;
+    let mut seen = std::collections::HashSet::from([start]);
+    let mut queue = std::collections::VecDeque::from([start]);
+    while let Some((x, y)) = queue.pop_front() {
+        if map.safe(x, y) {
+            return Some(Map::center_of(x, y));
+        }
+        for n in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+            if (n.0 - start.0).abs() <= r && (n.1 - start.1).abs() <= r && !map.blocks(n.0, n.1, Mover::Breathless) && seen.insert(n) {
+                queue.push_back(n);
+            }
+        }
+    }
+    None
+}
+
+/// How far in tiles `nearest_safe` looks.
+const NEAREST_SAFE_REACH: i32 = 12;
+
 /// The input the AI sends for charmed hero `pi` this tick. `seq`, `view_lag` and `rtt` are the player's own,
 /// unchanged by it.
 pub fn input(run: &mut Run, pi: usize) -> InputMsg {
     let me = Creature::Player(pi);
     let pos = run.players[pi].pos();
     if run.players[pi].water_total() > 0.0 {
-        // In deep water: swim back to the last safe ground, nothing else. A walker that may cross deep water but not
-        // chasm or lava finds the way round a wall; a path kept for another goal is dropped first.
-        let goal = run.players[pi].last_safe;
+        // In deep water: swim to the nearest safe ground, nothing else (not `last_safe`: in a river that may lie
+        // upstream, against the current). A walker that may cross deep water but not chasm or lava finds the way
+        // round a wall; a path kept for another goal is dropped first.
+        let goal = nearest_safe(&run.layout.map, pos).unwrap_or(run.players[pi].last_safe);
         if let Some(c) = run.players[pi].charm.as_mut().filter(|c| c.brain.path.last() != Some(&goal)) {
             c.brain.path.clear();
         }
@@ -354,6 +379,30 @@ mod tests {
         let p = &run.players[0];
         assert!(p.alive, "swam out in time");
         assert_eq!(p.water_total(), 0.0, "out of the water");
+    }
+
+    #[test]
+    fn a_bot_hero_in_the_channel_leaves_for_the_nearest_shallows_not_the_last_safe_tile_upstream() {
+        let mut run = arena(&[ClassId::Paladin]);
+        let orc = held_orc(&mut run, -40.0);
+        let (tx, ty) = Map::tile_of(run.players[0].pos());
+        // A channel flowing south with a parapet on its west side, open only at the far north end (the deck's gap, the
+        // last safe tile); the east side is shallows.
+        for dy in -12..=12 {
+            run.layout.map.set(tx, ty + dy, if dy == -12 { Tile::Floor } else { Tile::Wall });
+            run.layout.map.set(tx + 1, ty + dy, Tile::DeepWater);
+            run.layout.map.set(tx + 2, ty + dy, Tile::DeepWater);
+            run.layout.map.set(tx + 3, ty + dy, Tile::ShallowWater);
+        }
+        let h = run.layout.map.h as usize;
+        run.layout.map.river = Some(crate::dungeon::water_shapes::RiverLine { line: vec![(tx + 2) as f64; h], half: vec![1.5; h], flow: 1 });
+        run.players[0].last_safe = Map::center_of(tx, ty - 12);
+        charm_hero(&mut run, 0, orc, 30.0);
+        put(&mut run, 0, Map::center_of(tx + 1, ty + 2));
+        steps(&mut run, 120);
+        let p = &run.players[0];
+        assert!(p.alive, "reached the shallows in time");
+        assert_eq!(p.water_total(), 0.0, "out of the deep water");
     }
 
     #[test]
