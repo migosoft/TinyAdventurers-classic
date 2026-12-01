@@ -58,6 +58,7 @@ export function createDemonStage(assets: Assets, p: R3dParams, search: string, h
   const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
 
   return createHallStage(assets, p, withHall(withHeight(demonMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
+    // both kinds share one skin, so one `ready`
     name: 'demon', ready: builtOf(KIND.FireDemon)!.ready, at: demon, pin, slow: opts.slow,
     buttons: (now) => [
       ...DEMON_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),
@@ -78,9 +79,11 @@ export function createDemonStage(assets: Assets, p: R3dParams, search: string, h
       if (!opts.demon) return { ents: [], drain: null };
       const effects = (state.frozen ? 1 << EFFECT.Frozen : 0) | (state.chilled ? 1 << EFFECT.Chilled : 0) | (state.stone ? 1 << EFFECT.Petrified : 0);
       const one = (id: number, dx: number, kind: number): EntState => fxEnt(id, kind, demon.x + demon.ox + dx, demon.z + demon.oz, { side: SIDE.Hostile, aim: demon.aim, head: demon.head, ...demonAct(state.act, actClock(t)), effects });
-      const main = one(BOSS_ID, 0, state.ice ? KIND.IceDemon : KIND.FireDemon);
+      // a figure's record, paint and lights are kept per entity id: each kind gets ids of its own (1, 3 fire; 11, 13 ice; the knight is 2)
+      const id = (base: number, ice: boolean): number => base + (ice ? 10 : 0);
+      const main = one(id(BOSS_ID, state.ice), 0, state.ice ? KIND.IceDemon : KIND.FireDemon);
       // the second demon is the other kind, so `&two=1` shows both in one frame
-      return { ents: opts.two ? [main, one(BOSS_ID + 2, -3, state.ice ? KIND.FireDemon : KIND.IceDemon)] : [main], drain: null };
+      return { ents: opts.two ? [main, one(id(BOSS_ID + 2, !state.ice), -3, state.ice ? KIND.FireDemon : KIND.IceDemon)] : [main], drain: null };
     },
     label: (clock) => `demon (#379): ${state.act}; act ${actClock(clock).toFixed(2)} of ${actPeriod(state.act).toFixed(2)} s; t ${clock.toFixed(2)} s; WASD moves the knight`,
   }, host);

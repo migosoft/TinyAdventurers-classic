@@ -2,7 +2,7 @@
 // sides, the effects, the wings' fold, the work light, the breath and a cast, wading at the lava's edge, two demons, and a lost device (the
 // built layer's drawn count before and after equal, for each kind). Every page is pinned (`&at=<s>` into the act's loop, which pins `&t=3`), so a shot is the same picture every
 // time. Fails on a console error, a "3D model <key>: ..." / "built figure <key>: ..." warning, a device-lost warning (but in the `lose` run) and a
-// page whose `window.__r3d.built` stays below 1.
+// page whose `window.__r3d.built` stays below the expected count.
 // Usage: node demon-shot.mjs [baseUrl] [outDir] [mode]     mode: webgl (default) or webgpu
 // Env: BROWSER (the executable), GPU=1 (a visible window on the real GPU with the notebook's start line, gpu.mjs), HEADED=1,
 //      READBACK=1 (also saves <name>-readback.png: the frame re-drawn off-screen and read back; a WebGPU canvas capture may be black),

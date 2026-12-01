@@ -7,7 +7,7 @@ import { ANIM, CONST, EFFECT } from '../../generated/defs';
 import { has } from '../../game/effectBits';
 import { BLADE, BONES, BONE_DEFS, B, EYE, MOUTH, buildDemonSkin } from './body';
 import { DEMON_POSE, chainSwing, demonPose, newDemonMem, restPose, type DemonMem } from './pose';
-import { SKEL, onBone, placeBones } from './skeleton';
+import { HANG as HANG_UP, SKEL, onBone, placeBones } from './skeleton';
 import { demonSkin } from './skinFile';
 
 export { DEMON_DEV } from './pose';
@@ -42,7 +42,7 @@ const EYE_GLOW = { at: [0.012, -0.012, 0.035], r: 0.115, tall: 0.5, lift: 0.15, 
 const GLOW_AT = [1, -1].map((s): V3 => [s * (EYE[0] + EYE_GLOW.at[0]), EYE[1] + EYE_GLOW.at[1], EYE[2] + EYE_GLOW.at[2]]);
 const AHEAD: V3 = [0, EYE[1], EYE[2] + 1], FACED: V3 = [0, 0, 0];
 /** Where the wrist chain hangs from: a little above its first link's bind place, on the left forearm. */
-const HANG: V3 = [at('chain0')[0], at('chain0')[1] + 0.03, at('chain0')[2]], HUNG: V3 = [0, 0, 0];
+const HANG: V3 = [at('chain0')[0], at('chain0')[1] + HANG_UP, at('chain0')[2]], HUNG: V3 = [0, 0, 0];
 const EDGE = BLADE_U.map((u): V3 => { const e = BLADE.edge(u); return [HAND_R[0] + e[0], HAND_R[1] + e[1], HAND_R[2] + e[2]]; });
 
 function newMem(temper: 1 | -1): () => DemonFigMem {

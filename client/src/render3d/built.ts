@@ -37,7 +37,7 @@ export function newBuiltBuf(maxVerts: number, maxIndices: number): BuiltBuf {
 export interface BuiltInst {
   owner: number; key: string;
   x: number; z: number; lift: number; /** World rad. */ yaw: number; /** Tiles per builder unit. */ scale: number;
-  body: BuiltBuf; glow: BuiltBuf | null; /** The body pushed out into the outline's hull; null: none. */ hull?: BuiltBuf | null;
+  body: BuiltBuf; glow: BuiltBuf | null;
   /** Four levels the builder's own material reads (the lich: rune, staff rune, wave, spare). */
   levels: [number, number, number, number];
   tint: [number, number, number]; stone: boolean; alpha: number; dark: boolean; cut: boolean; groundY: number;
@@ -55,7 +55,7 @@ export interface BuiltIn { anim: number; animT: number; effects: number; flags: 
 
 /** What a built figure hands back: its buffers (owned by its memory, valid until its next `draw`), levels, yaw and the points the view lights and tags. */
 export interface BuiltDrawn {
-  body: BuiltBuf; glow: BuiltBuf | null; hull?: BuiltBuf | null; levels: [number, number, number, number]; yaw: number;
+  body: BuiltBuf; glow: BuiltBuf | null; levels: [number, number, number, number]; yaw: number;
   /** 16 floats a bone, column-major: rest point -> model frame. The layer draws its own static geometry with them; `body` is then empty. */
   bones?: Float32Array;
   /** 1 hot, -1 cold. */

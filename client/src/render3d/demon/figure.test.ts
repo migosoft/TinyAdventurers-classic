@@ -47,7 +47,6 @@ describe('the demon figures', () => {
     expect(d.bones!.every(Number.isFinite)).toBe(true);
     expect(d.body.verts).toBe(0);
     expect(d.body.indices).toBe(0);
-    expect(d.hull ?? null).toBeNull();
     expect(d.glow).toBeNull();
     // two eye halos just in front of the eyes, twice as wide as tall, shining the way the face looks (model +x at aim's rest)
     expect(d.halos.length).toBe(2);

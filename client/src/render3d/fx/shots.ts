@@ -51,7 +51,7 @@ export function shotTris(out: FxOut, ctx: FxCtx, kind: number, x: number, y: num
     const c = RUNE_PALETTES[RUNE_LOOK.Fire].runes[0];
     pushGlow(out.glows, x, y, z, 0.55, [c[0] * 0.55, c[1] * 0.55, c[2] * 0.55], ctx.cam);
   } else if (look === 'cold') {
-    const size = kind === KIND.FrostBall ? 1.6 : 1;
+    const size = pd.scale; // 1 for the bolt and the orb, 1.6 for the ball
     const base: V3 = [x - dx * 0.3 * size, y, z - dz * 0.3 * size];
     crystal(T, base, [dx, 0, dz], 0.55 * size, 0.075 * size, 0.95);
     for (let i = 0; i < TRAIL_COLD; i++) {

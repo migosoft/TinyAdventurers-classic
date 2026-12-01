@@ -835,8 +835,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   });
   // The built figures (#358): one layer per built key, made when the first instance of the key arrives (and its picture is ready). A new
   // key (#377, #379) is one more entry here. A view built after a lost device makes its own layers and pictures from the kit.
-  // Both pictures keep their mip levels: without them the demon's thin cracks sparkle where the figure is drawn small (its material sorts
-  // the filtered alpha by ranges, demon/glow.ts).
+  // The lich's picture keeps its mip levels.
   // The fire and the ice demon (#442) share one layer, so they share the skin's geometry; their instances differ in their key.
   const builtFactories: Record<string, (paint: Texture | null) => BuiltLayer> = {
     lich: (paint) => new LichLayer(scene, () => lichMaterials({ lighting, sight, shared: figures.shared, paint: paint! }), AIR_SKIP_LAYER),
@@ -1545,9 +1544,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
         water.setMirror({ picture: mirrorTarget.texture, matrix: mirrorMatrix });
         timer?.lap('mirror');
       } else water.setMirror(null);
-      let builtIds = false;
-      for (const e of builtLayers.values()) if (e.layer.ids && e.layer.drawn > 0) builtIds = true;
-      if (figures.drawn.figures > 0 || builtIds) {
+      if (figures.drawn.figures > 0) {
         // The id pass: the size of the target the picture is drawn into, so the hull's texel fetch hits its own pixel on both backends.
         let iw = p.targetW, ih = p.targetH;
         if (direct) {

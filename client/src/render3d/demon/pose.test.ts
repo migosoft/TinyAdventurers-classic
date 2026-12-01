@@ -101,7 +101,6 @@ describe('demonPose: the rows', () => {
     }
     for (let round = 0; round < 2; round++) {
       play(m, ANIM.Cast, 0, W.cast);
-      expect(m.pose.caster).toBe(-1);
       expect(j[J.armL + ARM.swing]).toBeGreaterThan(0.9);
       expect(j[J.armR + ARM.swing]).toBeCloseTo(0, 1);
       stand(m, 0.6);
@@ -240,7 +239,6 @@ describe('demonPose: the rows', () => {
     play(m, ANIM.Cast, 0, 0.1);
     expect(j[J.armL + ARM.swing]).toBeLessThan(0.3);
     play(m, ANIM.Cast, 0.1, W.cast);
-    expect(m.pose.caster).toBe(-1);
     expect(j[J.armL + ARM.swing]).toBeGreaterThan(0.9);
     expect(j[J.armL + ARM.swing]).toBeLessThan(1.4);   // below the horizontal: at the target's feet
     expect(j[J.armL + ARM.curl]).toBeLessThan(-0.4);

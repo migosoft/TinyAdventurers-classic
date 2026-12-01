@@ -137,6 +137,19 @@ describe('the ?r3d=demon stage', () => {
     one.buttons.find((b) => b.name === 'Ice demon')!.press();
     await one.wait(() => one.step(1)[0].models!.built?.[0]?.key === 'iceDemon');
     expect(one.step(1)[0].models!.built![0].key).toBe('iceDemon');
+    // the figure's own look follows: its record is per entity id, so the kind gets its own id
+    const temperOf = async (r2: ReturnType<typeof make>, n: number, want: number[]): Promise<void> => {
+      let f: FrameInput | undefined;
+      await r2.wait(() => { f = r2.step(1)[0]; return built(f) === n && JSON.stringify(f.models!.built!.map((b) => b.temper).sort()) === JSON.stringify(want); });
+      expect(f!.models!.built!.map((b) => b.temper).sort()).toEqual(want);
+    };
+    await temperOf(one, 1, [-1]);
+    one.buttons.find((b) => b.name === 'Ice demon')!.press();
+    await temperOf(one, 1, [1]);
+    r.buttons.find((b) => b.name === 'Ice demon')!.press();
+    await temperOf(r, 2, [-1, 1]);
+    r.buttons.find((b) => b.name === 'Ice demon')!.press();
+    await temperOf(r, 2, [-1, 1]);
   });
 
   it('faces the knight unless &face= fixes the aim', async () => {

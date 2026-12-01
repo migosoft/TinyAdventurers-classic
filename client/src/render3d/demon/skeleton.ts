@@ -329,7 +329,7 @@ function solve(pose: DemonPose): void {
   }
 }
 /** How far above its bind place the first chain link's pivot lies (builder units). */
-const HANG = 0.03;
+export const HANG = 0.03;
 /** Bone `i`'s place: carried by its parent `p`. */
 function place(i: number, p: number): void {
   const q = i * 3, pr = p * 9, pq = p * 3;

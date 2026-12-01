@@ -35,7 +35,6 @@ const SEE_SLIDERS: { key: 'seeR' | 'seeKeep' | 'seeEdge' | 'stub' | 'cutEdge'; n
 ];
 type Switch = { name: string; get: (p: R3dParams) => boolean; set: (p: R3dParams) => Partial<R3dParams> };
 const flag = (k: keyof Pick<R3dParams, 'shadows' | 'orb' | 'smooth' | 'free' | 'sight' | 'cover' | 'shafts' | 'dust' | 'smoke' | 'embers' | 'haze' | 'drips' | 'stir' | 'draft' | 'refl' | 'heat' | 'bloom' | 'cut'>, name: string): Switch =>
-
   ({ name, get: (p) => p[k], set: (p) => ({ [k]: !p[k] }) });
 const GAME_LIGHT: Switch = {
   name: 'Game light', get: (p) => p.light === 'game', set: (p) => ({ light: p.light === 'game' ? 'work' : 'game' }),

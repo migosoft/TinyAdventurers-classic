@@ -30,8 +30,6 @@ export interface DemonPose {
   lift: number;
   /** The glow of the eyes and the mouth: 1 at rest. */
   heat: number;
-  /** The hand the `hand` anchor follows: always the left (-1); the right holds the scimitar. */
-  caster: 1 | -1;
   /** 0 the standing stance, 1 the flying one. */
   fly: number;
   /** The wing beat's phase, 0..1: 0 the top of the stroke, `WING.down` its bottom. */
@@ -181,7 +179,7 @@ export function restPose(): DemonPose {
   for (const [f, sd] of [[J.footR, 1], [J.footL, -1]] as const) { joints[f + FOOT.x] = RIG.sole[0]; joints[f + FOOT.y] = RIG.sole[1]; joints[f + FOOT.z] = sd * RIG.legZ; }
   for (let i = 0; i < TAIL_N; i++) tailJ[i * 2 + 1] = P.tailOwn.stand[Math.floor(i * PER)] * PER;
   return {
-    joints, wingR: newWing(WING.rest), wingL: newWing(WING.rest), tail: new Float32Array(TAIL_N * 2), tailJ, chain: new Float32Array(12), lift: 0, heat: 1, caster: -1,
+    joints, wingR: newWing(WING.rest), wingL: newWing(WING.rest), tail: new Float32Array(TAIL_N * 2), tailJ, chain: new Float32Array(12), lift: 0, heat: 1,
     fly: 0, beat: 0, billow: 0, fold: WING.rest.fold, gaze: [0, P.life.down[0], 0], rune: 0, heart: 0, charge: [1, 0], clock: 0,
   };
 }
