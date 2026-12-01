@@ -25,8 +25,19 @@ const FLIGHT = { lead: 0.4, hang: 1.2 } as const;
 /** The act `hurt`: the flag is up for `secs` every `every` s. */
 const HURT = { every: 1, secs: 0.1 } as const;
 
+/** The act `walk` goes there and back on a line: `far` tiles at the server's speed (34 px/s, `defs/bosses.rs`), then it stands `rest` s and turns round. */
+export const WALK = { far: 6, speed: 34 / CONST.TILE, rest: 2.8 } as const;
+/** Where the walking dragon is `at` seconds into the loop: tiles along its line, whether it faces back, whether it walks. */
+export function walkPath(at: number): { along: number; back: boolean; moving: boolean } {
+  const leg = WALK.far / WALK.speed, half = leg + WALK.rest, s = at - Math.floor(at / (2 * half)) * 2 * half, second = s >= half, u = second ? s - half : s;
+  const went = Math.min(u, leg) * WALK.speed, moving = u < leg;
+  // at an end it already faces the way it goes next: it turns round while it stands
+  return { along: second ? WALK.far - went : went, back: second === moving, moving };
+}
+
 /** The loop's length in seconds. */
 export function actPeriod(act: DragonAct): number {
+  if (act === 'walk') return 2 * (WALK.far / WALK.speed + WALK.rest);
   if (act === 'takeoff') return FLIGHT.lead + CONST.DRAGON_TAKEOFF + FLIGHT.hang;
   if (act === 'land') return FLIGHT.hang + CONST.DRAGON_LAND + FLIGHT.lead;
   if (act === 'hoverbreath') return ATTACKS.breath.period;
@@ -42,7 +53,7 @@ export function dragonScript(act: DragonAct, at: number): DragonSent {
   const s = loop(act, at), A = FLIGHT.hang, UP = FLAG.AIRBORNE;
   switch (act) {
     case 'stand': return send(ANIM.Idle, s);
-    case 'walk': return send(ANIM.Move, s);
+    case 'walk': return send(walkPath(s).moving ? ANIM.Move : ANIM.Idle, s);
     case 'hurt': return send(ANIM.Idle, s, s % HURT.every < HURT.secs ? FLAG.HURT : 0);
     case 'dead': return send(ANIM.Idle, s, FLAG.DEAD);
     case 'hover': return send(ANIM.Idle, s, UP);

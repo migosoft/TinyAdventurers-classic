@@ -3,7 +3,7 @@
 // dragon: its own pose memory, bone set and matrices, so two dragons never share a buffer and a frame allocates nothing.
 // Only `built.ts` imports this file. Its imports of `../built` are type-only (the registry there imports this file).
 import { newBuiltBuf, type BuiltBuf, type BuiltDrawn, type BuiltFigure, type BuiltIn, type V3 } from '../built';
-import { CONST, EFFECT, HITBOX, KIND } from '../../generated/defs';
+import { ANIM, CONST, EFFECT, HITBOX, KIND } from '../../generated/defs';
 import { has } from '../../game/effectBits';
 import type { BoneSet } from '../skin/bones';
 import { onBone } from '../skin/bones';
@@ -43,7 +43,7 @@ function newMem(kind: DragonKind): () => DragonFigMem {
       anchors: { hand: v3(), mouth: v3(), chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3() },
       halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0 },
     };
-    return { mem: newDragonMem(), set: dragonBones(kind), bones, drawn, built: false };
+    return { mem: newDragonMem(kind, CONST.TILE / unitOf(kind)), set: dragonBones(kind), bones, drawn, built: false };
   };
 }
 
@@ -67,6 +67,15 @@ function drawOf(kind: DragonKind): BuiltFigure['draw'] {
   };
 }
 
+/** How far the skin stands above the skull's joint and above the shoulders' (builder units: the shapes' half heights there). */
+const OVER = { skull: 0.3, withers: 0.62 } as const;
+/** The standing dragon's heights in builder units: the top of its head and of its back at the withers (horns and spines not counted). */
+export function standing(kind: DragonKind): { head: number; back: number } {
+  const set = dragonBones(kind), mem = newDragonMem(kind, CONST.TILE / unitOf(kind));
+  placeDragon(set, dragonPose({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 0, z: 0 }, 0, mem), new Float32Array(BONES * 16));
+  return { head: set.wp[B.skull * 3 + 1] + OVER.skull, back: set.wp[B.shoulders * 3 + 1] + OVER.withers };
+}
+
 const rested = new Map<DragonKind, BuiltBuf>();
 /** The coarse skin at rest, skinned on the CPU once: the lamp outline's shape (called by the atlas script, never at load). */
 function restOf(kind: DragonKind): () => BuiltBuf {
@@ -74,7 +83,7 @@ function restOf(kind: DragonKind): () => BuiltBuf {
     let r = rested.get(kind);
     if (!r) {
       const skin = buildDragonSkin(LOOKS[kind], REST_CELL), bones = new Float32Array(BONES * 16);
-      placeDragon(dragonBones(kind), restPose(), bones);
+      placeDragon(dragonBones(kind), restPose(kind), bones);
       rested.set(kind, (r = restBuf([skin.body, skin.wing, skin.hard], bones)));
     }
     return r;
@@ -83,11 +92,12 @@ function restOf(kind: DragonKind): () => BuiltBuf {
 
 /** The figure of a dragon kind: keys `dragon`, `whiteDragon`, `goldDragon`. White and gold share the red one's outline frame, drawn at their own size (`outlineScale`). */
 export function dragonFigure(kind: DragonKind): BuiltFigure {
-  const hit = hitOf(kind), unit = unitOf(kind);
+  const hit = hitOf(kind), unit = unitOf(kind), top = standing(kind).head * unit;
   return {
     key: KEYS[kind], picture: null,
     ...(kind === 'red' ? {} : { outline: 'dragon', outlineScale: unit / unitOf('red') }),
-    unit, top: hit.h, hem: hit.r,
+    // the model's own standing head height, not the server's hit height (the bar, the status marks and the muzzle hang on it)
+    unit, top, hem: hit.r,
     newMem: newMem(kind), draw: drawOf(kind), rest: restOf(kind),
     // starts loading this kind's skin (once) and says when it is there
     ready: () => dragonSkin(kind) !== null,

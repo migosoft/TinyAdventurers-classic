@@ -19,7 +19,8 @@ const zoom = process.env.ZOOM ?? '3';
 mkdirSync(out, { recursive: true });
 
 // The acts: [name, first s, last s] of the act's loop (the kit's times: dragonScript.ts).
-const STRIPS = [['stand', 0, 3], ['walk', 0, 3], ['bite', 0, 0.9], ['claw', 0, 0.7], ['tail', 0, 0.9], ['breath', 0, 2.2], ['ball', 0, 0.95], ['takeoff', 0.2, 2.4], ['hover', 0, 3], ['hoverbreath', 0, 2.2], ['land', 0.8, 3], ['hurt', 0, 0.2], ['dead', 0, 3]];
+// (the walk: on its way out at 1.5 s, arrived and turning round at 3.6 s, on its way back at 5.7 s)
+const STRIPS = [['stand', 0, 3], ['walk', 1.5, 5.7],['bite', 0, 0.9], ['claw', 0, 0.7], ['tail', 0, 0.9], ['breath', 0, 2.2], ['ball', 0, 0.95], ['takeoff', 0.2, 2.4], ['hover', 0, 3], ['hoverbreath', 0, 2.2], ['land', 0.8, 3], ['hurt', 0, 0.2], ['dead', 0, 3]];
 const N = 3;
 const at = (a, b, n, i) => (a + ((b - a) * i) / (n - 1)).toFixed(2);
 const T = '&t=3';
@@ -30,6 +31,8 @@ for (const deg of [0, 90, 180, 270]) shots.push({ name: `side-${deg}`, q: `&face
 shots.push({ name: 'circles', q: `&circles=1&act=breath&at=1.5${T}` });
 shots.push({ name: 'work-light', q: `&light=work${T}` });
 shots.push({ name: 'look-30', q: `&look=30${T}` });
+// the head's reach to both sides, the body fixed
+for (const deg of [-120, 120]) shots.push({ name: `look${deg}`, q: `&face=0&look=${deg}${T}` });
 
 const b = await launch(mode);
 const backend = mode === 'webgl' ? '&backend=webgl' : '';

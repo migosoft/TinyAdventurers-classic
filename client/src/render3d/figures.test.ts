@@ -1351,7 +1351,9 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       const fg = make(), out = built([dragon(KIND.RedDragon, 21)], fg), b = out.built[0], lf = out.figs[0];
       expect(b.scale).toBeCloseTo(DRAGON_FIGURES.red.unit / TILE, 9);
       expect(b.bones!.length).toBe(BONES_DRAGON * 16);
-      expect(fg.anchors.get(21)!.height).toBeCloseTo(CONST.RED_DRAGON_SIZE * 51, 6);
+      // the bar and the marks hang on the model's own standing head, not on the server's hit height (127.5 px)
+      expect(fg.anchors.get(21)!.height).toBeCloseTo(DRAGON_FIGURES.red.top, 6);
+      expect(DRAGON_FIGURES.red.top).toBeLessThan(CONST.RED_DRAGON_SIZE * 51 * 0.6);
       expect(lf.mouth![1]).toBeGreaterThan(lf.foot);
       expect(lf.chest![1]).toBeGreaterThan(lf.foot);
       expect(out.casters.length).toBe(1);

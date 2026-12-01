@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND } from '../../generated/defs';
 import { builtOf, builtWithKey, type BuiltIn } from '../built';
 import { BONES } from './body';
-import { DRAGON_FIGURES, GOLD_SIZE } from './figure';
+import { DRAGON_FIGURES, GOLD_SIZE, standing } from './figure';
 import { DRAGON, defsFor, placeOf } from './skeleton';
 
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
@@ -55,8 +55,16 @@ describe('the dragon figures', () => {
     expect(DRAGON_FIGURES.red.unit).toBe(16);
     expect(DRAGON_FIGURES.white.unit).toBeCloseTo((16 * CONST.WHITE_DRAGON_SIZE) / CONST.RED_DRAGON_SIZE, 9);
     expect(DRAGON_FIGURES.gold.unit).toBeCloseTo(16 * GOLD_SIZE, 9);
-    expect(DRAGON_FIGURES.red.top).toBe(HITBOX[KIND.RedDragon].h);
-    expect(DRAGON_FIGURES.white.top).toBe(HITBOX[KIND.WhiteDragon].h);
+    // `top` is the model's own standing head (the skull's top, horns not counted), per kind: above its back, well under the server's hit height
+    for (const k of kinds) {
+      const f = DRAGON_FIGURES[k], s = standing(k);
+      expect(f.top, k).toBeCloseTo(s.head * f.unit, 9);
+      expect(s.head, k).toBeGreaterThan(s.back + 1);
+      expect(s.back, k).toBeGreaterThan(1.6);
+    }
+    expect(DRAGON_FIGURES.red.top).toBeGreaterThan(55);
+    expect(DRAGON_FIGURES.red.top).toBeLessThan(0.6 * HITBOX[KIND.RedDragon].h);
+    expect(DRAGON_FIGURES.white.top).toBeLessThan(0.6 * HITBOX[KIND.WhiteDragon].h);
     expect(DRAGON_FIGURES.white.outlineScale).toBeCloseTo(0.8, 9);
     expect(DRAGON_FIGURES.gold.outlineScale).toBeCloseTo(1.15, 9);
   });

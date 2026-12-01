@@ -11,7 +11,7 @@ import { CONST, HITBOX, KIND, SIDE } from '../generated/defs';
 import { BUILT_AS } from './built';
 import { DRAGON_FIGURES, GOLD_SIZE } from './dragon/figure';
 import type { DragonKind } from './dragon/look';
-import { actPeriod, DRAGON_ACTS, dragonScript, type DragonAct } from './dragonScript';
+import { actPeriod, DRAGON_ACTS, dragonScript, WALK, walkPath, type DragonAct } from './dragonScript';
 import type { EntState } from '../game/world';
 import { fxEnt } from './fxStage';
 import type { FxTris } from './fx/tris';
@@ -36,7 +36,9 @@ const SPOT = { dx: -4, gap: 4.5, three: { dx: -3, dz: 3.5 } } as const;
 
 export const dragonMap = (): ReturnType<typeof hallMap> => hallMap([]);
 
-export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; slow: number; circles: boolean }
+export interface DragonOpts { kind: DragonKind; three: boolean; act: DragonAct; at: number | null; pinned: number | null; face: number | null; look: number; lookSet: boolean; slow: number; circles: boolean }
+/** The furthest the head turns after the knight (rad): the dragon's neck, as the server has it. */
+const HEAD = (120 * Math.PI) / 180;
 
 export function parseDragon(search: string): DragonOpts {
   const q = new URLSearchParams(search);
@@ -44,7 +46,7 @@ export function parseDragon(search: string): DragonOpts {
   const kind = q.get('kind') as DragonKind, act = q.get('act') as DragonAct, face = num('face'), look = num('look'), slow = num('slow');
   return {
     kind: KINDS.includes(kind) ? kind : 'red', three: q.get('three') === '1', act: DRAGON_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'),
-    face: face === null ? null : (face * Math.PI) / 180, look: look === null ? 0 : (look * Math.PI) / 180, slow: slow !== null && slow > 0 ? slow : 1, circles: q.get('circles') === '1',
+    face: face === null ? null : (face * Math.PI) / 180, look: look === null ? 0 : (look * Math.PI) / 180, lookSet: look !== null, slow: slow !== null && slow > 0 ? slow : 1, circles: q.get('circles') === '1',
   };
 }
 
@@ -81,7 +83,8 @@ export function circlesOf(T: FxTris, kind: DragonKind, x: number, z: number, aim
 export function createDragonStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setPageButtons' | 'syncPageButtons' | 'params' | 'setParams'>): Stage {
   const opts = parseDragon(search), q = new URLSearchParams(search);
   const at = { x: HALL_CENTRE.x + SPOT.dx, z: HALL_CENTRE.z };
-  const state = { act: opts.act, origin: 0, kind: opts.kind, three: opts.three, aim: opts.face ?? 0 };
+  /** `ox`, `oz`: how far the walking dragon is from its spot (tiles); `head`: the head's angle off the body's. */
+  const state = { act: opts.act, origin: 0, kind: opts.kind, three: opts.three, aim: opts.face ?? 0, ox: 0, oz: 0, head: opts.look };
   BUILT_AS.set(ID.gold, DRAGON_FIGURES.gold);
   const shown = (): readonly DragonKind[] => (state.three ? KINDS : [state.kind]);
   const placeOf = (k: DragonKind): { x: number; z: number } => (state.three
@@ -100,11 +103,19 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
       { name: 'three', pressed: () => state.three, press: () => { state.three = !state.three; } },
       { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },
     ],
-    sim(_dt, _t, knight): void {
+    sim(_dt, t, knight): void {
       // the camera and the facing follow the middle of what is shown
       const mid = placeOf(state.three ? 'white' : state.kind);
       at.x = mid.x; at.z = mid.z;
-      state.aim = opts.face ?? Math.atan2(knight.z - at.z, knight.x - at.x);
+      const toKnight = Math.atan2(knight.z - at.z - state.oz, knight.x - at.x - state.ox);
+      if (state.act === 'walk') {
+        // there and back on a line through its spot, along the fixed aim (or east); it turns round where it stands
+        const way = opts.face ?? 0, path = walkPath(actClock(t)), along = path.along - WALK.far / 2;
+        state.ox = Math.cos(way) * along; state.oz = Math.sin(way) * along; state.aim = way + (path.back ? Math.PI : 0);
+      } else { state.ox = state.oz = 0; state.aim = opts.face ?? toKnight; }
+      // with a fixed aim (and on the walk) the head alone follows the knight, as in a run; `&look=` fixes it
+      const free = opts.face !== null || state.act === 'walk';
+      state.head = opts.lookSet || !free ? opts.look : Math.max(-HEAD, Math.min(HEAD, Math.atan2(Math.sin(toKnight - state.aim), Math.cos(toKnight - state.aim))));
     },
     ents(t) {
       const sent = dragonScript(state.act, actClock(t));
@@ -112,11 +123,11 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
         drain: null,
         ents: shown().map((k): EntState => {
           const pl = placeOf(k);
-          return fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, pl.x, pl.z, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: opts.look, effects: sent.effects });
+          return fxEnt(ID[k], k === 'white' ? KIND.WhiteDragon : KIND.RedDragon, pl.x + state.ox, pl.z + state.oz, { side: SIDE.Hostile, anim: sent.anim, animMs: sent.animT * 1000, flags: sent.flags, aim: state.aim, head: state.head, effects: sent.effects });
         }),
       };
     },
-    floor: opts.circles ? (T): void => { for (const k of shown()) { const pl = placeOf(k); circlesOf(T, k, pl.x, pl.z, state.aim); } } : undefined,
+    floor: opts.circles ? (T): void => { for (const k of shown()) { const pl = placeOf(k); circlesOf(T, k, pl.x + state.ox, pl.z + state.oz, state.aim); } } : undefined,
     label: (clock) => `dragon (#377): ${state.three ? 'three' : state.kind}; ${state.act}; act ${actClock(clock).toFixed(2)} of ${actPeriod(state.act).toFixed(2)} s; t ${clock.toFixed(2)} s; WASD moves the knight`,
   }, host);
   return { ...stage, dispose(): void { BUILT_AS.delete(ID.gold); stage.dispose(); } };

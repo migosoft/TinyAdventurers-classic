@@ -12,7 +12,7 @@ import { buildDragonSkin } from './dragon/body';
 import { LOOKS } from './dragon/look';
 import { setDragonSkin } from './dragon/skinFile';
 import { createDragonStage, parseDragon, reachOf } from './dragonStage';
-import { actPeriod, DRAGON_ACTS, dragonScript } from './dragonScript';
+import { actPeriod, DRAGON_ACTS, dragonScript, WALK, walkPath } from './dragonScript';
 import type { FrameInput } from './view';
 
 vi.mock('./stageKit', async (orig) => ({
@@ -115,6 +115,17 @@ describe('the ?r3d=dragon stage', () => {
     expect(dragonScript('stand', 1.5)).toMatchObject({ anim: ANIM.Idle, animT: 1.5, flags: 0 });
     expect(dragonScript('stand', actPeriod('stand') + 1.5).animT).toBeCloseTo(1.5, 9);
     expect(dragonScript('walk', 1).anim).toBe(ANIM.Move);
+    // the walk goes there and back at the server's speed and stands while it turns round
+    const leg = WALK.far / WALK.speed;
+    expect(WALK.speed * CONST.TILE).toBe(34);
+    expect(walkPath(1)).toEqual({ along: WALK.speed, back: false, moving: true });
+    expect(walkPath(leg + 1)).toEqual({ along: WALK.far, back: true, moving: false });
+    expect(walkPath(-1)).toEqual({ along: 0, back: false, moving: false });
+    expect(dragonScript('walk', leg + 1).anim).toBe(ANIM.Idle);
+    expect(walkPath(leg + WALK.rest + 1)).toMatchObject({ back: true, moving: true });
+    expect(walkPath(leg + WALK.rest + 1).along).toBeCloseTo(WALK.far - WALK.speed, 9);
+    expect(walkPath(actPeriod('walk') + 1)).toEqual(walkPath(1));
+    expect(actPeriod('walk')).toBeCloseTo(2 * (leg + WALK.rest), 9);
     expect(dragonScript('claw', 0.1)).toMatchObject({ anim: ANIM.Melee, animT: 0.1 });
     expect(dragonScript('bite', 0.1).anim).toBe(ANIM.Bite);
     expect(dragonScript('tail', 0.1).anim).toBe(ANIM.Tail);
