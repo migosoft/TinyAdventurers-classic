@@ -85,7 +85,7 @@ fn quantize_path(d: Vec2) -> (i8, i8) {
 /// walker) says where to go next, and this turns it into one of 8 directions. No way: stand still.
 fn steer(run: &mut Run, pi: usize, goal: Vec2, mover: Mover) -> (i8, i8) {
     let pos = run.players[pi].pos();
-    let walker = Walker { pos, mover, radius: PLAYER_RADIUS, boss: false, eight: true };
+    let walker = Walker { pos, mover, radius: PLAYER_RADIUS, boss: false, eight: true, press_on: false };
     let Some(c) = run.players[pi].charm.as_mut() else { return (0, 0) };
     let (mut path, mut repath_t) = (std::mem::take(&mut c.brain.path), c.brain.repath_t);
     let step = plan_step(run, &walker, &mut path, &mut repath_t, goal, DT);
