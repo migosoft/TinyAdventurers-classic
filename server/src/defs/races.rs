@@ -258,7 +258,7 @@ mod tests {
         assert!((lich.res.get(Magical) - 0.4).abs() < 1e-12);
         assert!((lich.res.get(Heat) + 0.1).abs() < 1e-12, "undead weakness to heat");
         assert_eq!(lich.res.get(Poison), 1.0);
-        let dragon = bosses::profile(BossId::Dragon);
+        let dragon = bosses::profile(BossId::RedDragon);
         assert_eq!(dragon.res.get(Heat), 1.0);
         let demon = bosses::profile(BossId::FireDemon);
         assert!((demon.res.get(Magical) - 0.4).abs() < 1e-12);
@@ -384,7 +384,7 @@ mod tests {
         let p = profile(&[Race::Ogre], adj);
         assert_eq!((p.sight.cone, p.sight.neck, p.turn), (200.0, 10.0, 0.9));
         assert_eq!(bosses::profile(BossId::FireDemon).turn, 0.5);
-        assert_eq!(bosses::profile(BossId::Dragon).turn, 0.5, "the Dragon race");
+        assert_eq!(bosses::profile(BossId::RedDragon).turn, 0.5, "the Dragon race");
         assert_eq!(bosses::profile(BossId::Lich).turn, 1.0);
     }
 

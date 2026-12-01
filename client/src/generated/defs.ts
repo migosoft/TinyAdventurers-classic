@@ -18,7 +18,6 @@ export const KIND = {
   "Deer": 28,
   "DireWolf": 23,
   "Disciple": 17,
-  "Dragon": 32,
   "DragonFireball": 58,
   "ElvenRanger": 3,
   "FireBolt": 59,
@@ -49,6 +48,7 @@ export const KIND = {
   "OrcWarrior": 13,
   "Paladin": 1,
   "RaisedSkeleton": 16,
+  "RedDragon": 32,
   "Roots": 72,
   "Shade": 25,
   "ShadowBolt": 54,
@@ -59,6 +59,7 @@ export const KIND = {
   "Summoner": 21,
   "ThrownAxe": 65,
   "Torch": 82,
+  "WhiteDragon": 35,
   "Wizard": 0
 } as const;
 
@@ -1210,6 +1211,10 @@ export const HITBOX: Record<number, { r: number; h: number }> = {
     "h": 58.0,
     "r": 11.0
   },
+  "35": {
+    "h": 51.0,
+    "r": 17.0
+  },
   "80": {
     "h": 0.0,
     "r": 6.0
@@ -1938,9 +1943,10 @@ export const TAG_NAME: Record<number, string> = {
   29: "Stag",
   30: "Fire Demon",
   31: "Lich",
-  32: "Dragon",
+  32: "Red Dragon",
   33: "Boar",
   34: "Ice Demon",
+  35: "White Dragon",
   80: "Chest",
   81: "Barrel",
 };

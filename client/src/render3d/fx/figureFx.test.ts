@@ -84,10 +84,10 @@ describe('figure effects', () => {
 
   it('breath motes start at the mouth', () => {
     const fx = new Effects3d(map), out = newOut();
-    const d = FIGURES[KIND.Dragon], wind = d.windups![ANIM.Breath] ?? 0;
+    const d = FIGURES[KIND.RedDragon], wind = d.windups![ANIM.Breath] ?? 0;
     const mouth: [number, number, number] = [6, 1.2, 5];
     // at the start the breath has only just left: every mote is still at the mouth
-    fx.frame(frameOf(3, [fig(4, KIND.Dragon, { anim: ANIM.Breath, animT: wind + 0.08, mouth, nostril: [6, 1.4, 5] })]), out);
+    fx.frame(frameOf(3, [fig(4, KIND.RedDragon, { anim: ANIM.Breath, animT: wind + 0.08, mouth, nostril: [6, 1.4, 5] })]), out);
     expect(out.tris.n).toBeGreaterThan(0);
     const buf = { position: [] as number[], rgba: [] as number[], n: 0 };
     out.tris.flush(buf, cam, false);
@@ -97,7 +97,7 @@ describe('figure effects', () => {
     }
     // later the cone is full: motes reach into it and not past it
     const late = newOut();
-    fx.frame(frameOf(3.6, [fig(4, KIND.Dragon, { anim: ANIM.Breath, animT: wind + 0.6, mouth, nostril: [6, 1.4, 5] })]), late);
+    fx.frame(frameOf(3.6, [fig(4, KIND.RedDragon, { anim: ANIM.Breath, animT: wind + 0.6, mouth, nostril: [6, 1.4, 5] })]), late);
     expect(late.tris.n).toBeGreaterThan(40);
     const lb = { position: [] as number[], rgba: [] as number[], n: 0 };
     late.tris.flush(lb, cam, false);
@@ -107,7 +107,7 @@ describe('figure effects', () => {
     expect(far).toBeGreaterThan(40 / 16);
     // without a mouth point nothing flies
     const none = newOut();
-    fx.frame(frameOf(3, [fig(4, KIND.Dragon, { anim: ANIM.Breath, animT: wind + 0.01 })]), none);
+    fx.frame(frameOf(3, [fig(4, KIND.RedDragon, { anim: ANIM.Breath, animT: wind + 0.01 })]), none);
     expect(none.tris.n).toBe(0);
   });
 

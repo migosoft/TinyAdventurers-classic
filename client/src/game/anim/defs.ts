@@ -168,7 +168,7 @@ export const FIGURES: Record<number, FigureDef> = {
   [KIND.Ghost]: { ...mob('ghost'), swing: GHOST_TOUCH, lunge: 3, pulse: true, handY: 6, attack: 'melee', base: 0xb8e0ff, baseR: 4, label: 'Ghost' },
   [KIND.Shade]: { ...mob('shade'), swing: SHADE_TOUCH, lunge: 3, veil: true, incorporealAlpha: 0.75, silhouette: true, handY: 6, attack: 'melee', base: 0x2a2433, baseR: 4, label: 'Shade' },
   [KIND.Lich]: { ...mob('lich'), weapon: 'weapon_lich_staff', mount: 'staff', weaponScale: 1.3, handX: 7, handY: 11, attack: 'caster', base: GLOOM.light, baseR: 7, slam: { r: CONST.LICH_NOVA_RADIUS, anim: ANIM.Slam, t: CONST.LICH_NOVA_WINDUP, color: GLOOM.light, gloom: true } },
-  [KIND.Dragon]: {
+  [KIND.RedDragon]: {
     idle: dragonFrames.idle.prefix,
     run: dragonFrames.walk.prefix,
     frames: dragonFrames,
@@ -192,6 +192,8 @@ export const FIGURES: Record<number, FigureDef> = {
 };
 // The ice demon is drawn like the fire demon until it has a look of its own (#442).
 FIGURES[KIND.IceDemon] = FIGURES[KIND.FireDemon];
+// The white dragon is the red sprite tinted pale blue-white until it has a look of its own (#377).
+FIGURES[KIND.WhiteDragon] = { ...FIGURES[KIND.RedDragon], tint: 0xcfe6ff };
 
 /** Projectiles: a pack sprite (arrows) or a runtime glow of the given color. `gloom`: the lich's dark purple shimmer (a flickering glow trailing dark smoke and sparks). */
 export const PROJECTILES: Record<number, { frame?: string; scale: number; glow?: number; trail?: number; gloom?: boolean; spin?: boolean; /** A frame shot that is magic: the colour of its trail and sparkles in 3D (#407; none yet). */ magic?: number; /** Overrides the air's guess from size and glow; rarely needed. */ air?: { r?: number; heat?: number } }> = {
@@ -233,7 +235,7 @@ export function isHazardKind(k: number): boolean {
 /** A wind-up anim: the plain one or the summoning's (the server's `Anim::Windup` and `Anim::Summon`). */
 export const isWindup = (anim: number): boolean => anim === ANIM.Windup || anim === ANIM.Summon;
 export function isBossKind(k: number): boolean {
-  return k === KIND.FireDemon || k === KIND.IceDemon || k === KIND.Lich || k === KIND.Dragon;
+  return k === KIND.FireDemon || k === KIND.IceDemon || k === KIND.Lich || k === KIND.RedDragon || k === KIND.WhiteDragon;
 }
 
 /** The weapon frames a hero holds in the run (Ruling 8): a ranged-style figure the ranged item (thrusting with the

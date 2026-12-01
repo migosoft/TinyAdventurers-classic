@@ -117,7 +117,7 @@ describe('layoutBars', () => {
     expect(b[0].w).toBe(28);
   });
   it('a boss, a chest and a dead creature get no bar', () => {
-    const ents = [ent(7, KIND.Dragon), ent(8, KIND.Chest), ent(9, KIND.SkeletonWarrior, { flags: FLAG.DEAD }), ent(10, KIND.Missile), ent(11, KIND.Barrel)];
+    const ents = [ent(7, KIND.RedDragon), ent(8, KIND.Chest), ent(9, KIND.SkeletonWarrior, { flags: FLAG.DEAD }), ent(10, KIND.Missile), ent(11, KIND.Barrel)];
     const anchors: [number, FigureAnchor][] = ents.map((e) => [e.id, anchor()]);
     expect(bars(input(ents, anchors))).toEqual([]);
   });

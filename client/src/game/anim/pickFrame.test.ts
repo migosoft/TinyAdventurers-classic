@@ -5,7 +5,7 @@ import { dragonPoints, DRAGON_ANIMS, dragonFrameName } from './dragonRig';
 import { DEMON_ANIMS, demonFrameName, type DemonAnim } from './demonFrames';
 import { pickFrame } from './pickFrame';
 
-const D = FIGURES[KIND.Dragon];
+const D = FIGURES[KIND.RedDragon];
 const pick = (anim: number, animT: number, flags = 0, moving = false) => pickFrame(D, { anim, animT, flags }, 0, 0, moving);
 
 describe('dragon frames', () => {

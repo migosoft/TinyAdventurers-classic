@@ -1081,7 +1081,7 @@ mod tests {
 
     #[test]
     fn the_dragon_almost_never_dodges() {
-        let mut run = test_run(&[ClassId::ElvenRanger], BossId::Dragon);
+        let mut run = test_run(&[ClassId::ElvenRanger], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         let bi = crate::run::bosses::boss_idx(&run).unwrap();
         let at = run.monsters[bi].pos;

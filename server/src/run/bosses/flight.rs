@@ -202,7 +202,7 @@ mod tests {
     const TIMES: FlightTimes = FlightTimes { takeoff: 0.5, air: 3.5, land: 0.6, every: (10.0, 12.0) };
 
     fn dragon_run() -> (Run, usize) {
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
         run.monsters[bi].aim = 0.0;

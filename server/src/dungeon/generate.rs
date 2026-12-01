@@ -45,7 +45,7 @@ impl Theme {
     pub fn for_boss(boss: BossId) -> Theme {
         let (liquid, stone) = match boss {
             BossId::FireDemon | BossId::IceDemon => (Liquid::Lava, StoneLayout::Zones),
-            BossId::Dragon => (Liquid::Water, StoneLayout::Rock),
+            BossId::RedDragon | BossId::WhiteDragon => (Liquid::Water, StoneLayout::Rock),
             BossId::Lich => (Liquid::Water, StoneLayout::Laid),
         };
         let body = (2.0 * bosses::def(boss).radius / 16.0).ceil() as i32;
@@ -1631,7 +1631,7 @@ mod tests {
     #[test]
     fn for_boss_sets_liquid_and_stone() {
         assert_eq!(Theme::for_boss(BossId::Lich), Theme { liquid: Liquid::Water, stone: StoneLayout::Laid, hall: (26, 20), body: 1 });
-        assert_eq!(Theme::for_boss(BossId::Dragon), Theme { liquid: Liquid::Water, stone: StoneLayout::Rock, hall: (26, 20), body: 3 });
+        assert_eq!(Theme::for_boss(BossId::RedDragon), Theme { liquid: Liquid::Water, stone: StoneLayout::Rock, hall: (26, 20), body: 3 });
         assert_eq!(Theme::for_boss(BossId::FireDemon), Theme { liquid: Liquid::Lava, stone: StoneLayout::Zones, hall: (26, 20), body: 2 });
     }
 

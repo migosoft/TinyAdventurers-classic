@@ -53,7 +53,8 @@ pub fn start(run: &mut Run) {
         BossId::FireDemon => "Kharzul, Lord of Cinders, awakens!",
         BossId::IceDemon => "Ysskar, Lord of Rime, awakens!",
         BossId::Lich => "The lich rises - slay its disciples!",
-        BossId::Dragon => "The dragon awakens!",
+        BossId::RedDragon => "Ignathrax, the Red Dragon, awakens!",
+        BossId::WhiteDragon => "Nivareth, the White Dragon, awakens!",
     };
     run.event(Ev::Msg { text: text.into() }, None);
 }
@@ -373,7 +374,8 @@ mod tests {
                 BossId::FireDemon => "Kharzul, Lord of Cinders, awakens!",
                 BossId::IceDemon => "Ysskar, Lord of Rime, awakens!",
                 BossId::Lich => "The lich rises - slay its disciples!",
-                BossId::Dragon => "The dragon awakens!",
+                BossId::RedDragon => "Ignathrax, the Red Dragon, awakens!",
+                BossId::WhiteDragon => "Nivareth, the White Dragon, awakens!",
             };
             assert_eq!(told(&run, text), 1, "{boss:?}");
             assert_eq!(told(&run, "The hall waits for the whole party."), 1);

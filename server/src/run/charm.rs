@@ -901,7 +901,7 @@ mod tests {
     #[test]
     fn a_charmed_boss_fights_hostiles_with_its_kit() {
         use crate::defs::damage::What;
-        for boss in [BossId::FireDemon, BossId::Dragon] {
+        for boss in [BossId::FireDemon, BossId::RedDragon] {
             let (mut run, bi) = boss_run(boss, 60.0);
             let kit: Vec<_> = run.monsters[bi].kit.iter().map(|a| a.id).collect();
             assert!(!kit.is_empty());

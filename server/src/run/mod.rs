@@ -2110,7 +2110,8 @@ pub mod tests {
         // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and every entity id shifts. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 300 steps for the fire demon (first), the dragon (third) and the ice demon (fourth): only ids and the boss's place in `run.monsters` changed. The lich's (second) differs for one reason: at its start one disciple moves 8 px from (1040, 2032) to (1048, 2024), onto free ground (its ring spot straddled the wall column x = 64, a blocking tile under its box, and `appear` moves every servant to the nearest free spot), and the fight follows from there. Re-recorded once, on purpose.
         // 2026-11-30, sunken chests (#459): the lich's (second) and dragon's (third) water dungeons now hold chests under water (old 7693247694990785212, 9994089297518625044). Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old values come back. Re-recorded once, on purpose.
         // 2026-11-30, no animals in the cove (#471): the 15 wild animals no longer exist, so they leave the hash and no longer act (or draw from the run's rng) during the 300 steps. The setup without them is unchanged (proof in `level_setup_is_unchanged`). Re-recorded once, on purpose.
-        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 10532322631182469412, 3737999164574305236]);
+        // 2026-12-01, the coin for red or white, the red dragon's weakness to cold (#377): `BossId::ALL` has a fifth boss, the white dragon (fifth value, new); the first four values did not move.
+        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 10532322631182469412, 3737999164574305236, 14708400257971322676]);
     }
 
     #[test]
@@ -2140,7 +2141,8 @@ pub mod tests {
         // 2026-11-29, the party starts the hall (#162): same re-recording as in the test without the log.
         // 2026-11-30, sunken chests (#459): same re-recording as in the test without the log.
         // 2026-11-30, no animals in the cove (#471): the 15 wild animals no longer exist, so they leave the hash and no longer act (or draw from the run's rng) during the 300 steps. The setup without them is unchanged (proof in `level_setup_is_unchanged`). Re-recorded once, on purpose.
-        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 10532322631182469412, 3737999164574305236]);
+        // 2026-12-01, the coin for red or white, the red dragon's weakness to cold (#377): the fifth value (white dragon) is new, as in the test without the log.
+        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 10532322631182469412, 3737999164574305236, 14708400257971322676]);
     }
 
     /// The dragon's behaviour over a whole flight (#379): with today's timings the first flight starts at 10 s
@@ -2151,7 +2153,7 @@ pub mod tests {
     fn dragon_flight_is_pinned() {
         let mut got = Vec::new();
         for log in [false, true] {
-            let mut run = test_run(&[ClassId::Paladin, ClassId::Wizard], BossId::Dragon);
+            let mut run = test_run(&[ClassId::Paladin, ClassId::Wizard], BossId::RedDragon);
             run.log.forced = log;
             let hall = run.level.boss().unwrap().arena.center_px();
             for p in &mut run.players {

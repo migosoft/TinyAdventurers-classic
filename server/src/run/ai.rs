@@ -874,7 +874,7 @@ pub(crate) mod tests {
     #[test]
     fn wide_bosses_reach_every_spot_of_their_hall_around_the_chasms() {
         for seed in 0..24u64 {
-            for boss in [BossId::FireDemon, BossId::Dragon] {
+            for boss in [BossId::FireDemon, BossId::RedDragon] {
                 let mut run = test_run_seed(&[ClassId::Paladin], boss, seed);
                 crate::run::levels::boss::start(&mut run);
                 let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();

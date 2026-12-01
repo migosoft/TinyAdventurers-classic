@@ -12,12 +12,12 @@ const ROWS: [number, boolean, [number, number], number | null, boolean][] = [
   [KIND.Ogre, false, [0, -12.9], null, true],
   [KIND.Ogre, false, [0, -18], null, false],
   [KIND.FireDemon, false, [0, -45], null, false],
-  [KIND.Dragon, true, [0, -19.9], null, true],
-  [KIND.Dragon, true, [0, -50], null, false],
+  [KIND.RedDragon, true, [0, -19.9], null, true],
+  [KIND.RedDragon, true, [0, -50], null, false],
   [KIND.GoblinArcher, false, [5, 0], 9.9, true],
   [KIND.GoblinArcher, false, [5, 0], 10, false],
-  [KIND.Dragon, true, [19.9, 0], 67.9, true],
-  [KIND.Dragon, true, [19.9, 0], 68, false],
+  [KIND.RedDragon, true, [19.9, 0], 67.9, true],
+  [KIND.RedDragon, true, [19.9, 0], 68, false],
 ];
 
 describe('the hit cylinder', () => {

@@ -65,7 +65,7 @@ mod tests {
         let gk = enemies::def(g.1).kind;
         let ogre = enemies::def(EnemyType::Ogre);
         let fd = bosses::def(BossId::FireDemon);
-        let dr = bosses::def(BossId::Dragon);
+        let dr = bosses::def(BossId::RedDragon);
         let rows: [(f64, f64, (f64, f64), Option<f64>, bool); 13] = [
             (g.0, gk.body_height(), (8.9, 0.0), None, true),
             (g.0, gk.body_height(), (9.1, 0.0), None, false),

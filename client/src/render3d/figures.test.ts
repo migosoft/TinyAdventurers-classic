@@ -317,8 +317,8 @@ describe('Figures3d', () => {
 
   it("places the dragon's mouth above its foot on the side it faces, and has none for a frame without a point", () => {
     const fg = make();
-    const d = FIGURES[KIND.Dragon];
-    const e = (aim: number) => ent(10, KIND.Dragon, { x: 88, y: 88, aim, anim: ANIM.Breath, animMs: 2000 });
+    const d = FIGURES[KIND.RedDragon];
+    const e = (aim: number) => ent(10, KIND.RedDragon, { x: 88, y: 88, aim, anim: ANIM.Breath, animMs: 2000 });
     fg.frame(frame([e(Math.PI)]), cam());
     const m = fg.framePoint(10, d.mouth);
     expect(m).not.toBeNull();

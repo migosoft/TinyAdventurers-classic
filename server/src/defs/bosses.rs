@@ -31,7 +31,9 @@ pub fn def(id: BossId) -> BossDef {
         BossId::FireDemon => BossDef { kind: EntityKind::FireDemon, hp: 1300.0, radius: 11.0, speed: 50.0, attr_mods: Attributes::new(12, 4, 10, 4, 6, 10), weight: 40.0, abilities: &[Strike, Cleave, Swoop, RingOfFire, TailWhip, Fireball, FireBreath, Smash], weapons: &[DemonClaws, BurningScimitar, DemonTail] },
         BossId::IceDemon => BossDef { kind: EntityKind::IceDemon, hp: 1300.0, radius: 11.0, speed: 50.0, attr_mods: Attributes::new(12, 4, 10, 4, 6, 10), weight: 40.0, abilities: &[Strike, Cleave, Swoop, RingOfFrost, TailWhip, FrostBall, FrostBreath, Smash], weapons: &[IceClaws, IceScimitar, DemonTail] },
         BossId::Lich => BossDef { kind: EntityKind::Lich, hp: 900.0, radius: 8.0, speed: 34.0, attr_mods: Attributes::new(0, 4, 4, 12, 8, 6), weight: 40.0, abilities: &[Nova, GloomBolts, BlindingCurse, SleepMist, StoneGaze, RaiseDead], weapons: &[] },
-        BossId::Dragon => BossDef { kind: EntityKind::Dragon, hp: 2000.0, radius: 17.0, speed: 34.0, attr_mods: Attributes::new(14, 0, 12, 6, 4, 10), weight: 40.0, abilities: &[Strike, AbilityId::Bite, TailWhip, FireBreath, Smash, Fireball], weapons: &[DragonClaws, DragonBite, DragonTail] },
+        BossId::RedDragon => BossDef { kind: EntityKind::RedDragon, hp: 2000.0, radius: 17.0, speed: 34.0, attr_mods: Attributes::new(14, 0, 12, 6, 4, 10), weight: 40.0, abilities: &[Strike, AbilityId::Bite, TailWhip, FireBreath, Smash, Fireball], weapons: &[DragonClaws, DragonBite, DragonTail] },
+        // The white dragon holds the red one's kit until its own comes (#377).
+        BossId::WhiteDragon => BossDef { kind: EntityKind::WhiteDragon, hp: 1700.0, radius: 17.0, speed: 34.0, attr_mods: Attributes::new(12, 0, 10, 4, 2, 8), weight: 40.0, abilities: &[Strike, AbilityId::Bite, TailWhip, FireBreath, Smash, Fireball], weapons: &[DragonClaws, DragonBite, DragonTail] },
     }
 }
 
@@ -78,7 +80,8 @@ pub fn races(id: BossId) -> &'static [Race] {
         BossId::FireDemon => &[Race::Demon, Race::Fire],
         BossId::IceDemon => &[Race::Demon, Race::Ice],
         BossId::Lich => &[Race::Undead],
-        BossId::Dragon => &[Race::Dragon],
+        BossId::RedDragon => &[Race::Dragon, Race::Fire],
+        BossId::WhiteDragon => &[Race::Dragon, Race::Ice],
     }
 }
 
@@ -101,8 +104,7 @@ pub fn profile(id: BossId) -> Profile {
     let adj = match id {
         BossId::FireDemon | BossId::IceDemon => Adjust { res: Resistances::of(&[(Magical, 0.2)]), effect_res: Fx::of(&[(Sleep, 1.0), (Fear, 0.5)]), vision: BOSS_VISION, turn: Some(0.5), ..Adjust::NONE },
         BossId::Lich => Adjust { res: Resistances::of(&[(Physical, 0.4), (Magical, 0.4)]), effect_res: Fx::of(&[(Blind, 1.0), (Petrified, 0.5)]), vision: BOSS_VISION, ..Adjust::NONE },
-        BossId::Dragon => Adjust {
-            res: Resistances::of(&[(Heat, 1.0)]),
+        BossId::RedDragon | BossId::WhiteDragon => Adjust {
             effect_res: Fx::of(&[(Sleep, 1.0), (Blind, 0.5), (Petrified, 0.5), (Slowed, 0.5), (Accelerated, 0.5), (Fear, 1.0)]),
             vision: BOSS_VISION,
             ..Adjust::NONE
@@ -132,8 +134,26 @@ mod tests {
         }
         assert_eq!(attr_sources(BossId::Lich).total().get(Attr::Int), 22);
         assert_eq!(attr_sources(BossId::FireDemon).total(), Attributes::new(22, 14, 20, 14, 16, 20));
-        assert_eq!(attr_sources(BossId::Dragon).total(), Attributes::new(24, 10, 22, 16, 14, 20));
+        assert_eq!(attr_sources(BossId::RedDragon).total(), Attributes::new(24, 10, 22, 16, 14, 20));
         assert_eq!(attr_sources(BossId::Lich).total(), Attributes::new(10, 14, 14, 22, 18, 16));
+    }
+
+    #[test]
+    fn the_white_dragon_is_the_weaker_twin() {
+        let (r, w) = (def(BossId::RedDragon), def(BossId::WhiteDragon));
+        assert_eq!((w.hp, w.speed, w.weight), (1700.0, r.speed, r.weight));
+        // red (14, 0, 12, 6, 4, 10): each that is not 0, lowered by 2
+        assert_eq!(w.attr_mods, Attributes::new(12, 0, 10, 4, 2, 8));
+        assert_eq!((races(BossId::RedDragon), races(BossId::WhiteDragon)), (&[Race::Dragon, Race::Fire][..], &[Race::Dragon, Race::Ice][..]));
+    }
+
+    #[test]
+    fn the_dragons_temperature_is_their_race() {
+        use crate::defs::damage::DamageType::{Cold, Heat};
+        let (r, w) = (profile(BossId::RedDragon), profile(BossId::WhiteDragon));
+        assert_eq!((r.res.get(Heat), r.res.get(Cold)), (1.0, -0.5));
+        assert_eq!((w.res.get(Heat), w.res.get(Cold)), (-0.5, 1.0));
+        assert_eq!(r.effect_res, w.effect_res);
     }
 
     #[test]

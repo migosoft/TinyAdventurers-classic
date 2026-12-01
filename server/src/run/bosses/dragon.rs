@@ -190,7 +190,7 @@ mod tests {
     /// A dragon run with heroes at `offs` from the dragon; only the abilities named are ready.
     fn dragon_with_ready(offs: &[Vec2], ready: &[AbilityId]) -> (Run, Dragon, usize) {
         let classes = vec![ClassId::Paladin; offs.len()];
-        let mut run = test_run(&classes, BossId::Dragon);
+        let mut run = test_run(&classes, BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
         run.monsters[bi].aim = 0.0;
@@ -559,17 +559,17 @@ mod tests {
 
     #[test]
     fn a_boss_hit_from_behind_looks_then_turns_to_the_blow() {
-        crate::run::bosses::tests::hit_from_behind(BossId::Dragon);
+        crate::run::bosses::tests::hit_from_behind(BossId::RedDragon);
     }
 
     #[test]
     fn a_boss_looks_to_where_it_lost_a_hero() {
-        crate::run::bosses::tests::looks_to_where_it_lost_a_hero(BossId::Dragon);
+        crate::run::bosses::tests::looks_to_where_it_lost_a_hero(BossId::RedDragon);
     }
 
     /// A dragon run (full `Run::step`), facing east, a hero `deg` degrees off at `dist` px; only `ready` abilities are ready.
     fn stepped(deg: f64, dist: f64, ready: &[AbilityId]) -> (Run, usize) {
-        let (mut run, bi) = crate::run::bosses::tests::arena(BossId::Dragon, 0.0, Vec2::from_angle(deg.to_radians()) * dist);
+        let (mut run, bi) = crate::run::bosses::tests::arena(BossId::RedDragon, 0.0, Vec2::from_angle(deg.to_radians()) * dist);
         for id in [AbilityId::Strike, AbilityId::Bite, AbilityId::TailWhip, AbilityId::FireBreath, AbilityId::Fireball] {
             if !ready.contains(&id) {
                 run.monsters[bi].cds.start(id, 99.0);

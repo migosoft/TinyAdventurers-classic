@@ -1267,8 +1267,8 @@ mod tests {
         assert_eq!((bosses::attr_sources(BossId::FireDemon).total().get(Attr::Cha), bosses::attr_sources(BossId::FireDemon).total().get(Attr::Dex)), (20, 14));
         near(cd(&k, AbilityId::RingOfFire), 4.5, "Ring of Fire");
         near(cd(&k, AbilityId::Swoop), 6.0 * 10.0 / 14.0, "Swoop");
-        let k = kit(KitSource::Boss(BossId::Dragon), bosses::attr_sources(BossId::Dragon).total());
-        assert_eq!(bosses::attr_sources(BossId::Dragon).total().get(Attr::Cha), 20);
+        let k = kit(KitSource::Boss(BossId::RedDragon), bosses::attr_sources(BossId::RedDragon).total());
+        assert_eq!(bosses::attr_sources(BossId::RedDragon).total().get(Attr::Cha), 20);
         near(cd(&k, AbilityId::FireBreath), 6.5 * 10.0 / 20.0, "Fire Breath");
     }
 
@@ -1856,7 +1856,7 @@ mod tests {
                 assert!(k.get(id).is_some(), "{b:?} {id:?}");
             }
         }
-        let dragon = kit_for(KitSource::Boss(BossId::Dragon), &crate::defs::bosses::attr_sources(BossId::Dragon).total(), &[]);
+        let dragon = kit_for(KitSource::Boss(BossId::RedDragon), &crate::defs::bosses::attr_sources(BossId::RedDragon).total(), &[]);
         let demon = kit_for(KitSource::Boss(BossId::FireDemon), &crate::defs::bosses::attr_sources(BossId::FireDemon).total(), &[]);
         let lich = kit_for(KitSource::Boss(BossId::Lich), &crate::defs::bosses::attr_sources(BossId::Lich).total(), &[]);
         let check = |k: &Kit, id: AbilityId, damage: f64, push: f64| {
@@ -1898,7 +1898,7 @@ mod tests {
         for (t, v) in enemies_today {
             assert_eq!(enemies::attr_sources(t).total(), a(v), "{t:?}");
         }
-        for (b, v) in [(BossId::FireDemon, [22, 14, 20, 14, 16, 20]), (BossId::Lich, [10, 14, 14, 22, 18, 16]), (BossId::Dragon, [24, 10, 22, 16, 14, 20])] {
+        for (b, v) in [(BossId::FireDemon, [22, 14, 20, 14, 16, 20]), (BossId::Lich, [10, 14, 14, 22, 18, 16]), (BossId::RedDragon, [24, 10, 22, 16, 14, 20])] {
             assert_eq!(bosses::attr_sources(b).total(), a(v), "{b:?}");
         }
         for (c, v) in [(ClassId::Wizard, [8, 14, 12, 15, 13, 10]), (ClassId::Paladin, [15, 8, 13, 10, 12, 14]),

@@ -30,13 +30,14 @@ impl ClassId {
 pub enum BossId {
     FireDemon,
     Lich,
-    Dragon,
+    RedDragon,
     IceDemon,
+    WhiteDragon,
 }
 
 impl BossId {
     #[cfg(test)]
-    pub const ALL: [BossId; 4] = [BossId::FireDemon, BossId::Lich, BossId::Dragon, BossId::IceDemon];
+    pub const ALL: [BossId; 5] = [BossId::FireDemon, BossId::Lich, BossId::RedDragon, BossId::IceDemon, BossId::WhiteDragon];
 }
 
 /// Which kind of level a run plays.

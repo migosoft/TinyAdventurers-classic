@@ -38,10 +38,11 @@ pub enum EntityKind {
     // Bosses
     FireDemon = 30,
     Lich = 31,
-    Dragon = 32,
+    RedDragon = 32,
     /// Wildlife (#227): fights back when hit (the next free monster id after the bosses).
     Boar = 33,
     IceDemon = 34,
+    WhiteDragon = 35,
     // Projectiles
     Missile = 50,
     Fireball = 51,
@@ -96,7 +97,7 @@ impl serde::Serialize for EntityKind {
 
 impl EntityKind {
     #[cfg(test)]
-    pub const ALL: [EntityKind; 57] = [
+    pub const ALL: [EntityKind; 58] = [
         EntityKind::Wizard,
         EntityKind::Paladin,
         EntityKind::Barbarian,
@@ -123,9 +124,10 @@ impl EntityKind {
         EntityKind::Stag,
         EntityKind::FireDemon,
         EntityKind::Lich,
-        EntityKind::Dragon,
+        EntityKind::RedDragon,
         EntityKind::Boar,
         EntityKind::IceDemon,
+        EntityKind::WhiteDragon,
         EntityKind::Missile,
         EntityKind::Fireball,
         EntityKind::Bolt,
@@ -175,7 +177,7 @@ impl EntityKind {
             Boar => 12.0,
             Lich => 28.0,
             // 43 px frames drawn at 1.2x.
-            Dragon => 51.0,
+            RedDragon | WhiteDragon => 51.0,
             FireDemon | IceDemon => 58.0,
             // 12 opaque rows plus the 1-px idle bob (client/scripts/spectre-frames.ts).
             Ghost | Shade => 13.0,

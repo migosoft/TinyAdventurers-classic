@@ -1939,7 +1939,7 @@ mod tests {
 
     #[test]
     fn a_breath_patch_belongs_to_the_side_of_the_one_who_breathed() {
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         run.monsters[bi].side = Side::Friendly;
@@ -1953,7 +1953,7 @@ mod tests {
 
     #[test]
     fn a_shot_keeps_its_users_numbers_after_the_user_dies() {
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         run.monsters.retain(|m| m.is_boss);
         let at = run.players[0].pos() + Vec2::new(60.0, 0.0);
         let owner = run.spawn_enemy(EnemyType::Imp, at, None);
@@ -1982,7 +1982,7 @@ mod tests {
     fn a_pushing_shot_keeps_its_push_and_strength_after_the_user_dies() {
         use crate::defs::attributes::push_dist;
         // The dragon's Fireball pushes with the dragon's STR (24), not the 30 a scripted boss push once had.
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         run.monsters.retain(|m| m.is_boss);
         run.objects.clear();
@@ -2041,12 +2041,12 @@ mod tests {
 
     #[test]
     fn an_enemy_explosion_with_knock_pushes_heroes_away() {
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         let at = run.players[0].pos() - Vec2::new(10.0, 0.0);
         let pusher_str = 30; // above every hero's weight + 4
         explode(&mut run, at, 30.0, Damage::physical(5.0), Side::Hostile, None, 4, false, 20.0, pusher_str, None);
         assert!(run.players[0].mv.knock_vx > 0.0, "pushed east, away from the blast");
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         explode(&mut run, at, 30.0, Damage::physical(5.0), Side::Hostile, None, 4, false, 0.0, 0, None);
         assert!(!run.players[0].mv.knocked(), "no knock: no push");
     }
@@ -2073,7 +2073,7 @@ mod tests {
 
     #[test]
     fn a_fireball_never_pushes_a_boss_or_a_hiding_mimic() {
-        let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Wizard], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         let at = run.players[0].pos() + Vec2::new(60.0, 0.0);
         run.monsters.retain(|m| m.is_boss);
@@ -4572,7 +4572,7 @@ mod tests {
     fn a_low_arc_hits_the_flying_dragon() {
         // A Dragon's top is 51 + 17 px: the arc's 35 px peak does not pass over it, though it does over a goblin.
         let (lost, landed) = arrow_at_goblin(130.0, 260.0, |run, gi| {
-            run.monsters[gi].kind = EntityKind::Dragon;
+            run.monsters[gi].kind = EntityKind::RedDragon;
             run.monsters[gi].airborne = true;
         });
         assert!(lost > 0.0 && landed == 0, "lost {lost}, landed {landed}");
@@ -4881,7 +4881,7 @@ mod monster_uses {
         use crate::sheet::{monster_kit, Body};
         // The Wizard's Fireball and the dragon's, the dragon given the Wizard's Attributes: the same
         // damage, push and push STR, only the projectile drawn (the look) differs.
-        let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Wizard], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         open_floor(&mut run);
         run.monsters.retain(|m| m.is_boss);
@@ -5233,7 +5233,7 @@ mod hero_sides {
         ];
         for (name, attack) in attacks {
             for (side, hurt) in [(Side::Friendly, true), (Side::Hostile, false)] {
-                let mut run = test_run(&[ClassId::Paladin, ClassId::Paladin], BossId::Dragon);
+                let mut run = test_run(&[ClassId::Paladin, ClassId::Paladin], BossId::RedDragon);
                 crate::run::levels::boss::start(&mut run);
                 open_floor(&mut run);
                 run.monsters.retain(|m| m.is_boss);

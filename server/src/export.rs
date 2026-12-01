@@ -69,7 +69,7 @@ fn export_defs() {
     // The ogre's slam telegraph: the radius and wind-up of its Ground Slam.
     let ogre_slam = crate::sheet::kit_for(crate::sheet::KitSource::Enemy(enemies::EnemyType::Ogre), &crate::defs::enemies::attr_sources(enemies::EnemyType::Ogre).total(), &[]).get(ab::AbilityId::GroundSlam).expect("the ogre slams").clone();
     // The dragon's telegraphs: the numbers of the abilities in its kit.
-    let dragon_kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(crate::protocol::BossId::Dragon), &crate::defs::bosses::attr_sources(crate::protocol::BossId::Dragon).total(), &[]);
+    let dragon_kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(crate::protocol::BossId::RedDragon), &crate::defs::bosses::attr_sources(crate::protocol::BossId::RedDragon).total(), &[]);
     let dragon_ability = |id: AbilityId| dragon_kit.get(id).expect("the dragon uses it").clone();
     let demon_kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(crate::protocol::BossId::FireDemon), &crate::defs::bosses::attr_sources(crate::protocol::BossId::FireDemon).total(), &[]);
     let demon_ability = |id: AbilityId| demon_kit.get(id).expect("the demon uses it").clone();

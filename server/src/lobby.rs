@@ -721,7 +721,7 @@ mod tests {
         use crate::run::{Outcome, RunPlayerRecord};
         RunRecord {
             level: LevelId::Dungeon,
-            boss: Some(BossId::Dragon),
+            boss: Some(BossId::RedDragon),
             outcome: Outcome::Victory,
             duration_s: 300.0,
             debug: false,
@@ -784,7 +784,7 @@ mod tests {
         l.handle(guest, ClientMsg::JoinRun { run_id: rid });
         assert_eq!(l.rooms[&rid].boss, None, "random by default");
 
-        l.handle(guest, ClientMsg::SelectBoss { boss: Some(BossId::Dragon) });
+        l.handle(guest, ClientMsg::SelectBoss { boss: Some(BossId::RedDragon) });
         assert_eq!(l.rooms[&rid].boss, None, "guest cannot choose");
         l.handle(host, ClientMsg::SelectBoss { boss: Some(BossId::Lich) });
         assert_eq!(l.rooms[&rid].boss, Some(BossId::Lich));
@@ -807,6 +807,9 @@ mod tests {
         l.handle(host, ClientMsg::SelectBoss { boss: Some(BossId::Lich) });
         // An old tab still sends the boss by its former name.
         let old = rmp_serde::to_vec_named(&serde_json::json!({ "t": "SelectBoss", "boss": "Demon" })).unwrap();
+        assert!(crate::protocol::decode(&old).is_none(), "refused at decoding");
+        // The dragon's former name too (#377): it is now Red or White.
+        let old = rmp_serde::to_vec_named(&serde_json::json!({ "t": "SelectBoss", "boss": "Dragon" })).unwrap();
         assert!(crate::protocol::decode(&old).is_none(), "refused at decoding");
         assert_eq!(l.rooms[&rid].boss, Some(BossId::Lich));
         assert_eq!(l.conns[&host].room, Some(rid), "still in the room");
@@ -949,7 +952,7 @@ mod tests {
             .fetch_one(&db)
             .await
             .unwrap();
-        assert_eq!(recorded, ("Dungeon".to_string(), Some("Dragon".to_string()), "victory".to_string(), 12), "the run is recorded for the statistics");
+        assert_eq!(recorded, ("Dungeon".to_string(), Some("RedDragon".to_string()), "victory".to_string(), 12), "the run is recorded for the statistics");
     }
 
     #[tokio::test]

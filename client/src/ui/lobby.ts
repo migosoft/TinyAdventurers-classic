@@ -17,13 +17,14 @@ import { pickLabel, poolFor, samePick } from './hub/model';
 import type { Pick } from '../generated/Pick';
 import { BOSS_TEXT, LEVEL_TEXT, className } from './text';
 
-const BOSSES: BossId[] = ['FireDemon', 'IceDemon', 'Lich', 'Dragon'];
+const BOSSES: BossId[] = ['FireDemon', 'IceDemon', 'Lich', 'RedDragon', 'WhiteDragon'];
 /** Figure (atlas frame prefix) and preview scale. */
 const BOSS_FIG: Record<BossId, [figure: string, scale: number]> = {
   FireDemon: ['demon', 2],
   IceDemon: ['demon', 2],
   Lich: ['lich', 3],
-  Dragon: ['dragon', 2],
+  RedDragon: ['dragon', 2],
+  WhiteDragon: ['dragon', 2],
 };
 
 const LEVEL_BLURB: Record<LevelId, string> = {

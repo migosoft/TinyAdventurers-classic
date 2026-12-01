@@ -41,7 +41,7 @@ pub fn create(id: BossId) -> Box<dyn BossBehaviour> {
         BossId::FireDemon => Box::new(demon::Demon::of(AbilityId::FireBreath, AbilityId::Fireball, AbilityId::RingOfFire)),
         BossId::IceDemon => Box::new(demon::Demon::of(AbilityId::FrostBreath, AbilityId::FrostBall, AbilityId::RingOfFrost)),
         BossId::Lich => Box::new(lich::Lich::default()),
-        BossId::Dragon => Box::new(dragon::Dragon::default()),
+        BossId::RedDragon | BossId::WhiteDragon => Box::new(dragon::Dragon::default()),
     }
 }
 
@@ -153,7 +153,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_flying_boss_that_loses_a_hero_only_looks() {
-        let (mut run, bi) = arena(BossId::Dragon, 0.0, Vec2::new(100.0, 0.0));
+        let (mut run, bi) = arena(BossId::RedDragon, 0.0, Vec2::new(100.0, 0.0));
         run.monsters[bi].airborne = true;
         steps(&mut run, 0.3);
         assert!(run.monsters[bi].ai.target.is_some());
