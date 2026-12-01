@@ -206,7 +206,7 @@ pub(crate) fn chase_step(run: &mut Run, mi: usize, goal: Vec2, speed: f64, dt: f
 }
 
 /// How many nodes one A* search may open.
-pub const PATH_NODES: usize = 2500;
+pub const PATH_NODES: usize = 3000; // balancing: the longest river detour needs 2557
 
 /// The body a path is planned for: any creature, a monster or a charmed hero.
 #[derive(Clone, Copy)]
@@ -1535,6 +1535,51 @@ pub(crate) mod tests {
         }
         let p = astar(&m, Map::center_of(2, 2), Map::center_of(8, 2), 1000, Mover::Enemy).unwrap();
         assert!(p.iter().any(|w| Map::tile_of(*w).1 >= 9));
+    }
+
+    /// Every river seed's crossings: from each clearing's middle to the Floor tile mirrored across the river.
+    fn bridge_searches(mut f: impl FnMut(u64, &Map, Vec2, Vec2)) {
+        for seed in 1..=100 {
+            let (l, w) = crate::dungeon::woodland::generate(seed);
+            let Some(r) = &w.river else { continue };
+            for c in &w.clearings {
+                let (cx, cy) = c.center();
+                let line = r.shape.line[cy as usize];
+                // a chase never reaches farther than the aggro range: only clearings within 40 tiles of the river
+                if (cx as f64 - line).abs() > 40.0 {
+                    continue;
+                }
+                let mx = (2.0 * line).round() as i32 - cx;
+                let to = (0..20).flat_map(|d| [mx - d, mx + d]).find(|&x| l.map.get(x, cy) == Tile::Floor as u8).unwrap_or_else(|| panic!("seed {seed}: no Floor near {mx},{cy}"));
+                f(seed, &l.map, Map::center_of(cx, cy), Map::center_of(to, cy));
+            }
+        }
+    }
+
+    #[test]
+    fn enemies_find_the_bridge() {
+        bridge_searches(|seed, map, from, to| {
+            assert!(astar(map, from, to, PATH_NODES, Mover::Enemy).is_some(), "seed {seed}: no path from {from:?} to {to:?} within {PATH_NODES} nodes");
+        });
+    }
+
+    #[test]
+    #[ignore]
+    fn worst_river_search_time() {
+        let mut worst = (std::time::Duration::ZERO, 0, 0);
+        bridge_searches(|seed, map, from, to| {
+            let t = std::time::Instant::now();
+            astar(map, from, to, usize::MAX, Mover::Enemy);
+            let dt = t.elapsed();
+            // nodes: the smallest cap that still finds it
+            let (mut lo, mut hi) = (0, 200_000);
+            while lo + 1 < hi {
+                let mid = (lo + hi) / 2;
+                if astar(map, from, to, mid, Mover::Enemy).is_some() { hi = mid } else { lo = mid }
+            }
+            worst = (worst.0.max(dt), worst.1.max(hi), worst.2.max(seed as usize));
+        });
+        println!("worst search {:?}, most nodes needed {}, last seed {}", worst.0, worst.1, worst.2);
     }
 
     #[test]
