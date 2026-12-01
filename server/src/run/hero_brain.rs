@@ -410,11 +410,19 @@ mod tests {
         let mut run = arena(&[ClassId::Paladin]);
         let orc = held_orc(&mut run, -80.0);
         let (tx, ty) = Map::tile_of(run.players[0].pos());
-        // A pool east of the last safe tile, a wall three tiles tall in the straight line out.
+        // A pool east of the last safe tile, walled in on its north, south and east sides, and a wall three tiles tall
+        // on its west side: the only safe ground is west of that wall, reached through the pool's two west corners.
         for dy in -2..=2 {
             for dx in 0..=3 {
                 run.layout.map.set(tx + dx, ty + dy, Tile::DeepWater);
             }
+        }
+        for dx in 0..=4 {
+            run.layout.map.set(tx + dx, ty - 3, Tile::Wall);
+            run.layout.map.set(tx + dx, ty + 3, Tile::Wall);
+        }
+        for dy in -3..=3 {
+            run.layout.map.set(tx + 4, ty + dy, Tile::Wall);
         }
         for dy in -1..=1 {
             run.layout.map.set(tx, ty + dy, Tile::Wall);
@@ -426,6 +434,7 @@ mod tests {
         let p = &run.players[0];
         assert!(p.alive, "swam round the wall in time");
         assert_eq!(p.water_total(), 0.0, "out of the deep water");
+        assert!(Map::tile_of(p.pos()).0 < tx, "on the safe side of the wall, west of the pool: {:?}", p.pos());
     }
 
     #[test]
