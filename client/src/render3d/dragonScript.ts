@@ -26,8 +26,12 @@ function secsOf(act: keyof typeof ATTACKS, kind: DragonKind): number {
 const STAND = 4;
 /** The act `dead`: it stands `lead` s, then is dead for the rest of the loop. */
 const DEAD = { lead: 0.5, period: 8 } as const;
-/** The flight acts: `takeoff` stands, takes off and hangs; `land` hangs, lands and stands. `hover`, `hoverbreath` are the air between. */
-const FLIGHT = { lead: 0.4, hang: 1.2 } as const;
+/**
+ * The flight acts: `takeoff` stands `lead` s, takes off and hangs `climb` s (the climb goes on after the server's take-off); `land`
+ * hangs `hang` s, lands and stands `rest` s (the settling and the wings' folding). `hover`, `hoverbreath` are the air between. A loop
+ * that starts again skips what a run would send between (the page's own cut): `lead` and `hang` are long enough for it to be over.
+ */
+export const FLIGHT = { lead: 2, climb: 2.4, hang: 2.4, rest: 2.8 } as const;
 /** The act `hurt`: the flag is up for `secs` every `every` s. */
 const HURT = { every: 1, secs: 0.1 } as const;
 
@@ -44,8 +48,8 @@ export function walkPath(at: number, rest: number = WALK.rest): { along: number;
 /** The loop's length in seconds. */
 export function actPeriod(act: DragonAct): number {
   if (act === 'walk') return 2 * (WALK.far / WALK.speed + WALK.rest);
-  if (act === 'takeoff') return FLIGHT.lead + CONST.DRAGON_TAKEOFF + FLIGHT.hang;
-  if (act === 'land') return FLIGHT.hang + CONST.DRAGON_LAND + FLIGHT.lead;
+  if (act === 'takeoff') return FLIGHT.lead + CONST.DRAGON_TAKEOFF + FLIGHT.climb;
+  if (act === 'land') return FLIGHT.hang + CONST.DRAGON_LAND + FLIGHT.rest;
   if (act === 'hoverbreath') return ATTACKS.breath.period;
   if (act in ATTACKS) return ATTACKS[act as keyof typeof ATTACKS].period;
   return act === 'dead' ? DEAD.period : STAND;

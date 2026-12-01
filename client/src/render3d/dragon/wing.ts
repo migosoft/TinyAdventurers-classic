@@ -1,6 +1,7 @@
-// The dragon's wings (#377): what a pose asks of a wing and the three lagging parts that follow it. No pose keys a wing joint: a pose
-// names a target, the arm follows the target, the hand the arm and the finger tips the hand, so every change of a heavy wing gets its
-// follow-through; `placeDragon` (skeleton.ts) lays the parts onto the wing's bones. Pure; nothing here allocates per frame.
+// The dragon's wings (#377): what a pose asks of a wing and the three lagging parts that follow it. On the ground no pose keys a wing
+// joint: a pose names a target, the arm follows the target, the hand the arm and the finger tips the hand, so every change of a heavy
+// wing gets its follow-through. In the air the beat (below) places the three parts from its phase, each further out later than the one
+// before. `placeDragon` (skeleton.ts) lays the parts onto the wing's bones. Pure; nothing here allocates per frame.
 
 /**
  * What a pose asks of a wing. `fold`: 0 fully open, 1 folded along the flank (the rest). The others are rad on top of the folded
@@ -41,4 +42,51 @@ export function wingStep(w: WingState, target: WingTarget, dt: number): void {
     w.tipsV[k] += (rt * rt * (w.hand[k] - w.tips[k]) - 2 * WING.tipDamping * rt * w.tipsV[k]) * h; w.tips[k] += w.tipsV[k] * h;
   }
   for (let j = 0; j < 4; j++) w.aim[KEYS[j]] = target[KEYS[j]];
+}
+
+// ---------------------------------------------------------------- the beat (the flight)
+/**
+ * The beat of a flying dragon's wings. No spring carries it: a spring would damp a stroke this fast and could not show a dragon first
+ * seen in the air, so each part's place is a pure function of the beat's phase (0 the top of the stroke, `down` its bottom), and the
+ * follow-through is in the phases: the hand is `lag[1]` of a beat behind the arm, the finger tips `lag[2]`, and each reaches further.
+ * - `rate`: beats a second in the hover. `down`: the share of a beat the down stroke takes (the up stroke is the longer, lighter one).
+ * - `mid`, `amp`: the stroke's middle and half reach (rad up from level) of arm, hand and tips.
+ * - `fold`: how far each part closes on the up stroke (the wing is drawn in to slip up through the air, and spread to press it down).
+ * - `sweep`: rad the wing goes forward on the way down and back on the way up; `twist`: rad the leading edge dips on the way down and
+ *   lifts on the way up (the trailing edge is left behind by the air); `out`: how much more of sweep and twist the parts further out take.
+ */
+export const BEAT = {
+  rate: 0.85, down: 0.45, lag: [0, 0.07, 0.15],
+  mid: [0.06, 0.04, 0.0], amp: [0.3, 0.44, 0.6], fold: [0.2, 0.45, 0.55],
+  sweep: 0.2, twist: [0.05, 0.12], out: [0.6, 1, 1.5],
+} as const;
+
+const PARTS = ['arm', 'hand', 'tips'] as const;
+/** The stroke at `phase` (cycles, any): `STROKE_C` 1 at the top .. -1 at the bottom, `STROKE_S` + on the way down, - on the way up. */
+let STROKE_C = 0, STROKE_S = 0;
+export function stroke(phase: number): void {
+  const p = phase - Math.floor(phase), d = BEAT.down, a = Math.PI * (p < d ? p / d : 1 + (p - d) / (1 - d));
+  STROKE_C = Math.cos(a); STROKE_S = Math.sin(a);
+}
+/** How far through its way down (+) or up (-) the wing's arm is at `phase`, -1..1. */
+export function strokeWay(phase: number): number { stroke(phase); return STROKE_S; }
+
+/** Writes the three parts of a beating wing at `phase` (cycles) into `w`; `deep` scales the stroke's reach (1: the hover's). */
+export function wingBeat(w: WingState, phase: number, deep: number): void {
+  for (let k = 0; k < 3; k++) {
+    stroke(phase - BEAT.lag[k]);
+    const part = w[PARTS[k]], up = STROKE_S < 0 ? -STROKE_S : 0, dn = STROKE_S > 0 ? STROKE_S : 0, o = BEAT.out[k];
+    part.raise = BEAT.mid[k] + BEAT.amp[k] * deep * STROKE_C;
+    part.fold = BEAT.fold[k] * up * up;
+    part.sweep = -BEAT.sweep * o * STROKE_S;
+    part.pitch = o * (BEAT.twist[1] * up - BEAT.twist[0] * dn);
+  }
+}
+
+/** `out` = `a` with `b` laid over it, each part by its own weight (0: `a`, 1: `b`). */
+export function wingMix(out: WingState, a: WingState, b: WingState, arm: number, hand: number, tips: number): void {
+  for (let k = 0; k < 3; k++) {
+    const o = out[PARTS[k]], x = a[PARTS[k]], y = b[PARTS[k]], w = k === 0 ? arm : k === 1 ? hand : tips;
+    for (let j = 0; j < 4; j++) { const key = KEYS[j]; o[key] = x[key] + (y[key] - x[key]) * w; }
+  }
 }

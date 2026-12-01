@@ -12,7 +12,7 @@ import { buildDragonSkin } from './dragon/body';
 import { LOOKS } from './dragon/look';
 import { setDragonSkin } from './dragon/skinFile';
 import { createDragonStage, parseDragon, reachOf } from './dragonStage';
-import { actPeriod, DRAGON_ACTS, dragonScript, WALK, walkPath } from './dragonScript';
+import { actPeriod, DRAGON_ACTS, dragonScript, FLIGHT, WALK, walkPath } from './dragonScript';
 import type { FrameInput } from './view';
 
 vi.mock('./stageKit', async (orig) => ({
@@ -143,10 +143,11 @@ describe('the ?r3d=dragon stage', () => {
     expect(dragonScript('hoverbreath', 1).flags).toBe(FLAG.AIRBORNE);
     expect(dragonScript('hover', 1).flags).toBe(FLAG.AIRBORNE);
     // take-off for the kit's time, then airborne; the landing for its time, then on the ground
-    expect(dragonScript('takeoff', 0.4 + CONST.DRAGON_TAKEOFF / 2).anim).toBe(ANIM.TakeOff);
-    expect(dragonScript('takeoff', 0.4 + CONST.DRAGON_TAKEOFF + 0.1)).toMatchObject({ anim: ANIM.Idle, flags: FLAG.AIRBORNE });
-    expect(dragonScript('land', 1.2 + CONST.DRAGON_LAND / 2)).toMatchObject({ anim: ANIM.Land, flags: FLAG.AIRBORNE });
-    expect(dragonScript('land', 1.2 + CONST.DRAGON_LAND + 0.1).flags).toBe(0);
+    expect(dragonScript('takeoff', FLIGHT.lead - 0.1)).toMatchObject({ anim: ANIM.Idle, flags: 0 });
+    expect(dragonScript('takeoff', FLIGHT.lead + CONST.DRAGON_TAKEOFF / 2).anim).toBe(ANIM.TakeOff);
+    expect(dragonScript('takeoff', FLIGHT.lead + CONST.DRAGON_TAKEOFF + 0.1)).toMatchObject({ anim: ANIM.Idle, flags: FLAG.AIRBORNE });
+    expect(dragonScript('land', FLIGHT.hang + CONST.DRAGON_LAND / 2)).toMatchObject({ anim: ANIM.Land, flags: FLAG.AIRBORNE });
+    expect(dragonScript('land', FLIGHT.hang + CONST.DRAGON_LAND + 0.1).flags).toBe(0);
     expect(dragonScript('hurt', 0.05).flags).toBe(FLAG.HURT);
     expect(dragonScript('hurt', 0.5).flags).toBe(0);
     expect(dragonScript('dead', 1).flags).toBe(FLAG.DEAD);

@@ -1,6 +1,7 @@
 // The dragon's pose (#377): what its body does this frame, from what a run sends (the place, the aim, the head's angle, the anim).
 // The ground (task 10): the stance, the breathing, the walk, the stepped turn and the head following its target. On top of it (task
-// 11): the attacks (bite, claw, tail whip, breath, ball), the flinch when hit and the death. The flight is task 12.
+// 11): the attacks (bite, claw, tail whip, breath, ball), the flinch when hit and the death. The flight (task 12): take-off, hover,
+// the breath in the air and the landing (see "the flight" below; the wings' beat is wing.ts).
 //
 // The rule over all of it (the user: "weight in every movement"): nothing starts or stops at once. The body follows its entity through
 // a spring, so it eases into a walk and comes to rest after it; the facing turns at most as fast as the feet can step round; the
@@ -11,12 +12,12 @@
 // Pure and deterministic: time comes in as `dt`, everything else is in the memory. Angles are the builder's (skeleton.ts): yaw + to the
 // dragon's left, pitch + nose down, roll + the left side up. Lengths are builder units.
 import type { BuiltIn } from '../built';
-import { ANIM, CONST, EFFECT, FLAG } from '../../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, HITBOX, KIND } from '../../generated/defs';
 import { has } from '../../game/effectBits';
 import { NECK_N, TAIL_N, TRUNK_N } from './body';
 import type { DragonKind } from './look';
-import { footHome } from './skeleton';
-import { newWing, WING, wingStep, type WingState, type WingTarget } from './wing';
+import { footHome, placeOf } from './skeleton';
+import { BEAT, newWing, strokeWay, WING, wingBeat, wingMix, wingStep, type WingState, type WingTarget } from './wing';
 
 export interface DragonPose {
   /** The hips: x, y, z off their bind place, then yaw, pitch, roll. */
@@ -35,9 +36,9 @@ export interface DragonPose {
   feet: Float32Array;
   /** Each foot's heading (yaw). An addition to the brief's fields: a planted foot must not turn with the body. */
   feetYaw: Float32Array;
-  /** Left, right: the wing's lagging parts (wing.ts), each a `WingTarget`. */
+  /** Left, right: the wing's three parts (wing.ts), each a `WingTarget`: the springs' on the ground, the beat's in the air, mixed between. */
   wings: [WingState, WingState];
-  /** 0 on the ground .. 1 flying; the beat's phase; how far the webbing bellies. Rest values until the flight (task 12). */
+  /** 0 on the ground .. 1 flying; the beat's phase (0..1, 0 the top of the stroke); how far the webbing bellies (-1..1, + on the way down). */
   fly: number; beat: number; billow: number;
   /** 0 breathed out .. 1 the ribs at their widest. */
   breathe: number;
@@ -123,6 +124,12 @@ export interface DragonMem {
   hurtT: number; hurtA: number; hurtL: number; lastHurt: boolean;
   /** Seconds it has been dead (-1: alive). */
   dead: number;
+  /**
+   * The flight: `mode` (a `MODE`), `climb` s since the take-off began (large: at the hover's height), `beat` the wings' phase in
+   * cycles and `beat0` its value when the take-off began, `landT` s since it touched the floor (large: long ago), `landX`, `landV`
+   * the body's height above its stance and its speed at the touch; `sl`, `sr`: the wings' springs (what the wings do on the ground).
+   */
+  mode: number; climb: number; beat: number; beat0: number; landT: number; landX: number; landV: number; /** How far the landing had come at the touch, 0..1. */ landR: number; /** How far the wings are the beat's, and how far held for the landing (eased). */ ww: number; hold: number; sl: WingState; sr: WingState;
   pose: DragonPose;
 }
 
@@ -145,7 +152,8 @@ export function newDragonMem(kind: DragonKind, perTile: number): DragonMem {
     tailH: new Float32Array(TAIL_N * 2), tailV: new Float32Array(TAIL_N * 2), wl: { ...WING.rest }, wr: { ...WING.rest },
     anim: ANIM.Idle, animAt: 0,
     act: 0, actT: 0, actW: 0, on: false, cut: false, old: 0, oldT: 0, oldW: 0, oldSide: 1, side: 1,
-    hurtT: -1, hurtA: 0, hurtL: 0, lastHurt: false, dead: -1, pose: restPose(kind),
+    hurtT: -1, hurtA: 0, hurtL: 0, lastHurt: false, dead: -1,
+    mode: 0, climb: 99, beat: 0, beat0: 0, landT: 99, landX: 0, landV: 0, landR: 0, ww: 0, hold: 0, sl: newWing(), sr: newWing(), pose: restPose(kind),
   };
 }
 
@@ -362,6 +370,171 @@ function attack(kind: DragonKind, act: number, t: number, w: number, side: numbe
   }
 }
 
+// ---------------------------------------------------------------- the flight (task 12)
+// Take-off, hover, landing. The body's height is told in the world's terms and then split: `pose.lift` carries the smooth climb (the
+// view lifts the figure by it, the oval stays on the floor), the hips carry the crouch, the beat's rise and fall and the landing's give.
+// A foot is on the floor while the body is no higher than its leg reaches, and hangs from the body above that. The beat runs on one
+// phase from the take-off's push to the touch: the wings' places are a pure function of it (wing.ts), so are the body's rise and fall,
+// which trail the stroke, and the neck's, the tail's and the legs', which trail the body. The take-off and the landing are pure
+// functions of the server's `animT`: a dragon first seen in the middle of one shows that moment; first seen in the air, the hover.
+
+export const MODE = { ground: 0, takeoff: 1, air: 2, land: 3 } as const;
+/** The server's flight lift of a kind in builder units (`EntityKind::flight_lift`, exported with the hit boxes; gold's is the red one's in its own units). */
+const LIFT: Record<DragonKind, number> = { red: HITBOX[KIND.RedDragon].lift * PER_PX.red, gold: HITBOX[KIND.RedDragon].lift * PER_PX.gold, white: HITBOX[KIND.WhiteDragon].lift * PER_PX.white };
+
+/**
+ * Every tuning number of the flight (rad, units, seconds; first guesses judged on strips of `?r3d=dragon`).
+ * - `takeoff`: `gather` the share of the server's time it crouches in (the wings open and rise meanwhile); `crouch` units down, `nose`
+ *   its pitch down in it; `push` units the legs stretch before the feet leave; `climb` s from the push to the hover's height (the
+ *   server's time ends long before: the climb goes on).
+ * - `labour`: the first beats: their `pace` (share of the hover's rate), how much `deep`er the stroke (the take-off's one stroke
+ *   too) and how much larger the `bob`, easing out between `until` s after the take-off began.
+ * - `bob`: the rise and fall with the beat: `size` units crest to trough, lowest at the beat's phase `low` (the stroke has begun:
+ *   the body trails it) and highest `late` after the stroke's bottom; `pitch` rad the chest is lifted by a stroke; `legs`, `tail`,
+ *   `neck`: how much later (beat share) they move; `swing` how much further the legs go than the body, `nod`, `wag` how far the
+ *   neck and the tail bend for being behind.
+ * - `hang`: the hover's stance: `pitch` (the chest up; small: the wings ride on it, and a wing far off level is seen edge-on from
+ *   the game's camera), the forefeet and hind feet [back, down, toes hanging] (units, units, rad), `tail` its root's droop, the
+ *   neck's `reach`, `stoop` and the head's `nose` down (it looks down at the floor), `aim` the neck's reach and the head's pitch
+ *   while it breathes (down at the floor ahead), `trail` units the feet are left behind per unit/s flown.
+ * - `lean`: rad of pitch per unit/s flown ahead, of roll per unit/s to the side and per rad/s turned, at most `most`.
+ * - `splay`: units the feet slide out (fore, hind) under a body half a unit below its stance (the crouch, the landing's give).
+ * - `land`: `reach` units the legs stretch down for the floor; `fall` the descent's power (it starts slowly and arrives at speed);
+ *   the wings held: `hold` how much of the held place against the beat's, `raise`, `sweep`, `twist`, `fold` of arm, hand and tips;
+ *   `level` the share of the server's time from which the body levels out; `stiff` 1/s the legs take the fall up at, `deep` units
+ *   the body gives below its stance (lowest about `deepAt` s after the touch, back by `up`), `again` the second settling's share of
+ *   it at `againAt` s, `wide` s; `whip` rad the wings swing down when the body stops, `foldIn` s until they are folded,
+ *   `tail` the tail's lift on the way down.
+ */
+export const DRAGON_FLIGHT = {
+  takeoff: { gather: 1 / 3, crouch: 0.3, nose: 0.06, push: 0.35, climb: 1.6 },
+  labour: { pace: 0.8, deep: 1.35, bob: 1.3, until: [0.9, 2.6] },
+  bob: { size: 0.34, low: 0.13, late: 0.1, pitch: 0.05, legs: 0.14, tail: 0.1, neck: 0.12, swing: 1.3, nod: 0.1, wag: 0.06 },
+  hang: { pitch: -0.14, fore: [0.35, -0.3, 0.6], hind: [0.55, 0.25, 0.9], tail: 0.18, reach: 0.15, stoop: 0.15, nose: 0.25, aim: [0.55, 0.45], trail: 0.12 },
+  lean: { pitch: 0.07, roll: 0.05, turn: 0.05, most: 0.25 },
+  splay: [0.4, 0.28],
+  land: {
+    reach: 0.35, fall: 1.5, hold: 0.8, raise: [0.5, 0.62, 0.7], sweep: [0.2, 0.34, 0.44], twist: [0.2, 0.3, 0.36], fold: [0.05, 0.12, 0.16], level: 0.35,
+    stiff: 10, deep: 0.36, deepAt: 0.24, up: 1.0, again: 0.35, againAt: 1.3, wide: 0.2, whip: 0.5, foldIn: 1.4, tail: 0.12,
+  },
+} as const;
+const FL = DRAGON_FLIGHT;
+
+/**
+ * What the flight asks this frame (a scratch): `h` the hips' height above their stance (world), `lift` the part of it the view
+ * carries, `bob` the beat's share of `h` and `late` the same a little later (what hangs follows that), `air` 0 standing .. 1
+ * hanging in the air, `reach` 0..1 the legs stretched for the floor, `drop` units a foot hangs below its stance under the body,
+ * `pitch` the flight's own pitch, `wing` how far the wings are the beat's (0..1),
+ * `hold` how far they are held for the landing, `tau` s since the touch (-1: none), `deep` the stroke's reach.
+ */
+const FS = { mode: 0, h: 0, lift: 0, bob: 0, late: 0, air: 0, reach: 0, drop: 0, pitch: 0, wing: 0, hold: 0, tau: -1, deep: 1 };
+/** The beat's rise and fall at `phase`: -1 at its lowest, 1 at its highest. */
+function bobAt(phase: number): number {
+  const r = BEAT.down + FL.bob.late - FL.bob.low, u = frac(phase - FL.bob.low);
+  return -Math.cos(Math.PI * (u < r ? u / r : 1 + (u - r) / (1 - r)));
+}
+/** The wings' keyed places this frame, left and right. */
+const KW: [WingState, WingState] = [newWing(), newWing()];
+
+/** Advances the flight's clocks and fills `FS` and the flight's share of `K`. `at`: the anim's seconds. */
+function flight(s: BuiltIn, at: number, dt: number, m: DragonMem, jump: boolean, dead: boolean): void {
+  const T = CONST.DRAGON_TAKEOFF, TL = CONST.DRAGON_LAND, G = FL.takeoff.gather * T, H = LIFT[m.kind], LB = FL.labour, LD = FL.land;
+  const up = !dead && (s.flags & FLAG.AIRBORNE) !== 0, was = m.mode;
+  const mode = dead ? MODE.ground : up ? (s.anim === ANIM.Land ? MODE.land : MODE.air) : s.anim === ANIM.TakeOff ? MODE.takeoff : MODE.ground;
+  m.mode = mode;
+  let labour = 0;
+  if (mode === MODE.ground) {
+    // (first seen standing: it never flew; else the touch was the last frame's height)
+    m.landT = jump ? 99 : was !== MODE.ground ? 0 : Math.min(99, m.landT + dt);
+    // the beat runs on while the wings are folded away, then out to the top of a stroke (quickly: nothing shows it): the next take-off starts there
+    if (!jump && (m.landT < LD.foldIn || m.ww > 0)) m.beat += BEAT.rate * dt; else if (jump) m.beat = 0; else m.beat = Math.min(Math.ceil(m.beat - 1e-9), m.beat + 3 * BEAT.rate * dt);
+    m.climb = 99;
+  } else {
+    if (mode === MODE.takeoff) {
+      if (was !== MODE.takeoff || jump) m.beat0 = jump ? 0 : frac(m.beat);
+      // the one hard stroke: from the top when the legs push to the bottom at the server's time
+      m.climb = Math.min(at, T); m.beat = m.beat0 + (BEAT.down * Math.max(0, m.climb - G)) / (T - G);
+      labour = 1;
+    } else {
+      // (first seen in the air: the hover; in the air with no take-off seen: it rises from where it is)
+      m.climb = jump ? 99 : was === MODE.ground ? G : Math.min(99, m.climb + dt);
+      labour = 1 - S(LB.until[0], LB.until[1], m.climb);
+      if (jump) m.beat = 0; else m.beat += BEAT.rate * (1 - (1 - LB.pace) * labour) * dt;
+    }
+    m.landT = 99;
+  }
+  if (m.beat > 64) m.beat -= 64;
+  const c = m.climb, risen = c >= 99 ? 1 : S(G, G + FL.takeoff.climb, c), size = 0.5 * FL.bob.size * (1 + (LB.bob - 1) * labour);
+  FS.mode = mode; FS.tau = -1; FS.hold = 0; FS.reach = 0; FS.deep = 1 + (LB.deep - 1) * labour;
+  let bobW = 0, level = 0, tailUp = 0;
+  if (mode === MODE.ground) {
+    const t = m.landT, X = m.landX, V = m.landV, r0 = m.landR;
+    FS.lift = 0; FS.air = 0; FS.wing = 0; FS.h = 0;
+    if (t < 90) {
+      // the legs take the fall up; the weight goes on down, comes back slowly and settles once more, smaller
+      // (`on`: a landing was under way, or it is caught up with now: a dragon that is on the floor with no landing seen comes down from where it was)
+      const k = clamp(X / LD.reach, 0, 1), on = r0 + (1 - r0) * S(0, 0.35, t), give = S(0.02, LD.deepAt, t) * (1 - S(LD.deepAt + 0.1, LD.up, t)) + LD.again * bump(t, LD.againAt, LD.wide);
+      FS.h = (X + (V + LD.stiff * X) * t) * Math.exp(-LD.stiff * t) - LD.deep * k * give;
+      FS.tau = t; FS.hold = LD.hold * on; FS.wing = clamp(1 - t / LD.foldIn, 0, 1); FS.reach = on;
+      FS.air = (1 - S(0, 0.45, t)) * k;
+      level = on; tailUp = LD.tail * (1 - S(0.05, 0.5, t)) * k * r0; bobW = (1 - r0) * (1 - S(0, 0.3, t));
+    }
+    FS.drop = FL.takeoff.push + (LD.reach - FL.takeoff.push) * FS.reach;
+  } else if (mode === MODE.land) {
+    const u = clamp(at / TL, 0, 1), e = Math.pow(u, LD.fall), from = H * risen;
+    bobW = 1 - S(0, 0.6, u);
+    FS.lift = from * (1 - e); FS.h = FS.lift + LD.reach * e;
+    FS.air = 1; FS.wing = 1; FS.hold = LD.hold * S(0.05, 0.45, u); FS.reach = S(0.1, 0.7, u); level = S(LD.level, 1, u); tailUp = LD.tail * FS.reach;
+    FS.drop = FL.takeoff.push + (LD.reach - FL.takeoff.push) * FS.reach;
+    m.landV = ((LD.reach - from) * LD.fall) / TL;
+  } else {
+    const crouch = c >= 99 ? 0 : S(0, 0.85 * G, c) * (1 - S(G, G + 0.22, c));
+    bobW = c >= 99 ? 1 : S(G, T, c);
+    FS.lift = H * risen; FS.h = FS.lift - FL.takeoff.crouch * crouch;
+    FS.air = c >= 99 ? 1 : S(G + 0.05, T + 0.4, c); FS.wing = clamp(c / G, 0, 1);
+    FS.drop = FL.takeoff.push * (c >= 99 ? 1 : S(G - 0.05, G + 0.25, c));
+    K.pitch += FL.takeoff.nose * crouch; K.coil += 0.3 * crouch; K.lift -= 0.1 * crouch;
+    // (no landing seen: it comes down from where it is, at no speed)
+    m.landV = 0;
+  }
+  FS.bob = bobW * size * bobAt(m.beat); FS.late = bobW * size * bobAt(m.beat - FL.bob.legs);
+  FS.h += FS.bob;
+  // what the touch starts from: the height and how far the landing had come
+  if (mode !== MODE.ground) { m.landX = FS.h; m.landR = FS.reach; }
+  // the wings' share of the beat and their hold never jump: they go where the moment asks no faster than wings open and fold
+  if (jump) { m.ww = FS.wing; m.hold = FS.hold; } else { m.ww += clamp(FS.wing - m.ww, -dt / LD.foldIn, dt / G); m.hold += (FS.hold - m.hold) * (1 - Math.exp(-dt * 14)); }
+  FS.wing = m.ww; FS.hold = m.hold;
+  // a body far below its stance spreads its feet (the legs fold only so far)
+  const sunk = clamp((FS.lift - FS.h) / 0.5, 0, 1);
+  for (let i = 0; i < 4; i++) KF[i * 4] += (i % 2 === 0 ? 1 : -1) * FL.splay[i >> 1] * sunk;
+  // it leans into the way it flies and banks into a turn; a stroke lifts the chest; the landing levels it out
+  const a = FS.air, cf = Math.cos(m.face), sf = Math.sin(m.face), most = FL.lean.most;
+  const ahead = m.bvx * cf + m.bvz * sf, side = m.bvx * sf - m.bvz * cf;
+  FS.pitch = a * (1 - level) * (FL.hang.pitch + clamp(ahead * FL.lean.pitch, -most, most)) - FL.bob.pitch * bobW * bobAt(m.beat - 0.05);
+  K.y += FS.h - FS.lift; K.pitch += FS.pitch;
+  K.roll += a * (1 - level) * clamp(-side * FL.lean.roll - m.faceV * FL.lean.turn, -most, most);
+  // the neck hangs forward and looks down, and nods after the body; the tail hangs and swings after it
+  // (how far each is behind the body in the beat's rise and fall: about -1.5..1.5)
+  const neck = bobW * (bobAt(m.beat - FL.bob.neck) - bobAt(m.beat)) * FL.bob.nod, tail = bobW * (bobAt(m.beat - FL.bob.tail) - bobAt(m.beat)) * FL.bob.wag;
+  // (breathing in the air the neck is the breath's own, aimed down at the floor ahead)
+  const breath = clamp(K.ahead, 0, 1), calm = 1 - breath;
+  K.reach += a * (FL.hang.reach * calm + FL.hang.aim[0] * breath) + neck; K.stoop += a * FL.hang.stoop * calm; K.head += a * (FL.hang.nose * calm + FL.hang.aim[1] * breath) - 0.8 * neck;
+  // (`K.lift` + bends the tail's root down and its outer part up: a hanging tail)
+  K.lift += a * (1 - FS.reach) * FL.hang.tail - tailUp + tail;
+
+  // the wings: the beat, laid over by the place they are held in for the landing; when the body stops they swing on down
+  for (let w = 0; w < 2; w++) {
+    const kw = KW[w];
+    wingBeat(kw, m.beat, FS.deep);
+    for (let k = 0; k < 3; k++) {
+      const part = k === 0 ? kw.arm : k === 1 ? kw.hand : kw.tips, hold = FS.hold;
+      const whip = FS.tau < 0 ? 0 : LD.whip * m.landR * BEAT.out[k] * bump(FS.tau - 0.05 * k, 0.22, 0.16);
+      part.raise += (LD.raise[k] - part.raise) * hold - whip; part.sweep += (LD.sweep[k] - part.sweep) * hold;
+      part.pitch += (LD.twist[k] - part.pitch) * hold; part.fold += (LD.fold[k] - part.fold) * hold;
+    }
+  }
+}
+
 /** A foot's place at rest against the body (builder frame: x to the left, z ahead) and its heading (yaw). */
 const HOME = new Float64Array(3);
 function home(m: DragonMem, i: number): void {
@@ -397,6 +570,8 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   if (!(dt >= 0)) dt = 0;
   m.t += dt;
   if (first || s.anim !== m.anim) { m.anim = s.anim; m.animAt = m.t; }
+  // (an anim's clock that is no number counts as its start)
+  const animT = Number.isFinite(s.animT) ? Math.max(0, s.animT) : 0;
 
   // ---------------------------------------------------------------- the attacks, the flinch, the death: what they add this frame
   clearK();
@@ -404,17 +579,17 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   // (a dragon first seen dead lies there at once)
   m.dead = !deadNow ? -1 : jump ? 60 : m.dead < 0 ? 0 : m.dead + dt;
   // (an attack is new when its anim was not sent before, is another one, or its clock fell back: the same anim again)
-  const fresh = id !== ACT.none && (first || !m.on || id !== m.act || s.animT < m.actT - 0.05);
+  const fresh = id !== ACT.none && (first || !m.on || id !== m.act || animT < m.actT - 0.05);
   if (jump) {
     // (a claw that starts on a long frame takes its turn of the sides too)
     if (fresh && id === ACT.claw) m.side = -m.side;
-    m.old = ACT.none; m.act = id; m.actT = s.animT; m.actW = id ? 1 : 0; m.on = id !== ACT.none; m.cut = false;
+    m.old = ACT.none; m.act = id; m.actT = animT; m.actW = id ? 1 : 0; m.on = id !== ACT.none; m.cut = false;
   } else if (fresh) {
     // a new attack: the one before fades under it and runs on
     if (m.act !== ACT.none && m.actW > 0) { m.old = m.act; m.oldT = m.actT; m.oldW = m.actW; m.oldSide = m.side; }
-    m.act = id; m.actT = s.animT; m.actW = 1; m.on = true; m.cut = false;
+    m.act = id; m.actT = animT; m.actW = 1; m.on = true; m.cut = false;
     if (id === ACT.claw) m.side = -m.side;
-  } else if (id !== ACT.none) m.actT = Math.max(m.actT, s.animT);
+  } else if (id !== ACT.none) m.actT = Math.max(m.actT, animT);
   else if (m.act !== ACT.none) {
     if (m.on) {
       // its anim is no longer sent: before the blow it was broken off; a breath that ends early goes straight to its end
@@ -459,6 +634,9 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
     K.ahead += S(0, 0.5, d); K.still += S(0, 0.6, d);
   }
 
+  // the flight: its clocks, the body's height, what hangs and the wings' beat
+  flight(s, animT, dt, m, jump, deadNow);
+
   const look = s.look === null ? 0 : (1 - clamp(K.ahead, 0, 1)) * clamp(wrap(s.look - (jump ? s.aim : m.face)), -P.look.max, P.look.max);
 
   // ---------------------------------------------------------------- the body's place and facing, and the gait's phase
@@ -495,6 +673,8 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
     spring(oz - ez, m.bvz, P.follow, dt); m.bz = ez + SX; m.bvz = SV;
     dPhase = Math.hypot(m.bx - ox, m.bz - oz) / G.stride + Math.abs(turned) / (G.turn + (G.turnFast - G.turn) * S(F.max, F.fast, Math.abs(m.faceV)));
     if (m.need) dPhase = Math.max(dPhase, dt * G.idle);
+    // (in a take-off, in the air and coming down nothing steps)
+    if (FS.mode !== MODE.ground || FS.h > FS.drop) dPhase = 0;
     m.walk += dPhase;
     now = dPhase / dt;
     m.rate += (now - m.rate) * (1 - Math.exp(-dt * G.rate));
@@ -513,10 +693,22 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   // where the body will be in the middle of a foot's next stand
   const lead = Math.min(G.lead, (1 - G.swing) / (2 * Math.max(m.rate, now, 0.05))), lx = m.bx + m.bvx * lead, lz = m.bz + m.bvz * lead, lf = m.face + m.faceV * lead;
   let need = false;
+  // what hangs from a flying body: the legs trail the beat (`FS.late`) and swing a little further than the body
+  const hangW = FS.air * (1 - FS.reach), legs = FS.h - FS.bob + FS.late * FL.bob.swing, hipsZ = placeOf(m.kind, 'hips')[2];
   for (let i = 0; i < 4; i++) {
-    const u = frac(ph - OFFSET[i]), q = i * 3, f = i * 4;
-    let y = 0, tip = 0;
-    if (!jump && u < G.swing) {
+    const u = frac(ph - OFFSET[i]), q = i * 3, f = i * 4, HG = i < 2 ? FL.hang.fore : FL.hang.hind;
+    let y = 0, tip = 0, back = 0;
+    home(m, i);
+    // a foot is off the floor when the body is higher than its leg reaches (a pitched body carries its forefeet with the chest)
+    const fh = legs - FS.drop - HG[1] * hangW - Math.sin(FS.pitch) * (HOME[1] - hipsZ);
+    if (fh > 0) {
+      // it hangs under the body: its place on the floor goes with the body, so it is set down where it belongs
+      placeFor(m, i, m.bx, m.bz, m.face);
+      const part = jump ? 1 : 1 - Math.exp(-dt * 14), off = S(0, 0.4, fh) * hangW;
+      m.plant[q] += (AT[0] - m.plant[q]) * part; m.plant[q + 1] += (AT[1] - m.plant[q + 1]) * part; m.plant[q + 2] += wrap(AT[2] - m.plant[q + 2]) * part;
+      m.air[i] = 0;
+      y = fh; tip = HG[2] * off; back = (HG[0] + FL.hang.trail * m.speed) * off;
+    } else if (!jump && u < G.swing) {
       if (!m.air[i]) { m.air[i] = 1; m.swung[i] = 0; }
       landing(m, i, lx, lz, lf);
       // it covers this frame's share of the way left: a target that moves (the body turns, the walk changes) is caught up with, not jumped to
@@ -535,7 +727,8 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
     // into the model's frame: the entity's place, the body's facing
     const dx = m.plant[q] - ex, dz = m.plant[q + 1] - ez;
     // (an attack lifts a foot off its place and brings it back; a raking paw is drawn onto the middle line)
-    pose.feet[f] = (dx * sf - dz * cf + KF[f]) * (1 - Math.min(1, KC[i])); pose.feet[f + 1] = y + KF[f + 1]; pose.feet[f + 2] = dx * cf + dz * sf + KF[f + 2]; pose.feet[f + 3] = tip + KF[f + 3];
+    // (the view lifts a flier by `FS.lift`: heights here are against the lifted figure)
+    pose.feet[f] = (dx * sf - dz * cf + KF[f]) * (1 - Math.min(1, KC[i])); pose.feet[f + 1] = y - FS.lift + KF[f + 1]; pose.feet[f + 2] = dx * cf + dz * sf + KF[f + 2] - back; pose.feet[f + 3] = tip + KF[f + 3];
     pose.feetYaw[i] = -wrap(m.plant[q + 2] - m.face);
   }
   m.need = need;
@@ -575,7 +768,8 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   pose.gaze[0] = jump ? eyes : pose.gaze[0] + (eyes - pose.gaze[0]) * (1 - Math.exp(-dt * L.eyeRate)); pose.gaze[1] = 0;
 
   // ---------------------------------------------------------------- the tail: a chain behind the hips' heading; the loose curve it lies in
-  const T = P.tail, hipsYaw = -m.turn + sway * T.drive + K.tyaw, tailPitch = -pitch;
+  // (on the ground the tail keeps level whatever the hips' pitch; in the air it goes with the body's line)
+  const T = P.tail, hipsYaw = -m.turn + sway * T.drive + K.tyaw, tailPitch = -pitch * (1 - 0.8 * FS.air);
   if (jump) { for (let i = 0; i < TAIL_N; i++) { m.tailH[i * 2] = hipsYaw; m.tailH[i * 2 + 1] = tailPitch; } m.tailV.fill(0); }
   else chainStep(m.tailH, m.tailV, hipsYaw, tailPitch, dt);
   const sink = low / T.floor[2];
@@ -591,7 +785,10 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   const raise = P.breath.wings * br0 - W.wings * dip(w2, 2 * (G.swing + W.late) + 0.12) * g;
   m.wl.raise = raise + K.raiseL; m.wr.raise = raise + K.raiseR;
   m.wl.fold = 1 - clamp(K.openL, 0, 1); m.wr.fold = 1 - clamp(K.openR, 0, 1);
-  wingStep(pose.wings[0], m.wl, jump ? 1 : dt); wingStep(pose.wings[1], m.wr, jump ? 1 : dt);
+  wingStep(m.sl, m.wl, jump ? 1 : dt); wingStep(m.sr, m.wr, jump ? 1 : dt);
+  // in the air the beat's places lie over the springs': opening, the arm leads and the tips come last; folding away, the tips close first
+  const ww = FS.wing, wa = S(0, 0.76, ww), wh = S(0.12, 0.88, ww), wt = S(0.24, 1, ww);
+  wingMix(pose.wings[0], m.sl, KW[0], wa, wh, wt); wingMix(pose.wings[1], m.sr, KW[1], wa, wh, wt);
 
   // ---------------------------------------------------------------- the glows: the embers at rest, the breath's fire rising, all out in death
   const GL = A.glow;
@@ -599,6 +796,7 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   pose.glow[1] = alive * clamp(GL.throat + (1 - GL.throat) * K.throat, 0, 1);
   pose.glow[2] = alive * clamp(K.mouth, 0, 1); pose.glow[3] = alive * GL.eyes;
 
-  pose.breathe = br; pose.jaw = clamp(K.jaw, 0, 1); pose.fly = 0; pose.beat = 0; pose.billow = 0; pose.lift = 0;
+  pose.breathe = br; pose.jaw = clamp(K.jaw, 0, 1);
+  pose.fly = FS.air; pose.beat = frac(m.beat); pose.billow = FS.wing * strokeWay(m.beat - 0.04); pose.lift = FS.lift;
   return pose;
 }

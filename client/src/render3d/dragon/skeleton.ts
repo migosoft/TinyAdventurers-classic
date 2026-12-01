@@ -46,18 +46,19 @@ export const footHome = (kind: DragonKind, foot: number): V => placeOf(kind, (fo
  * - `fold.leg`: a leg never folds shorter than this share of its length, fore and hind (a lifted foot under a low body would else throw the elbow about).
  * - `fold`: the folded wing, on top of the bind pose (left wing): the fingers `in` towards the back at the wrist, each finger's outer
  *   half `curl` in over the tail's root and `droop` down along it, so they lie as a bundle along the body and not as spears beside it.
- * - `raise`: the share of a wing part's `raise` its bones take (arm, forearm, fingers, outer fingers).
  */
 export const RULES = {
   elbow: [0.75, 0.05, -0.66], knee: [0.66, 0.05, 0.75],
   tailFloor: 0.42, eye: 0.2,
   jaw: 0.56, ribs: [[0.02, 0.012], [0.05, 0.03], [0.045, 0.028]], blade: 0.22, toes: 0.3,
-  fold: { leg: [0.42, 0.3], arm: [0, 0, 0], elbow: [0, 0, 0], in: [0.05, 0.07, 0.09, 0.1], lift: [0, 0, 0, 0], curl: [0.3, 0.26, 0.22, 0.16], droop: [-0.2, -0.14, -0.08, 0] },
-  open: { arm: 1.0, elbow: 2.0, fan: [2.3, 1.9, 1.5, 1.05] },
-  floor: { neck: 0.3, snout: 0.24, wing: 0.06 },
+  fold: { leg: [0.42, 0.3], in: [0.05, 0.07, 0.09, 0.1], curl: [0.3, 0.26, 0.22, 0.16], droop: [-0.2, -0.14, -0.08, 0] },
+  open: { arm: 1.0, elbow: 2.0, fan: [1.3, 0.9, 0.5, 0.05], flat: [0.09, 0.15, 0.21, 0.28], armBy: 0.7, fanFrom: 0.25 },
+  floor: { neck: 0.3, snout: 0.24, wing: 0.1 },
 } as const;
-// `open` (task 11, a first version for the rearing and the death; the flight of task 12 judges it): what a wing part's `fold` 0 adds
-// (left wing, yaw): the arm out and back, the forearm out and ahead, the fingers fanned from the leading edge to the body.
+// `open`: what a wing part's `fold` 0 adds (left wing, yaw): the arm out and back, the forearm out and ahead (`elbow`, on top of the
+// arm's), the fingers fanned from the leading edge to the body (`fan`: each finger's heading out from straight back) and laid `flat`.
+// The parts do not open evenly: arm and elbow are fully out at `armBy` of the way open, the fingers
+// start to fan only at `fanFrom` (a wing a quarter open is an arm lifted off the flank with its fingers still a bundle, not a fan of spikes).
 // `floor`: the height the neck's joints, the snout and the wing's joints and tips are kept above (a neck or a wing laid down lies on the floor).
 
 /** The snout's end from the skull's joint (the mouth's rest point, a little lower: the jaw's underside): the head is every kind's. */
@@ -128,7 +129,8 @@ function leg(bs: BoneSet, a: number, carrier: number, pose: DragonPose, k: numbe
   for (let i = 0; i < 9; i++) wr[c * 9 + i] = wr[foot * 9 + i] = RF[i];
   placeBone(bs, foot, c);
   placeBone(bs, toes, foot);
-  euler(fy > 0 ? tip * (1 + RULES.toes * Math.min(1, fy / 0.15)) : 0, yaw, 0, RF);
+  // (a flier's floor is `pose.lift` below its own)
+  euler(fy + pose.lift > 0 ? tip * (1 + RULES.toes * Math.min(1, (fy + pose.lift) / 0.15)) : 0, yaw, 0, RF);
   for (let i = 0; i < 9; i++) wr[toes * 9 + i] = RF[i];
 }
 
@@ -167,9 +169,46 @@ function keepUpAhead(bs: BoneSet, i: number, ex: number, ey: number, ez: number,
   for (let a = 0; a < 9; a++) wr[o + a] = TMP[a];
 }
 
+const sat = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
+const ease = (a: number, b: number, x: number): number => { const t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const WA = new Float64Array(9), WB = new Float64Array(9), WC = new Float64Array(9);
+/**
+ * Places a wing bone. Its turn is laid out from the shoulders' own frame, not from the bone before it: the plan of the wing is a turn
+ * about the upright (how far each part is open, and its sweep), then the part's twist about the line across the body, then its raise
+ * about the body's line ahead. So a raised wing rises about the shoulder as a wing does, wherever its arm points, and a part that
+ * trails the one before it (wing.ts) bends the wing at the elbow, the wrist and the fingers' middle.
+ */
+function wingBone(bs: BoneSet, pose: DragonPose, i: number, role: number, n: number, side: number, p: number): void {
+  const { wr, off } = bs, F = RULES.fold, O = RULES.open, w = pose.wings[side > 0 ? 0 : 1], q = i * 3, a = w.arm, h = w.hand, t = w.tips;
+  // the arm and the elbow open first, the fingers fan out last: a wing lifted a little off the flank is still a closed bundle
+  let yaw = a.sweep - O.arm * ease(0, O.armBy, 1 - a.fold), raise = a.raise, pitch = a.pitch, droop = 0;
+  if (role !== R_W1) {
+    yaw += h.sweep - a.sweep + O.elbow * ease(0, O.armBy, 1 - h.fold); raise = h.raise; pitch = h.pitch;
+    if (role !== R_W2) {
+      // a finger's heading is its own: it trails back along the body however far arm and elbow are out, and fans from there
+      const tips = sat(t.fold), half = role === R_WFA ? 0.5 : 1;
+      yaw = h.sweep + half * (t.sweep - h.sweep) + F.in[n] * tips - O.fan[n] * ease(O.fanFrom, 1, 1 - t.fold);
+      raise += half * (t.raise - h.raise); pitch += half * (t.pitch - h.pitch);
+      // (folded, the fingers lie one under the other down the flank: fanned out they are laid nearly level, a flat wing)
+      droop = O.flat[n] * ease(O.fanFrom, 1, 1 - t.fold);
+      if (role === R_WFB) { yaw += F.curl[n] * tips; droop += F.droop[n] * tips; }
+    }
+  }
+  euler(0, 0, side * raise, WA); euler(-pitch, 0, 0, WB); mul3(WA, 0, WB, 0, WC);
+  euler(droop, side * yaw, 0, WA); mul3(WC, 0, WA, 0, WB);
+  mul3(wr, B.shoulders * 9, WB, 0, WA);
+  for (let k = 0; k < 9; k++) wr[i * 9 + k] = WA[k];
+  placeBone(bs, i, p);
+  // the wings lie on the floor, never in it (a flier's floor is `pose.lift` below its own)
+  const floor = RULES.floor.wing - pose.lift;
+  if (role === R_W1 || role === R_W2) keepUp(bs, i, off[q + 3], off[q + 4], off[q + 5], floor);
+  else if (role === R_WFA) keepUp(bs, i, off[q + 12], off[q + 13], off[q + 14], floor);
+  else keepUp(bs, i, off[q] * 1.22, off[q + 1] * 1.22, off[q + 2] * 1.22, floor);
+}
+
 /** Places every bone for the pose: `out` (BONES x 16) holds the matrices. */
 export function placeDragon(bs: BoneSet, pose: DragonPose, out: Float32Array): void {
-  const { wp, wr, at, off, parent } = bs, F = RULES.fold;
+  const { wp, wr, at, off, parent } = bs;
   /** What the tail's last link was bent up to stay out of the floor. */
   let carry = 0;
   for (let i = 0; i < BONES; i++) {
@@ -184,14 +223,7 @@ export function placeDragon(bs: BoneSet, pose: DragonPose, out: Float32Array): v
     else if (role === R_TAIL) { y = pose.tail[n * 2]; x = pose.tail[n * 2 + 1] - (n > 0 ? carry : 0); }
     else if (role === R_EYE) { y = pose.gaze[0] * RULES.eye; x = pose.gaze[1] * RULES.eye; }
     else if (role === R_LEG && n < 2) x = -RULES.blade * (pose.feet[n * 4 + 2] - at[(i + 5) * 3 + 2] - pose.root[2]);
-    else if (role >= R_W1 && role <= R_WFB) {
-      // each part opens with its own `fold` (the arm first, the tips last): the tuck of the folded wing goes as the wing opens
-      const w = pose.wings[side > 0 ? 0 : 1], O = RULES.open, tips = Math.min(1, Math.max(0, w.tips.fold));
-      if (role === R_W1) { x = F.arm[0] - w.arm.pitch; y = side * (F.arm[1] + w.arm.sweep - O.arm * (1 - w.arm.fold)); z = side * (F.arm[2] + w.arm.raise); }
-      else if (role === R_W2) { x = F.elbow[0]; y = side * (F.elbow[1] + O.elbow * (1 - w.hand.fold)); z = side * (F.elbow[2] + w.hand.raise - w.arm.raise); }
-      else if (role === R_WFA) { x = F.lift[n]; y = side * (F.in[n] * tips - O.fan[n] * (1 - w.tips.fold)); z = side * 0.5 * (w.tips.raise - w.hand.raise); }
-      else { x = F.droop[n] * tips; y = side * F.curl[n] * tips; z = side * 0.5 * (w.tips.raise - w.hand.raise); }
-    }
+    else if (role >= R_W1 && role <= R_WFB) { wingBone(bs, pose, i, role, n, side, p); continue; }
     euler(x, y, z, LOCAL);
     if (p < 0) {
       for (let a = 0; a < 3; a++) wp[q + a] = at[q + a] + pose.root[a];
@@ -209,7 +241,7 @@ export function placeDragon(bs: BoneSet, pose: DragonPose, out: Float32Array): v
     if (role === R_TAIL && n < TAIL_N - 1) {
       // the tail lies on the floor, never in it: a link whose end would sink under its resting height is bent up by what is missing
       const c = (i + 1) * 3, len = Math.hypot(off[c], off[c + 1], off[c + 2]);
-      const low = Math.min(at[c + 1], RULES.tailFloor) - (wp[q + 1] + wr[o + 1] * off[c] + wr[o + 4] * off[c + 1] + wr[o + 7] * off[c + 2]);
+      const low = Math.min(at[c + 1], RULES.tailFloor) - pose.lift - (wp[q + 1] + wr[o + 1] * off[c] + wr[o + 4] * off[c + 1] + wr[o + 7] * off[c + 2]);
       carry = 0;
       if (low > 0) {
         // (the next link gives the bend back, so the rest of the tail lies on as it did and does not climb)
@@ -219,12 +251,9 @@ export function placeDragon(bs: BoneSet, pose: DragonPose, out: Float32Array): v
         for (let a = 0; a < 9; a++) wr[o + a] = TMP[a];
       }
     }
-    // the neck, the head and the wings lie on the floor, never in it
-    if (role === R_NECK) keepUpAhead(bs, i, off[q + 3], off[q + 4], off[q + 5], RULES.floor.neck);
-    else if (role === R_SKULL) keepUpAhead(bs, i, SNOUT[0], SNOUT[1], SNOUT[2], RULES.floor.snout);
-    else if (role === R_W1 || role === R_W2) keepUp(bs, i, off[q + 3], off[q + 4], off[q + 5], RULES.floor.wing);
-    else if (role === R_WFA) keepUp(bs, i, off[q + 12], off[q + 13], off[q + 14], RULES.floor.wing);
-    else if (role === R_WFB) keepUp(bs, i, off[q] * 1.22, off[q + 1] * 1.22, off[q + 2] * 1.22, RULES.floor.wing);
+    // the neck and the head lie on the floor, never in it (a flier's floor is `pose.lift` below its own)
+    if (role === R_NECK) keepUpAhead(bs, i, off[q + 3], off[q + 4], off[q + 5], RULES.floor.neck - pose.lift);
+    else if (role === R_SKULL) keepUpAhead(bs, i, SNOUT[0], SNOUT[1], SNOUT[2], RULES.floor.snout - pose.lift);
     if (role === R_LEG) {
       // a foreleg: the blade carries the upper leg's joint, and the shoulders the elbow's side; a hind leg starts at the thigh itself
       if (n < 2) { placeBone(bs, i + 1, i); leg(bs, i + 1, p, pose, n); } else leg(bs, i, p, pose, n);
