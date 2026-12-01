@@ -83,3 +83,5 @@ export const FX_KIND_CAP = 12;
 /** Cast records have their own cap (decision on #308): a crowd of casters must not push out a boss's wind-up. */
 export const FX_CAST_CAP = 24;
 export const FX_LIGHT_CAP = 6;
+/** The most of those the lights tied to figures may take (a spectre's halo, a built figure's gem, chest, mouth and blade, a burning figure): the frame drawers run before the records, and two slots stay for a record's light (an explosion, a zap). */
+export const FX_FIGURE_LIGHT_CAP = FX_LIGHT_CAP - 2;

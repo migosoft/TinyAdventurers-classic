@@ -10,9 +10,9 @@ import { pushGlow } from '../cards';
 import { SKEL } from '../demon/skeleton';
 import { registerFrameFx, type FxFrame } from './effects3d';
 import { stretchOf } from './figureFx';
-import { hash3, noise3 } from './rand';
-import { dot, groundDisc, lerp, PX, smooth, type Axes, type MV3, type V3 } from './shapes';
-import type { FxTris } from './tris';
+import { shown } from '../film';
+import { hash3 } from './rand';
+import { dot, groundDisc, groundRing, lerp, puff, PX, smooth, tongue, type MV3, type V3 } from './shapes';
 import type { DrawnFig, FxCtx, FxOut } from './types';
 
 /**
@@ -28,16 +28,20 @@ export const DEMON_FX = {
     rate: 380, from: 0.05, pow: 0.8, life: [0.22, 0.38], side: 0.16, up: [0.7, 1.0], keep: 0.3, size: [0.16, 0.2], shrink: 0.55, lift: 0.5,
     sway: { x: [7, 6, 0.9], x2: [13, 20, 0.5], z: [6, 5, 0.7] },
     /** The shape in the spike's point (-0.5 the root, 0.5 the tip): the rows drawn, the root's half width, the wiggle. */
-    rows: [-0.5, -0.38, -0.1, 0.2, 0.5], half: 0.42, wiggle: [0.1, 7, 40], thin: 0.5, fadeIn: 14,
+    rows: [-0.5, -0.38, -0.1, 0.2, 0.5], half: 0.42, wiggle: [0.1, 7, 40], thin: 0.5, fadeIn: 14, solid: 2.5,
     hot: [2.2, 1.87, 0.99], mid: [1.7, 0.714, 0.085], red: [0.9, 0.1, 0], alpha: 0.36,
     /** First guess: the spike adds its tongues to the picture (`alpha` of each), the blended list covers: a tongue is drawn as bright as this many piled up, at its root and at its tip. */
-    stack: [4, 1.5],
+    stack: [4, 1],
     /** First guess: the alpha at a tongue's rim, as a share of its middle's (the spike's rim is a sharp step). */
     rim: 0.6,
   },
-  glow: { rate: 50, from: 0.06, life: [0.3, 0.45], side: 0.12, up: [0.35, 0.55], keep: 0.25, size: [0.2, 0.2], shrink: 0.75, alpha: 0.1, sway: [9, 0.6], fadeIn: 8 },
+  glow: { rate: 50, from: 0.06, life: [0.3, 0.45], side: 0.12, up: [0.35, 0.55], keep: 0.25, size: [0.2, 0.2], shrink: 0.75, alpha: 0.1, sway: [9, 0.6], fadeIn: 8, gain: 2.5 },
   bead: { rate: 3.2, perSpeed: 2.5, from: 0.15, span: 0.83, life: [0.25, 0.45], size: [0.05, 0.04], sag: 0.012, keep: 0.5, g: 9, fall: 4, land: 0.02, hang: [3, 2.6, 1.9], drop: [3, 2.4, 1.5], cap: 24 },
-  puddle: { life: 2.6, size: [1.1, 1], grow: 0.8, growRate: 6, lift: 0.012, step: 0.0004, sides: 14 },
+  puddle: {
+    life: 2.6, size: [1.1, 1], grow: 0.8, growRate: 6, lift: 0.012, step: 0.0004, sides: 14,
+    /** First guess: the share of the spike's radius the pool is full to, and the share its soft rim ends at (the spike's hard disc is softened by its bloom). */
+    core: 0.5, soft: 1.15,
+  },
   ember: {
     rate: 16, life: [1.4, 2], box: [0.6, 0.6, 0.1], side: 0.15, up: [0.25, 0.4], out: [0.1, 0.15], size: [0.012, 0.022], sway: [3, 0.25, 2.3, 0.2], flicker: 14, fadeIn: 6,
     /** First guess: the least width of an ember (tiles), so it does not fall between the picture's pixels; a soft round of `sides`. */
@@ -96,6 +100,7 @@ function edgeAt(blade: readonly V3[], u: number, out: MV3): MV3 {
   return out;
 }
 /** The way from the edge to the blade's back: the blade bends toward its back, so the chord's middle lies on that side of the edge's. */
+// shortcut: the back is read off the bend of the edge's five points (stretched heights and all), not off the hand bone; hand the figure's blade frame over if a flame is ever seen born beside the blade
 function backOf(blade: readonly V3[], out: MV3): void {
   const a = blade[0], b = blade[blade.length - 1], c = blade[(blade.length - 1) >> 1];
   out[0] = (a[0] + b[0]) / 2 - c[0]; out[1] = (a[1] + b[1]) / 2 - c[1]; out[2] = (a[2] + b[2]) / 2 - c[2];
@@ -216,85 +221,23 @@ function step(m: DemonStore, f: DrawnFig | null, dt: number, bear: boolean, deta
       dead(m.beads, i);
     } else if (p.age > p.life) dead(m.beads, i);
   }
-  const E = D.ember.sway;
-  for (const q of [m.embers, m.smoke]) {
-    for (let i = q.n - 1; i >= 0; i--) {
-      const p = q.items[i];
-      if ((p.age += dt) > p.life) { dead(q, i); continue; }
-      p.vx += Math.sin(t * E[0] + p.seed) * dt * E[1]; p.vz += Math.cos(t * E[2] + p.seed) * dt * E[3];
-      move(m, p, dt);
-    }
+  drift(m, m.embers, dt, t);
+  drift(m, m.smoke, dt, t);
+  for (let i = 0; i < m.puddles.length; i++) m.puddles[i].age += dt;
+}
+
+/** Embers and smoke rise and wander on a slow sway. */
+function drift(m: DemonStore, q: Pool, dt: number, t: number): void {
+  const E = DEMON_FX.ember.sway;
+  for (let i = q.n - 1; i >= 0; i--) {
+    const p = q.items[i];
+    if ((p.age += dt) > p.life) { dead(q, i); continue; }
+    p.vx += Math.sin(t * E[0] + p.seed) * dt * E[1]; p.vz += Math.cos(t * E[2] + p.seed) * dt * E[3];
+    move(m, p, dt);
   }
-  for (const s of m.puddles) s.age += dt;
 }
 
 const rgb: MV3 = [0, 0, 0];
-// three's ACES film curve (its two matrices by columns) and the sRGB curve, as demon/nodes.ts `shown`
-const ACES_IN = [[0.59719, 0.076, 0.0284], [0.35458, 0.90834, 0.13383], [0.04823, 0.01566, 0.83777]] as const;
-const ACES_OUT = [[1.60475, -0.10208, -0.00327], [-0.53108, 1.10813, -0.07276], [-0.07367, -0.00605, 1.07602]] as const;
-const fit: MV3 = [0, 0, 0];
-/**
- * A colour of the spike (linear light, `gain` times) as the view shows it, in place: the spike's page puts a colour through a film
- * curve and the sRGB curve, the view shows it as it is. Where the spike's light is above 1 the colour is kept that much above 1 (the bloom).
- */
-export function shown(c: MV3, gain = 1): MV3 {
-  const r = Math.max(0, c[0] * gain), g = Math.max(0, c[1] * gain), b = Math.max(0, c[2] * gain);
-  for (let i = 0; i < 3; i++) {
-    const v = (ACES_IN[0][i] * r + ACES_IN[1][i] * g + ACES_IN[2][i] * b) / 0.6;
-    fit[i] = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
-  }
-  const over = Math.max(1, 0.2126 * r + 0.7152 * g + 0.0722 * b);
-  for (let i = 0; i < 3; i++) {
-    const o = Math.min(1, Math.max(0, ACES_OUT[0][i] * fit[0] + ACES_OUT[1][i] * fit[1] + ACES_OUT[2][i] * fit[2]));
-    c[i] = (o < 0.0031308 ? o * 12.92 : 1.055 * o ** (1 / 2.4) - 0.055) * over;
-  }
-  return c;
-}
-/** A row of a tongue as it was last written: left, middle, right (x, y, z each), the colour and the middle's alpha. */
-const row = new Float64Array(13), last = new Float64Array(13);
-/**
- * A tongue of flame, the shape the spike draws into its point: narrow, pointed upward on the screen, white-yellow at the root, orange,
- * then red; it thins and frays as it ages (`k` 0..1). `s`: the point's size (tiles). Tapered rows of triangles, full at the middle line.
- */
-function tongue(T: FxTris, ax: Axes, p: Part, s: number, k: number, alpha: number): void {
-  const F = DEMON_FX.tongue, R = F.rows, a = alpha * Math.min(1, k * F.fadeIn) * (1 - k);
-  for (let r = 0; r < R.length; r++) {
-    const y = R[r], h = y + 0.5, tip = r === R.length - 1;
-    const n = noise3(p.seed * 17 + r * 1.3, p.seed * 9 + k * 2.5, 0.5);
-    const w = tip ? 0 : F.half * (1 - smooth(-0.5, 0.5, y)) * (0.75 + 0.5 * n) * (1 - F.thin * k) * s;
-    const cx = -F.wiggle[0] * Math.sin(y * F.wiggle[1] + p.seed * F.wiggle[2]) * s, cy = y * s;
-    const mx = p.x + ax.right[0] * cx + ax.up[0] * cy, my = p.y + ax.right[1] * cx + ax.up[1] * cy, mz = p.z + ax.right[2] * cx + ax.up[2] * cy;
-    const m1 = smooth(0, 0.3, k + 0.5 * h), m2 = smooth(0.45, 1, k + 0.35 * h);
-    row[0] = mx - ax.right[0] * w; row[1] = my - ax.right[1] * w; row[2] = mz - ax.right[2] * w;
-    row[3] = mx; row[4] = my; row[5] = mz;
-    row[6] = mx + ax.right[0] * w; row[7] = my + ax.right[1] * w; row[8] = mz + ax.right[2] * w;
-    for (let c = 0; c < 3; c++) rgb[c] = lerp(lerp(F.hot[c], F.mid[c], m1), F.red[c], m2);
-    shown(rgb, F.alpha * lerp(F.stack[0], F.stack[1], h));
-    row[9] = rgb[0]; row[10] = rgb[1]; row[11] = rgb[2];
-    row[12] = r === 0 ? 0 : a;   // the root fades in
-    if (r > 0) {
-      const o = last, q = row;
-      T.tri3(o[0], o[1], o[2], o[3], o[4], o[5], q[3], q[4], q[5], o[9], o[10], o[11], o[9], o[10], o[11], q[9], q[10], q[11], o[12] * F.rim, o[12], q[12]);
-      T.tri3(o[3], o[4], o[5], o[6], o[7], o[8], q[3], q[4], q[5], o[9], o[10], o[11], o[9], o[10], o[11], q[9], q[10], q[11], o[12], o[12] * F.rim, q[12]);
-      if (!tip) {
-        T.tri3(o[0], o[1], o[2], q[3], q[4], q[5], q[0], q[1], q[2], o[9], o[10], o[11], q[9], q[10], q[11], q[9], q[10], q[11], o[12] * F.rim, q[12], q[12] * F.rim);
-        T.tri3(o[6], o[7], o[8], q[6], q[7], q[8], q[3], q[4], q[5], o[9], o[10], o[11], q[9], q[10], q[11], q[9], q[10], q[11], o[12] * F.rim, q[12] * F.rim, q[12]);
-      }
-    }
-    last.set(row);
-  }
-}
-
-/** A soft round puff facing the camera: alpha `a` at the middle, none at the rim. */
-function puff(T: FxTris, ax: Axes, x: number, y: number, z: number, r: number, c: V3, a: number, sides: number): void {
-  let px = x + ax.right[0] * r, py = y + ax.right[1] * r, pz = z + ax.right[2] * r;
-  for (let i = 1; i <= sides; i++) {
-    const g = (i / sides) * Math.PI * 2, cs = Math.cos(g) * r, sn = Math.sin(g) * r;
-    const qx = x + ax.right[0] * cs + ax.up[0] * sn, qy = y + ax.right[1] * cs + ax.up[1] * sn, qz = z + ax.right[2] * cs + ax.up[2] * sn;
-    T.tri(x, y, z, px, py, pz, qx, qy, qz, c[0], c[1], c[2], a, 0, 0);
-    px = qx; py = qy; pz = qz;
-  }
-}
 
 /** Writes what the store holds: tongues, embers, beads and puddles into the blended list, the smoke into the lit one, the soft flames as glows. */
 function draw(m: DemonStore, out: FxOut, ctx: FxCtx): void {
@@ -310,16 +253,19 @@ function draw(m: DemonStore, out: FxOut, ctx: FxCtx): void {
     const a = Math.min(1, shown(rgb)[0]);
     if (a <= 0) continue;
     rgb[0] /= a; rgb[1] /= a; rgb[2] /= a;
-    groundDisc(T, s.x, s.z, s.y + (P.lift + P.step * i) * U, s.size * (1 + P.grow * Math.min(1, s.age * P.growRate)) * U, rgb, a, a, P.sides);
+    // a pool that glows: full to `core` of its radius, then falling off to nothing at `soft` of it
+    const r = s.size * (1 + P.grow * Math.min(1, s.age * P.growRate)) * U, y = s.y + (P.lift + P.step * i) * U;
+    groundDisc(T, s.x, s.z, y, r * P.core, rgb, a, a, P.sides);
+    groundRing(T, s.x, s.z, y, r * P.core, r * P.soft, rgb, a, 0, P.sides);
   }
   const F = D.tongue;
   for (let i = 0; i < m.tongues.n; i++) {
     const p = m.tongues.items[i], k = p.age / p.life;
-    tongue(T, ax, p, p.size * (1 - F.shrink * k) * U, k, al);
+    tongue(T, ax, p.x, p.y, p.z, p.size * (1 - F.shrink * k) * U, k, p.seed, al, F);
   }
   const G = D.glow;
   for (let i = 0; i < m.glows.n; i++) {
-    const p = m.glows.items[i], k = p.age / p.life, a = G.alpha * (1 - k) * Math.min(1, k * G.fadeIn) * al;
+    const p = m.glows.items[i], k = p.age / p.life, a = G.alpha * G.gain * (1 - k) * Math.min(1, k * G.fadeIn) * al;
     rgb[0] = 1; rgb[1] = 0.75 - 0.6 * k; rgb[2] = 0.35 * (1 - k) ** 3;
     shown(rgb);
     rgb[0] *= a; rgb[1] *= a; rgb[2] *= a;

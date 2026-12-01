@@ -324,6 +324,18 @@ describe('a built figure\'s anchor points and lights (#358)', () => {
       expect(lights(lich({ chest: P, magic: { gem: 0, flare: 0, chest: 1 } }))[0].r).toBeCloseTo(0.5, 9);
     });
 
+    it('the figures\' lights leave two slots for the effects: two breathing demons and a zap, and the zap\'s lights are there', () => {
+      const P: [number, number, number] = [5, 0.5, 5], blade = [0, 1, 2, 3, 4].map((i): [number, number, number] => [5 + i, 2, 6]);
+      const demon = (id: number, temper: 1 | -1): DrawnFig => fig(id, KIND.Lich, { chest: P, mouth: P, blade, temper, magic: { gem: 0, flare: 0, chest: 1, mouth: 1 } });
+      const fx = new Effects3d(map), out = newOut();
+      fx.event({ t: 'Zap', x: 80, y: 80, x2: 128, y2: 96 }, 1, false);
+      fx.frame(frameOf(1.02, [demon(5, 1), demon(6, -1)]), out);
+      const ids = out.lights.map((l) => l.id);
+      expect(ids.slice(0, 4)).toEqual(['lc5', 'lm5', 'lb5', 'lc6']);
+      expect(ids.filter((i) => i.startsWith('zp'))).toHaveLength(2);
+      expect(ids).toHaveLength(6);
+    });
+
     it('a frozen figure\'s gem still shines', () => {
       expect(lights(lich({ gem: GEM, eyes: EYES, magic, effects: 1 << EFFECT.Frozen })).map((l) => l.id)).toEqual(['lg5']);
     });

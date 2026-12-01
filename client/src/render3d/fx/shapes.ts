@@ -1,6 +1,7 @@
 // Shared shapes of the effects (#308), ported from the approved try-out (`magicStage.ts`, branch spike/308-magic-fx) to the scalar,
 // allocation-free form: every shape writes into an `FxTris`; the scratch arrays below are reused.
 import type { Cam } from '../camera';
+import { shown } from '../film';
 import { hash3, noise3 } from './rand';
 import type { FxTris } from './tris';
 
@@ -64,6 +65,64 @@ export function groundDisc(T: FxTris, x: number, z: number, y: number, r: number
   for (let i = 0; i < steps; i++) {
     const a = (i / steps) * Math.PI * 2, b = ((i + 1) / steps) * Math.PI * 2;
     T.tri(x, y, z, x + Math.cos(a) * r, y, z + Math.sin(a) * r, x + Math.cos(b) * r, y, z + Math.sin(b) * r, rgb[0], rgb[1], rgb[2], aMid, aEdge, aEdge);
+  }
+}
+
+/** A soft round facing the camera, radius `r`: alpha `a` at the middle, none at the rim. */
+export function puff(T: FxTris, ax: Axes, x: number, y: number, z: number, r: number, c: V3, a: number, sides: number): void {
+  let px = x + ax.right[0] * r, py = y + ax.right[1] * r, pz = z + ax.right[2] * r;
+  for (let i = 1; i <= sides; i++) {
+    const g = (i / sides) * Math.PI * 2, cs = Math.cos(g) * r, sn = Math.sin(g) * r;
+    const qx = x + ax.right[0] * cs + ax.up[0] * sn, qy = y + ax.right[1] * cs + ax.up[1] * sn, qz = z + ax.right[2] * cs + ax.up[2] * sn;
+    T.tri(x, y, z, px, py, pz, qx, qy, qz, c[0], c[1], c[2], a, 0, 0);
+    px = qx; py = qy; pz = qz;
+  }
+}
+
+/**
+ * The look of a tongue of flame (the demon's scimitar, #442; the numbers are `DEMON_FX.tongue`). The shape lies in a square of the
+ * tongue's size, y from -0.5 (the root) to 0.5 (the tip): `rows` are the heights drawn (the last is the point), `half` the root's half
+ * width, `wiggle` [how far, per height, per seed] its sideways bend, `thin` how much of its width it loses with age, `fadeIn` and
+ * `solid` how fast its alpha comes and how late it goes (1: it fades all its life). `hot`, `mid`, `red`: its colours in linear light
+ * (shown through the film curve, film.ts), `alpha` times `stack` [at the root, at the tip] as bright; `rim`: the rim's alpha as a share of the middle's.
+ */
+export interface TongueLook {
+  rows: readonly number[]; half: number; wiggle: readonly number[]; thin: number; fadeIn: number; solid: number;
+  hot: V3; mid: V3; red: V3; alpha: number; stack: readonly number[]; rim: number;
+}
+/** A row of a tongue as it was last written: left, middle, right (x, y, z each), the colour and the middle's alpha. */
+const row = new Float64Array(13), lastRow = new Float64Array(13);
+const tc: MV3 = [0, 0, 0];
+/**
+ * A tongue of flame at (x, y, z), `s` tiles tall, `k` (0..1) through its life: narrow, pointed upward on the screen, white-yellow at the
+ * root, orange, then red; it thins as it ages. Tapered rows of triangles, full at the middle line.
+ */
+export function tongue(T: FxTris, ax: Axes, x: number, y: number, z: number, s: number, k: number, seed: number, alpha: number, F: TongueLook): void {
+  const R = F.rows, a = alpha * Math.min(1, k * F.fadeIn) * Math.min(1, (1 - k) * F.solid);
+  for (let r = 0; r < R.length; r++) {
+    const v = R[r], h = v + 0.5, tip = r === R.length - 1;
+    const n = noise3(seed * 17 + r * 1.3, seed * 9 + k * 2.5, 0.5);
+    const w = tip ? 0 : F.half * (1 - smooth(-0.5, 0.5, v)) * (0.75 + 0.5 * n) * (1 - F.thin * k) * s;
+    const cx = -F.wiggle[0] * Math.sin(v * F.wiggle[1] + seed * F.wiggle[2]) * s, cy = v * s;
+    const mx = x + ax.right[0] * cx + ax.up[0] * cy, my = y + ax.right[1] * cx + ax.up[1] * cy, mz = z + ax.right[2] * cx + ax.up[2] * cy;
+    const m1 = smooth(0, 0.3, k + 0.5 * h), m2 = smooth(0.45, 1, k + 0.35 * h);
+    row[0] = mx - ax.right[0] * w; row[1] = my - ax.right[1] * w; row[2] = mz - ax.right[2] * w;
+    row[3] = mx; row[4] = my; row[5] = mz;
+    row[6] = mx + ax.right[0] * w; row[7] = my + ax.right[1] * w; row[8] = mz + ax.right[2] * w;
+    for (let c = 0; c < 3; c++) tc[c] = lerp(lerp(F.hot[c], F.mid[c], m1), F.red[c], m2);
+    shown(tc, F.alpha * lerp(F.stack[0], F.stack[1], h));
+    row[9] = tc[0]; row[10] = tc[1]; row[11] = tc[2];
+    row[12] = r === 0 ? 0 : a;   // the root fades in
+    if (r > 0) {
+      const o = lastRow, q = row;
+      T.tri3(o[0], o[1], o[2], o[3], o[4], o[5], q[3], q[4], q[5], o[9], o[10], o[11], o[9], o[10], o[11], q[9], q[10], q[11], o[12] * F.rim, o[12], q[12]);
+      T.tri3(o[3], o[4], o[5], o[6], o[7], o[8], q[3], q[4], q[5], o[9], o[10], o[11], o[9], o[10], o[11], q[9], q[10], q[11], o[12], o[12] * F.rim, q[12]);
+      if (!tip) {
+        T.tri3(o[0], o[1], o[2], q[3], q[4], q[5], q[0], q[1], q[2], o[9], o[10], o[11], q[9], q[10], q[11], q[9], q[10], q[11], o[12] * F.rim, q[12], q[12] * F.rim);
+        T.tri3(o[6], o[7], o[8], q[6], q[7], q[8], q[3], q[4], q[5], o[9], o[10], o[11], q[9], q[10], q[11], q[9], q[10], q[11], o[12] * F.rim, q[12] * F.rim, q[12]);
+      }
+    }
+    lastRow.set(row);
   }
 }
 

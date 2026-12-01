@@ -6,6 +6,7 @@
 // approved mockup's unless a comment says otherwise; its colours were tuned under a tone map, which the lava applies to itself (`GLOW`).
 import { MeshBasicNodeMaterial, Texture, Vector4, type NodeMaterial } from 'three/webgpu';
 import { Fn, If, Loop, abs, attribute, dot, exp, float, floor, fract, length, max, mix, positionLocal, positionWorld, screenUV, sin, smoothstep, sqrt, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { ACES } from '../film';
 import { sharedArray } from '../sharedArray';
 import type { Sight } from '../sightNodes';
 import type { ViewToward } from '../materials';
@@ -74,8 +75,7 @@ export const SHIMMER = { seed: 5.1, fade: 0.05, viewMin: 0.1, reads: 3 } as cons
  */
 export const GLOW = {
   exposure: 1.15,
-  toAces: [[0.59719, 0.35458, 0.04823], [0.076, 0.90834, 0.01566], [0.0284, 0.13383, 0.83777]],
-  fromAces: [[1.60475, -0.53108, -0.07367], [-0.10208, 1.10813, -0.00605], [-0.00327, -0.07276, 1.07602]],
+  toAces: ACES.toAces, fromAces: ACES.fromAces,
 } as const;
 
 /** `colour` (light, any size) as the screen shows it, by `GLOW`. */

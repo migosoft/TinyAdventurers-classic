@@ -67,10 +67,11 @@ export interface BuiltDrawn {
   /** Builder units, model frame. */
   anchors: { hand: V3; gem?: V3; eyes?: V3; chest?: V3; mouth?: V3; /** Five points along the blade's edge, grip to tip. */ blade?: V3[]; eyeL?: V3; eyeR?: V3 };
   /**
-   * `face`: the way the halo shines (a unit vector, model frame): it sits at its place instead of being lifted toward the camera, and
-   * fades as that way turns from the camera (the demon's eyes). `tall`: its height as a share of its width (default 1).
+   * `face`: the way the halo shines (a unit vector, model frame): it fades as that way turns from the camera (the demon's eyes).
+   * `tall`: its height as a share of its width (default 1). `lift`: builder units it is moved toward the camera, past what
+   * lies over its place (default 0.45, the lich's).
    */
-  halos: ReadonlyArray<{ at: V3; r: number; rgb: V3; face?: V3; tall?: number }>;
+  halos: ReadonlyArray<{ at: V3; r: number; rgb: V3; face?: V3; tall?: number; lift?: number }>;
   /** `chest`, `mouth`: 0..1 levels of a warm light at that anchor. */
   magic: { gem: number; flare: number; chest?: number; mouth?: number };
 }

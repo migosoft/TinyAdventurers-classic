@@ -1111,13 +1111,15 @@ export class Figures3d {
         let fade = 1;
         if (h.face) {
           // a halo with a face fades as it turns from the camera (the spike's `eyeGlows`): the face, turned by the yaw, against the way to the camera
-          const ray = viewRay(cam.pitch, cam.yaw), c = Math.cos(dr.yaw), sn = Math.sin(dr.yaw), f = h.face;
-          fade = haloFade((c * f[0] - sn * f[2]) * ray[0] + f[1] * ray[1] + (sn * f[0] + c * f[2]) * ray[2]);
+          // Both on the ground plane: the camera always looks down on the figure, and a head bowed under it would never count as
+          // turned to it (the spike's camera stands level with the face).
+          const c = Math.cos(dr.yaw), sn = Math.sin(dr.yaw), f = h.face, wx = c * f[0] - sn * f[2], wz = sn * f[0] + c * f[2];
+          fade = haloFade((wx * -Math.sin(cam.yaw) + wz * Math.cos(cam.yaw)) / (Math.hypot(wx, wz) || 1));
           if (fade <= 0) continue;
         }
         builtPoint(h.at, x, z, yb, dr.yaw, scale, stretch, at);
         rgb[0] = h.rgb[0] * a * fade; rgb[1] = h.rgb[1] * a * fade; rgb[2] = h.rgb[2] * a * fade;
-        pushGlow(out.glows, at[0], at[1], at[2], h.r * scale, rgb, cam, undefined, h.face ? 0 : HALO_LIFT * scale, h.tall ?? 1);
+        pushGlow(out.glows, at[0], at[1], at[2], h.r * scale, rgb, cam, undefined, (h.lift ?? HALO_LIFT) * scale, h.tall ?? 1);
       }
     }
 

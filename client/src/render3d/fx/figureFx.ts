@@ -15,7 +15,7 @@ import { FX_KIND, registerFrameFx, registerFx, type Effects3d, type FxFrame, typ
 import { hash3 } from './rand';
 import { burst, dot, groundDisc, groundRing, PX, streak, type BurstSpec, type MV3, type V3 } from './shapes';
 import type { FxTris } from './tris';
-import type { DrawnFig, FxCtx, FxOut } from './types';
+import { FX_FIGURE_LIGHT_CAP, type DrawnFig, type FxCtx, type FxOut } from './types';
 
 const rgbIn = (c: number, out: MV3): MV3 => { out[0] = ((c >> 16) & 255) / 255; out[1] = ((c >> 8) & 255) / 255; out[2] = (c & 255) / 255; return out; };
 const c0: MV3 = [0, 0, 0], c1: MV3 = [0, 0, 0], gl: MV3 = [0, 0, 0];
@@ -65,7 +65,7 @@ function halo(out: FxOut, frame: FxFrame): void {
     glowRgb[0] *= h.k * k; glowRgb[1] *= h.k * k; glowRgb[2] *= h.k * k;
     pushGlow(out.glows, f.x, f.foot + h.height * PX * st, f.z, h.size * PX, glowRgb, ctx.cam, undefined, 0);
     rgbIn(h.light, c0);
-    addLight(out, `gh${f.id}`, f.x, f.foot + HALO.lightUp * PX, f.z, h.radius, c0[0] * k, c0[1] * k, c0[2] * k, LIGHT_KIND.Magic);
+    addLight(out, `gh${f.id}`, f.x, f.foot + HALO.lightUp * PX, f.z, h.radius, c0[0] * k, c0[1] * k, c0[2] * k, LIGHT_KIND.Magic, FX_FIGURE_LIGHT_CAP);
   }
 }
 
@@ -286,26 +286,26 @@ function builtLights(out: FxOut, f: DrawnFig, st: number, now: number): void {
   // the anchors are at the stretched height; lights work in true space (as the halo's does)
   if (f.gem) {
     const k = 0.6 * m.gem * f.alpha;
-    addLight(out, 'lg' + f.id, f.gem[0], f.foot + (f.gem[1] - f.foot) / st, f.gem[2], 2.5, 0.45 * k, 0.72 * k, 1.0 * k, LIGHT_KIND.Magic);
+    addLight(out, 'lg' + f.id, f.gem[0], f.foot + (f.gem[1] - f.foot) / st, f.gem[2], 2.5, 0.45 * k, 0.72 * k, 1.0 * k, LIGHT_KIND.Magic, FX_FIGURE_LIGHT_CAP);
   }
   if (f.eyes && m.flare > 0.02) {
     const k = 0.8 * m.flare * f.alpha;
-    addLight(out, 'lf' + f.id, f.eyes[0], f.foot + (f.eyes[1] - f.foot) / st, f.eyes[2], 3, 0.69 * k, 0.37 * k, 1.0 * k, LIGHT_KIND.Magic);
+    addLight(out, 'lf' + f.id, f.eyes[0], f.foot + (f.eyes[1] - f.foot) / st, f.eyes[2], 3, 0.69 * k, 0.37 * k, 1.0 * k, LIGHT_KIND.Magic, FX_FIGURE_LIGHT_CAP);
   }
   // the demon's chest, mouth and blade: warm, or the Frost Bolt's cold for the cold one
   const c = f.temper === -1 ? COLD : WARM, kind = f.temper === -1 ? LIGHT_KIND.Magic : LIGHT_KIND.Fire;
   if (f.chest && m.chest) {
     const k = 0.5 * m.chest * f.alpha;
-    addLight(out, 'lc' + f.id, f.chest[0], f.foot + (f.chest[1] - f.foot) / st, f.chest[2], 3, c[0] * k, c[1] * k, c[2] * k, kind);
+    addLight(out, 'lc' + f.id, f.chest[0], f.foot + (f.chest[1] - f.foot) / st, f.chest[2], 3, c[0] * k, c[1] * k, c[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
   if (f.mouth && m.mouth) {
     const k = 0.8 * m.mouth * f.alpha;
-    addLight(out, 'lm' + f.id, f.mouth[0], f.foot + (f.mouth[1] - f.foot) / st, f.mouth[2], 3, c[0] * k, c[1] * k, c[2] * k, kind);
+    addLight(out, 'lm' + f.id, f.mouth[0], f.foot + (f.mouth[1] - f.foot) / st, f.mouth[2], 3, c[0] * k, c[1] * k, c[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
   if (f.blade) {
     // the spike's flicker; radius and level are first guesses
     const p = f.blade[f.blade.length >> 1], k = 0.9 * (0.85 + 0.15 * Math.sin(now * 17) * Math.sin(now * 5.3)) * f.alpha;
-    addLight(out, 'lb' + f.id, p[0], f.foot + (p[1] - f.foot) / st, p[2], 3, c[0] * k, c[1] * k, c[2] * k, kind);
+    addLight(out, 'lb' + f.id, p[0], f.foot + (p[1] - f.foot) / st, p[2], 3, c[0] * k, c[1] * k, c[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
 }
 const WARM: V3 = [1, 0.45, 0.15], COLD: V3 = [0x9a / 255, 0xe0 / 255, 1];

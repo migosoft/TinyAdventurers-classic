@@ -35,8 +35,10 @@ const EYE_R: V3 = [-EYE[0], EYE[1], EYE[2]], EYES: V3 = [0, EYE[1], EYE[2]];
  * The light spilling out of each eye socket (the spike's `eyeGlows`): a small soft glow just in front of the eye, twice as wide as tall,
  * that fades as the face turns from the camera, so the eyes still read when the brow covers the slits. `at`: its place off the eye;
  * `r`: its half width; `level`, `squint`, `pulse` (share, rad/s): how bright it is, what a narrowed eye takes off, its slow flicker.
+ * First guesses: `r` is 1.5 times the spike's 0.075 (the view's glow falls off faster than the spike's sprite), and `lift` moves it
+ * toward the camera past the brow, which the game's camera looks down on.
  */
-const EYE_GLOW = { at: [0.012, -0.012, 0.035], r: 0.075, tall: 0.5, level: 0.75, squint: 0.4, pulse: [0.1, 3.1], hot: [1, 0.5, 0.18], cold: [0.2, 0.5, 1] } as const;
+const EYE_GLOW = { at: [0.012, -0.012, 0.035], r: 0.115, tall: 0.5, lift: 0.15, level: 0.75, squint: 0.4, pulse: [0.1, 3.1], hot: [1, 0.5, 0.18], cold: [0.2, 0.5, 1] } as const;
 const GLOW_AT = [1, -1].map((s): V3 => [s * (EYE[0] + EYE_GLOW.at[0]), EYE[1] + EYE_GLOW.at[1], EYE[2] + EYE_GLOW.at[2]]);
 const AHEAD: V3 = [0, EYE[1], EYE[2] + 1], FACED: V3 = [0, 0, 0];
 /** Where the wrist chain hangs from: a little above its first link's bind place, on the left forearm. */
@@ -53,7 +55,7 @@ function newMem(temper: 1 | -1): () => DemonFigMem {
     };
     // both eyes share the face's way
     const face = v3();
-    drawn.halos = GLOW_AT.map(() => ({ at: v3(), r: EYE_GLOW.r, rgb: v3(), face, tall: EYE_GLOW.tall }));
+    drawn.halos = GLOW_AT.map(() => ({ at: v3(), r: EYE_GLOW.r, rgb: v3(), face, tall: EYE_GLOW.tall, lift: EYE_GLOW.lift }));
     return { mem: newDemonMem(), bones, drawn, built: false };
   };
 }

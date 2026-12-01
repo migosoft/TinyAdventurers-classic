@@ -8,6 +8,7 @@
 // multiplies it, and a glow is added as what it changes in the shown colour, times its own brightness where that is above 1 (the bloom).
 import { DoubleSide, MeshBasicNodeMaterial, Matrix4, Vector4 } from 'three/webgpu';
 import { Fn, abs, attribute, cross, dFdx, dFdy, dot, faceDirection, float, max, mix, normalize, pow, select, sign, step, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { ACES, LUM as FILM_LUM } from '../film';
 import type { Lighting } from '../lightNodes';
 import type { Sight } from '../sightNodes';
 import { FIGURE_SHADE, keepOf, type FigureShared } from '../models/nodes';
@@ -24,7 +25,7 @@ export type UniformArrayNode = ReturnType<typeof uniformArray>;
 
 const LUM = [0.299, 0.587, 0.114] as const;
 /** The brightness the bloom's bright pass measures (three's `luminance`): the spike's glow blooms where this is above 1. */
-const BLOOM_LUM = [0.2126, 0.7152, 0.0722] as const;
+const BLOOM_LUM = FILM_LUM;
 /** The glow, tuned by eye against the spike: `gain` scales every emissive colour; a stone demon's is `stone`. */
 export const GLOW = { gain: 1.4, stone: 0 } as const;
 /**
@@ -52,9 +53,9 @@ export function faceNormal(P: N, side: N): N {
 
 // ---------------------------------------------------------------- how the spike's page shows a colour
 const cols = (m: readonly (readonly number[])[], v: N): N => vec3(m[0][0], m[0][1], m[0][2]).mul(v.x).add(vec3(m[1][0], m[1][1], m[1][2]).mul(v.y)).add(vec3(m[2][0], m[2][1], m[2][2]).mul(v.z));
-// three's ACESFilmicToneMapping (its two matrices by columns, exposure 1) and the sRGB curve
-const ACES_IN = [[0.59719, 0.076, 0.0284], [0.35458, 0.90834, 0.13383], [0.04823, 0.01566, 0.83777]] as const;
-const ACES_OUT = [[1.60475, -0.10208, -0.00327], [-0.53108, 1.10813, -0.07276], [-0.07367, -0.00605, 1.07602]] as const;
+// three's ACESFilmicToneMapping (film.ts: its two matrices, here by columns, exposure 1) and the sRGB curve
+const byColumns = (m: readonly (readonly number[])[]): number[][] => [0, 1, 2].map((i) => [m[0][i], m[1][i], m[2][i]]);
+const ACES_IN = byColumns(ACES.toAces), ACES_OUT = byColumns(ACES.fromAces);
 export const shown = fn('demonShown', 'vec3', [['c', 'vec3']], ([c]) => {
   const v: N = cols(ACES_IN, max(c, 0).div(0.6)).toVar();
   const fit: N = v.mul(v.add(0.0245786)).sub(0.000090537).div(v.mul(v.mul(0.983729).add(0.432951)).add(0.238081));
