@@ -1665,7 +1665,8 @@ mod tests {
         // Re-pinned in #448: the shallows around a pond's deep part are a tile wider (DEEP_IN 3.0); seeds 1, 2 and 3 differ, 7 and 42 have no deep part that changes.
         // Re-pinned in #361 (stage 1): the level is 276×96 with eight clearings and the ponds are larger; every seed differs (7 and 42 still have no pond).
         // Re-pinned in #361 (stage 3): seed 42 got a river; seed 3 keeps no plant on the ring round its pond's bridge.
-        assert_eq!(got, vec![402699716737367128, 8445805533614983135, 13905230016657313982, 6629501595241088903, 2438917556736779068]);
+        // Re-pinned in #474: a pond draws its jetty pick, and a pond without a footbridge has a jetty; seeds 1, 2 and 3 (ponds) differ, 7 and 42 keep their values.
+        assert_eq!(got, vec![14127253659573211151, 13248658100920312764, 6035272513287323069, 6629501595241088903, 2438917556736779068]);
     }
 
     /// The fingerprints pinned before the water (#360): a seed with neither pond nor river must still print them.
