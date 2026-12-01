@@ -922,6 +922,18 @@ impl Run {
             let tr = m.water_traits();
             let state = dungeon::water::water_state(tile, false, m.water_t, false, tr);
             m.breath_t = dungeon::water::breath_step(m.breath_t, state, tr, DT);
+            // The river's current carries it like a push (its own mover is blocked by deep water).
+            let (cx, cy) = match &self.layout.map.river {
+                Some(r) if matches!(state, dungeon::water::WaterState::Swimming | dungeon::water::WaterState::Under) => dungeon::water_shapes::current_at(r, tile, pos.x / dungeon::TILE, pos.y / dungeon::TILE),
+                _ => (0.0, 0.0),
+            };
+            if cx != 0.0 || cy != 0.0 {
+                let solids = self.solids(None);
+                let m = &mut self.monsters[mi];
+                let (x, y) = crate::collision::move_box(&self.layout.map, m.pos.x, m.pos.y, cx * DT, cy * DT, m.radius, Mover::Dash, &solids);
+                m.pos = Vec2::new(x, y);
+            }
+            let m = &mut self.monsters[mi];
             if m.breath_t >= dungeon::breath(m.attrs.get(crate::defs::attributes::Attr::Con), m.traits) {
                 self.kill_by_terrain(mi);
             }
@@ -2799,6 +2811,55 @@ pub mod tests {
         run.monsters[mi].dash = Some(entities::MonsterDash { id: crate::defs::abilities::AbilityId::Pounce, dir: Vec2::new(1.0, 0.0), left: 50.0, hit: Vec::new(), attack: false });
         run.terrain_monster(mi);
         assert_eq!(run.monsters[mi].water_t, 0.0);
+    }
+
+    /// The pool of `creature_in_pool(.., 7, ..)` is a river flowing south.
+    fn pool_is_a_river(run: &mut Run) {
+        let (tx, _) = dungeon::Map::tile_of(run.players[0].pos());
+        let h = run.layout.map.h as usize;
+        run.layout.map.river = Some(dungeon::water_shapes::RiverLine { line: vec![(tx + 2) as f64 + 3.5; h], half: vec![3.5; h], flow: 1 });
+    }
+
+    #[test]
+    fn a_monster_pushed_into_the_channel_drifts_downstream() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
+        pool_is_a_river(&mut run);
+        let mi = run.monster_idx(id).unwrap();
+        let at = run.monsters[mi].pos;
+        for _ in 0..30 {
+            run.terrain_monster(mi);
+        }
+        let m = &run.monsters[mi];
+        assert!((m.pos.y - at.y - dungeon::water_shapes::CURRENT_SPEED * 0.5).abs() < 1e-6, "dy {}", m.pos.y - at.y);
+        assert_eq!(m.pos.x, at.x);
+    }
+
+    #[test]
+    fn a_ghost_over_the_channel_does_not() {
+        let (mut run, id) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
+        pool_is_a_river(&mut run);
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].mover = Mover::Incorporeal;
+        let at = run.monsters[mi].pos;
+        for _ in 0..30 {
+            run.terrain_monster(mi);
+        }
+        assert_eq!(run.monsters[mi].pos, at);
+    }
+
+    #[test]
+    fn a_barrel_in_the_channel_sinks_where_it_is() {
+        let (mut run, _) = creature_in_pool(EnemyType::OrcWarrior, 7, 3);
+        pool_is_a_river(&mut run);
+        let at = run.monsters[run.monsters.iter().position(|m| !m.is_boss).unwrap()].pos;
+        run.spawn_object(crate::defs::kinds::EntityKind::Barrel, at + Vec2::new(0.0, 30.0), crate::run::objects::ObjState::Barrel(crate::run::objects::Barrel::new()));
+        let oi = run.objects.len() - 1;
+        let start = run.objects[oi].pos;
+        for _ in 0..30 {
+            run.step();
+        }
+        assert_eq!(run.objects[oi].pos, start);
+        assert!(run.objects[oi].gone || matches!(&run.objects[oi].state, crate::run::objects::ObjState::Barrel(b) if b.sinking.is_some()));
     }
 
     #[test]

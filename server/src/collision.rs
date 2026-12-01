@@ -4,6 +4,7 @@
 
 use crate::defs::abilities::{KNOCK_DECAY, KNOCK_MIN_SPEED};
 use crate::defs::races::Traits;
+use crate::dungeon::water_shapes::current_at;
 use crate::dungeon::{water, Map, Mover, TILE};
 use crate::math::Vec2;
 
@@ -177,7 +178,12 @@ pub fn step_move(map: &Map, s: &MoveState, mx: i8, my: i8, dive: bool, speed: f6
             (0.0, 0.0)
         }
     };
-    let (x, y) = move_box(map, n.x, n.y, vx * dt, vy * dt, r, mover, solids);
+    // The river's current carries what swims or sinks in it, on top of its own movement (a dash is Dry: no current).
+    let (cx, cy) = match &map.river {
+        Some(r) if matches!(state, water::WaterState::Swimming | water::WaterState::Under) => current_at(r, tile, n.x / TILE, n.y / TILE),
+        _ => (0.0, 0.0),
+    };
+    let (x, y) = move_box(map, n.x, n.y, (vx + cx) * dt, (vy + cy) * dt, r, mover, solids);
     n.x = x;
     n.y = y;
     n
@@ -549,6 +555,122 @@ mod tests {
             s = step_move(&m, &s, 0, 0, 60.0, 300.0, 5.0, dt, &[]);
         }
         assert!((s.x - (16.0 + 5.0)).abs() < 1e-9, "x {}", s.x);
+    }
+
+    /// A straight river flowing south: deep columns 8..=13 with shallows beside, rows 1..39, banks of floor.
+    fn channel() -> Map {
+        let mut m = Map::new(24, 40);
+        for y in 1..39 {
+            for x in 1..23 {
+                m.set(x, y, if (8..=13).contains(&x) { Tile::DeepWater } else if (6..=7).contains(&x) || (14..=15).contains(&x) { Tile::ShallowWater } else { Tile::Floor });
+            }
+        }
+        m.river = Some(crate::dungeon::water_shapes::RiverLine { line: vec![11.0; 40], half: vec![5.0; 40], flow: 1 });
+        m
+    }
+
+    fn drift(m: &Map, s: MoveState, mx: i8, my: i8, speed: f64, body: WaterBody, steps: usize) -> MoveState {
+        (0..steps).fold(s, |s, _| super::step_move(m, &s, mx, my, false, speed, 300.0, 5.0, DT, &[], body))
+    }
+
+    const MID: f64 = 11.0 * TILE;
+
+    #[test]
+    fn a_swimmer_holding_still_drifts_two_tiles_a_second() {
+        let s = drift(&channel(), MoveState::at(MID, 4.0 * TILE), 0, 0, 60.0, ranger(), 60);
+        assert!((s.y - (4.0 * TILE + 32.0)).abs() < 1e-6, "y {}", s.y);
+        assert_eq!(s.x, MID);
+    }
+
+    #[test]
+    fn a_swimmer_makes_headway_upstream() {
+        let s = drift(&channel(), MoveState::at(MID, 20.0 * TILE), 0, -1, 60.0, ranger(), 60);
+        assert!(s.y < 20.0 * TILE - 5.0, "y {}", s.y);
+    }
+
+    #[test]
+    fn a_drowning_hero_is_carried_and_can_leave_sideways() {
+        let m = channel();
+        let s = drift(&m, MoveState::at(MID, 4.0 * TILE), 0, 0, 60.0, plain(), 60);
+        assert!((s.y - (4.0 * TILE + 32.0)).abs() < 1e-6, "carried while the head goes under: {}", s.y);
+        let mut s = s;
+        for _ in 0..400 {
+            if m.tile_at(Vec2::new(s.x, s.y)) == Tile::ShallowWater as u8 {
+                break;
+            }
+            s = drift(&m, s, 1, 0, 60.0, plain(), 1);
+        }
+        assert_eq!(m.tile_at(Vec2::new(s.x, s.y)), Tile::ShallowWater as u8, "out through the side");
+        let y = s.y;
+        assert_eq!(drift(&m, s, 0, 0, 60.0, plain(), 30).y, y, "no current in the shallows");
+    }
+
+    #[test]
+    fn a_dash_ignores_the_current() {
+        let s = MoveState { dash_t: 0.2, dash_dx: 1.0, ..MoveState::at(MID, 4.0 * TILE) };
+        let n = super::step_move(&channel(), &s, 0, 0, false, 60.0, 300.0, 5.0, DT, &[], ranger());
+        assert_eq!(n.y, s.y);
+    }
+
+    #[test]
+    fn no_current_in_shallows_ford_or_a_pond() {
+        let m = channel();
+        let s = drift(&m, MoveState::at(6.5 * TILE, 4.0 * TILE), 0, 0, 60.0, plain(), 60);
+        assert_eq!(s.y, 4.0 * TILE, "shallows");
+        let mut ford = channel();
+        for y in 1..39 {
+            for x in 8..=13 {
+                ford.set(x, y, Tile::ShallowWater);
+            }
+        }
+        assert_eq!(drift(&ford, MoveState::at(MID, 4.0 * TILE), 0, 0, 60.0, plain(), 60).y, 4.0 * TILE, "ford");
+        let mut pond = channel();
+        pond.river = None;
+        assert_eq!(drift(&pond, MoveState::at(MID, 4.0 * TILE), 0, 0, 60.0, ranger(), 60).y, 4.0 * TILE, "a pond");
+    }
+
+    #[test]
+    fn the_parapet_holds_a_drifter() {
+        let mut m = channel();
+        for x in 6..=15 {
+            m.set(x, 12, Tile::Barrier);
+        }
+        let mut s = drift(&m, MoveState::at(MID, 10.0 * TILE), 0, 0, 60.0, ranger(), 120);
+        let rest = s.y;
+        assert_eq!(rest, 12.0 * TILE - 5.0);
+        for _ in 0..60 {
+            s = drift(&m, s, 0, 0, 60.0, ranger(), 1);
+            assert_eq!(s.y, rest, "rests without jitter");
+        }
+        let s = drift(&m, s, 1, 0, 60.0, ranger(), 90);
+        assert!(s.x > 14.0 * TILE, "walked sideways along the parapet into the shallows: {}", s.x);
+        assert_eq!(s.y, rest);
+    }
+
+    #[test]
+    fn at_a_gap_the_current_carries_onto_the_deck_and_stops() {
+        let mut m = channel();
+        for x in 5..=16 {
+            for y in 13..=15 {
+                m.set(x, y, Tile::Road);
+            }
+            m.set(x, 16, Tile::Barrier);
+            if x != 10 && x != 11 {
+                m.set(x, 12, Tile::Barrier);
+            }
+        }
+        let s = drift(&m, MoveState::at(11.0 * TILE, 8.0 * TILE), 0, 0, 60.0, plain(), 240);
+        assert_eq!(m.tile_at(Vec2::new(s.x, s.y)), Tile::Road as u8);
+        assert_eq!(s.water_t, 0.0, "dry on the deck");
+        assert_eq!(drift(&m, s, 0, 0, 60.0, plain(), 60).y, s.y, "not carried on");
+    }
+
+    #[test]
+    fn a_knocked_hero_in_the_channel_still_drifts() {
+        let s = MoveState { knock_vx: 40.0, ..MoveState::at(MID - 20.0, 4.0 * TILE) };
+        let n = super::step_move(&channel(), &s, 0, 0, false, 60.0, 300.0, 5.0, DT, &[], plain());
+        assert!((n.y - s.y - 32.0 * DT).abs() < 1e-9, "dy {}", n.y - s.y);
+        assert!(n.x > s.x, "and still pushed");
     }
 
     #[test]

@@ -127,7 +127,6 @@ pub const CURRENT_SPEED: f64 = 32.0; // px/s; balancing
 
 /// The river's push at (x, y) in tiles, px/s: zero unless the tile is deep water inside the river's span.
 /// Direction is the line's slope (a central difference over the rows around, one-sided at the first and last row) as (d, 1), times `flow`.
-#[allow(dead_code)] // used from task 3.4 on (#361)
 pub fn current_at(r: &RiverLine, tile: u8, x: f64, y: f64) -> (f64, f64) {
     if tile != Tile::DeepWater as u8 || (x - line_at(r, y)).abs() > half_at(r, y) {
         return (0.0, 0.0);

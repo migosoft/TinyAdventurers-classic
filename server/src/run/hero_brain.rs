@@ -333,6 +333,30 @@ mod tests {
     }
 
     #[test]
+    fn a_bot_hero_in_the_channel_still_swims_out() {
+        let mut run = arena(&[ClassId::Paladin]);
+        let orc = held_orc(&mut run, -40.0);
+        let (tx, ty) = Map::tile_of(run.players[0].pos());
+        for dy in -12..=12 {
+            for dx in 1..=2 {
+                run.layout.map.set(tx + dx, ty + dy, Tile::DeepWater);
+            }
+        }
+        let h = run.layout.map.h as usize;
+        run.layout.map.river = Some(crate::dungeon::water_shapes::RiverLine { line: vec![(tx + 2) as f64; h], half: vec![1.5; h], flow: 1 });
+        run.players[0].last_safe = Map::center_of(tx, ty);
+        charm_hero(&mut run, 0, orc, 30.0);
+        put(&mut run, 0, Map::center_of(tx + 1, ty));
+        let y0 = run.players[0].pos().y;
+        steps(&mut run, 20);
+        assert!(run.players[0].pos().y > y0 + 3.0, "the current carries it while it swims");
+        steps(&mut run, 100);
+        let p = &run.players[0];
+        assert!(p.alive, "swam out in time");
+        assert_eq!(p.water_total(), 0.0, "out of the water");
+    }
+
+    #[test]
     fn a_bot_hero_swims_round_a_wall_between_it_and_safe_ground() {
         let mut run = arena(&[ClassId::Paladin]);
         let orc = held_orc(&mut run, -80.0);
