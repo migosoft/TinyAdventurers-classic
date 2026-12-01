@@ -105,12 +105,15 @@ describe('the demon materials', () => {
         expect(body).toMatch(/demonReliefIce/);
         expect(body).not.toMatch(/demonRelief\b/);
         expect(fire).not.toMatch(/demonReliefIce|demonHeightIce/);
+        // the ice's own cold light is on every part of the ice demon but its glowing blade, and on none of the fire demon
+        SKIN_PARTS.forEach((k, i) => expect(/demonOwn/.test(fs[i]), k).toBe(k !== 'blade'));
+        for (const b of built) expect(b.f, b.k).not.toMatch(/demonOwn/);
         // the sheen is the ice skin's alone
         expect(body).toMatch(/demonSheen/);
         for (const b of built) expect(b.f, b.k).not.toMatch(/demonSheen/);
         SKIN_PARTS.forEach((k, i) => expect(/demonSheen/.test(fs[i]), k).toBe(k === 'body' || k === 'tail' || k === 'tubes'));
-        // the paint differs in every painted part, not in the plain iron
-        SKIN_PARTS.forEach((k, i) => expect(fs[i] === built[i].f, k).toBe(k === 'iron'));
+        // every part differs from the fire demon's (the plain iron by the cold light alone)
+        SKIN_PARTS.forEach((k, i) => expect(fs[i] === built[i].f, k).toBe(false));
         // the crystals: the blended draw is the skin's paint with the crystal's alpha, the depth draw paints nothing
         const g = geometryOf(skin.body);
         const colour = fragment(B, ice.crystal!, { compare: true, geometry: g }), depth = fragment(B, ice.crystalDepth!, { compare: true, geometry: g });

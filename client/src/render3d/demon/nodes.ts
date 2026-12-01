@@ -35,6 +35,13 @@ export const GLOW = { gain: 1.4, stone: 0 } as const;
 export const PAINT = { albedo: 1.0, thin: 0.15 } as const;
 /** The ice demon: `crystal` the alpha of its see-through crystals (tuned by eye), `gate` the alpha below which their fragment is dropped. */
 export const ICE = { crystal: 0.7, gate: 0.02 } as const;
+/**
+ * The ice keeps its cold in warm light. The spike lights its ice demon with its own blue lamps (the sword's and the chest's), which
+ * outshine the hall's torches on its body; the view's torches are warm and its figure lights too weak for that. So the ice demon's
+ * paint is also shown in a cold light of its own that does not pass through the room's: `lamp` is the spike's sword light (its orange
+ * ffa24a with red and blue swapped, linear), `level` how strong (tuned by eye). It is part of the glow, so a stone demon has none.
+ */
+export const COLD = { lamp: [0.055, 0.36, 1], level: 0.5 } as const;
 /** The ice demon's sheen (not in the spike, whose renderer has highlights; tuned by eye): its colour in linear light, how bright, and how narrow the rim is. */
 export const SHEEN = { tint: [0.5, 0.78, 1], level: 0.5, pow: 2.5 } as const;
 
@@ -150,7 +157,10 @@ export function demonMaterials(o: { lighting: Lighting; sight: Sight; shared: Fi
       const sheen: N = s.sheen
         ? vec3(...SHEEN.tint).mul(s.sheen.mul(float(1).sub(abs(dot(Nn, cameraWorldMatrix.mul(vec4(0, 0, -1, 0)).xyz))).pow(SHEEN.pow)).mul(lum(max(lit.rgb, 0)).min(1)).mul(SHEEN.level)).toVar('demonSheen')
         : null;
-      const emit: N = (sheen ? cold.add(sheen) : cold).mul(glow).toVar();
+      // the ice demon's own cold light on its paint (the glowing blade needs none)
+      const own: N = ice && part !== 'blade' ? linear.mul(vec3(...COLD.lamp)).mul(COLD.level).toVar('demonOwn') : null;
+      const lights: N = own ? cold.add(own) : cold;
+      const emit: N = (sheen ? lights.add(sheen) : lights).mul(glow).toVar();
       // what the glow adds to the colour the spike would show there, kept above 1 where the glow itself is (that is what blooms)
       // against the untinted albedo: a tint (a telegraph, a chill) colours the surface, not how much the glow adds
       const under: N = linear.mul(pow(max(lit.rgb, 0), vec3(2.2))).toVar();
