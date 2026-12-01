@@ -6,7 +6,8 @@ import { makeLighting } from '../lightNodes';
 import { DECK_Y, pondFieldOf, type Deck, type PondField } from '../pond/pondField';
 import { fragment, type Builder } from '../shaderCode.testutil';
 import { makeSight } from '../sightNodes';
-import { BRIDGE_ATTRS, RAIL_Y, buildBridge, bridgesOf } from './bridge';
+import { BRIDGE_ATTRS, RAIL_Y, buildBridge, bridgesOf, type BridgeArrays } from './bridge';
+import { JETTY, buildJetty } from './jetty';
 import { bridgeCasterMaterial, bridgeMaterial, stoneBridgeMaterial } from './bridgeNodes';
 
 /** The road bridge of a brook (1 column, the road's 3 rows, travel along x) and two pond bridges (1 wide, 3 long), one along each axis. */
@@ -20,7 +21,7 @@ const built = new Map<Deck, { p: number[][]; n: number[] }[]>();
 function triangles(d: Deck): { p: number[][]; n: number[] }[] {
   const have = built.get(d);
   if (have) return have;
-  const a = buildBridge(d), out: { p: number[][]; n: number[] }[] = [];
+  const a = bridgesOf({ decks: [d] } as PondField)[0], out: { p: number[][]; n: number[] }[] = [];
   built.set(d, out);
   for (let i = 0; i < a.index.length; i += 3) {
     const p = [0, 1, 2].map((k) => Array.from(a.position.subarray(a.index[i + k] * 3, a.index[i + k] * 3 + 3)));
@@ -137,6 +138,105 @@ describe('buildBridge', () => {
       // and its posts stand in the bed, below the deepest water a deck crosses
       expect(buildBridge(d).position.reduce((m, v, i) => (i % 3 === 1 ? Math.min(m, v) : m), Infinity)).toBeLessThan(-1);
     }
+  });
+});
+
+describe('buildJetty (#474)', () => {
+  /** A jetty out to each side: the tip at the high and at the low end of both axes. */
+  const JETTIES: Deck[] = [
+    { x0: 8, z0: 5, x1: 13, z1: 6, alongX: true, road: false, kind: BRIDGE_KIND.Jetty, y: DECK_Y, wet: [false, true] },
+    { x0: 40, z0: 5, x1: 43, z1: 6, alongX: true, road: false, kind: BRIDGE_KIND.Jetty, y: DECK_Y, wet: [true, false] },
+    { x0: 30, z0: 14, x1: 31, z1: 21, alongX: false, road: false, kind: BRIDGE_KIND.Jetty, y: DECK_Y, wet: [false, true] },
+    { x0: 60, z0: 14, x1: 61, z1: 18, alongX: false, road: false, kind: BRIDGE_KIND.Jetty, y: DECK_Y, wet: [true, false] },
+  ];
+  /** The tip, the shore end of the rect and the way out (1: toward the high end). */
+  const ends = (d: Deck): { tip: number; shore: number; out: number } => {
+    const [t0, t1] = span(d);
+    return d.wet![1] ? { tip: t1, shore: t0, out: 1 } : { tip: t0, shore: t1, out: -1 };
+  };
+  const along = (d: Deck, a: BridgeArrays, i: number): number => (d.alongX ? a.position[i] : a.position[i + 2]);
+
+  it('bridgesOf builds a jetty for a jetty deck, the same every time', () => {
+    for (const d of JETTIES) {
+      expect(bridgesOf({ decks: [d] } as PondField)[0]).toEqual(buildJetty(d));
+      expect(buildJetty(d)).not.toEqual(buildBridge(d));
+    }
+  });
+
+  it('nothing reaches past the tip, and the shore end leads down to the bank', () => {
+    for (const d of JETTIES) {
+      const a = buildJetty(d), { tip, shore, out } = ends(d);
+      for (let i = 0; i < a.position.length; i += 3) {
+        expect((along(d, a, i) - tip) * out).toBeLessThanOrEqual(1e-6);
+        expect((along(d, a, i) - shore) * out).toBeGreaterThan(-0.9); // the half tile on the bank and the sloping plank
+      }
+      // from the deck's end on the bank down to the ground: no step higher than a hair
+      for (const c of [0.1, 0.5, 0.9]) {
+        let last = topAt(d, ...at(d, shore - out * 0.48, c))!;
+        expect(last).toBeGreaterThan(DECK_Y - 0.04);
+        for (let s = 0.52; s <= 1; s += 0.02) {
+          const y = topAt(d, ...at(d, shore - out * s, c));
+          if (y === null) break;
+          expect(last - y).toBeLessThan(0.03);
+          last = y;
+        }
+        expect(last).toBeLessThan(0.03);
+      }
+      expect(a.position.reduce((m, v, i) => (i % 3 === 1 ? Math.min(m, v) : m), Infinity)).toBeLessThan(-1); // its posts stand in the bed
+    }
+  });
+
+  it('the planks lie where deckAt lifts the feet: from half a tile on the bank to the tip, a little uneven, never above the deck', () => {
+    for (const d of JETTIES) {
+      const { tip, shore, out } = ends(d);
+      const from = Math.min(tip - out * 0.01, shore - out * 0.49), to = Math.max(tip - out * 0.01, shore - out * 0.49);
+      // (a plank may stop up to JETTY.shortBy short of the rect's edge: the middle of the deck is always covered)
+      for (let t = from; t <= to; t += 0.07) for (const c of [0.15, 0.3, 0.5, 0.77, 0.85]) {
+        // a gap is narrower than 0.07: of two points that far apart one is on a plank
+        const near = Math.max(topAt(d, ...at(d, t, c)) ?? -9, topAt(d, ...at(d, t + (t - from < 0.07 ? 0.07 : -0.07), c)) ?? -9);
+        const where = `${d.x0},${d.z0} at ${t.toFixed(2)}, ${c}`;
+        expect(near, where).toBeLessThanOrEqual(DECK_Y + 1e-6);
+        expect(near, where).toBeGreaterThanOrEqual(DECK_Y - JETTY.drop - 2 * JETTY.tilt - 1e-6);
+      }
+      expect(JETTY.wideGap[1]).toBeLessThan(0.07);
+      expect(JETTY.shortBy[1]).toBeLessThan(0.15);
+    }
+  });
+
+  it('no rail: only post heads rise above the deck, low and at its sides', () => {
+    for (const d of JETTIES) {
+      const a = buildJetty(d);
+      for (let i = 0; i < a.position.length; i += 3) {
+        if (a.position[i + 1] <= DECK_Y + 1e-6) continue;
+        expect(a.position[i + 1]).toBeLessThanOrEqual(DECK_Y + JETTY.tipStub[1] + 1e-6);
+        const across = d.alongX ? a.position[i + 2] : a.position[i], [c0, c1] = d.alongX ? [d.z0, d.z1] : [d.x0, d.x1];
+        expect(Math.min(Math.abs(across - c0), Math.abs(across - c1))).toBeLessThan(0.3);
+        expect(across < c0 || across > c1 || Math.min(across - c0, c1 - across) < 0.05).toBe(true); // off the walking surface
+      }
+    }
+  });
+
+  it('sound streams, faces wound outward, in the footbridge\'s order of size', () => {
+    for (const d of JETTIES) {
+      const a = buildJetty(d), count = a.position.length / 3;
+      for (const [name, size] of BRIDGE_ATTRS) {
+        expect(a[name].length, name).toBe(count * size);
+        expect(Array.from(a[name]).every(Number.isFinite), name).toBe(true);
+      }
+      expect(a.colour.every((c) => c >= 0 && c <= 1)).toBe(true);
+      for (const { p: [p0, p1, p2], n } of triangles(d)) {
+        const e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]], e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+        const g = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        expect(g[0] * n[0] + g[1] * n[1] + g[2] * n[2]).toBeGreaterThan(0);
+        expect(Math.hypot(n[0], n[1], n[2])).toBeCloseTo(1, 4);
+      }
+      expect(a.index.length / 3).toBeLessThan(900); // 3 to 7 tiles: a footbridge of 7 has 756
+    }
+  });
+
+  it('a jetty whose far end lands too (a narrow arm) slopes down at both ends', () => {
+    const d: Deck = { ...JETTIES[0], wet: undefined };
+    for (const edge of [d.x0 - 0.75, d.x1 + 0.75]) expect(topAt(d, edge, 5.5)).toBeLessThan(DECK_Y - 0.03);
   });
 });
 

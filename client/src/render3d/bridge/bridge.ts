@@ -7,6 +7,7 @@
 import { BRIDGE_KIND } from '../../generated/defs';
 import type { Deck, PondField } from '../pond/pondField';
 import { faceNormal } from '../stone/crystals';
+import { buildJetty } from './jetty';
 import { buildStoneBridge } from './stoneBridge';
 
 export interface BridgeArrays {
@@ -21,13 +22,13 @@ export interface BridgeArrays {
 export const BRIDGE_ATTRS: [keyof Omit<BridgeArrays, 'index' | 'stone'>, number][] = [['position', 3], ['normal', 3], ['colour', 3], ['grain', 3]];
 
 /** Wood (the cove plants' wood ramp, pack colours): planks, the darker timber of beams and posts, the kerb and rail, a fresh cut. */
-const PLANK = 0xb0704a, TIMBER = 0x62352b, POLE = 0x8f4029, CUT = 0xc28a5c;
+export const PLANK = 0xb0704a, TIMBER = 0x62352b, POLE = 0x8f4029, CUT = 0xc28a5c;
 /** A plank's tone strays this much (share, both ways); every plank is bleached toward WORN_TONE by a share between WORN's two, but one in DARK, which is of darker wood. */
 const TONE_VARY = 0.08, WORN = [0.1, 0.65], WORN_TONE = 0xbfa48e, DARK = 0.18;
 /** End grain is this much darker than the face; the underside of a piece darker still. */
 const END = 0.72, UNDER = 0.55;
 /** Planks: width along the way (least, most), thickness, the gap to the next (least, most), how far a plank's top may lie under the deck's height. */
-const PLANK_W = [0.17, 0.27], PLANK_TH = 0.04, GAP = [0.012, 0.03], DROP = 0.006;
+export const PLANK_W = [0.17, 0.27], PLANK_TH = 0.04, GAP = [0.012, 0.03], DROP = 0.006;
 /** A plank's ends lie this far outside the deck's rect (least, most), and it is turned by up to this (rad). */
 const OVER = [0.0, 0.05], SKEW = 0.035;
 /** A road bridge's rows are two boards that meet over an inner beam (this share of the width from the middle, either side); one row in WHOLE is a single board. */
@@ -35,11 +36,11 @@ const JOINT = 1 / 6, WHOLE = 0.2;
 /** The sloping plank at each end: how far it reaches past the deck's end (least, most), how far under the last plank it starts, its top's height where it meets the ground. */
 const RAMP = [0.27, 0.34], RAMP_UNDER = 0.04, RAMP_TOE = 0.012;
 /** Beams along the way: width, height, how far inside the rect's edge the outer two lie. */
-const BEAM_W = 0.07, BEAM_H = 0.07, BEAM_IN = 0.17;
+export const BEAM_W = 0.07, BEAM_H = 0.07, BEAM_IN = 0.17;
 /** Cross logs under the beams, one at every pair of posts: width, height. */
-const LOG_W = 0.08, LOG_H = 0.06;
+export const LOG_W = 0.08, LOG_H = 0.06;
 /** Posts: half-width, how far outside the rect's edge they stand, how far from the deck's ends the first pair, about how many tiles between pairs (a road bridge over a brook has no pair in the water), how deep they reach (below the deepest bed a deck crosses). */
-const POST_R = 0.045, POST_OUT = 0.095, POST_IN = 0.1, POST_STEP = 1.6, POST_FOOT = -1.6;
+export const POST_R = 0.045, POST_OUT = 0.095, POST_IN = 0.1, POST_STEP = 1.6, POST_FOOT = -1.6;
 /** How high a post stands over the deck: a corner post (least, most), one between; and how far its top leans off its foot (tiles, either way). */
 const STUB = [0.1, 0.15], STUB_MID = [0.03, 0.07], LEAN = 0.035;
 /** A road bridge's kerb log: half-width, height, how far it stops short of the deck's ends. */
@@ -48,11 +49,11 @@ const KERB_R = 0.04, KERB_H = 0.07, KERB_IN = 0.08;
 export const RAIL_Y = 0.26;
 const RAIL_POST = 0.05, RAIL_R = 0.028, RAIL_VARY = 0.018, RAIL_PAST = 0.07;
 
-type V3 = [number, number, number];
-const add = (a: V3, b: V3, s = 1): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
+export type V3 = [number, number, number];
+export const add = (a: V3, b: V3, s = 1): V3 => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
 const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
-const rgbOf = (c: number): V3 => [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
-const blend = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+export const rgbOf = (c: number): V3 => [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
+export const blend = (a: V3, b: V3, k: number): V3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 /** A seeded stream of numbers in 0..1 (mulberry32). */
 export function stream(seed: number): () => number {
@@ -66,18 +67,15 @@ export function stream(seed: number): () => number {
 }
 
 /**
- * The bridge of a deck, in world tiles. The planks' tops lie at the deck's height (at most DROP under it) over the rect grown by half
- * a tile at both ends of the travel axis, where `deckAt` lifts the feet.
+ * The carpenter of one deck, shared by the wooden bridges and the jetty (jetty.ts): the deck's seeded numbers, the pieces of wood it
+ * cuts in the builder's frame [along the way, up, across it], and the streams they were written to.
  */
-export function buildBridge(deck: Deck): BridgeArrays {
+export function woodwork(deck: Deck) {
   const position: number[] = [], normal: number[] = [], colour: number[] = [], grain: number[] = [];
   const rnd = stream(Math.imul(deck.x0 + 1, 73856093) ^ Math.imul(deck.z0 + 1, 19349663) ^ (deck.alongX ? 0x9e37 : 0));
-  const between = (r: number[]): number => r[0] + (r[1] - r[0]) * rnd();
+  const between = (r: readonly number[]): number => r[0] + (r[1] - r[0]) * rnd();
   const either = (far: number): number => (rnd() * 2 - 1) * far;
-  // The builder's frame: [along the way, up, across it]. T0..T1 the deck with its half tile at both ends, C0..C1 the rect across.
   const world = (p: V3): V3 => (deck.alongX ? p : [p[2], p[1], p[0]]);
-  const T0 = (deck.alongX ? deck.x0 : deck.z0) - 0.5, T1 = (deck.alongX ? deck.x1 : deck.z1) + 0.5;
-  const C0 = deck.alongX ? deck.z0 : deck.x0, C1 = deck.alongX ? deck.z1 : deck.x1, mid = (C0 + C1) / 2, top = deck.y;
 
   /**
    * A piece of wood round `c`: half its length `u` (the grain runs along it), half its height `v`, half its width `w`, any three
@@ -111,11 +109,38 @@ export function buildBridge(deck: Deck): BridgeArrays {
     }
   };
 
-  const plankTone = (): V3 => {
+  /** A plank's tone; `worn`: the least and the most of its bleach (the jetty's planks are more weathered). */
+  const plankTone = (worn: readonly number[] = WORN): V3 => {
     // the bleach is squared: most planks are a little worn, a few pale
-    const base = rnd() < DARK ? blend(rgbOf(PLANK), rgbOf(TIMBER), 0.35) : blend(rgbOf(PLANK), rgbOf(WORN_TONE), WORN[0] + (WORN[1] - WORN[0]) * rnd() ** 2);
+    const base = rnd() < DARK ? blend(rgbOf(PLANK), rgbOf(TIMBER), 0.35) : blend(rgbOf(PLANK), rgbOf(WORN_TONE), worn[0] + (worn[1] - worn[0]) * rnd() ** 2);
     return blend([0, 0, 0], base, Math.min(1 / Math.max(...base), 1 + either(TONE_VARY)));
   };
+  /** The sloping plank at a dry end, from under the last plank (the deck's `edge` there, `out` -1 or 1 the way off it) down to the ground. */
+  const ramp = (edge: number, out: number, top: number, boards: () => [number, number][]): void => {
+    const reach = between(RAMP), hi = top - DROP - 0.004, run = reach + RAMP_UNDER, fall = RAMP_TOE - hi, l = Math.hypot(run, fall);
+    // the slope's direction and the normal of its top
+    const s: V3 = [(out * run) / l, fall / l, 0], n: V3 = [(-out * fall) / l, run / l, 0];
+    for (const [a, b] of boards()) {
+      const c = add(add([edge - out * RAMP_UNDER, hi, (a + b) / 2], s, l / 2), n, -PLANK_TH / 2);
+      piece(c, [0, 0, (b - a) / 2 - 0.01], add([0, 0, 0], n, PLANK_TH / 2), add([0, 0, 0], s, l / 2), plankTone());
+    }
+  };
+  const arrays = (): BridgeArrays => {
+    const count = position.length / 3;
+    return { position: new Float32Array(position), normal: new Float32Array(normal), colour: new Float32Array(colour), grain: new Float32Array(grain), index: Uint32Array.from({ length: count }, (_, i) => i) };
+  };
+  return { rnd, between, either, piece, plankTone, ramp, arrays };
+}
+
+/**
+ * The bridge of a deck, in world tiles. The planks' tops lie at the deck's height (at most DROP under it) over the rect grown by half
+ * a tile at both ends of the travel axis, where `deckAt` lifts the feet.
+ */
+export function buildBridge(deck: Deck): BridgeArrays {
+  const { rnd, between, either, piece, plankTone, ramp, arrays } = woodwork(deck);
+  // The builder's frame: [along the way, up, across it]. T0..T1 the deck with its half tile at both ends, C0..C1 the rect across.
+  const T0 = (deck.alongX ? deck.x0 : deck.z0) - 0.5, T1 = (deck.alongX ? deck.x1 : deck.z1) + 0.5;
+  const C0 = deck.alongX ? deck.z0 : deck.x0, C1 = deck.alongX ? deck.z1 : deck.x1, mid = (C0 + C1) / 2, top = deck.y;
   /** The boards of one row across the way: one on a footbridge, mostly two butted over an inner beam on a road bridge. */
   const boards = (): [number, number][] => {
     const a = C0 - between(OVER), b = C1 + between(OVER);
@@ -139,15 +164,7 @@ export function buildBridge(deck: Deck): BridgeArrays {
     t += w;
   }
   // The sloping plank at each end: from under the last plank down to the ground.
-  for (const [edge, out] of [[T0, -1], [T1, 1]]) {
-    const reach = between(RAMP), hi = top - DROP - 0.004, run = reach + RAMP_UNDER, fall = RAMP_TOE - hi, l = Math.hypot(run, fall);
-    // the slope's direction and the normal of its top
-    const s: V3 = [(out * run) / l, fall / l, 0], n: V3 = [(-out * fall) / l, run / l, 0];
-    for (const [a, b] of boards()) {
-      const c = add(add([edge - out * RAMP_UNDER, hi, (a + b) / 2], s, l / 2), n, -PLANK_TH / 2);
-      piece(c, [0, 0, (b - a) / 2 - 0.01], add([0, 0, 0], n, PLANK_TH / 2), add([0, 0, 0], s, l / 2), plankTone());
-    }
-  }
+  for (const [edge, out] of [[T0, -1], [T1, 1]]) ramp(edge, out, top, boards);
 
   // The beams the planks lie on: one inside each edge, a road bridge two more where its boards meet.
   const beamTop = top - DROP - PLANK_TH, beams = [C0 + BEAM_IN, C1 - BEAM_IN];
@@ -185,11 +202,10 @@ export function buildBridge(deck: Deck): BridgeArrays {
     piece([(T0 + T1) / 2, top + KERB_H / 2 - 0.004, c], [(T1 - T0) / 2 - KERB_IN, lift, either(0.02)], [0, KERB_H / 2, 0], [0, 0, KERB_R], blend(rgbOf(POLE), timber, rnd() * 0.6));
   }
 
-  const count = position.length / 3;
-  return { position: new Float32Array(position), normal: new Float32Array(normal), colour: new Float32Array(colour), grain: new Float32Array(grain), index: Uint32Array.from({ length: count }, (_, i) => i) };
+  return arrays();
 }
 
-/** The bridges of a map's water, one a deck: wooden ones, and the river's stone bridge (`stone`, #361); none without water. */
+/** The bridges of a map's water, one a deck: wooden ones, the pond's jetty (#474) and the river's stone bridge (`stone`, #361); none without water. */
 export function bridgesOf(field: PondField | undefined): BridgeArrays[] {
-  return field ? field.decks.map((d) => (d.kind === BRIDGE_KIND.Stone ? buildStoneBridge(d) : buildBridge(d))) : [];
+  return field ? field.decks.map((d) => (d.kind === BRIDGE_KIND.Stone ? buildStoneBridge(d) : d.kind === BRIDGE_KIND.Jetty ? buildJetty(d) : buildBridge(d))) : [];
 }
