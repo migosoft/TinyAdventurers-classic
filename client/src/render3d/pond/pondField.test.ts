@@ -320,3 +320,32 @@ describe('pondField (#360)', () => {
     expect(f.bankAt(3, 3)).toBeGreaterThan(2);
   });
 });
+
+describe('the pond demos\' field is pinned before the water field refactor (#361)', () => {
+  it('200 samples of every read, on demo levels 0 to 3', () => {
+    const frac = (v: number): number => v - Math.floor(v);
+    const rows: string[] = [];
+    for (let i = 0; i < POND_LEVELS; i++) {
+      const { rules, pond } = level(i), f = pondField(rules, pond, pondViewMap(rules, pond));
+      const wet: number[] = [];
+      for (let k = 0; k < rules.tiles.length; k++) if (isWater(rules.tiles[k])) wet.push(k);
+      const out: string[] = [];
+      for (let k = 0; k < 200; k++) {
+        let x: number, z: number;
+        if (k % 9 === 0 && f.decks.length) { // over and around the decks
+          const d = f.decks[k % f.decks.length];
+          x = d.x0 - 1 + frac(k * 0.618) * (d.x1 - d.x0 + 2); z = d.z0 - 1 + frac(k * 0.414) * (d.z1 - d.z0 + 2);
+        } else if (k % 4 === 0) { // anywhere in the grids
+          x = f.box.x0 + frac(k * 0.618) * (f.box.x1 - f.box.x0); z = f.box.z0 + frac(k * 0.414) * (f.box.z1 - f.box.z0);
+        } else { // on and by the water tiles
+          const t = wet[(k * 37) % wet.length];
+          x = (t % rules.w) - 0.5 + frac(k * 0.618) * 2; z = Math.floor(t / rules.w) - 0.5 + frac(k * 0.414) * 2;
+        }
+        const fl = f.flowAt(x, z);
+        out.push([x, z, f.wetAt(x, z), f.shoreAt(x, z), f.depthAt(x, z), f.bankAt(x, z), fl.x, fl.z, fl.s, f.deckAt(x, z) ?? -1].map((v) => v.toFixed(5)).join(' '));
+      }
+      rows.push(out.join('\n'));
+    }
+    expect(rows).toMatchSnapshot();
+  });
+});
