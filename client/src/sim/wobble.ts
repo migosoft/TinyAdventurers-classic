@@ -1,7 +1,8 @@
 // The value noise the water shapes share (port of `server/src/dungeon/water_shapes.rs`: the lattice hash and `wobble`): the pond's and the
 // river's banks wobble with it. In the simulation's folder because `sim/water.ts` (the river's shape) needs it. Parity: pondShape.test.ts.
 
-const WOBBLE_AMP = 0.6, WOBBLE_WAVE = 4; // as the server's // balancing
+export const WOBBLE_AMP = 0.6;
+const WOBBLE_WAVE = 4; // as the server's // balancing
 
 /** The lattice value in -1..1: the server's wrapping u32 hash. */
 export function lattice(seed: number, ix: number, iy: number): number {

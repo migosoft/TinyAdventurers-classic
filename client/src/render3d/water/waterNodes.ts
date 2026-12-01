@@ -14,7 +14,7 @@ import type { Sight } from '../sightNodes';
 import type { ViewToward } from '../materials';
 import { fbm2, vnoise2 } from '../noiseNodes';
 import { BED_RES, OUTLINE_EDGE, WATER_LEVEL } from '../dips/shape';
-import { FISH_AWAY, FISH_CAP, FISH_STRIDE } from '../pond/fish';
+import { FISH_AWAY, FISH_CAP, FISH_STRIDE, POND_FISH } from '../pond/fish';
 import type { Mouth } from '../pond/pondField';
 import type { RiverLook } from '../pond/riverLook';
 import { PUDDLE_LEVEL } from '../stone/shape';
@@ -290,14 +290,14 @@ function pondSurface(k: { p: N; time: N; fine: N; flow: N; mouths: readonly Mout
 
 /**
  * How much of the light from behind them the fish take at the surface point (`FISH_LOOK`), 0..1. `fish`: FISH_CAP vec4 (x, z, heading,
- * wag phase). Each is a slim body with a tail fin, seen where the view ray passes its swim depth.
+ * wag phase), of which the first `slots` are read: a pond without a river has only POND_FISH, and its pixels pay for no more. Each is a slim body with a tail fin, seen where the view ray passes its swim depth.
  */
-function fishShade(k: { p: N; V: N; Nw: N; depth: N; fish: N }): N {
+function fishShade(k: { p: N; V: N; Nw: N; depth: N; fish: N; slots: number }): N {
   const L = FISH_LOOK;
   const fall = (a: N, b: N, x: N): N => float(1).sub(smoothstep(a, b, x));
   return Fn(() => {
     const shade = float(0).toVar();
-    Loop(named('fi', FISH_CAP), ({ fi: i }: N) => {
+    Loop(named('fi', k.slots), ({ fi: i }: N) => {
       const f: N = k.fish.element(i);
       const n = float(i);
       const len: N = fract(n.mul(0.37).add(0.2)).mul(L.longer).add(L.len).toVar();
@@ -377,7 +377,7 @@ function daylightColour(k: {
   // In a pond: the fish in front of the bed, and the water churned cloudy where a brook comes in.
   const milk = k.pond && (k.pond.river ? k.pond.stir.mul(STIR.pale).add(k.pond.river.milk) : k.pond.stir.mul(STIR.pale));
   const through = k.pond
-    ? mix(clear.mul(float(1).sub(fishShade({ p, V, Nw, depth, fish: k.pond.fish }))), vec3(...STIR.milk).mul(light), milk.mul(smoothstep(0, DAY.sky.shore, depth)))
+    ? mix(clear.mul(float(1).sub(fishShade({ p, V, Nw, depth, fish: k.pond.fish, slots: k.pond.river ? FISH_CAP : POND_FISH }))), vec3(...STIR.milk).mul(light), milk.mul(smoothstep(0, DAY.sky.shore, depth)))
     : clear;
 
   // The sky in the surface, and over it what the mirror pass drew (its picture is clear, alpha 0, where nothing stands).

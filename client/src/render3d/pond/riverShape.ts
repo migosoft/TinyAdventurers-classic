@@ -3,8 +3,7 @@
 import { TILE_ID } from '../../generated/defs';
 import type { RiverInfo } from '../../generated/RiverInfo';
 import { currentAt, lineAt, riverInside } from '../../sim/water';
-
-const WOBBLE = 0.6; // tiles: the bank's wobble amplitude (`sim/wobble.ts`)
+import { WOBBLE_AMP as WOBBLE } from '../../sim/wobble';
 
 /** The river's `inside`: > 0 in the water, about "tiles inside" (the banks wobble). */
 export const riverInsideAt = (r: RiverInfo) => (x: number, z: number): number => riverInside(r, r.seed, x, z);

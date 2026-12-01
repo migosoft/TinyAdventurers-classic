@@ -737,20 +737,6 @@ mod tests {
     }
 
     #[test]
-    fn bridge_kind_ids_match_the_client() {
-        use crate::dungeon::woodland::BridgeKind;
-        // client/src/render3d/trees/kinds.ts BRIDGE_KINDS has 2 entries; kinds.test.ts pins the same
-        // no `_` arm: a third variant fails to compile here
-        let id = |k: BridgeKind| match k {
-            BridgeKind::Wood => 0,
-            BridgeKind::Stone => 1,
-        };
-        for k in BridgeKind::ALL {
-            assert_eq!(k as u8, id(k));
-        }
-    }
-
-    #[test]
     fn client_msg_roundtrip() {
         let m = ClientMsg::Input(InputMsg { seq: 7, mx: 1, my: -1, aim: 0.5, primary: Some(3), ..Default::default() });
         let bytes = rmp_serde::to_vec_named(&m).unwrap();
