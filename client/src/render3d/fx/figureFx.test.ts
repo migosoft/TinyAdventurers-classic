@@ -103,8 +103,16 @@ describe('figure effects', () => {
     late.tris.flush(lb, cam, false);
     let far = 0;
     for (let i = 0; i < lb.position.length; i += 3) far = Math.max(far, Math.hypot(lb.position[i] - 5, lb.position[i + 2] - 5));
-    expect(far).toBeLessThan(115 / 16 + 1);
-    expect(far).toBeGreaterThan(40 / 16);
+    // a single moment holds few motes near the end of their flight: look at several
+    for (let k = 1; k <= 8; k++) {
+      const o = newOut(), b = { position: [] as number[], rgba: [] as number[], n: 0 };
+      fx.frame(frameOf(3.6 + k * 0.05, [fig(4, KIND.RedDragon, { anim: ANIM.Breath, animT: wind + 0.6 + k * 0.05, mouth, nostril: [6, 1.4, 5] })]), o);
+      o.tris.flush(b, cam, false);
+      for (let i = 0; i < b.position.length; i += 3) far = Math.max(far, Math.hypot(b.position[i] - 5, b.position[i + 2] - 5));
+    }
+    const reach = d.breath!.reach / 16;
+    expect(far).toBeLessThanOrEqual(reach + 0.01);
+    expect(far).toBeGreaterThan(0.9 * reach);
     // without a mouth point nothing flies
     const none = newOut();
     fx.frame(frameOf(3, [fig(4, KIND.RedDragon, { anim: ANIM.Breath, animT: wind + 0.01 })]), none);

@@ -47,6 +47,7 @@ pub const DRAGON_BASE_HEIGHT: f64 = 51.0;
 pub const FLIGHT_BASE_LIFT: f64 = 17.0;
 
 /// A dragon's size (1 for the other bosses).
+#[cfg(test)]
 pub fn size(id: BossId) -> f64 {
     match id {
         BossId::RedDragon => RED_DRAGON_SIZE,

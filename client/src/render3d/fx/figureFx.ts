@@ -164,7 +164,7 @@ function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
       const sd = f.id * 977 + i, life = 0.45 + hash3(sd, 0, 1) * 0.25, t = t0 - hash3(sd, 0, 2) * life;
       if (t < 0) continue;
       const cyc = Math.floor(t / life), ph = t / life - cyc;
-      const spread = (hash3(sd, cyc, 3) * 2 - 1) * 0.38, reach = (40 + hash3(sd, cyc, 4) * 75) / TILE;
+      const spread = (hash3(sd, cyc, 3) * 2 - 1) * 0.38, reach = (0.35 + hash3(sd, cyc, 4) * 0.65) * (d.breath?.reach ?? 115) / TILE;
       const gx = f.x + Math.cos(f.aim + spread) * reach, gz = f.z + Math.sin(f.aim + spread) * reach;
       const y = m[1] + (0.05 - m[1]) * ph * ph;
       rgbIn(FIRE[hash3(sd, cyc, 5) < 0.5 ? 0 : 1], c0);

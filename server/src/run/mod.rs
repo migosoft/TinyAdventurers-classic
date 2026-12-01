@@ -2197,9 +2197,10 @@ pub mod tests {
         // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and the entity ids shift. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 1100 steps, so only ids and the boss's later spawn (and its place in `run.monsters`) changed. The flight is unchanged (the asserts above). Re-recorded once, on purpose.
         // 2026-11-30, sunken chests (#459): the dragon's water dungeon holds a chest under water; the flight is unchanged. Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old value comes back (old 17407654229986555964). Re-recorded once, on purpose.
         // 2026-11-30, no animals in the cove (#471): the cove's 15 animals (in the fingerprint, acting during the flight) are gone; the flight is unchanged (the asserts above). Re-recorded once, on purpose.
-        // 2026-12-01, the dragon's size 2.5 and 2.0, its hall 38 x 28, take-off and landing 0.8 s (#377): the dragon's body, reaches, hall, flight times and the way its wide body walks changed; the flight still happens (the asserts above). Old 9850339629638733737. Re-recorded once, on purpose.
+        // 2026-12-01, the dragon's size 2.5 and 2.0, its hall 38 x 28, take-off and landing 0.8 s (#377): the dragon's body, reaches, hall, flight times changed; the flight still happens (the asserts above). Old 9850339629638733737. Re-recorded once, on purpose.
         // 2026-12-01, chasms the body can pass (#377): the hall keeps a chasm only where the body can still get near every floor tile, so its chasms changed; the flight still happens (the asserts above). 8359692978978193235 -> 16104343382313107034.
-        assert_eq!(got, [16104343382313107034, 16104343382313107034]); // log off, log on: the same value
+        // 2026-12-01, hover and walk-in distances follow the body (#377): the flight still happens (the asserts above). 16104343382313107034 -> 16104441878409803940.
+        assert_eq!(got, [16104441878409803940, 16104441878409803940]); // log off, log on: the same value
     }
 
     /// A short fight over `run.step()`: hero 0 aims east, holding its primary if `fire`, at enemies

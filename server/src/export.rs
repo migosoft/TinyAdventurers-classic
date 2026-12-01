@@ -160,6 +160,8 @@ fn export_defs() {
         "WHITE_DRAGON_BITE_WINDUP": white_ability(AbilityId::Bite).windup,
         "WHITE_DRAGON_TAIL_WINDUP": white_ability(AbilityId::TailWhip).windup,
         "WHITE_DRAGON_BREATH_WINDUP": white_ability(AbilityId::FrostBreath).windup,
+        "DRAGON_BREATH_RANGE": dragon_ability(AbilityId::FireBreath).range,
+        "WHITE_DRAGON_BREATH_RANGE": white_ability(AbilityId::FrostBreath).range,
     });
     consts.as_object_mut().unwrap().extend(dragons.as_object().unwrap().clone());
     let lich = json!({

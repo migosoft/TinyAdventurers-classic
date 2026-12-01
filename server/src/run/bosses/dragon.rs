@@ -1,5 +1,5 @@
-//! Red dragon: it uses the abilities of its kit and decides which, when and where to aim. Strike with its
-//! claws, Bite straight ahead, Tail Whip against heroes behind it, Fire Breath, Fireball and, on landing,
+//! A dragon (red or white): it uses the abilities of its kit and decides which, when and where to aim. Strike with its
+//! claws, Bite straight ahead, Tail Whip against heroes behind it, its breath, its ball and, on landing,
 //! Smash. Every 10-12 s it takes off and hovers after the party: melee cannot reach it then, and its
 //! only attack is the breath. The numbers (damage, reach, push, wind-up, cooldown) are the kit's.
 //!
@@ -68,8 +68,8 @@ const FIREBALL_POSE: f64 = 0.6;
 /// How far inside its reach (px, centre distance) a hero must stand for a strike or the tail whip to start.
 const STRIKE_SLACK: f64 = 4.0;
 const TAIL_SLACK: f64 = 2.0;
-/// Hovering, it does not chase heroes closer than this.
-const HOVER_KEEP: f64 = 30.0;
+/// Hovering, it does not chase heroes closer than its body's radius plus the hero's plus this (px).
+const HOVER_GAP: f64 = 7.0;
 
 impl Dragon {
     /// Starts an action whose animation (wind-up first) is `anim`.
@@ -160,7 +160,7 @@ impl BossBehaviour for Dragon {
             announce_cast(run, Creature::Monster(bi), self.breath, breath.windup, to_target);
         } else if air {
             // Flying: hover after the party.
-            if dist > HOVER_KEEP {
+            if dist > run.monsters[bi].radius + PLAYER_RADIUS + HOVER_GAP {
                 let speed = run.monsters[bi].speed;
                 path_toward(run, bi, ppos, speed, dt);
                 set_anim(run, bi, Anim::Move);
@@ -174,7 +174,7 @@ impl BossBehaviour for Dragon {
         } else if ready(run, bi, &self.opening, self.ball) && face_for(run, bi, ppos, self.ball) {
             self.start(run, bi, Action::Fireball, FIREBALL_POSE, Anim::Windup);
             announce_cast(run, Creature::Monster(bi), self.ball, FIREBALL_POSE, to_target);
-        } else if dist > 60.0 {
+        } else if dist > claw.range + PLAYER_RADIUS - STRIKE_SLACK {
             let speed = run.monsters[bi].speed;
             path_toward(run, bi, ppos, speed, dt);
             set_anim(run, bi, Anim::Move);

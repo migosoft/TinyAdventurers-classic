@@ -357,7 +357,11 @@ fn astar_stand(map: &Map, from: Vec2, to: Vec2, max_nodes: usize, mover: Mover, 
     g[idx(start).unwrap()] = 1;
     let mut best = start;
     let mut expanded = 0;
-    while let Some(Reverse((_, cur))) = open.pop() {
+    while let Some(Reverse((f, cur))) = open.pop() {
+        // A stale entry: the node was improved after this was pushed, and the better entry was already handled.
+        if f != g[idx(cur).unwrap()] as i32 - 1 + h(cur) {
+            continue;
+        }
         if at(cur).dist(to) < at(best).dist(to) {
             best = cur;
         }
