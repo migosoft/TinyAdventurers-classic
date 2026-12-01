@@ -655,11 +655,15 @@ mod tests {
         d.flight.t = 99.0;
         d.opening = Vec::new();
         run.monsters[bi].airborne = true;
+        let mut before = run.monsters[bi].pos;
         for _ in 0..(1.5 / DT) as usize {
+            before = run.monsters[bi].pos;
             drive(&mut run, &mut d, bi, DT);
         }
+        // Where it flies: its last step. (2026-12-01, wide bodies walk by clearance, #377: the straight line to the hero
+        // passes the tile of a barrel, so the dragon flies a path round it and no longer straight at the hero.)
         let m = &run.monsters[bi];
-        let flight = m.pos.angle_to(run.players[0].pos());
+        let flight = before.angle_to(m.pos);
         assert!(crate::math::angle_diff(m.aim, flight).abs() < 20f64.to_radians(), "it faces where it flies: {} vs {}", m.aim.to_degrees(), flight.to_degrees());
     }
 }

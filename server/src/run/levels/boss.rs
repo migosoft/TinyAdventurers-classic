@@ -458,7 +458,6 @@ mod tests {
 
     /// Review focus 6: the big body fits its hall and gets to a hero standing in any corner, behind chasms or not.
     #[test]
-    #[ignore = "fails for the red dragon (seed 6, corner 1: it hovers about the hall's centre for 30 s); wide-body walking needs work (#377 fix round 1)"]
     fn a_dragon_fits_its_hall_and_reaches_every_corner() {
         for boss in [BossId::RedDragon, BossId::WhiteDragon] {
             for seed in 0..10u64 {

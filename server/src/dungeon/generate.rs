@@ -5,7 +5,7 @@
 //! can be on any side and the boss hall is centered on the opposite side.
 
 use super::stone::{self, StoneLayout};
-use super::{ChestSpawn, Dungeon, Map, Rect, Room, RoomKind, Spawn, Tile, TorchSide, TorchSpawn, WallLight};
+use super::{ChestSpawn, Dungeon, Map, Mover, Rect, Room, RoomKind, Spawn, Tile, TorchSide, TorchSpawn, WallLight};
 use crate::defs::bosses;
 use crate::defs::enemies::EnemyType;
 use crate::math::Vec2;
@@ -13,7 +13,7 @@ use crate::protocol::BossId;
 use rand::seq::{IndexedRandom, SliceRandom};
 use rand::{RngExt, SeedableRng};
 use rand_chacha::ChaCha8Rng;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 pub const SIZE: i32 = 140;
 /// The nymph's cove, whatever the boss's hall.
@@ -587,17 +587,15 @@ fn place_boss_chasms(rng: &mut ChaCha8Rng, map: &mut Map, r: &Rect, body: i32, r
     put_boss_chasms(rng, map, r, 3.max(body), 2.max(body - 1), clear_square(body), radius);
 }
 
-/// Every floor tile of the hall lies within the body's radius plus two tiles of a spot where the body (a
-/// square of `radius` px, as the collision sees it) stands wholly on floor and which it can walk to from the
-/// hall's centre (steps of half a tile). So no floor is left that the boss cannot get near.
+/// Every floor tile of the hall lies within the body's radius plus two tiles of a spot where the body stands
+/// (`Map::body_stands`, as the pathfinding sees it) and which it can walk to from the hall's centre (steps of
+/// half a tile). So no floor is left that the boss cannot get near.
 fn body_reaches(map: &Map, r: &Rect, radius: i32) -> bool {
     const T: i32 = 16;
     const STEP: i32 = 8;
-    let stands = |px: i32, py: i32| {
-        let (x0, x1) = ((px - radius).div_euclid(T), (px + radius - 1).div_euclid(T));
-        let (y0, y1) = ((py - radius).div_euclid(T), (py + radius - 1).div_euclid(T));
-        (y0..=y1).all(|y| (x0..=x1).all(|x| map.get(x, y) == Tile::Floor as u8))
-    };
+    // The hall holds floor and chasms while they are placed, no objects yet; a walking boss avoids chasms.
+    let none = HashSet::new();
+    let stands = |px: i32, py: i32| map.body_stands(Vec2::new(px as f64, py as f64), radius as f64, Mover::Enemy, &none);
     let (nx, ny) = (r.w * T / STEP + 1, r.h * T / STEP + 1);
     let at = |i: i32, j: i32| (r.x * T + i * STEP, r.y * T + j * STEP);
     let (cx, cy) = r.center();
