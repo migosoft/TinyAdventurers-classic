@@ -37,6 +37,12 @@ export interface Palette {
   eyeIn: V; eyeOut: V;
   /** The wing: its arm and fingers, the webbing in a panel's middle and toward its edge, the light that comes through it, the skin of spine webs and frill. */
   arm: V; wingMid: V; wingEdge: V; thin: V; web: V;
+  /**
+   * A light of the kind's own that its paint is also shown in, whatever the room's light (0: none). The white dragon keeps its cold
+   * with it: a torch's orange light alone shows white scales cream in its reach and olive-brown at its edge. It is part of the glow
+   * (a stone dragon has none), and no shade: the same on every side.
+   */
+  cold: V;
   /** The webbing's damage the paint cuts: holes and rips a wing, and the seed they are scattered by. */
   tears: { holes: number; rips: number; seed: number };
 }
@@ -51,7 +57,7 @@ export const PALETTE: Record<DragonKind, Palette> = {
     mouth: [0.3, 0.05, 0.04], fire: [1, 0.58, 0.14],
     eyeIn: [1, 0.86, 0.36], eyeOut: [0.74, 0.1, 0.04],
     arm: [0.52, 0.09, 0.07], wingMid: [0.9, 0.34, 0.13], wingEdge: [0.5, 0.08, 0.07], thin: [1, 0.42, 0.12], web: [0.8, 0.3, 0.12],
-    tears: { holes: 12, rips: 4, seed: 0 },
+    cold: [0, 0, 0], tears: { holes: 12, rips: 4, seed: 0 },
   },
   white: {
     skin: [0.93, 0.96, 1], back: [0.66, 0.81, 0.98], drift: [0, 0.7, 1.5], between: [0.7, 0.84, 1], vary: 0.12,
@@ -60,7 +66,7 @@ export const PALETTE: Record<DragonKind, Palette> = {
     mouth: [0.16, 0.24, 0.45], fire: [0.55, 0.9, 1],
     eyeIn: [0.85, 0.97, 1], eyeOut: [0.1, 0.38, 0.85],
     arm: [0.7, 0.8, 0.93], wingMid: [0.84, 0.92, 1], wingEdge: [0.34, 0.5, 0.74], thin: [0.5, 0.8, 1], web: [0.72, 0.84, 0.97],
-    tears: { holes: 4, rips: 1, seed: 500 },
+    cold: [0.018, 0.085, 0.19], tears: { holes: 4, rips: 1, seed: 500 },
   },
   gold: {
     skin: [0.92, 0.66, 0.16], back: [0.84, 0.72, 0.5], drift: [0.5, 1.5, 1.2], between: [0.74, 0.54, 0.28], vary: 0.3,
@@ -69,7 +75,7 @@ export const PALETTE: Record<DragonKind, Palette> = {
     mouth: [0.38, 0.14, 0.05], fire: [1, 0.82, 0.3],
     eyeIn: [1, 0.95, 0.55], eyeOut: [0.82, 0.4, 0.04],
     arm: [0.68, 0.46, 0.1], wingMid: [0.95, 0.72, 0.24], wingEdge: [0.55, 0.32, 0.07], thin: [1, 0.8, 0.3], web: [0.93, 0.66, 0.2],
-    tears: { holes: 3, rips: 1, seed: 1300 },
+    cold: [0, 0, 0], tears: { holes: 3, rips: 1, seed: 1300 },
   },
 };
 

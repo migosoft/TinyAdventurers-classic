@@ -111,6 +111,16 @@ describe('the dragon materials', () => {
     expect(p.tears.holes + p.tears.rips).toBeLessThan((PALETTE.red.tears.holes + PALETTE.red.tears.rips) / 2);
   });
 
+  it('only the white dragon has a cold light of its own, and it is blue', () => {
+    expect(PALETTE.red.cold).toEqual([0, 0, 0]);
+    expect(PALETTE.gold.cold).toEqual([0, 0, 0]);
+    const c = PALETTE.white.cold;
+    expect(c[2]).toBeGreaterThan(c[1]);
+    expect(c[1]).toBeGreaterThan(c[0] * 3);
+    // a glimmer, not a lamp: far below the paint's own brightness in full light
+    expect(c[2]).toBeLessThan(0.5);
+  });
+
   it('the gold dragon is gold: red above green above blue everywhere, a yellow glow, scales that differ more than the others\'', () => {
     const p = PALETTE.gold;
     for (const row of ['skin', 'belly', 'seam', 'fire', 'thorn', 'wingMid', 'arm', 'thin', 'eyeIn', 'eyeOut'] as const) {
@@ -225,6 +235,19 @@ describe('the dragon materials', () => {
           // every glow goes through it: the one sum of the emissive colours is multiplied by it
           expect(f.split('\n').filter((l) => /\* vec3(<f32>)?\( dragonGlow \)/.test(l)).length, k).toBe(1);
         }
+      });
+
+      it('the white dragon\'s cold light is part of the glow: every part has it, a stone dragon none', () => {
+        const o = make('white');
+        PARTS.forEach((k) => {
+          const f = fragment(B, o[k], { compare: true, geometry: geometryOf(skin[k]) });
+          expect(f, k).toMatch(/dragonCold/);
+          // it stands in the one sum the glow's factor multiplies (0 for stone)
+          expect(f.split('\n').filter((l) => /\* vec3(<f32>)?\( dragonGlow \)/.test(l)).length, k).toBe(1);
+          const sum = f.split('\n').find((l) => /\* vec3(<f32>)?\( dragonGlow \)/.test(l))!;
+          expect(sum, k).toMatch(/dragonCold/);
+        });
+        o.dispose();
       });
 
       it('the webbing bellies and pleats in the vertex stage; the other parts do not', () => {

@@ -64,7 +64,9 @@ export function dragonMaterials(o: { lighting: Lighting; sight: Sight; shared: F
       // as the models: the tint multiplies the albedo, a stone albedo is its luminance and untinted
       const finished: N = lighting.finish(select(isStone, vec3(dot(s.albedo, vec3(...LUM))), s.albedo.mul(tint.xyz)), lit);
       const glow: N = select(isStone, float(GLOW.stone), float(GLOW.gain)).toVar('dragonGlow');
-      const lights: N = back ? s.emit.add(lighting.shoulder(s.thin.mul(back).mul(THIN))) : s.emit;
+      // the kind's own light on its paint (the white dragon's cold; 0 for the others), whatever the room's light is
+      const cold: N = s.albedo.mul(vec3(...pal.cold)).toVar('dragonCold');
+      const lights: N = (back ? s.emit.add(lighting.shoulder(s.thin.mul(back).mul(THIN))) : s.emit).add(cold);
       const colour: N = finished.add(lights.mul(glow));
       // one invalid pixel (a NaN) is smeared by the bloom into a big black box: never let one out (a NaN compares false)
       const safe: N = select(dot(colour, colour).lessThan(1e8), colour, vec3(0)).toVar('dragonSafe');
