@@ -13,7 +13,7 @@ import { pushGlow } from '../cards';
 import { fangTris, FX_WHITE, swirlTris, swooshTris } from '../models/fx';
 import { FX_KIND, registerFrameFx, registerFx, type Effects3d, type FxFrame, type FxRec } from './effects3d';
 import { hash3 } from './rand';
-import { burst, dot, groundDisc, groundRing, PX, streak, type BurstSpec, type MV3 } from './shapes';
+import { burst, dot, groundDisc, groundRing, PX, streak, type BurstSpec, type MV3, type V3 } from './shapes';
 import type { FxTris } from './tris';
 import type { DrawnFig, FxCtx, FxOut } from './types';
 
@@ -280,7 +280,7 @@ function dust(o: FxOut, f: FxFrame, r: FxRec, age: number, spec: BurstSpec, y: n
 
 // ---- a built figure's lights ----
 /** The glow of a built figure's gem (and of its skull's flare) as small magic lights; only a figure with `magic` (the lich today) has them. */
-function builtLights(out: FxOut, f: DrawnFig, st: number): void {
+function builtLights(out: FxOut, f: DrawnFig, st: number, now: number): void {
   const m = f.magic;
   if (!m) return;
   // the anchors are at the stretched height; lights work in true space (as the halo's does)
@@ -292,16 +292,23 @@ function builtLights(out: FxOut, f: DrawnFig, st: number): void {
     const k = 0.8 * m.flare * f.alpha;
     addLight(out, 'lf' + f.id, f.eyes[0], f.foot + (f.eyes[1] - f.foot) / st, f.eyes[2], 3, 0.69 * k, 0.37 * k, 1.0 * k, LIGHT_KIND.Magic);
   }
-  // a warm light (the demon's chest and mouth)
+  // the demon's chest, mouth and blade: warm, or the Frost Bolt's cold for the cold one
+  const c = f.temper === -1 ? COLD : WARM, kind = f.temper === -1 ? LIGHT_KIND.Magic : LIGHT_KIND.Fire;
   if (f.chest && m.chest) {
     const k = 0.5 * m.chest * f.alpha;
-    addLight(out, 'lc' + f.id, f.chest[0], f.foot + (f.chest[1] - f.foot) / st, f.chest[2], 3, 1.0 * k, 0.45 * k, 0.15 * k, LIGHT_KIND.Fire);
+    addLight(out, 'lc' + f.id, f.chest[0], f.foot + (f.chest[1] - f.foot) / st, f.chest[2], 3, c[0] * k, c[1] * k, c[2] * k, kind);
   }
   if (f.mouth && m.mouth) {
     const k = 0.8 * m.mouth * f.alpha;
-    addLight(out, 'lm' + f.id, f.mouth[0], f.foot + (f.mouth[1] - f.foot) / st, f.mouth[2], 3, 1.0 * k, 0.45 * k, 0.15 * k, LIGHT_KIND.Fire);
+    addLight(out, 'lm' + f.id, f.mouth[0], f.foot + (f.mouth[1] - f.foot) / st, f.mouth[2], 3, c[0] * k, c[1] * k, c[2] * k, kind);
+  }
+  if (f.blade) {
+    // the spike's flicker; radius and level are first guesses
+    const p = f.blade[f.blade.length >> 1], k = 0.9 * (0.85 + 0.15 * Math.sin(now * 17) * Math.sin(now * 5.3)) * f.alpha;
+    addLight(out, 'lb' + f.id, p[0], f.foot + (p[1] - f.foot) / st, p[2], 3, c[0] * k, c[1] * k, c[2] * k, kind);
   }
 }
+const WARM: V3 = [1, 0.45, 0.15], COLD: V3 = [0x9a / 255, 0xe0 / 255, 1];
 
 // ---- all of it ----
 /** The figure effects of a frame; registered as a frame drawer. */
@@ -316,7 +323,7 @@ export function drawFigureFx(out: FxOut, frame: FxFrame, fx: Effects3d): void {
     const f = frame.figs[i];
     if (frame.hidden.has(f.id) || f.alpha < 0.05) continue;
     // a frozen figure's gem still shines; a petrified one's does not
-    if (f.magic && !has(f.effects, EFFECT.Petrified)) builtLights(out, f, st);
+    if (f.magic && !has(f.effects, EFFECT.Petrified)) builtLights(out, f, st, now);
     if (still(f)) continue;
     swoosh(T, f);
     if (f.bite >= 0 && f.mouth) fangTris(T, f.mouth, ctx.cam, f.bite);

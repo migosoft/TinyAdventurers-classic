@@ -35,6 +35,9 @@ for (const f of [0, 0.5, 1]) shots.push({ name: `fold-${f}`, q: `&fold=${f}${T}`
 shots.push({ name: 'work-light', q: `&light=work${T}` });
 shots.push({ name: 'breath-fx', q: `&act=breath&at=1.5${T}` });
 shots.push({ name: 'cast-fx', q: `&act=cast&at=0.7${T}` });
+// The burning scimitar: its flames, beads and puddles, standing and in the blow.
+shots.push({ name: 'blade-fx', q: `&zoom=8${T}`, zoom: '8' });
+shots.push({ name: 'blade-fx-blow', q: `&act=scimitar&at=1.0${T}` });
 shots.push({ name: 'front-zoom8', q: `&zoom=8&face=90${T}`, zoom: '8' });
 shots.push({ name: 'back-zoom8', q: `&zoom=8&face=270${T}`, zoom: '8' });
 // The lava pool is tiles x 19..22, z 10..13 of the hall's map.

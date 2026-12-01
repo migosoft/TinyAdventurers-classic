@@ -55,6 +55,7 @@ import { Cove3d } from './cove3d';
 import type { FrameInput, SunFrame, View } from './view';
 import { Effects3d } from './fx/effects3d';
 import { FxPass } from './fx/pass';
+import { landingAt } from './dips/shape';
 import { Shake, blastFalloff, groundShift } from './fx/shake';
 import { onOwnHero } from '../game/damage';
 import type { FrameRects } from './worldMesh';
@@ -597,9 +598,11 @@ export class RunView3d implements RunView {
   /** The effects of this frame: the glows join the figures' (`fo.glows`), the triangles are sorted into the pass's two buffers, the lights wait in `fxPass.out.lights`. */
   private fxFrame(f: RunFrame, c: StageCtx, cam: Cam, fo: FigureOut, fp: ReturnType<typeof footprint>, water: WaterCues, lava: LavaCues): void {
     this.fxPass.run(this.fx, {
-      cam, now: c.now, quality: c.params.quality, figs: fo.figs, ents: f.ents, shots: f.shots, hiddenShots: f.hiddenShots, snap: f.snap, hidden: this.hidden, you: f.you, ownCast: f.ownCast, cues: fo.cues, falls: fo.falls, water, lava, fp, stuck: fo.stuck,
+      cam, now: c.now, quality: c.params.quality, figs: fo.figs, ents: f.ents, shots: f.shots, hiddenShots: f.hiddenShots, snap: f.snap, hidden: this.hidden, you: f.you, ownCast: f.ownCast, cues: fo.cues, falls: fo.falls, water, lava, fp, stuck: fo.stuck, floor: this.floor,
     }, fo.glows);
   }
+  /** Where a falling drop of the effects lands (the demon's molten beads, #442). */
+  private readonly floor = (x: number, z: number): number => landingAt(this.map, x, z);
 
   /** The air of this frame (#307): the torches, shots and movers of the frame feed the simulation; the haze is for the dungeon only. */
   private airFrame(f: RunFrame, c: StageCtx, fp: ReturnType<typeof footprint>, lights: readonly Light[], cracks: readonly Crack[], pollen: boolean): NonNullable<FrameInput['air']> {

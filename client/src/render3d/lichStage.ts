@@ -23,6 +23,7 @@ import { closeCam, keysToWorld } from './camera';
 import { glowsOf, quadsOf, shadowsOf, type Dynamic } from './cards';
 import { Effects3d } from './fx/effects3d';
 import { FxPass } from './fx/pass';
+import { landingAt } from './dips/shape';
 import { rng } from './fx/rand';
 import { fxEnt } from './fxStage';
 import { Figures3d, type FigureOut } from './figures';
@@ -137,7 +138,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
   const figures = new Figures3d({ ...galleryInit(), map }, assets.frames, atlasBounds(assets.image, assets.frames));
   const kit = createStageKit(assets);
   const readout = modelsReadouter(kit);
-  const pass = new FxPass(NONE);
+  const pass = new FxPass(NONE), floor = (x: number, z: number): number => landingAt(map, x, z);
   const fx = new Effects3d(map);
   const water = new Water3d(map);
 
@@ -196,7 +197,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
     const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
     let lo: ReturnType<Lava3d['step']> | null = null;
     if (lava) { const i = lava.inp; i.dt = dt; i.now = t; i.figs = fo.figs; i.fp = fp; lo = lava.pool.step(i); }
-    pass.run(fx, { cam, now: t, quality: c.params.quality, figs: fo.figs, ents: frame.ents, shots: [], hiddenShots: NONE, snap: frame.snap, hidden: NONE, you: -1, ownCast: null, cues: fo.cues, falls: fo.falls, water: wo.cues, ...(lo ? { lava: lo.cues } : {}), fp }, fo.glows);
+    pass.run(fx, { cam, now: t, quality: c.params.quality, figs: fo.figs, ents: frame.ents, shots: [], hiddenShots: NONE, snap: frame.snap, hidden: NONE, you: -1, ownCast: null, cues: fo.cues, falls: fo.falls, water: wo.cues, ...(lo ? { lava: lo.cues } : {}), fp, floor }, fo.glows);
     lastMs = ms;
     return { fo, wo, lo, fp, ambient, game };
   };

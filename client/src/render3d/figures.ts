@@ -30,7 +30,7 @@ import { drownOf } from '../wire';
 import { opensWalls } from './openers';
 import type { DrawnFig, MimicCue, StuckShot } from './fx/types';
 import type { MV3 } from './fx/shapes';
-import { builtOf, builtPoint, type BuiltFigure, type BuiltInst } from './built';
+import { builtOf, builtPoint, haloFade, type BuiltFigure, type BuiltInst } from './built';
 import type { FigureInst } from './models/instances';
 import type { FigureKit } from './models/kit';
 import { BONES, weaponBoneOf } from './models/bones';
@@ -1108,9 +1108,16 @@ export class Figures3d {
     if (!pose.grey && !dark) {
       const at = this.haloAt, rgb = this.haloRgb, a = pose.alpha * k * (falling ? depthFade(y) : 1);
       for (const h of dr.halos) {
+        let fade = 1;
+        if (h.face) {
+          // a halo with a face fades as it turns from the camera (the spike's `eyeGlows`): the face, turned by the yaw, against the way to the camera
+          const ray = viewRay(cam.pitch, cam.yaw), c = Math.cos(dr.yaw), sn = Math.sin(dr.yaw), f = h.face;
+          fade = haloFade((c * f[0] - sn * f[2]) * ray[0] + f[1] * ray[1] + (sn * f[0] + c * f[2]) * ray[2]);
+          if (fade <= 0) continue;
+        }
         builtPoint(h.at, x, z, yb, dr.yaw, scale, stretch, at);
-        rgb[0] = h.rgb[0] * a; rgb[1] = h.rgb[1] * a; rgb[2] = h.rgb[2] * a;
-        pushGlow(out.glows, at[0], at[1], at[2], h.r * scale, rgb, cam, undefined, HALO_LIFT * scale);
+        rgb[0] = h.rgb[0] * a * fade; rgb[1] = h.rgb[1] * a * fade; rgb[2] = h.rgb[2] * a * fade;
+        pushGlow(out.glows, at[0], at[1], at[2], h.r * scale, rgb, cam, undefined, h.face ? 0 : HALO_LIFT * scale, h.tall ?? 1);
       }
     }
 

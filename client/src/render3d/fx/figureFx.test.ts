@@ -1,6 +1,6 @@
 import { newSmokeBuf } from './smoke';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ANIM, EFFECT, KIND, MOVE_MODE } from '../../generated/defs';
+import { ANIM, EFFECT, KIND, LIGHT_KIND, MOVE_MODE } from '../../generated/defs';
 import type { Snapshot } from '../../generated/Snapshot';
 import { FIGURES } from '../../game/anim/defs';
 import type { EntState } from '../../game/world';
@@ -301,6 +301,27 @@ describe('a built figure\'s anchor points and lights (#358)', () => {
       expect(lights(lich({ chest: P, mouth: P, magic: { gem: 0, flare: 0, chest: 0 } }))).toHaveLength(0);
       expect(lights(lich({ chest: P, mouth: P, magic: { gem: 0, flare: 0 } }))).toHaveLength(0);
       expect(lights(lich({ chest: P, mouth: P, magic: { gem: 0, flare: 0, chest: 1, mouth: 1 }, effects: 1 << EFFECT.Petrified }))).toHaveLength(0);
+    });
+
+    it('the demon\'s blade gives a light at its middle, flickering; a cold demon\'s lights are cold', () => {
+      const P: [number, number, number] = [5, 0.5, 5], blade = [0, 1, 2, 3, 4].map((i): [number, number, number] => [5 + i, 2, 6]);
+      const of = (temper: 1 | -1, now: number): FxOut['lights'] => {
+        const out = newOut();
+        new Effects3d(map).frame(frameOf(now, [lich({ chest: P, mouth: P, blade, temper, magic: { gem: 0, flare: 0, chest: 1, mouth: 1 } })]), out);
+        return out.lights;
+      };
+      const warm = of(1, 1), st = 1 / Math.cos(cam.pitch);
+      expect(warm.map((l) => l.id)).toEqual(['lc5', 'lm5', 'lb5']);
+      expect([warm[2].x, warm[2].y, warm[2].z]).toEqual([7, 2 / st, 6]);
+      expect(warm[2].radius).toBe(3);
+      expect(warm[2].r).toBeCloseTo(0.9 * (0.85 + 0.15 * Math.sin(17) * Math.sin(5.3)), 9);
+      expect(of(1, 1.2)[2].r).not.toBeCloseTo(warm[2].r, 4);
+      for (const l of warm) { expect(l.r).toBeGreaterThan(l.b * 2); expect(l.kind).toBe(LIGHT_KIND.Fire); }
+      const cold = of(-1, 1);
+      expect(cold.map((l) => l.id)).toEqual(['lc5', 'lm5', 'lb5']);
+      for (const l of cold) { expect(l.b).toBeGreaterThan(l.r); expect(l.kind).toBe(LIGHT_KIND.Magic); }
+      // a figure without a temper keeps the warm chest (as before)
+      expect(lights(lich({ chest: P, magic: { gem: 0, flare: 0, chest: 1 } }))[0].r).toBeCloseTo(0.5, 9);
     });
 
     it('a frozen figure\'s gem still shines', () => {

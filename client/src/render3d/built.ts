@@ -66,7 +66,11 @@ export interface BuiltDrawn {
   lift?: number;
   /** Builder units, model frame. */
   anchors: { hand: V3; gem?: V3; eyes?: V3; chest?: V3; mouth?: V3; /** Five points along the blade's edge, grip to tip. */ blade?: V3[]; eyeL?: V3; eyeR?: V3 };
-  halos: ReadonlyArray<{ at: V3; r: number; rgb: V3 }>;
+  /**
+   * `face`: the way the halo shines (a unit vector, model frame): it sits at its place instead of being lifted toward the camera, and
+   * fades as that way turns from the camera (the demon's eyes). `tall`: its height as a share of its width (default 1).
+   */
+  halos: ReadonlyArray<{ at: V3; r: number; rgb: V3; face?: V3; tall?: number }>;
   /** `chest`, `mouth`: 0..1 levels of a warm light at that anchor. */
   magic: { gem: number; flare: number; chest?: number; mouth?: number };
 }
@@ -88,6 +92,9 @@ export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = { [KIND.Lich]
 export const builtOf = (kind: number): BuiltFigure | null => BUILT_OF_KIND[kind] ?? null;
 /** The built figure of a key (`BuiltFigure.key`). */
 export const builtWithKey = (key: string): BuiltFigure | null => Object.values(BUILT_OF_KIND).find((f) => f?.key === key) ?? null;
+
+/** How bright a halo with a face is (the demon spike's `eyeGlows`): `toward` is its face against the way to the camera, 1 straight at it. */
+export const haloFade = (toward: number): number => Math.max(0, toward + 0.25) ** 0.7;
 
 /**
  * A point of a built figure in the world (tiles): `a` in builder units in the model frame, turned by `yaw` (the model's +x goes to

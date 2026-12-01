@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ANIM, EFFECT, KIND } from '../../generated/defs';
+import { FIGURES } from '../../game/anim/defs';
+import { TileMap } from '../../sim/map';
+import { newGlowBuf } from '../cards';
+import { newFxBuf } from '../models/fx';
+import { DEMON_FX, DEMON_STORES, clearDemonFx, registerDemonFx, shown } from './demonFx';
+import { Effects3d, clearFxRegistry, type FxFrame } from './effects3d';
+import { newSmokeBuf } from './smoke';
+import { FxTris } from './tris';
+import type { DrawnFig, FxOut } from './types';
+
+const map = new TileMap(4, 4, new Uint8Array(16));
+const cam = { x: 0, z: 0, pitch: 0.9, yaw: 0.3 };
+const ST = 1 / Math.cos(cam.pitch), STEP = 1 / 30;
+const newOut = (): FxOut => ({ tris: new FxTris(24000), lit: new FxTris(6000), glows: newGlowBuf(), lights: [], smoke: newSmokeBuf() });
+
+/** A demon at (x, 5): its blade's edge runs east from its right hand, a little bent; `swing` lifts the tip. */
+const demon = (id: number, o: Partial<DrawnFig> = {}, x = 5, swing = 0): DrawnFig => ({
+  id, kind: KIND.FireDemon, x, z: 5, top: 3.375 * ST, foot: 0, hand: [x, 1, 5], aim: 0, anim: ANIM.Idle, animT: 0, effects: 0, alpha: 1, dashing: false, model: true, side: 0,
+  def: FIGURES[KIND.FireDemon], yaw: 0, swingY: 1, arc: 0, bite: -1, spectre: null, form: 1, rig: null, temper: 1,
+  blade: [0, 0.25, 0.5, 0.75, 1].map((u): [number, number, number] => [x + 0.6 + 2.2 * u, (1.6 + 0.5 * u * u + swing * u) * ST, 5.4]),
+  chest: [x + 0.25, 2.2 * ST, 5], mouth: [x + 0.45, 3 * ST, 5], nostril: [x + 0.45, 3 * ST, 5], eyeL: [x + 0.4, 3.1 * ST, 4.9], eyeR: [x + 0.4, 3.1 * ST, 5.1],
+  magic: { gem: 0, flare: 0, chest: 1, mouth: 0 }, ...o,
+});
+
+const frameOf = (now: number, figs: DrawnFig[], o: { hidden?: number[]; detail?: number; floor?: (x: number, z: number) => number } = {}): FxFrame => ({
+  ctx: { cam, ax: { right: [Math.cos(cam.yaw), 0, Math.sin(cam.yaw)], up: [Math.sin(cam.yaw) * Math.sin(cam.pitch), Math.cos(cam.pitch), -Math.cos(cam.yaw) * Math.sin(cam.pitch)] }, now, detail: o.detail ?? 1, ballDetail: 2, smokeTone: null },
+  figs, ents: new Map(), shots: [], hiddenShots: new Set(), snap: undefined, hidden: new Set(o.hidden ?? []), you: 0, ownCast: null, floor: o.floor,
+});
+
+/** Runs `seconds` of frames from `from`; `figs(t)` is the frame's figures. Returns the last frame's output. */
+function run(fx: Effects3d, from: number, seconds: number, figs: (t: number) => DrawnFig[], o: Parameters<typeof frameOf>[2] = {}, each?: (out: FxOut) => void): FxOut {
+  let out = newOut();
+  for (let i = 1; i <= Math.round(seconds / STEP); i++) {
+    out = newOut();
+    const t = from + i * STEP;
+    fx.frame(frameOf(t, figs(t), o), out);
+    each?.(out);
+  }
+  return out;
+}
+const flat = (out: FxOut): number[] => {
+  const a = newFxBuf(), b = newFxBuf();
+  out.tris.flush(a, cam, false); out.lit.flush(b, cam, false);
+  return [...a.position, ...a.rgba, ...b.position, ...b.rgba, ...out.glows.position, ...out.glows.color];
+};
+/** A demon whose blade swings up and down, so the beads let go fast. */
+const swinging = (id: number, o: Partial<DrawnFig> = {}) => (t: number): DrawnFig[] => [demon(id, o, 5, 0.4 * Math.sin(t * 5))];
+const counts = (id: number): number[] => { const m = DEMON_STORES.get(id)!; return [m.tongues.n, m.glows.n, m.embers.n, m.smoke.n, m.beads.n, m.puddles.filter((p) => p.age < DEMON_FX.puddle.life).length]; };
+
+beforeEach(() => { clearFxRegistry(); clearDemonFx(); registerDemonFx(); });
+
+describe('the fire demon\'s effects', () => {
+  it('stays within the budgets at every detail, and every number it writes is finite at every age', () => {
+    const B = DEMON_FX.budget;
+    for (const detail of [1, 0.7, 0.5]) {
+      clearDemonFx();
+      const peak = [0, 0, 0, 0, 0, 0];
+      run(new Effects3d(map), 0, 8, swinging(1, { anim: ANIM.Breath, animT: 1 }), { detail }, (out) => {
+        counts(1).forEach((n, i) => { peak[i] = Math.max(peak[i], n); });
+        expect(flat(out).every(Number.isFinite)).toBe(true);
+        expect(out.tris.dropped + out.lit.dropped).toBe(0);
+      });
+      const caps = [B.tongues, B.glows, B.embers, B.smoke, Infinity, B.puddles].map((n) => Math.round(n * detail));
+      peak.forEach((n, i) => { expect(n).toBeLessThanOrEqual(caps[i]); expect(n).toBeGreaterThan(0); });
+    }
+  });
+
+  it('is the same picture for the same steps (no Math.random)', () => {
+    const once = (): number[] => { clearDemonFx(); return flat(run(new Effects3d(map), 0, 3, swinging(1))); };
+    const a = once();
+    expect(a.length).toBeGreaterThan(1000);
+    expect(once()).toEqual(a);
+  });
+
+  it('a frozen and a stone demon bear nothing new; what is in the air finishes', () => {
+    for (const e of [EFFECT.Frozen, EFFECT.Petrified]) {
+      clearDemonFx();
+      const fx = new Effects3d(map);
+      // held from the first frame: nothing at all
+      run(fx, 0, 1, swinging(1, { effects: 1 << e }));
+      expect(counts(1)).toEqual([0, 0, 0, 0, 0, 0]);
+      clearDemonFx();
+      run(fx, 0, 3, swinging(1));
+      expect(counts(1).slice(0, 3).every((n) => n > 0)).toBe(true);
+      const held = (): DrawnFig[] => [demon(1, { effects: 1 << e })];
+      const before = counts(1);
+      run(fx, 3, 0.2, held);
+      counts(1).slice(0, 4).forEach((n, i) => expect(n).toBeLessThanOrEqual(before[i]));
+      run(fx, 3.2, 7, held);
+      expect(counts(1)).toEqual([0, 0, 0, 0, 0, 0]);
+    }
+  });
+
+  it('shows the spike\'s linear colours as its page does: black stays black, orange turns yellower, light above 1 stays above 1', () => {
+    expect(shown([0, 0, 0])).toEqual([0, 0, 0]);
+    const mid = shown([0.5, 0.2, 0.02]);
+    expect(mid[0]).toBeGreaterThan(0.6); expect(mid[0]).toBeLessThan(1);
+    expect(mid[1] / mid[0]).toBeGreaterThan(0.2 / 0.5);
+    const hot = shown([3, 2.6, 1.9]);
+    expect(Math.min(...hot)).toBeGreaterThan(1);
+    expect(shown([1, 0.5, 0.1], 2)).toEqual(shown([2, 1, 0.2]));
+  });
+
+  it('a drop that lands in a puddle heats it again instead of lying across it', () => {
+    run(new Effects3d(map), 0, 12, () => [demon(1)]);
+    const live = DEMON_STORES.get(1)!.puddles.filter((p) => p.age < DEMON_FX.puddle.life), U = 3.375 / 2.68;
+    expect(live.length).toBeGreaterThan(0);
+    for (const a of live) for (const b of live) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(Math.min(a.size, b.size) * U);
+  });
+
+  it('makes nothing for a hidden id', () => {
+    const out = run(new Effects3d(map), 0, 1, swinging(1), { hidden: [1] });
+    expect(DEMON_STORES.has(1)).toBe(false);
+    expect(out.tris.n + out.lit.n + out.glows.n).toBe(0);
+  });
+
+  it('two demons have two stores, and the cold one gets nothing of the fire\'s', () => {
+    run(new Effects3d(map), 0, 6, (t) => [...swinging(1)(t), demon(2, { temper: -1, kind: KIND.IceDemon }, 12, 0.4 * Math.sin(t * 5))]);
+    const a = DEMON_STORES.get(1)!, b = DEMON_STORES.get(2)!;
+    expect(a).not.toBe(b);
+    for (const k of ['tongues', 'glows', 'embers', 'smoke', 'beads', 'puddles'] as const) expect(a[k]).not.toBe(b[k]);
+    expect(counts(1)[5]).toBeGreaterThan(0);
+    expect(counts(2)).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it('forgets a demon 1 s after it left the frame; until then its flames burn out where they were', () => {
+    const fx = new Effects3d(map);
+    run(fx, 0, 2, swinging(1));
+    const out = run(fx, 2, 0.1, () => []);
+    expect(DEMON_STORES.has(1)).toBe(true);
+    expect(out.tris.n).toBeGreaterThan(0);
+    run(fx, 2.1, DEMON_FX.gone + 0.1, () => []);
+    expect(DEMON_STORES.has(1)).toBe(false);
+  });
+
+  it('a puddle lies where its drop fell, on the floor\'s height there, not where the blade is now', () => {
+    const fx = new Effects3d(map), floor = (x: number): number => (x < 9 ? -0.5 : 0);
+    run(fx, 0, 4, swinging(1), { floor });
+    const live = (): { x: number; y: number; z: number }[] => DEMON_STORES.get(1)!.puddles.filter((p) => p.age < 0.5).map((p) => ({ x: p.x, y: p.y, z: p.z }));
+    const was = live();
+    expect(was.length).toBeGreaterThan(0);
+    // under the blade (x 5.6 to 7.8), on the floor there
+    for (const p of was) { expect(p.x).toBeGreaterThan(5); expect(p.x).toBeLessThan(8.5); expect(p.y).toBeCloseTo(-0.5, 9); }
+    // the demon steps 0.5 tiles east: the puddles stay
+    fx.frame(frameOf(4 + STEP, [demon(1, {}, 5.5)], { floor }), newOut());
+    const now = DEMON_STORES.get(1)!.puddles.filter((p) => p.age < 0.5 + 2 * STEP && p.age > STEP).map((p) => ({ x: p.x, y: p.y, z: p.z }));
+    for (const p of was) expect(now).toContainEqual(p);
+  });
+});

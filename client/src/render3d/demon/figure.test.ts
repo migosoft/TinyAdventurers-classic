@@ -49,7 +49,19 @@ describe('the demon figures', () => {
     expect(d.body.indices).toBe(0);
     expect(d.hull ?? null).toBeNull();
     expect(d.glow).toBeNull();
-    expect(d.halos).toEqual([]);
+    // two eye halos just in front of the eyes, twice as wide as tall, shining the way the face looks (model +x at aim's rest)
+    expect(d.halos.length).toBe(2);
+    for (const [i, eye] of [d.anchors.eyeL!, d.anchors.eyeR!].entries()) {
+      const h = d.halos[i];
+      expect(Math.hypot(...h.at.map((v, k) => v - eye[k]))).toBeLessThan(0.05);
+      expect(h.at[0]).toBeGreaterThan(eye[0]);
+      expect(h.tall).toBeCloseTo(0.5, 9);
+      expect(Math.hypot(...h.face!)).toBeCloseTo(1, 6);
+      expect(h.face![0]).toBeGreaterThan(0.8);
+      expect(h.rgb[0]).toBeGreaterThan(h.rgb[2] * 3);   // hot
+      expect(h.rgb[0]).toBeGreaterThan(0.6);
+      expect(h.rgb[0]).toBeLessThanOrEqual(0.75);
+    }
     expect(d.yaw).toBe(1);
     expect(d.lift).toBe(0);
     const a = d.anchors;
@@ -67,6 +79,15 @@ describe('the demon figures', () => {
     expect(d.magic.mouth).toBe(0);
     expect(d.levels[1]).toBe(1);
     expect(d.levels[2]).toBe(1);
+  });
+
+  it('the eyes\' glow narrows and dims as a blow is drawn, and is cold on the cold demon', () => {
+    const m = DEMON_FIGURE.newMem(), open = DEMON_FIGURE.draw(idle(), 0, m).halos[0], tall = open.tall!, red = open.rgb[0];
+    const drawn = DEMON_FIGURE.draw(idle({ anim: ANIM.Cleave, animT: 0.1 }), 0, DEMON_FIGURE.newMem()).halos[0];
+    expect(drawn.tall!).toBeCloseTo(tall * 0.6, 6);
+    expect(drawn.rgb[0]).toBeCloseTo(red * 0.6, 6);
+    const cold = ICE_DEMON_FIGURE.draw(idle(), 0, ICE_DEMON_FIGURE.newMem()).halos[0];
+    expect(cold.rgb[2]).toBeGreaterThan(cold.rgb[0] * 3);
   });
 
   it('the glow\'s phase runs on the figure\'s clock and stands still while frozen or stone', () => {

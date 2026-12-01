@@ -28,9 +28,17 @@ const at = (name: string): V3 => BONE_DEFS[B[name]][2];
 const v3 = (): V3 => [0, 0, 0];
 const BLADE_U = [0, 0.25, 0.5, 0.75, 1];
 const HAND_R = at('handR');
-// bind points the anchors ride on (builder frame): the knuckles of the left hand, the mouth, the chest bone's pivot, the eyes, the blade's edge
-const PALM = at('fingersL'), CHEST = at('chest');
+// bind points the anchors ride on (builder frame): the knuckles of the left hand, the mouth, the breast's surface over the cracks (the embers and the light come from there), the eyes, the blade's edge
+const PALM = at('fingersL'), CHEST: V3 = [0, 1.79, 0.2];
 const EYE_R: V3 = [-EYE[0], EYE[1], EYE[2]], EYES: V3 = [0, EYE[1], EYE[2]];
+/**
+ * The light spilling out of each eye socket (the spike's `eyeGlows`): a small soft glow just in front of the eye, twice as wide as tall,
+ * that fades as the face turns from the camera, so the eyes still read when the brow covers the slits. `at`: its place off the eye;
+ * `r`: its half width; `level`, `squint`, `pulse` (share, rad/s): how bright it is, what a narrowed eye takes off, its slow flicker.
+ */
+const EYE_GLOW = { at: [0.012, -0.012, 0.035], r: 0.075, tall: 0.5, level: 0.75, squint: 0.4, pulse: [0.1, 3.1], hot: [1, 0.5, 0.18], cold: [0.2, 0.5, 1] } as const;
+const GLOW_AT = [1, -1].map((s): V3 => [s * (EYE[0] + EYE_GLOW.at[0]), EYE[1] + EYE_GLOW.at[1], EYE[2] + EYE_GLOW.at[2]]);
+const AHEAD: V3 = [0, EYE[1], EYE[2] + 1], FACED: V3 = [0, 0, 0];
 /** Where the wrist chain hangs from: a little above its first link's bind place, on the left forearm. */
 const HANG: V3 = [at('chain0')[0], at('chain0')[1] + 0.03, at('chain0')[2]], HUNG: V3 = [0, 0, 0];
 const EDGE = BLADE_U.map((u): V3 => { const e = BLADE.edge(u); return [HAND_R[0] + e[0], HAND_R[1] + e[1], HAND_R[2] + e[2]]; });
@@ -43,6 +51,9 @@ function newMem(temper: 1 | -1): () => DemonFigMem {
       anchors: { hand: v3(), mouth: v3(), chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3(), blade: BLADE_U.map(v3) },
       halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0 },
     };
+    // both eyes share the face's way
+    const face = v3();
+    drawn.halos = GLOW_AT.map(() => ({ at: v3(), r: EYE_GLOW.r, rgb: v3(), face, tall: EYE_GLOW.tall }));
     return { mem: newDemonMem(), bones, drawn, built: false };
   };
 }
@@ -73,13 +84,24 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
     w[O.breath] = s.anim === ANIM.Breath ? open * open * (3 - 2 * open) : Math.max(0, w[O.breath] - dt / BREATH_OUT);
     w[O.heart] = pose.heart; w[O.chargeAt] = pose.charge[0]; w[O.charge] = pose.charge[1]; w[O.rune] = pose.rune;
     w[O.gazeX] = pose.gaze[0]; w[O.gazeY] = pose.gaze[1]; w[O.squint] = pose.gaze[2];
+    // the eyes' glow: dimmer and narrower as a blow is drawn
+    const G = EYE_GLOW, lid = 1 - G.squint * pose.gaze[2], k = G.level * lid *(1 - G.pulse[0] + G.pulse[0] * Math.sin(pose.clock * G.pulse[1])), c = d.temper === -1 ? G.cold : G.hot;
+    onBone(m.bones, B.head, AHEAD, FACED);
+    for (let i = 0; i < d.halos.length; i++) {
+      const h = d.halos[i];
+      onBone(m.bones, B.head, GLOW_AT[i], h.at);
+      h.rgb[0] = c[0] * k; h.rgb[1] = c[1] * k; h.rgb[2] = c[2] * k;
+      h.tall = G.tall * lid;
+      h.face![0] = FACED[0] - a.eyes![0]; h.face![1] = FACED[1] - a.eyes![1]; h.face![2] = FACED[2] - a.eyes![2];
+    }
   }
   const phase = (mem.t / PULSE) % 1;
   d.yaw = mem.face;
   d.lift = pose.lift * SKEL.perPose;   // builder units
   d.levels[0] = phase; d.levels[1] = 1; d.levels[2] = pose.heat; d.levels[3] = 0;
-  // shortcut: the chest's light is a plain pulse until the glow of task 11 gives it the crack's own, then read it there
-  d.magic.chest = stone ? 0 : 0.6 + 0.4 * Math.sin(phase * 2 * Math.PI);
+  // the chest's light beats with the cracks' (the paint's double knock at the heart, paintSkin.ts): 0.39 between beats, 1 on the knock
+  const hb = pose.heart % 1, knock = Math.exp(-(((hb - 0.1) / 0.06) ** 2)) + 0.6 * Math.exp(-(((hb - 0.34) / 0.07) ** 2));
+  d.magic.chest = stone ? 0 : Math.min(1, (0.55 + 0.85 * knock) / 1.4);
   // the mouth's light while the breath channels
   d.magic.mouth = !held && s.anim === ANIM.Breath && s.animT >= CONST.DEMON_BREATH_WINDUP ? 1 : 0;
   return d;

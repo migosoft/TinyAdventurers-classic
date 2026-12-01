@@ -275,6 +275,9 @@ export function surfaceAt(map: TileMap, x: number, z: number): number {
   return -Infinity;
 }
 
+/** Where something that falls at (x, z) comes to rest: a liquid's surface, else the ground (a chasm's bed). */
+export const landingAt = (map: TileMap, x: number, z: number): number => Math.max(surfaceAt(map, x, z), bedAt(map, x, z));
+
 /** `hidingHeightAt` where the world hides nothing of a figure: below everything (a dip's deepest bed is CHASM_BED). */
 export const NOTHING_HIDDEN = -1000;
 

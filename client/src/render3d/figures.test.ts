@@ -1186,7 +1186,16 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect(b.body.verts).toBe(0);
       expect(owned(out.cards, 11) + owned(out.ghosts, 11) + owned(out.decals, 11)).toBe(0);
       expect(out.models).toEqual([]);
-      expect(out.glows.n).toBeLessThanOrEqual(plain.glows.n);
+      // its two eye halos show while its face is turned to the camera, and not from behind; they are slits, at their place on the head
+      const ray = viewRay(cam().pitch, cam().yaw), to = Math.atan2(ray[2], ray[0]);
+      const facing = built([demon({ aim: to })]), away = built([demon({ aim: to + Math.PI })]);
+      expect(facing.glows.n - away.glows.n).toBe(2);
+      expect(away.glows.n).toBeLessThanOrEqual(plain.glows.n);
+      const gp = facing.glows.position, q = (facing.glows.n - 1) * 18;
+      // a quad's first three corners: top left, bottom left, bottom right
+      const high = Math.hypot(gp[q + 3] - gp[q], gp[q + 4] - gp[q + 1], gp[q + 5] - gp[q + 2]), wide = Math.hypot(gp[q + 6] - gp[q + 3], gp[q + 7] - gp[q + 4], gp[q + 8] - gp[q + 5]);
+      expect(high / wide).toBeCloseTo(0.5, 5);
+      expect(gp[q + 1]).toBeGreaterThan(facing.figs[0].foot + 2);
       expect(out.casters.length).toBe(1);
       const lf = out.figs[0], stretch = 1 / Math.cos(cam().pitch);
       expect(lf.model).toBe(true);
