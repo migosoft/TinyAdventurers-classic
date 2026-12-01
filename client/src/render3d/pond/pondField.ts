@@ -331,12 +331,18 @@ function deckOf(b: BridgeInfo): Deck {
   return { x0: x, z0: z, x1: x + w, z1: z + h, alongX: b.along_x, road: b.road, y: DECK_Y };
 }
 
-/** A copy of the map for drawing: a bridge's tiles are ShallowWater, so the bed and the water run on under the deck. */
+/** A copy of the map for drawing: a bridge's tiles are water, so the bed and the water run on under the deck: DeepWater where the tiles on both long sides are deep, else ShallowWater (#361). */
 export function pondViewMap(rules: TileMap, pond: PondInfo): TileMap {
   const view = new TileMap(rules.w, rules.h, rules.tiles.slice(), rules.wallTop.slice());
   for (const b of pond.bridges) {
     const [x, z, w, h] = b.rect;
-    for (let j = z; j < z + h; j++) for (let i = x; i < x + w; i++) view.set(i, j, TILE_ID.ShallowWater);
+    const deep = (i: number, j: number): boolean => rules.get(i, j) === TILE_ID.DeepWater;
+    for (let j = z; j < z + h; j++) {
+      for (let i = x; i < x + w; i++) {
+        const both = b.along_x ? deep(i, j - 1) && deep(i, j + 1) : deep(i - 1, j) && deep(i + 1, j);
+        view.set(i, j, both ? TILE_ID.DeepWater : TILE_ID.ShallowWater);
+      }
+    }
   }
   return view;
 }

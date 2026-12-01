@@ -14,13 +14,14 @@ use rand_chacha::ChaCha8Rng;
 use std::collections::{HashSet, VecDeque};
 
 /// The playable stretch of road (tiles), between the two invisible walls.
-pub const WOODLAND_PLAY_W: i32 = 180;
+pub const WOODLAND_PLAY_W: i32 = 228;
 /// Forest and road beyond each invisible wall (#259), so the road does not visibly end; nothing lives there.
 /// The client's camera stops at the map's edge, so no screen sees past it.
 pub const WOODLAND_RUNOUT: i32 = 24;
-/// The client's ground image is 16 px a tile and must fit a 4096 px texture: at most 256 tiles (#427).
+/// The client's ground image is 16 px a tile: 4416 × 1536 px at 276 × 96 tiles, which needs a texture limit of
+/// 8192 (a discrete GPU; the client checks the device's limit) (#361).
 pub const WOODLAND_W: i32 = WOODLAND_PLAY_W + 2 * WOODLAND_RUNOUT;
-pub const WOODLAND_H: i32 = 72;
+pub const WOODLAND_H: i32 = 96;
 /// The road's clearing (#427), in tiles from the road's centre line: no tree nearer than `ROAD_CLEAR` and no
 /// grove's centre nearer than `ROAD_SPARSE`, so only a grove's rim and a lone tree reach into the strip between.
 /// A lone tree: one tile in `ROAD_SPARSE_ONE_IN` may grow one (rolled once a tile, not once a pass: the passes
@@ -64,11 +65,11 @@ const SUNKEN_SALT: u64 = 0x5355_4e4b_3435_39;
 // balancing
 const POND_PCT: u32 = 60;
 const POND_TRIES: usize = 30;
-const POND_BLOBS: std::ops::RangeInclusive<usize> = 2..=4;
-const POND_FIRST_RX: std::ops::RangeInclusive<f64> = 5.0..=8.0;
-const POND_FIRST_RY: std::ops::RangeInclusive<f64> = 3.5..=5.5;
-const POND_NEXT_RX: std::ops::RangeInclusive<f64> = 3.0..=6.0;
-const POND_NEXT_RY: std::ops::RangeInclusive<f64> = 3.0..=4.5;
+const POND_BLOBS: std::ops::RangeInclusive<usize> = 3..=5;
+const POND_FIRST_RX: std::ops::RangeInclusive<f64> = 6.0..=12.0;
+const POND_FIRST_RY: std::ops::RangeInclusive<f64> = 4.0..=8.0;
+const POND_NEXT_RX: std::ops::RangeInclusive<f64> = 3.0..=8.0;
+const POND_NEXT_RY: std::ops::RangeInclusive<f64> = 3.0..=6.0;
 const POND_NEXT_AT: std::ops::RangeInclusive<f64> = 0.5..=0.9;
 const POND_ROAD_GAP: std::ops::RangeInclusive<f64> = 5.0..=8.0;
 /// Placement: columns kept free after the start and before the end ellipse, a water tile's distance from the
@@ -513,20 +514,20 @@ fn place_water(seed: u64, map: &Map, centre: &dyn Fn(i32) -> f64, start: Rect, e
         let used: HashSet<(i32, i32)> = [&inflow, &outflow].into_iter().flatten().flat_map(|s| s.tiles.iter().chain(&s.wide).copied()).collect();
         let mut bridge: Option<(Bridge, Vec<(i32, i32)>)> = None;
         if rng.random_range(0..100) < POND_BRIDGE_PCT {
-            // a straight line of 2 to 5 shallow tiles with Floor at both ends
-            let shallow = |x: i32, y: i32| pond_map.get(x, y) == Tile::ShallowWater as u8 && water.contains(&(x, y)) && !used.contains(&(x, y));
+            // a straight line of 2 to 8 pond tiles (shallow or deep) with Floor at both ends
+            let shallow = |x: i32, y: i32| is_water_tile(pond_map.get(x, y)) && water.contains(&(x, y)) && !used.contains(&(x, y));
             let dry = |x: i32, y: i32| pond_map.get(x, y) == floor && playable_x(x) && !used.contains(&(x, y));
             let mut lines: Vec<(Bridge, Vec<(i32, i32)>)> = vec![];
             for &(x, y) in &tiles {
                 for (dx, dy) in [(1, 0), (0, 1)] {
-                    let k = (0..=5).take_while(|&k| shallow(x + dx * k, y + dy * k)).count() as i32;
+                    let k = (0..=8).take_while(|&k| shallow(x + dx * k, y + dy * k)).count() as i32;
                     // a plank has water on both long sides of at least one of its tiles
                     let wet = |x: i32, y: i32| is_water_tile(pond_map.get(x, y));
                     let across = (0..k).any(|i| {
                         let (px, py) = (x + dx * i, y + dy * i);
                         wet(px + dy, py + dx) && wet(px - dy, py - dx)
                     });
-                    if (2..=5).contains(&k) && across && dry(x - dx, y - dy) && dry(x + dx * k, y + dy * k) {
+                    if (2..=8).contains(&k) && across && dry(x - dx, y - dy) && dry(x + dx * k, y + dy * k) {
                         let rect = Rect { x, y, w: if dx == 1 { k } else { 1 }, h: if dy == 1 { k } else { 1 } };
                         lines.push((Bridge { rect, along_x: dx == 1, road: false }, (0..k).map(|i| (x + dx * i, y + dy * i)).collect()));
                     }
@@ -627,14 +628,14 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
     let centre = |x: i32| -> f64 {
         let x = x as f64;
         // balancing
-        (h as f64 / 2.0 + 9.0 * (x / 29.0 + p1).sin() + 3.0 * (x / 11.0 + p2).sin()).clamp(24.0, (h - 25) as f64)
+        (h as f64 / 2.0 + 9.0 * (x / 29.0 + p1).sin() + 3.0 * (x / 11.0 + p2).sin()).clamp(32.0, (h - 33) as f64)
     };
     let noise = Noise::new(&mut rng, w, 9.0);
     // The playable part's first column and the one past its end (the old map's edges).
     let (x0, x1) = (WOODLAND_RUNOUT, WOODLAND_RUNOUT + WOODLAND_PLAY_W);
     // 2. The walkable band (a thicket border of 3 stays above and below; it runs to the map's ends).
     for x in 0..w {
-        let r = 20.0 + 4.0 * noise.at(x as f64); // balancing
+        let r = 30.0 + 4.0 * noise.at(x as f64); // balancing
         for y in 3..=h - 4 {
             if (y as f64 - centre(x)).abs() <= r {
                 map.set(x, y, Tile::Floor);
@@ -645,8 +646,8 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
     let mut clearings: Vec<Rect> = vec![];
     let mut ellipses: Vec<[f64; 4]> = vec![];
     let mut above = rng.random_bool(0.5);
-    for i in 0..6 {
-        let x = x0 + (24.0 + i as f64 * (WOODLAND_PLAY_W - 48) as f64 / 5.0 + rng.random_range(-5.0..=5.0)).round() as i32; // balancing
+    for i in 0..8 {
+        let x = x0 + (24.0 + i as f64 * (WOODLAND_PLAY_W - 48) as f64 / 7.0+ rng.random_range(-5.0..=5.0)).round() as i32; // balancing
         let (rx, ry) = (rng.random_range(5.0..=8.0), rng.random_range(4.0..=6.0)); // balancing
         let dy = rng.random_range(13.0..=18.0); // balancing: beyond the road's clearing
         let c = centre(x);
@@ -929,7 +930,7 @@ pub fn generate(seed: u64) -> (Layout, Woodland) {
     order.shuffle(&mut rng);
     let mut groups = 0;
     for &ci in &order {
-        if groups == 4 {
+        if groups == 5 {
             break;
         }
         let r = clearings[ci];
@@ -1166,19 +1167,56 @@ mod tests {
     }
 
     #[test]
+    fn the_map_is_276_by_96() {
+        assert_eq!((WOODLAND_W, WOODLAND_H, WALL_E - WALL_W), (276, 96, 223));
+    }
+
+    #[test]
+    fn there_are_eight_clearings() {
+        each(|seed, _, w| assert_eq!(w.clearings.len(), 8, "seed {seed}"));
+    }
+
+    #[test]
+    fn enemy_groups_fill_at_most_five_clearings() {
+        each(|seed, l, w| {
+            let used: HashSet<usize> = l.spawns.iter().filter_map(|s| w.clearings.iter().position(|r| r.contains(s.pos))).collect();
+            assert!(used.len() <= 5, "seed {seed}: {} clearings hold enemies", used.len());
+        });
+    }
+
+    #[test]
+    fn the_band_is_about_thirty_wide() {
+        let (mut sum, mut n) = (0.0, 0);
+        for seed in 0..50 {
+            let (l, w) = generate(seed);
+            for x in (WALL_W + 1)..WALL_E {
+                let c = w.road[x as usize];
+                if c - 36.0 < 3.0 || c + 36.0 > (WOODLAND_H - 4) as f64 {
+                    continue; // the border cuts the band here
+                }
+                let reach = (0..WOODLAND_H).filter(|&y| matches!(l.map.get(x, y), t if t == Tile::Floor as u8 || t == Tile::Road as u8)).map(|y| (y as f64 - c).abs()).fold(0.0, f64::max);
+                sum += reach;
+                n += 1;
+            }
+        }
+        let mean = sum / n as f64;
+        assert!((26.0..=34.0).contains(&mean), "mean reach {mean}");
+    }
+
+    #[test]
     fn counts_are_in_range() {
         each(|seed, l, w| {
-            // measured over these seeds in #427: 565 to 653 plants, 133 to 202 roadside trees, 132 to 151 ground bushes
-            assert!((500..=850).contains(&w.plants.len()), "seed {seed}: {} plants", w.plants.len());
+            // measured over these seeds in #361 at 276 × 96: 882 to 1010 plants, 278 to 382 roadside trees (#427 at 228 × 72: 565 to 653 and 133 to 202)
             let trees = w.plants.iter().filter(|p| p.kind != PlantKind::Bush && !on_thicket(l, p)).count();
-            assert!(trees >= 100, "seed {seed}: {trees} roadside trees");
+            assert!((800..=1100).contains(&w.plants.len()), "seed {seed}: {} plants", w.plants.len());
+            assert!(trees >= 250, "seed {seed}: {trees} roadside trees");
             let mut per: Vec<usize> = vec![0; w.clearings.len()];
             for s in &l.spawns {
                 let i = w.clearings.iter().position(|r| r.contains(s.pos)).expect("a spawn outside the clearings");
                 per[i] += 1;
             }
             let groups: Vec<usize> = per.into_iter().filter(|&n| n > 0).collect();
-            assert_eq!(groups.len(), 4, "seed {seed}: groups {groups:?}");
+            assert_eq!(groups.len(), 5, "seed {seed}: groups {groups:?}");
             assert!(groups.iter().all(|n| (2..=4).contains(n)), "seed {seed}: {groups:?}");
             assert!((15..=30).contains(&w.animals.len()), "seed {seed}: {} animals", w.animals.len());
             let looks: HashSet<(u8, u32, u8)> = w.plants.iter().filter(|p| on_thicket(l, p)).map(|p| (p.kind as u8, p.seed, p.scale_pct)).collect();
@@ -1311,17 +1349,18 @@ mod tests {
         // Re-pinned in #431: bigger ponds, more footbridges. Re-pinned in #438: willows at the pond (seed 42 keeps its value).
         // Re-pinned in #445 (rand 0.10): the random stream maps differently, so every seed's map differs. Rules unchanged.
         // Re-pinned in #448: the shallows around a pond's deep part are a tile wider (DEEP_IN 3.0); seeds 1, 2 and 3 differ, 7 and 42 have no deep part that changes.
-        assert_eq!(got, vec![18385793181006754425, 11857959918021212177, 4924031797302141272, 10752533025122834650, 5257703936492519330]);
+        // Re-pinned in #361 (stage 1): the level is 276×96 with eight clearings and the ponds are larger; every seed differs (7 and 42 still have no pond).
+        assert_eq!(got, vec![402699716737367128, 8445805533614983135, 1499558864829492564, 6629501595241088903, 6908304695406701026]);
     }
 
     /// The fingerprints pinned before the water (#360): a seed without a pond must still print them.
     const PRE_WATER_PINS: [(u64, u64); 5] = [
-        (1, 10293044552774504163),
-        (2, 2449216727139127116),
-        (3, 3178422832859391124),
-        (7, 10752533025122834650),
-        (42, 5257703936492519330),
-    ];
+        (1, 12117878013541459672),
+        (2, 14516749682895975249),
+        (3, 309450692130371201),
+        (7, 6629501595241088903),
+        (42, 6908304695406701026),
+    ]; // re-recorded in #361 (the level is 276×96 with eight clearings) from one local run with POND_PCT 0
 
     #[test]
     fn the_map_without_a_pond_is_the_old_map() {
@@ -1388,7 +1427,9 @@ mod tests {
         assert!((SEEDS * 40 / 100..=SEEDS * 70 / 100).contains(&n), "{n} of {SEEDS} seeds have a pond");
     }
 
-    /// #431: bigger ponds, wide shallow shelves, a footbridge in about half of the ponds.
+    /// #431: bigger ponds, wide shallow shelves, a footbridge in most ponds. Measured in #361 over 300 seeds:
+    /// 190 ponds (63 %), span p10/median/p90 15.8 / 20.7 / 26.0 tiles, median deep share 0.29, 134 bridged (70 %).
+    /// Target span 14 / 22 / 30: the median sits a little under, the bound is 20.
     #[test]
     fn ponds_are_big_shallow_and_often_bridged() {
         let (mut n, mut bridged, mut streams) = (0u64, 0u64, [0u64; 3]);
@@ -1413,8 +1454,8 @@ mod tests {
         let share = q(&mut shares, 0.5);
         eprintln!("ponds {n}, span p10/med/p90 {s:?}, water {wt:?}, deep {d:?}, deep share med {share:.2}, bridged {bridged} ({}%), streams 0/1/2 {streams:?}", bridged * 100 / n);
         assert!((SEEDS * 55 / 100..=SEEDS * 65 / 100).contains(&n), "{n} ponds");
-        assert!(s[1] >= 13.0, "median span {}", s[1]);
-        assert!((n * 40 / 100..=n * 60 / 100).contains(&bridged), "{bridged} bridged of {n}");
+        assert!(s[1] >= 20.0 && s[0] >= 12.0 && s[2] <= 34.0, "span p10/median/p90 {s:?}");
+        assert!((n * 60 / 100..=n * 80 / 100).contains(&bridged), "{bridged} bridged of {n}");
         assert!(share <= 0.35, "median deep share {share}");
     }
 
@@ -1563,7 +1604,7 @@ mod tests {
                 n += 1;
                 let r = b.rect;
                 let (len, wid) = if b.along_x { (r.w, r.h) } else { (r.h, r.w) };
-                assert!((2..=5).contains(&len) && wid == 1, "seed {seed}: deck {r:?}");
+                assert!((2..=8).contains(&len) && wid == 1, "seed {seed}: deck {r:?}");
                 assert!(tiles_of(r).all(|(x, y)| l.map.get(x, y) == Tile::Floor as u8), "seed {seed}: deck is not Floor");
                 let side = |x: i32, y: i32| if b.along_x { [(x, y - 1), (x, y + 1)] } else { [(x - 1, y), (x + 1, y)] };
                 assert!(tiles_of(r).any(|(x, y)| side(x, y).iter().all(|&(sx, sy)| is_water(l, sx, sy))), "seed {seed}: no water beside the deck");
@@ -1572,6 +1613,17 @@ mod tests {
             }
         });
         assert!(n > 0);
+    }
+
+    #[test]
+    fn some_footbridge_crosses_deep_water() {
+        let deep = (1..=300).any(|seed| {
+            let (_, w) = generate(seed);
+            let Some(p) = &w.pond else { return false };
+            let body = blob_tiles(&p.blobs, p.seed);
+            p.bridges.iter().filter(|b| !b.road).any(|b| tiles_of(b.rect).any(|(x, y)| body.iter().any(|&(bx, by, t)| (bx, by) == (x, y) && t == Tile::DeepWater)))
+        });
+        assert!(deep);
     }
 
     #[test]

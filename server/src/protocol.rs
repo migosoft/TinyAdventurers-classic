@@ -669,7 +669,7 @@ mod tests {
         let src = w.pond.as_ref().unwrap();
         let info = WoodlandInfo::from(&w).pond.expect("the pond is sent");
         assert_eq!(info.seed, src.seed);
-        assert!((2..=4).contains(&info.blobs.len()));
+        assert!((3..=5).contains(&info.blobs.len()));
         assert_eq!(info.blobs, src.blobs.iter().map(|b| [b.cx, b.cy, b.rx, b.ry]).collect::<Vec<_>>());
         assert_eq!(info.streams.len(), src.streams.len());
         assert_eq!(info.bridges.len(), src.bridges.len());
