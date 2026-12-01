@@ -1,7 +1,7 @@
 // Port of server/src/dungeon/water.rs: the water rules every creature shares (#346). Keep it operation-for-operation identical.
 import { CONST, MOVE_MODE, TILE_ID, type MoveMode } from '../generated/defs';
 import type { Traits } from '../generated/Traits';
-import { wobble } from '../render3d/pond/pondShape'; // the river's bank wobbles like the pond's: one noise, one port
+import { wobble } from './wobble'; // the river's bank wobbles like the pond's: one noise, one port
 
 export type WaterState = 'dry' | 'wading' | 'swimming' | 'under';
 

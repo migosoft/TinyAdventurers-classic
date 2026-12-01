@@ -9,9 +9,9 @@ import { BRIDGE_ATTRS, RAIL_Y, buildBridge, bridgesOf } from './bridge';
 import { bridgeCasterMaterial, bridgeMaterial } from './bridgeNodes';
 
 /** The road bridge of a brook (1 column, the road's 3 rows, travel along x) and two pond bridges (1 wide, 3 long), one along each axis. */
-const ROAD: Deck = { x0: 20, z0: 10, x1: 21, z1: 13, alongX: true, road: true, y: DECK_Y };
-const POND_Z: Deck = { x0: 30, z0: 14, x1: 31, z1: 17, alongX: false, road: false, y: DECK_Y };
-const POND_X: Deck = { x0: 8, z0: 5, x1: 12, z1: 6, alongX: true, road: false, y: DECK_Y };
+const ROAD: Deck = { x0: 20, z0: 10, x1: 21, z1: 13, alongX: true, road: true, kind: 0, y: DECK_Y };
+const POND_Z: Deck = { x0: 30, z0: 14, x1: 31, z1: 17, alongX: false, road: false, kind: 0, y: DECK_Y };
+const POND_X: Deck = { x0: 8, z0: 5, x1: 12, z1: 6, alongX: true, road: false, kind: 0, y: DECK_Y };
 const ALL = [ROAD, POND_Z, POND_X];
 
 /** Every triangle of a bridge as three points, with its stored normal. */
