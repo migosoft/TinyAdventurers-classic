@@ -5,7 +5,7 @@ import { WATER_LEVEL, isWater, pondFieldOf } from '../dips/shape';
 import type { TileMap } from '../../sim/map';
 import type { DrawnFig } from '../fx/types';
 import type { Footprint } from '../lights';
-import { Fish } from '../pond/fish';
+import { FISH_CAP, FISH_STRIDE, Fish, RiverFish } from '../pond/fish';
 import { pondOf, type PondField } from '../pond/pondField';
 import type { Puddle } from '../stone/place';
 import { DROP, RIPPLE_CAP, RIPPLE_LIFE, Ripples, mouthRings, puddleDrops } from './ripples';
@@ -81,6 +81,9 @@ export class Water3d {
   private readonly cues: WaterCues = { enters: this.enters.list, plunges: this.plunges.list, spray: this.spray.list, bubbles: this.bubbles.list };
   /** A woodland pond's fish (#360), stepped here with the figures that stand in the water; null: the map has no pond, or the pond no deep water. */
   private readonly fish: Fish | null;
+  private readonly riverFish: RiverFish | null;
+  /** The fish array of a level with a river and no pond fish (else the pond's own array carries both). */
+  private riverOut: Float32Array | null = null;
   private readonly waders = new Spots();
   private readonly result: { ripples: Float32Array; live: number; cues: WaterCues; fish: Float32Array | null } = { ripples: this.packed, live: 0, cues: this.cues, fish: null };
   /** A mouth's ring (`mouthRings`), with the frame's clock. */
@@ -98,9 +101,13 @@ export class Water3d {
 
   /** `pond`: the map's pond field (#360), whose mouths ring and whose deep water holds fish; a map without one has neither. */
   constructor(private readonly map: TileMap, private readonly rng: () => number = Math.random, private readonly pond: PondField | undefined = pondFieldOf(map)) {
-    const own = pondOf(pond); // the river's deep water holds no fish yet
+    const own = pondOf(pond);
     const fish = own ? new Fish(own, own.seed) : null;
     this.fish = fish && fish.count > 0 ? fish : null;
+    // A river's fish (#361) hold in its channel; they take the slots after the pond's.
+    const holders = pond?.river ? new RiverFish(pond, pond.river) : null;
+    this.riverFish = holders && holders.count > 0 ? holders : null;
+    if (this.riverFish && !this.fish) this.riverOut = new Float32Array(FISH_CAP * FISH_STRIDE);
   }
 
   /** A ripple of `strength` at (x, z), scattered by up to `scatter` tiles. */
@@ -124,7 +131,7 @@ export class Water3d {
       const f = i.figs[k];
       const over = isWater(this.map.get(Math.floor(f.x), Math.floor(f.z))) && this.pond?.deckAt(f.x, f.z) == null; // a deck is dry
       const standing = over && !f.dashing && f.foot < WATER_LEVEL;
-      if (standing && this.fish && !hidden.has(f.id)) this.waders.push(f.id, f.x, f.z);
+      if (standing && (this.fish || this.riverFish) && !hidden.has(f.id)) this.waders.push(f.id, f.x, f.z);
       const puddle = !over && !!i.puddles && f.foot < PUDDLE_STIR.foot && inPuddle(i.puddles, f.x, f.z);
       const quiet = hidden.has(f.id);
       let s = this.states.get(f.id);
@@ -224,6 +231,11 @@ export class Water3d {
     if (this.fish) {
       this.fish.step(dt, this.waders.list);
       this.result.fish = this.fish.positions();
+    }
+    if (this.riverFish) {
+      this.riverFish.step(dt, this.waders.list);
+      this.result.fish = this.result.fish ?? this.riverOut!;
+      this.riverFish.write(this.result.fish, this.fish ? this.fish.count : 0, i.fp);
     }
     this.result.live = this.ripples.pack(now, this.packed);
     return this.result;

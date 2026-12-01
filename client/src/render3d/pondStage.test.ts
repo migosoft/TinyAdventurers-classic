@@ -127,6 +127,27 @@ describe('the ?r3d=pond stage (#360)', () => {
     expect(setup('?r3d=pond&pond=0').stage.key!({ code: 'Digit1' } as KeyboardEvent)).toBe(false);
   }, 60_000);
 
+  it('a river has its own life and fish beside the pond\'s; `see=rfrog`, `rreed` and `rfish` hold the camera on them (#361)', () => {
+    expect(setup('?r3d=pond&pond=0').stage.scene.riverLife).toBeNull();
+    const { stage, run } = setup('?r3d=pond&pond=4&at=river');
+    const banks = stage.scene.riverLife!, river = demo[4].woodland!.river!;
+    expect(banks.clumps.length).toBeGreaterThan(stage.scene.life.clumps.length);
+    // the frame carries both lives' cards and both waters' fish
+    const f = run(2, 0.016), fish = f.water!.fish!;
+    const inRiver = (x: number, z: number): boolean => Math.abs(x - river.line[Math.floor(z)]) < river.half[Math.floor(z)];
+    let pond = 0, channel = 0;
+    for (let k = 0; k < fish.length; k += 4) if (fish[k] > 0) { if (inRiver(fish[k], fish[k + 1])) channel++; else pond++; }
+    expect(pond).toBeGreaterThan(0);
+    expect(channel).toBeGreaterThan(0);
+    for (const [see, at] of [['rfrog:0', { x: banks.frogs[0].hx, z: banks.frogs[0].hz }], ['rreed:1', banks.clumps[1]]] as const) {
+      const cam = setup(`?r3d=pond&pond=4&see=${see}`).run(1, 0.016).cam;
+      expect(cam.x).toBeCloseTo(at.x, 5);
+      expect(cam.z).toBeCloseTo(at.z, 5);
+    }
+    const cam = setup('?r3d=pond&pond=4&see=rfish:2').run(1, 0.016).cam;
+    expect(inRiver(cam.x, cam.z)).toBe(true);
+  }, 60_000);
+
   it('gives the water the hour\'s sky, and `&dry=1` leaves the surface out', () => {
     const wet = setup('?r3d=pond&pond=0&hour=13');
     expect(wet.stage.world.dry).toBe(false);

@@ -8,7 +8,8 @@
 // The river (#361): `&pond=4..6` (4 a river without a ford, 5 one with a ford, 6 a pond whose outflow ends in the river), `&at=river` (on the bank,
 // upstream of the bridge), `ford` (on the bank beside the ford), `stonebridge` (the middle of the stone bridge; `stonebridge:w` and `:e` its ends),
 // `rivermouth` (where the brook enters the river). In the river's channel the knight drifts by the rules' current (`currentAt`; the page has no
-// drowning); key 1 or the panel's button drops him into the channel upstream of the bridge.
+// drowning); key 1 or the panel's button drops him into the channel upstream of the bridge. The river's own life and fish: `&see=rfrog:<i>|rpad:<i>|rreed:<i>|rfly:<i>`
+// holds the camera on that thing of its shallows, `&see=rfish:<i>` on that fish of its channel.
 import { ANIM, CONST, KIND, LEAF_PALETTE, SIDE, TILE_ID, MOVE_MODE } from '../generated/defs';
 import type { PondInfo } from '../generated/PondInfo';
 import type { WoodlandInfo } from '../generated/WoodlandInfo';
@@ -30,7 +31,8 @@ import { blooms } from './params';
 import { walkBedAt } from './dips/shape';
 import { roadEdge, setRoadEdge } from '../game/woodland/road';
 import { joinFields, pondField, riverField, setPondField, waterViewMap, type PondField } from './pond/pondField';
-import { PondLife, plantFeet } from './pond/pondLife';
+import { RiverFish } from './pond/fish';
+import { PondLife, plantFeet, riverLife, stepLives } from './pond/pondLife';
 import { seenOpeners } from './openers';
 import { seeLook } from './seeThrough';
 import { SIGHT_OFF } from './sightNodes';
@@ -54,6 +56,8 @@ const WARM_STEP = 1 / 30, WARM_MAX = 60;
 export interface PondScene {
   field: PondField;
   life: PondLife;
+  /** The life in the river's shallows (#361); null: the level has no river. */
+  riverLife: PondLife | null;
   step(dt: number, figs: { x: number; z: number }[]): number[];
   push: PondLife['push'];
 }
@@ -95,7 +99,11 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
   setPondField(map, waters);
   setRoadEdge(map, roadEdge(wl.road, [...pond.bridges, ...(river ? [river.bridge] : [])], wl.seed));
   const life = new PondLife(field, field.seed, plantFeet(wl.plants));
-  const scene: PondScene = { field, life, step: (dt, figs) => life.step(dt, figs), push: (...a) => life.push(...a) };
+  const banks = riverLife(waters, plantFeet(wl.plants)), lives = banks ? [life, banks] : [life], lifeRings: number[] = [];
+  const scene: PondScene = {
+    field, life, riverLife: banks, step: (dt, figs) => stepLives(lives, dt, figs, null, lifeRings),
+    push: (...a) => lives.reduce((n, l) => n + l.push(...a), 0),
+  };
   // `scare=from,to`: the seconds between which the knight counts for the frogs.
   const sc = (q.get('scare') ?? '').split(',').map(Number);
   const scare = [Number.isFinite(sc[0]) ? sc[0] : 0, sc.length > 1 && Number.isFinite(sc[1]) ? sc[1] : Infinity];
@@ -182,10 +190,12 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
   })();
   const knight = { x: start.x, z: start.z, aim: 0, moving: false };
   let focus: { x: number; z: number } | null = !at || at === 'pond' ? mid : null; // the camera holds on the pond's middle until the knight walks
-  const see = /^(frog|pad|reed|fly):(\d+)$/.exec(q.get('see') ?? '');
+  // `see=frog:2`: the pond's; `see=rfrog:2`, `rpad`, `rreed`, `rfly`: the river's; `see=rfish:2`: that fish of the river's channel.
+  const see = /^(r?)(frog|pad|reed|fly|fish):(\d+)$/.exec(q.get('see') ?? '');
   if (see) {
-    const i = Number(see[2]);
-    const th: { x: number; z: number } | undefined = see[1] === 'frog' ? life.frogs[i] && { x: life.frogs[i].hx, z: life.frogs[i].hz } : see[1] === 'pad' ? life.pads[i] : see[1] === 'reed' ? life.clumps[i] : life.flies[i];
+    const i = Number(see[3]), of = see[1] ? banks : life;
+    const th: { x: number; z: number } | undefined = see[2] === 'fish' ? (river && see[1] ? new RiverFish(waters, river).all[i] : undefined)
+      : !of ? undefined : see[2] === 'frog' ? of.frogs[i] && { x: of.frogs[i].hx, z: of.frogs[i].hz } : see[2] === 'pad' ? of.pads[i] : see[2] === 'reed' ? of.clumps[i] : of.flies[i];
     if (th) focus = { x: th.x, z: th.z };
   }
   const cam = { x: knight.x, z: knight.z, pitch: (p.pitch * Math.PI) / 180, yaw: (p.yaw * Math.PI) / 180 };
@@ -199,7 +209,7 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
   // A pinned clock shows the pond as it is after that many seconds (the last WARM_MAX of them): the fish have swum, and fled the knight if it stands in the water; the frogs have leapt, the dragonflies flown.
   if (pin !== null) {
     const figs = [{ id: KNIGHT_ID, x: knight.x, z: knight.z, foot: walkBedAt(map, knight.x, knight.z), dashing: false }];
-    for (let s = Math.max(0, pin - WARM_MAX) + WARM_STEP; s <= pin; s += WARM_STEP) water.step({ dt: WARM_STEP, now: s, figs, sinks: [], landed: null, rings: life.step(WARM_STEP, scaring(s) ? figs : []), hidden: NONE_IDS });
+    for (let s = Math.max(0, pin - WARM_MAX) + WARM_STEP; s <= pin; s += WARM_STEP) water.step({ dt: WARM_STEP, now: s, figs, sinks: [], landed: null, rings: scene.step(WARM_STEP, scaring(s) ? figs : []), hidden: NONE_IDS });
   }
 
   let job: CoverJob | null = null;
@@ -259,7 +269,7 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
       cam.yaw = (params.yaw * Math.PI) / 180;
       const hour = clock.hour(params, seconds);
       const s = sky(hour);
-      label.textContent = `pond ${idx}, at=${at ?? 'pond'}: ${hourLabel(hour)}; WASD walks; ${life.pads.length} pads, ${life.clumps.length} reed clumps, ${life.flies.length} dragonflies, frogs: ${life.frogs.map((g) => g.state).join(' ')}`;
+      label.textContent = `pond ${idx}, at=${at ?? 'pond'}: ${hourLabel(hour)}; WASD walks; ${life.pads.length} pads, ${life.clumps.length} reed clumps, ${life.flies.length} dragonflies, frogs: ${life.frogs.map((g) => g.state).join(' ')}${banks ? `; river: ${banks.pads.length} pads, ${banks.clumps.length} reed clumps, ${banks.frogs.length} frogs, ${banks.flies.length} dragonflies` : ''}`;
 
       let ix = 0, iz = 0;
       for (const k of c.held) { ix += MOVE_KEYS[k][0]; iz += MOVE_KEYS[k][1]; }
@@ -294,7 +304,7 @@ export function createPondStage(assets: Assets, p: R3dParams, search: string, ho
       const fo = figures.frame(galleryFrame(ents, now, dt), cam, { ambient, dark: params.dark, oval: game ? ovalOf(s) : 1, ground });
       const fp = footprint(cam, c.plan.halfW, c.plan.halfH);
       scene.push(fo, assets.frames, cam, seconds, { day: s.day, wind: params.wind, mask: null, view: fp, oval: game ? ovalOf(s) : 1, ground });
-      const wo = water.step({ dt, now, figs: fo.figs, sinks: fo.sinks, landed: null, rings, hidden: NONE_IDS });
+      const wo = water.step({ dt, now, figs: fo.figs, sinks: fo.sinks, landed: null, rings, hidden: NONE_IDS, fp });
       const dynamic: Dynamic = { cards: quadsOf(fo.cards), ghosts: quadsOf(fo.ghosts), decals: quadsOf(fo.decals), shadows: shadowsOf(fo.shadows), glows: glowsOf(fo.glows) };
       c.timer.lap('cards');
       forest.step(cam, TREE_BUDGET_MS);
