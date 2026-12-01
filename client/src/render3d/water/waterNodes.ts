@@ -133,15 +133,6 @@ export const WAKE = {
   edge: { width: 0.3, gain: 0.325, from: 0.35, to: 0.55 }, bow: { r: 0.55, width: 0.2, gain: 0.35 },
 } as const; // balancing
 /**
- * A ford's riffles (#361): where the river runs shallow over gravel the surface breaks into short bright lines across the flow,
- * instead of the channel's streaks (the current's strength is 0 there). They show in the ford's rows, from `edge[0]` tiles outside
- * its first and last row, full `edge[1]` inside. The noise has `across` and `along` cells per tile (wide and short), a second layer
- * `finer` with the share `fine`; a line shows between the noise values `from` and `to`, with `gain` of the light. The pattern
- * creeps downstream at `speed` tiles per second, slower than the water: riffles stand over the stones. `tilt`: what they tilt the
- * surface by (quality Fast leaves that out).
- */
-export const RIFFLE = { edge: [0.3, 0.6], across: 0.93, along: 4.3, finer: 2.1, fine: 0.4, speed: 0.7, from: 0.62, to: 0.68, gain: 0.17, tilt: 0.1 } as const; // balancing
-/**
  * How the fish (pond/fish.ts) are drawn: dark shapes under the surface. Half a body's length (tiles) is `len` to `len + longer`, its
  * swim depth `depth` to `depth + deeper` (both by the fish's number). A body is `slim` of its length wide; the tail fin sits `tailAt`
  * lengths behind the middle, `tail` long and `tailWide` wide, a little fainter (`tailDim`). The body bends as a wave of `wave`
@@ -222,13 +213,10 @@ function riverSurface(k: { p: N; time: N; fine: N; len: N; look: RiverLook }): {
     }
   }
   const core: N = coreAt.toVar(), lines: N = linesAt.toVar(), bow: N = bowAt.mul(rv).toVar();
-  // The ford: its rows, a little past them at both ends, from bank to bank.
-  const [f0, f1] = look.ford ? [look.ford[0], look.ford[0] + look.ford[1]] : [0, 0], E = RIFFLE.edge;
-  const ford: N = look.ford ? smoothstep(f0 - E[0], f0 + E[1], p.y).mul(float(1).sub(smoothstep(f1 - E[1], f1 + E[0], p.y))).mul(rv).toVar() : float(0);
   // Plain arithmetic, so a real branch: nothing of it runs on still water. xy: the wavelets' tilt (0 with quality Fast), z: the light of the streaks and lines.
   const work: N = Fn(() => {
     const v = vec3(0, 0, 0).toVar();
-    If(s.add(core).add(lines).add(bow).add(ford).greaterThan(0.004), () => {
+    If(s.add(core).add(lines).add(bow).greaterThan(0.004), () => {
       const ph: N = fract(time.div(R.cycle)), ph2: N = fract(time.div(R.cycle).add(0.5));
       const w: N = abs(ph.mul(2).sub(1)).toVar();
       const keep = float(1).div(sqrt(w.mul(w).add(float(1).sub(w).mul(float(1).sub(w)))));
@@ -241,18 +229,12 @@ function riverSurface(k: { p: N; time: N; fine: N; len: N; look: RiverLook }): {
       const streak: N = mix(lay(qa), lay(qb), w).sub(0.5).mul(keep).add(0.5).toVar();
       const foam: N = smoothstep(S.from, S.to, streak).mul(s.mul(S.gain).add(core.mul(WAKE.flecks)))
         .add(lines.mul(smoothstep(WAKE.edge.from, WAKE.edge.to, streak)).mul(WAKE.edge.gain)).add(bow.mul(WAKE.bow.gain));
-      // The ford's riffles: short bright lines across the flow, standing over the gravel and creeping downstream.
-      const rq: N = look.ford ? vec2(cw, a.sub(time.mul(RIFFLE.speed))).mul(vec2(RIFFLE.across, RIFFLE.along)).toVar() : null;
-      const riffles: N = rq
-        ? smoothstep(RIFFLE.from, RIFFLE.to, vnoise2(rq).mul(1 - RIFFLE.fine).add(vnoise2(rq.mul(RIFFLE.finer).add(1.7)).mul(RIFFLE.fine))).mul(ford).mul(RIFFLE.gain)
-        : float(0);
       const tilt: N = vec2(0, 0).toVar();
       If(k.fine.greaterThan(0.5), () => {
         const wave = (o: number): N => mix(vnoise2(qa.mul(vec2(W.across, W.along)).add(o)), vnoise2(qb.mul(vec2(W.across, W.along)).add(o)), w).sub(0.5).mul(keep);
         tilt.assign(vec2(wave(0), wave(7.1)).mul(s.mul(W.tilt).add(core.mul(WAKE.tilt))));
-        if (rq) tilt.addAssign(vec2(vnoise2(rq.add(3.1)).sub(0.5), vnoise2(rq.add(8.3)).sub(0.5)).mul(ford.mul(RIFFLE.tilt)));
       });
-      v.assign(vec3(tilt, rq ? foam.add(riffles) : foam));
+      v.assign(vec3(tilt, foam));
     });
     return v;
   })().toVar();

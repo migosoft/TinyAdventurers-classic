@@ -258,21 +258,6 @@ describe('the bank (#360)', () => {
     expect(middle(0.7)).toBeGreaterThan(middle(2.3) + 10);
   });
 
-  it('a ford\'s bed is pale gravel however deep the shore says it is, with more stones; the paint outside it is unchanged (#361)', () => {
-    // the pond's left half is a ford: its bed there is lighter than the deep mud of the right half, and the right half paints as without a ford
-    const deep: Shore = { ...SHORE, depthAt: () => 2.3 }, ford: Shore = { ...deep, fordAt: (x) => (x < 6.5 ? 1 : 0) };
-    const plain = paintGround(pondMap(), 4, deep), img = paintGround(pondMap(), 4, ford);
-    const tile = (im: typeof img, tx: number, ty: number): number[] => Array.from(im.data.subarray(0).filter((_, i) => { const p = i >> 2, x = p % im.w, y = Math.floor(p / im.w); return x >= tx * TILE && x < (tx + 1) * TILE && y >= ty * TILE && y < (ty + 1) * TILE; }));
-    const mean = (v: number[]): number => v.reduce((s, c) => s + c, 0) / v.length;
-    expect(mean(tile(img, 5, 6))).toBeGreaterThan(mean(tile(plain, 5, 6)) + 25);
-    expect(tile(img, 8, 6)).toEqual(tile(plain, 8, 6));
-    // stones: the lit stone's colour shows more often in the ford
-    const lit = (v: number[]): number => { let n = 0; for (let i = 0; i < v.length; i += 4) if (v[i] === 182 && v[i + 1] === 203 && v[i + 2] === 207) n++; return n; };
-    expect(lit([...tile(img, 4, 6), ...tile(img, 5, 6), ...tile(img, 5, 5)])).toBeGreaterThan(lit([...tile(plain, 4, 6), ...tile(plain, 5, 6), ...tile(plain, 5, 5)]));
-    // land and waterline are not the ford's: the kinds are the same
-    expect(groundKindAt(pondMap(), 4, 5 * TILE + 8, 6 * TILE + 8, ford)).toBe(BANK);
-  });
-
   it('flowerSpots avoids the bank', () => {
     const m = pondMap(), spots = flowerSpots(m, 5, SHORE);
     expect(spots.length).toBeGreaterThan(100);
