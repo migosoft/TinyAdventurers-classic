@@ -121,6 +121,17 @@ describe('the dragon materials', () => {
     expect(c[2]).toBeLessThan(0.5);
   });
 
+  it('only the gold dragon has a sheen', () => {
+    expect(PALETTE.red.sheen).toBe(0);
+    expect(PALETTE.white.sheen).toBe(0);
+    expect(PALETTE.gold.sheen).toBeGreaterThan(0);
+    // paler than the skin, and still gold: red above green above blue
+    const s = PALETTE.gold.shine;
+    expect(lum(s)).toBeGreaterThan(lum(PALETTE.gold.skin));
+    expect(s[0]).toBeGreaterThanOrEqual(s[1]);
+    expect(s[1]).toBeGreaterThan(s[2]);
+  });
+
   it('the gold dragon is gold: red above green above blue everywhere, a yellow glow, scales that differ more than the others\'', () => {
     const p = PALETTE.gold;
     for (const row of ['skin', 'belly', 'seam', 'fire', 'thorn', 'wingMid', 'arm', 'thin', 'eyeIn', 'eyeOut'] as const) {
@@ -248,6 +259,23 @@ describe('the dragon materials', () => {
           expect(sum, k).toMatch(/dragonCold/);
         });
         o.dispose();
+      });
+
+      it('gold\'s sheen is part of the colour the light falls on, never of the glow; red and white have no such code', () => {
+        const o = make('gold');
+        PARTS.forEach((k, i) => {
+          const f = fragment(B, o[k], { compare: true, geometry: geometryOf(skin[k]) });
+          expect(f, k).toMatch(/dragonSheen/);
+          // it is not in the sum of what glows (so it is dark in the dark and lit in the light's colour)
+          expect(f.split('\n').find((l) => /\* vec3(<f32>)?\( dragonGlow \)/.test(l))!, k).not.toMatch(/dragonSheen/);
+          // it reads the camera's direction, and no derivative or texture of its own in a branch
+          expect(readsInBranches(f).filter((l) => DERIVATIVE.test(l)), k).toEqual([]);
+          expect(built[i].f, `red ${k}`).not.toMatch(/dragonSheen/);
+        });
+        o.dispose();
+        const w = make('white');
+        for (const k of PARTS) expect(fragment(B, w[k], { compare: true, geometry: geometryOf(skin[k]) }), `white ${k}`).not.toMatch(/dragonSheen/);
+        w.dispose();
       });
 
       it('the webbing bellies and pleats in the vertex stage; the other parts do not', () => {

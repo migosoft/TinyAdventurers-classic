@@ -7,7 +7,7 @@
 // The paint's colours are as the view shows them: the albedo goes to the light as it is. A glow is added after the light and its
 // shoulder, as it is, so a glow above 1 blooms (the view's bloom, off at quality Fast).
 import { DoubleSide, MeshBasicNodeMaterial, Matrix4, Vector4 } from 'three/webgpu';
-import { Fn, attribute, dot, faceDirection, float, max, normalize, select, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraWorldMatrix, dot, faceDirection, float, max, normalize, select, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { Lighting } from '../lightNodes';
 import type { Sight } from '../sightNodes';
 import { FIGURE_SHADE, keepOf, type FigureShared } from '../models/nodes';
@@ -16,7 +16,7 @@ import { bumped, faceNormal, skinned, type Painted } from '../skin/nodes';
 import type { SkinMats } from '../skin/layer';
 import { BONES, PARTS, restPoints } from './body';
 import { LOOKS, type DragonKind } from './look';
-import { PALETTE, paintBody, paintHard, type PoseUniforms } from './paintSkin';
+import { PALETTE, paintBody, paintHard, sheened, type PoseUniforms } from './paintSkin';
 import { billowed, paintWing } from './paintWing';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -62,7 +62,9 @@ export function dragonMaterials(o: { lighting: Lighting; sight: Sight; shared: F
       // light from behind comes through the thin skin: the view's lights seen from the other side
       const back: N = s.thin ? max(lighting.lightAt(p.P, Nn.negate(), 0, opts).rgb, 0).toVar('dragonBack') : null;
       // as the models: the tint multiplies the albedo, a stone albedo is its luminance and untinted
-      const finished: N = lighting.finish(select(isStone, vec3(dot(s.albedo, vec3(...LUM))), s.albedo.mul(tint.xyz)), lit);
+      // a metal skin's sheen (gold's; the others' paint hands none): colour the light falls on, so it is dark in the dark
+      const shown: N = s.sheen ? sheened(s.albedo, s.sheen, Nn, cameraWorldMatrix.mul(vec4(0, 0, -1, 0)).xyz, pal).toVar('dragonSheen') : s.albedo;
+      const finished: N = lighting.finish(select(isStone, vec3(dot(s.albedo, vec3(...LUM))), shown.mul(tint.xyz)), lit);
       const glow: N = select(isStone, float(GLOW.stone), float(GLOW.gain)).toVar('dragonGlow');
       // the kind's own light on its paint (the white dragon's cold; 0 for the others), whatever the room's light is
       const cold: N = s.albedo.mul(vec3(...pal.cold)).toVar('dragonCold');

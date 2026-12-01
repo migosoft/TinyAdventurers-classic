@@ -12,8 +12,8 @@ type N = any;
 const PI = Math.PI;
 const hash = (i: number): number => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-/** The webbing's movement in units, tuned by eye: the pleats' depth with the wing folded and spread, how far a stroke bellies it. */
-export const WEB = { pleat: 0.05, slack: 0.012, billow: 0.3 } as const;
+/** The webbing's movement in units, tuned by eye: the pleats' depth with the wing folded and spread, how far a stroke bellies it. `sheen`: how much of a kind's sheen the webbing shows (the arm 1). */
+export const WEB = { pleat: 0.05, slack: 0.012, billow: 0.3, sheen: 0.35 } as const;
 
 /**
  * The webbing's point: it hangs in pleats between the fingers, deeper as they close, and bellies against a stroke (`life.z`: up on the
@@ -90,5 +90,7 @@ export function paintWing(p: N, info: N, st: N, pal: Palette): Painted {
     // light comes through the thin skin: most in a panel's middle, little beside the fingers and round a tear, none through the arm
     thin: v3(pal.thin).mul(between.mul(0.7).add(0.3)).mul(rim).mul(one(edge.mul(0.6))).mul(one(arm)),
     keep: gap.greaterThan(0),
+    // the arm and the fingers shine as the body does, the thin skin less
+    ...(pal.sheen > 0 ? { sheen: mix(float(WEB.sheen), float(1), arm) } : {}),
   };
 }
