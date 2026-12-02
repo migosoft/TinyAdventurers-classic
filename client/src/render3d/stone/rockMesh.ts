@@ -6,8 +6,8 @@ import { STONE_PX } from './field';
 import { FACE_W } from './format';
 import { KIND, SIDE_STEP } from './grid';
 import { NONE, type Corner, type Out, type Vec3 } from './laidMesh';
-import { slotZ, type SheetPlan } from './plan';
-import { BASIN_GRID, COLUMN, FOOT_TOP, LATTICE, along, columnBase, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, isColumn, keyOf, latticeOf, nearestOpen, openDist, sideReach, tallCorner, tallRock, tallY, wallOf, wallY, type Seg, type Shape, type Wall } from './shape';
+import { slotZ, type Face, type SheetPlan } from './plan';
+import { BASIN_GRID, COLUMN, FOOT_TOP, LATTICE, along, columnBase, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, isColumn, keyOf, latticeOf, nearestOpen, openDist, SEARCH, sideReach, tallCorner, tallRock, tallY, wallOf, wallY, type Seg, type Shape, type Wall } from './shape';
 /** The vertex places of a wall cell's slope grid, `nx` by `nz`, row by row. */
 interface Grid { at: Vec3[]; nx: number; nz: number }
 /** What the rock is meshed with: the level's shape, the sheets' plan, the chunk's ground texel of a world point and the grids made so far (per cell). */
@@ -168,13 +168,56 @@ function strip(a: number[], sa: number[], b: number[], sb: number[], tri: (p: nu
   }
 }
 
+type Carry = { face: Face; mirror: boolean } | null;
+const carries = new WeakMap<RockEnv, Map<number, { a: Carry; b: Carry }>>();
+/**
+ * The wall faces whose paint the cell (x, z) behind the wall line carries on, per plane (A: sides 0, 1, u along x; B: sides 2, 3, u along z): the nearest face of a tall rock
+ * cell within `SEARCH` along the cell's column (row), else the same in the column (row) mirrored across the nearest open cell (`wallCorner`'s diagonal rule carried on).
+ */
+function carried(e: RockEnv, x: number, z: number): { a: Carry; b: Carry } {
+  let per = carries.get(e);
+  if (!per) carries.set(e, per = new Map());
+  const key = keyOf(e.s, x, z), kept = per.get(key);
+  if (kept) return kept;
+  const { map } = e.s;
+  /** Walks the line `c` (a column for plane A, a row for B) from `d` both ways: the nearest face, stopping where the rock stops. */
+  const find = (planeA: boolean, c: number, d: number): Face | null => {
+    const live = [true, true];
+    for (let k = 0; k <= SEARCH; k++) for (const [i, dir] of [1, -1].entries()) {
+      const cx = planeA ? c : d + dir * k, cz = planeA ? d + dir * k : c, side = (planeA ? 0 : 2) + i as 0 | 1 | 2 | 3;
+      if (!live[i] || cx < 0 || cz < 0 || cx >= map.w || cz >= map.h) continue;
+      if (!tallRock(e.s, cx, cz)) { live[i] = false; continue; }
+      if (heightAt(map, cx + SIDE_STEP[side][0], cz + SIDE_STEP[side][1]) < heightAt(map, cx, cz)) return { x: cx, z: cz, side };
+    }
+    return null;
+  };
+  const open = nearestOpen(e.s, x + 0.5, z + 0.5);
+  const plane = (planeA: boolean): Carry => {
+    const c = planeA ? x : z, d = planeA ? z : x, own = find(planeA, c, d);
+    if (own) return { face: own, mirror: false };
+    const o = open ? open[planeA ? 0 : 1] : c;
+    const far = o === c ? null : find(planeA, 2 * o - c - Math.sign(o - c), d);
+    return far ? { face: far, mirror: true } : null;
+  };
+  const both = { a: plane(true), b: plane(false) };
+  per.set(key, both);
+  return both;
+}
+
 /**
  * A tall rock cell that no wall shapes but that leans back (`latticeOf` has a value below its top): the lattice's inner points as quads, and round them
  * four strips to the cell's edge, each between the inner row and the edge's own points (`edgeStations`), so it meets a neighbouring wall's border or another such cell without a crack.
  */
 export function rockBehind(e: RockEnv, x: number, z: number, out: Out): void {
   const n = LATTICE + 1, L = latticeOf(e.s, x, z);
-  const vert = (px: number, y: number, pz: number): number => out.vert({ p: [px, y, pz], sheet: e.ground(px, pz), a: NONE, b: NONE, push: pushOf(e, x, z, px, pz) }, normalAt(e, px, pz), KIND.face);
+  const { a: ca, b: cb } = carried(e, x, z);
+  /** The wall texel of a carried face at height y; `at` the vertex's share along the plane's axis in its own cell. */
+  const texel = (c: Carry, at: number, y: number): Vec3 => {
+    if (!c) return NONE;
+    const slot = e.plan.slotOf(c.face);
+    return [slot.u + (c.mirror ? 1 - at : at) * FACE_W, slot.v + Math.min(slot.h, Math.max(0, (heightAt(e.s.map, c.face.x, c.face.z) - y) * STONE_PX)), slotZ(slot)];
+  };
+  const vert = (px: number, y: number, pz: number): number => out.vert({ p: [px, y, pz], sheet: e.ground(px, pz), a: texel(ca, px - x, y), b: texel(cb, pz - z, y), push: pushOf(e, x, z, px, pz) }, normalAt(e, px, pz), KIND.face);
   const inner = (i: number, j: number): number => vert(x + i / LATTICE, L[j * n + i], z + j / LATTICE);
   const ids = Array.from({ length: n }, (_, j) => Array.from({ length: n }, (_, i) => (i > 0 && j > 0 && i < n - 1 && j < n - 1 ? inner(i, j) : -1)));
   for (let j = 1; j < n - 2; j++) for (let i = 1; i < n - 2; i++) { out.tri(ids[j][i], ids[j][i + 1], ids[j + 1][i + 1]); out.tri(ids[j][i], ids[j + 1][i + 1], ids[j + 1][i]); }

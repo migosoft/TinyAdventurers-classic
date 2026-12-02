@@ -7,7 +7,7 @@ import { LEVEL_STEP, floorBlockAt, ironPx, type Block } from './blocks';
 import { GRATE_DEPTH } from './laidMesh';
 import { FACE_W, FLAG, PAGE, decodeRelief } from './format';
 import { paintGroundRows } from './paint';
-import { CHUNK, KIND } from './grid';
+import { CHUNK, KIND, SIDE_STEP } from './grid';
 import { stoneField } from './field';
 import { buildStoneChunk, type StoneArrays } from './mesh';
 import { noMarks, placeMarks, type Marks } from './place';
@@ -639,6 +639,59 @@ describe('the mesh of tall rock (#509)', () => {
       found++;
     }
     expect(found).toBeGreaterThan(0);
+  });
+  it('paints the steep rock behind the wall line: a texel in the plane its normal faces, inside its slot', () => {
+    const { map, s, chunks } = hallBand(), plan = planSheets(map), slots = [];
+    for (let cz = 0; cz * CHUNK < map.h; cz++) for (let cx = 0; cx * CHUNK < map.w; cx++) for (const f of plan.facesOf(cx, cz)) slots.push(plan.slotOf(f));
+    const inside = (c: number): boolean => c % 1 > 1e-6 && c % 1 < 1 - 1e-6;
+    let n = 0;
+    for (const a of chunks) for (const v of vertices(a)) {
+      const x = Math.floor(v.p[0]), z = Math.floor(v.p[2]);
+      if (v.kind !== KIND.face || v.n[1] >= 0.45 || !inside(v.p[0]) || !inside(v.p[2]) || !tallRock(s, x, z) || wallOf(s, x, z)) continue;
+      const w = Math.abs(v.n[2]) >= Math.abs(v.n[0]) ? v.A : v.B, layer = Math.round(w[2]), hh = Math.round((w[2] - layer) * 1024);
+      expect(w[2], `${v.p}`).toBeGreaterThanOrEqual(0);
+      expect(slots.some((t) => t.layer === layer && t.h === hh && w[0] >= t.u - 1e-4 && w[0] <= t.u + FACE_W + 1e-4 && w[1] >= t.v - 1e-4 && w[1] <= t.v + t.h + 1e-4), `read ${w} at ${v.p}`).toBe(true);
+      n++;
+    }
+    expect(n).toBeGreaterThan(100);
+  });
+  it('gives a wall-line cell and the cell behind it the same wall texel along their shared edge wherever both paint a plane', () => {
+    // a wall-line cell paints a plane only on an open side or round a diagonal open corner; the cell behind carries the paint further (task 4's report counts the rest)
+    const { s, chunks } = hallBand(), byCell = new Map<string, V[]>();
+    for (const a of chunks) for (const t of triangles(a)) {
+      const k = `${Math.floor((t[0].p[0] + t[1].p[0] + t[2].p[0]) / 3)},${Math.floor((t[0].p[2] + t[1].p[2] + t[2].p[2]) / 3)}`;
+      byCell.set(k, [...(byCell.get(k) ?? []), ...t]);
+    }
+    let compared = 0;
+    for (let z = 1; z < 31; z++) for (let x = 17; x < 63; x++) {
+      if (!wallOf(s, x, z) || !tallRock(s, x, z)) continue;
+      for (const [side, [dx, dz]] of SIDE_STEP.entries()) {
+        const bx = x + dx, bz = z + dz;
+        if (wallOf(s, bx, bz) || !tallRock(s, bx, bz) || bx < 16 || bx >= 64) continue;
+        const onLine = (v: V): boolean => (side < 2 ? v.p[2] === (side === 0 ? z + 1 : z) : v.p[0] === (side === 2 ? x + 1 : x));
+        const read = (list: V[]): Map<string, V> => new Map(list.filter(onLine).map((v) => [rounded(v.p), v]));
+        const behind = read(byCell.get(`${bx},${bz}`) ?? []);
+        for (const [k, v] of read(byCell.get(`${x},${z}`) ?? [])) for (const plane of ['A', 'B'] as const) {
+          const o = behind.get(k);
+          if (!o || v[plane][2] < 0 || o[plane][2] < 0) continue;
+          if (Math.floor(o[plane][0] / FACE_W) !== Math.floor(v[plane][0] / FACE_W) || o[plane][2] !== v[plane][2]) continue; // the cell behind reads another face (a ridge between two walls: the nearest is each side's own)
+          expect(o[plane].map((c) => Math.round(c * 1e3)), `${x},${z} side ${side} plane ${plane} at ${k}`).toEqual(v[plane].map((c) => Math.round(c * 1e3)));
+          compared++;
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(100);
+  });
+  it('gives a chunk of only lifted Void a ground page, and its vertices read it', () => {
+    const t = new Uint8Array(512).fill(TILE_ID.Void), top = new Uint8Array(512).fill(0);
+    for (let z = 0; z < 16; z++) for (let x = 0; x < 32; x++) { if (x >= 16) t[z * 32 + x] = TILE_ID.Floor; else top[z * 32 + x] = 12 * 16; }
+    const m = new TileMap(32, 16, t, top), plan = planSheets(m), layer = plan.groundOf(0, 0);
+    expect(layer).toBeGreaterThanOrEqual(0);
+    const a = buildStoneChunk(m, stoneField(m, new Uint8Array(512).fill(ROCK), SEED), plan, noMarks(), 0, 0);
+    expect(a.count).toBeGreaterThan(0);
+    const tops = vertices(a).filter((v) => v.kind === KIND.top); // the skirts at the map's edge read no ground
+    expect(tops.length).toBeGreaterThan(0);
+    expect(tops.every((v) => v.sheet[2] === layer)).toBe(true);
   });
   it('keeps the hall\'s chunks within their triangle budget', () => {
     const tris = hallBand().chunks.reduce((n, a) => n + a.index.length / 3, 0);
