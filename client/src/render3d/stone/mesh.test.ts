@@ -611,11 +611,34 @@ describe('the mesh of tall rock (#509)', () => {
       for (const t of triangles(a)) {
         const [p, q, r] = t.map((v) => v.p), e1 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], e2 = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
         const c = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        // tall rock is wound to face up (next test), so a sheer one may lean against its vertex normal
+        if (tallRock(s, Math.floor((p[0] + q[0] + r[0]) / 3), Math.floor((p[2] + q[2] + r[2]) / 3))) continue;
         // not the row along the map's edge: its wall cells leave slivers there (north of them is open ground beyond the map), as `main` does
         if (Math.hypot(...c) > 1e-9 && Math.max(p[2], q[2], r[2]) > 1) expect(c[0] * t[0].n[0] + c[1] * t[0].n[1] + c[2] * t[0].n[2]).toBeGreaterThan(0);
       }
     }
     expect(n).toBeGreaterThan(10000);
+  });
+  /** The triangles of tall rock cells (by centroid) with their geometric normal's y, as the index order stores them (what the GPU culls by). */
+  const tallTris = () => {
+    const { s, chunks } = hallBand();
+    return chunks.flatMap((a) => triangles(a)).flatMap((t) => {
+      const [p, q, r] = t.map((v) => v.p), e1 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], e2 = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+      const c = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], l = Math.hypot(...c);
+      return l > 1e-9 && tallRock(s, Math.floor((p[0] + q[0] + r[0]) / 3), Math.floor((p[2] + q[2] + r[2]) / 3)) ? [{ t, y: c[1] / l }] : [];
+    });
+  };
+  it('winds every triangle of tall rock to face up, as a heightfield does (sheer ledges are not culled)', () => {
+    const all = tallTris();
+    expect(all.length).toBeGreaterThan(10000);
+    expect(all.filter(({ y }) => y < -1e-9).length).toBe(0);
+  });
+  it('shows the step of a sheer ledge in the normals of its triangles', () => {
+    // a step is half a tile or more of height: the 0.01-tile slivers of the wall line's rows are steep by their shape, not by a step
+    const sheer = tallTris().filter(({ t, y }) => y < 0.3 && Math.max(...t.map((v) => v.p[1])) - Math.min(...t.map((v) => v.p[1])) >= 0.5);
+    expect(sheer.length).toBeGreaterThan(100);
+    // shortcut: a notch narrower than the normal's step (0.125 tile) still hides from a few triangles (8 of 16 390); upgrade when the look needs those too
+    expect(sheer.filter(({ t }) => t.every((v) => v.n[1] >= 0.7)).length).toBeLessThan(sheer.length / 1000);
   });
   it('reads light and sight of every vertex of tall rock in an open cell when one lies within reach', () => {
     const { map, s, chunks } = hallBand();

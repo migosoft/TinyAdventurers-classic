@@ -23,6 +23,8 @@ export interface Out {
   vert(c: Corner, n: Vec3, kind: number): number;
   /** A triangle of three vertices; it is wound to the first one's normal. */
   tri(a: number, b: number, c: number): void;
+  /** The same, wound so that its geometric normal faces up (a heightfield's rock); a level triangle follows the first vertex's normal. */
+  triUp(a: number, b: number, c: number): void;
 }
 export const NONE: Vec3 = [0, 0, -1];
 

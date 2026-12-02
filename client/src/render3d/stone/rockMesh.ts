@@ -65,8 +65,8 @@ function wallCorner(e: RockEnv, w: Wall, px: number, y: number, pz: number, sout
 
 /** The rock's height for a normal: open ground counts as level, so a foot's normal leans halfway between floor and slope. */
 const solid = (e: RockEnv, x: number, z: number): number => (heightAt(e.s.map, Math.floor(x), Math.floor(z)) > 0 ? heightIn(e.s, x, z) : 0);
-function normalAt(e: RockEnv, x: number, z: number): Vec3 {
-  const d = NORMAL_STEP, gx = (solid(e, x + d, z) - solid(e, x - d, z)) / (2 * d), gz = (solid(e, x, z + d) - solid(e, x, z - d)) / (2 * d), l = Math.hypot(gx, 1, gz);
+function normalAt(e: RockEnv, x: number, z: number, d = NORMAL_STEP): Vec3 {
+  const gx = (solid(e, x + d, z) - solid(e, x - d, z)) / (2 * d), gz = (solid(e, x, z + d) - solid(e, x, z - d)) / (2 * d), l = Math.hypot(gx, 1, gz);
   return [-gx / l, 1 / l, -gz / l];
 }
 
@@ -218,17 +218,17 @@ function carryTexel(e: RockEnv, c: Carry, at: number, y: number): Vec3 {
 export function rockBehind(e: RockEnv, x: number, z: number, out: Out): void {
   const n = LATTICE + 1, L = latticeOf(e.s, x, z);
   const { a: ca, b: cb } = carried(e, x, z);
-  const vert = (px: number, y: number, pz: number): number => out.vert({ p: [px, y, pz], sheet: e.ground(px, pz), a: carryTexel(e, ca, px - x, y), b: carryTexel(e, cb, pz - z, y), push: pushOf(e, x, z, px, pz) }, normalAt(e, px, pz), KIND.face);
+  const vert = (px: number, y: number, pz: number): number => out.vert({ p: [px, y, pz], sheet: e.ground(px, pz), a: carryTexel(e, ca, px - x, y), b: carryTexel(e, cb, pz - z, y), push: pushOf(e, x, z, px, pz) }, normalAt(e, px, pz, 1 / LATTICE), KIND.face);
   const inner = (i: number, j: number): number => vert(x + i / LATTICE, L[j * n + i], z + j / LATTICE);
   const ids = Array.from({ length: n }, (_, j) => Array.from({ length: n }, (_, i) => (i > 0 && j > 0 && i < n - 1 && j < n - 1 ? inner(i, j) : -1)));
-  for (let j = 1; j < n - 2; j++) for (let i = 1; i < n - 2; i++) { out.tri(ids[j][i], ids[j][i + 1], ids[j + 1][i + 1]); out.tri(ids[j][i], ids[j + 1][i + 1], ids[j + 1][i]); }
+  for (let j = 1; j < n - 2; j++) for (let i = 1; i < n - 2; i++) { out.triUp(ids[j][i], ids[j][i + 1], ids[j + 1][i + 1]); out.triUp(ids[j][i], ids[j + 1][i + 1], ids[j + 1][i]); }
   // side: south, north, east, west; the strip's inner row (lattice indices by k) and the edge's point at a share
   const rows = [(k: number) => ids[n - 2][k], (k: number) => ids[1][k], (k: number) => ids[k][n - 2], (k: number) => ids[k][1]];
   const edge = [(t: number): [number, number] => [x + t, z + 1], (t: number): [number, number] => [x + t, z], (t: number): [number, number] => [x + 1, z + t], (t: number): [number, number] => [x, z + t]];
   for (let side = 0; side < 4; side++) {
     const ts = edgeStations(e, x, z, side), eid = ts.map((t) => { const [px, pz] = edge[side](t); return vert(px, heightIn(e.s, px, pz), pz); });
     const ks = Array.from({ length: n - 2 }, (_, i) => i + 1);
-    strip(ks.map(rows[side]), ks.map((k) => k / LATTICE), eid, ts, out.tri);
+    strip(ks.map(rows[side]), ks.map((k) => k / LATTICE), eid, ts, out.triUp);
   }
 }
 
@@ -249,13 +249,14 @@ export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
         if (c.a[2] < 0) c.a = carryTexel(e, k.a, at[i][0] - w.x, at[i][1]);
         if (c.b[2] < 0) c.b = carryTexel(e, k.b, at[i][2] - w.z, at[i][1]);
       }
-      ids[i] = out.vert(c, n, at[i][1] === 0 && n[1] > FOOT_UP ? KIND.floor : KIND.face);
+      // the floor rule keeps the fine-step normal, so no foot vertex of a tall cell changes kind; a tall vertex is lit by the fall over the mesh's own spacing
+      ids[i] = out.vert(c, tall ? normalAt(e, at[i][0], at[i][2], 1 / LATTICE) : n, at[i][1] === 0 && n[1] > FOOT_UP ? KIND.floor : KIND.face);
     }
     return ids[i];
   };
   const tri = (a: number, b: number, c: number): void => {
     const [p, q, r] = [at[a], at[b], at[c]], ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = r[0] - p[0], vy = r[1] - p[1], vz = r[2] - p[2];
-    if ((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2 > 1e-14) out.tri(id(a), id(b), id(c));
+    if ((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2 > 1e-14) (tall ? out.triUp : out.tri)(id(a), id(b), id(c));
   };
   // Where a tall wall meets another (south, north, east, west), the ring of quads on that side is a strip from the second row to the border points of both cells, as `rockBehind` has it: the two make the same points.
   const [S, N, E, W] = [0, 1, 2, 3].map((side) => joinedAt(e, w, side));

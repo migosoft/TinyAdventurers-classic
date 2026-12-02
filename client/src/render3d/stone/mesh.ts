@@ -66,15 +66,19 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
       kind[count] = k;
       return count++;
     },
-    tri(a, b, d) {
-      const A = a * 3, B = b * 3, D = d * 3;
-      const e1x = position[B] - position[A], e1y = position[B + 1] - position[A + 1], e1z = position[B + 2] - position[A + 2];
-      const e2x = position[D] - position[A], e2y = position[D + 1] - position[A + 1], e2z = position[D + 2] - position[A + 2];
-      const dot = (e1y * e2z - e1z * e2y) * normal[A] + (e1z * e2x - e1x * e2z) * normal[A + 1] + (e1x * e2y - e1y * e2x) * normal[A + 2];
-      if (icount + 3 > icap) { icap *= 2; const next = new Uint32Array(icap); next.set(index); index = next; }
-      index[icount++] = a; index[icount++] = dot > 0 ? b : d; index[icount++] = dot > 0 ? d : b;
-    },
+    tri: (a, b, d) => wind(a, b, d, false),
+    triUp: (a, b, d) => wind(a, b, d, true),
   };
+  /** Writes a triangle wound to the first vertex's normal, or with `up` to face up (a heightfield's sheer step has a near-level cross product, so the vertex normal cannot tell). */
+  function wind(a: number, b: number, d: number, up: boolean): void {
+    const A = a * 3, B = b * 3, D = d * 3;
+    const e1x = position[B] - position[A], e1y = position[B + 1] - position[A + 1], e1z = position[B + 2] - position[A + 2];
+    const e2x = position[D] - position[A], e2y = position[D + 1] - position[A + 1], e2z = position[D + 2] - position[A + 2];
+    const cy = e1z * e2x - e1x * e2z;
+    const dot = up && Math.abs(cy) > 1e-12 ? cy : (e1y * e2z - e1z * e2y) * normal[A] + cy * normal[A + 1] + (e1x * e2y - e1y * e2x) * normal[A + 2];
+    if (icount + 3 > icap) { icap *= 2; const next = new Uint32Array(icap); next.set(index); index = next; }
+    index[icount++] = a; index[icount++] = dot > 0 ? b : d; index[icount++] = dot > 0 ? d : b;
+  }
   /** A quad: four vertices, two triangles; c0..c3 run in either direction round it. */
   const quad = (c: [Corner, Corner, Corner, Corner], n: Vec3, k: number): void => {
     const [a, b, d, e] = c.map((v) => out.vert(v, n, k));
