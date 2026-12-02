@@ -28,7 +28,7 @@ export const LOOKS: Record<DragonKind, DragonLook> = {
     horns: { main: 1, cheek: 1, third: 0, frill: 0 }, wingDamage: 0.5, cell: 0.017,
   },
   white: {
-    kind: 'white', size: 0.8, neck: 0.88, tail: 1.2, girth: 1.06, wing: 1.03,
+    kind: 'white', size: 0.8, neck: 0.94, tail: 1.2, girth: 1.06, wing: 1.03,
     spines: { rows: 1, style: 'icicle', height: 1.15, hook: 0.4, webbed: false },
     horns: { main: 0.72, cheek: 1.6, third: 0, frill: 1 }, wingDamage: 0.25, cell: 0.017,
   },

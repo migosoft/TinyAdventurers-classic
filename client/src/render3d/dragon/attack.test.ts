@@ -82,8 +82,7 @@ describe('the dragon\'s attacks', () => {
     expect(at[0], kind).toBeGreaterThan(stood);
     expect(at[0] - min, kind).toBeGreaterThanOrEqual(1);
     expect(out, kind).toBeLessThanOrEqual(range);
-    // (the white dragon's range is long for its neck: its lunge ends where its legs do, about half a unit short)
-    expect(out, kind).toBeGreaterThan(range - (kind === 'white' ? 0.6 : 0.15));
+    expect(out, kind).toBeGreaterThan(range - 0.15);
     expect(at[1], kind).toBeLessThan(0.9);
     expect(d.pose.jaw, kind).toBeLessThan(0.05);
   }));

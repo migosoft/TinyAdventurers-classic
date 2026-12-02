@@ -249,7 +249,7 @@ export const DRAGON_ATTACK = {
   stoop: [0, 0.05, 0.15, 0.3, 0.35, 0.3, 0.15, 0.05],
   lay: [0.55, 0.5, 0.4, 0.1, -0.25, -0.35, -0.3, -0.2],
   close: 60, closeMost: 6, fade: 6, over: 5,
-  bite: { lunge: 0.11, coilBy: 0.62, coil: 1, stoop: 0.9, reach: 0.32, nose: -0.6, recoil: 0.4, back: 0.95, short: 0.07, most: 1.1, land: { red: 3.85, white: 3.55, gold: 4.04 }, sit: 0.2, dip: 0.08, jaw: 0.9, tail: 0.12, wings: 0.2, head: 0.25 },
+  bite: { lunge: 0.11, coilBy: 0.62, coil: 1, stoop: 0.9, reach: 0.32, nose: -0.6, recoil: 0.4, back: 0.95, short: 0.07, most: 1.45, land: { red: 3.85, white: 3.55, gold: 4.04 }, sit: 0.2, dip: 0.08, jaw: 0.9, tail: 0.12, wings: 0.2, head: 0.25 },
   claw: { rear: 0.2, up: 0.08, shift: 0.22, roll: 0.09, lunge: 1.1, sit: 0.15, pawUp: 1.3, pawOut: 0.35, pawBack: 0.25, pawFar: 2.45, swipe: 0.24, hitY: 0.9, drag: 0.9, neckRear: 0.7, neckCoil: 0.6, neckReach: 0.45, jaw: 0.55, open: 0.15, wingUp: 0.4, tail: 0.3, land: 0.06 },
   tail: { hips: 0.28, over: 1.3, surge: 0.6, wave: 1.5, waves: 1.3, run: 1.4, phase: 0, sweep: 1.6, past: 1.15, lag: 0.07, early: 0.127, late: 0.113, lift: 0.1, home: 1.0 },
   breath: { ribs: 0.8, coil: 0.55, rear: 0.5, drop: 0.2, reach: 0.8, head: -0.25, jawT: 0.12, low: 0.1, pitch: 0.05, shake: 0.02, hum: 53, press: 0.1, open: 0.22, wingUp: 0.3, out: 0.8, tail: 0.1 },
