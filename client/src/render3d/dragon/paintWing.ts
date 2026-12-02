@@ -51,7 +51,8 @@ export function paintWing(p: N, info: N, st: N, pal: Palette): Painted {
   const blot: N = vnoise(vec3(st.x.mul(4.5), t.mul(5), 1.7)).mul(0.6).add(vnoise(vec3(st.x.mul(15), t.mul(17), 4.1)).mul(0.4)).toVar();
 
   // ---- what is torn away: the ragged rim (the fingers reach it whole), holes, rips
-  const rag: N = vnoise(vec3(st.x.mul(23), 3, 0)).mul(0.035).add(vnoise(vec3(st.x.mul(70), 9, 0)).mul(0.03)).add(0.012).mul(smoothstep(0, 0.07, b).mul(0.85).add(0.15));
+  // (a soft, slow wave: the user found the edge too jagged on 2026-12-02; it was 0.035 at 23 a panel plus 0.03 at 70)
+  const rag: N = vnoise(vec3(st.x.mul(9), 3, 0)).mul(0.022).add(vnoise(vec3(st.x.mul(27), 9, 0)).mul(0.008)).add(0.008).mul(smoothstep(0, 0.07, b).mul(0.85).add(0.15));
   const right: N = step(p.x, 0), L = damage(pal, 0), R = damage(pal, 1);
   let gap: N = one(rag).sub(t);
   L.holes.forEach((h, i) => {

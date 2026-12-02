@@ -528,13 +528,17 @@ function web(b: Buf, A: Edge, Bc: Edge, panel: number, cut: (s: number) => numbe
     b.idx.push(a, a + 1, a + NS + 1, a + 1, a + NS + 2, a + NS + 1);
   }
 }
-/** The tears in a wing's trailing edge: deep notches between the fingers, more and deeper with `wingDamage`; the fingers reach the edge whole. */
+/**
+ * The tears in a wing's trailing edge: a few shallow, broad notches between the fingers, more with `wingDamage`; the fingers reach
+ * the edge whole. (The user, 2026-12-02: the membrane looked too ripped and its edge too jagged; before, there were 11 notches at
+ * damage 1, up to 0.27 of the way deep and a third as wide, on an edge that waved four times as fast.)
+ */
 function tears(look: DragonLook, side: number): (panel: number, s: number) => number {
   const seed = Math.round(look.wingDamage * 997) + (side > 0 ? 0 : 41);
-  const list = Array.from({ length: Math.round(11 * look.wingDamage) }, (_, i) => ({ u: 0.04 + 0.92 * hash(i * 3 + 1 + seed), d: 0.07 + 0.2 * hash(i * 3 + 2 + seed), w: 0.012 + 0.02 * hash(i * 3 + 3 + seed) }));
+  const list = Array.from({ length: Math.round(8 * look.wingDamage) }, (_, i) => ({ u: 0.04 + 0.92 * hash(i * 3 + 1 + seed), d: 0.04 + 0.09 * hash(i * 3 + 2 + seed), w: 0.035 + 0.03 * hash(i * 3 + 3 + seed) }));
   return (panel, s) => {
     const u = mix(WING_U[panel], WING_U[panel + 1], s);
-    let e = 0.03 * look.wingDamage * (0.5 + 0.5 * Math.sin(u * 211 + seed));
+    let e = 0.02 * look.wingDamage * (0.5 + 0.5 * Math.sin(u * 53 + seed));
     for (const t of list) e = Math.max(e, t.d * Math.max(0, 1 - Math.abs(u - t.u) / t.w) ** 0.7);
     return e * smooth(0, 0.08, Math.min(s, 1 - s));
   };
