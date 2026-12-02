@@ -4,7 +4,7 @@ import { TileMap } from '../../sim/map';
 import { heightAt, withHeight } from '../heights';
 import { ROCK, stoneField } from './field';
 import { noMarks, placeMarks } from './place';
-import { REACH_MAX, floorHeight, stoneHeight } from './shape';
+import { REACH_MAX, floorHeight, spurAt, stoneHeight } from './shape';
 import { CRYSTAL_TILES, STONE_SEED, STONE_SPAWN, stoneMap } from './stoneMap';
 import { PLATE_H, PLATE_W, PLATE_Y } from '../torch/torch';
 
@@ -84,19 +84,23 @@ describe('a rock wall taller than 2 tiles', () => {
     const m = withHeight(cave(), h);
     return { m, f: rock(m) };
   };
-  it('keeps the 2-tile wall\'s foot and reaches its own top', () => {
+  it('keeps the 2-tile wall\'s foot away from a spur, stands out on a spur, and reaches its own top', () => {
     const none = noMarks(), low = tall(2), high = tall(12);
-    let same = 0;
-    for (const z of [3.5, 5.5]) {
+    let same = 0, out = 0;
+    // the cave's west wall (the cells x 1, floor from x 2 on), along it
+    for (let z = 2.05; z < 8; z += 0.1) {
       expect(stoneHeight(high.f, high.m, none, 1, z)).toBe(12);
       for (const d of [0.02, 0.05, 0.1, 0.2, 0.3, 0.6]) {
-        const a = stoneHeight(low.f, low.m, none, 2 - d, z), b = stoneHeight(high.f, high.m, none, 2 - d, z);
+        const a = stoneHeight(low.f, low.m, none, 2 - d, z), b = stoneHeight(high.f, high.m, none, 2 - d, z), spur = spurAt(high.f.seed, 2 - d, z);
+        expect(spur).toBeGreaterThanOrEqual(0); expect(spur).toBeLessThanOrEqual(1);
         expect(b).toBeGreaterThanOrEqual(a - 1e-9);
         // below the steep face the two walls are one shape
-        if (a < 1) { expect(b).toBeCloseTo(a, 9); same++; }
+        if (a < 1 && spur === 0) { expect(b).toBeCloseTo(a, 9); same++; }
+        if (a < 1 && b > a + 3) { expect(spur).toBeGreaterThan(0); out++; }
       }
     }
-    expect(same).toBeGreaterThan(4);
+    expect(same).toBeGreaterThan(20);
+    expect(out).toBeGreaterThan(0); // seed 7 has a spur on this wall
   });
 });
 

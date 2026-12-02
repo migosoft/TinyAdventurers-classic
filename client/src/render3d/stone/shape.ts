@@ -30,6 +30,17 @@ const FOOT_RISE = 0.05, STEEP = 2.2;
  * above it the face rises steeply within the last `UPRIGHT` share of the reach. So a tall wall and a low one beside it share one foot line.
  */
 const FOOT_TOP = 2, UPRIGHT = 0.15;
+/**
+ * Rock spurs on a wall taller than `FOOT_TOP` (#455): along the lines where a slow noise crosses 0 (one every few tiles) the steep face
+ * stands out toward the foot by up to `SPUR_OUT` of the reach, a rib from the foot to the top, `SPUR_HALF` of the noise wide to each side.
+ * It lies inside the wall's own cell like the rest of the slope, so open ground stays as wide as the server's.
+ */
+const SPUR_OUT = 0.75, SPUR_HALF = 0.3, SPUR_CHANNEL = 4;
+/** How much of a spur a point has, 0..1. */
+export function spurAt(seed: number, x: number, z: number): number {
+  const k = Math.max(0, 1 - Math.abs(wobble(seed, x, z, SPUR_CHANNEL)) / SPUR_HALF);
+  return k * k * (3 - 2 * k);
+}
 /** The rock stands back from a big crystal: no slope within `NICHE_IN` tiles of its foot, the full one from `NICHE_OUT`. */
 const NICHE_IN = 0.16, NICHE_OUT = 0.5;
 /** A rock floor's corners lie up to this far below 0 (tiles), a puddle's basin this deep at its middle. */
@@ -233,8 +244,8 @@ export function wallY(s: Shape, w: Wall, p: readonly number[], c: readonly numbe
   p.forEach((q, i) => foot(q, () => sideBase(i)));
   c.forEach((q, k) => foot(q, () => cornerBase(k)));
   const base = on < Infinity ? on : weight > 0 ? sum / weight : 0, rise = w.h - base;
-  // the foot in the lower tiles, a steep continuous face above
-  const k = Math.min(1, Math.max(0, (t - (1 - UPRIGHT)) / UPRIGHT));
+  // the foot in the lower tiles, a steep continuous face above; on a spur that face stands further out, toward the foot
+  const k = Math.min(1, Math.max(0, (t - (1 - UPRIGHT - SPUR_OUT * spurAt(s.f.seed, px, pz))) / UPRIGHT));
   return base + Math.min(rise, FOOT_TOP) * profile + Math.max(0, rise - FOOT_TOP) * k * k * (3 - 2 * k);
 }
 
