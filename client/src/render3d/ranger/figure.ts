@@ -17,8 +17,8 @@ import { rangerSkin } from './skinFile';
 
 /** `unit`: game px per builder unit (the crown is 18 px); `top`, `hem`: game px; `outline`: game px the dev page's hull stands out. */
 export const RANGER = { unit: RANGER_UNIT, top: RANGER_TOP, hem: 6, outline: 0.5 } as const;
-/** What the dev page forces until `BuiltIn` carries the weapons: the ranged weapon (null: none), the blade, the hull (`&outline=1`) and the hood worn up (`&hood=1`, a variant to judge). Undefined: the default loadout (bow and Rapier). */
-export const RANGER_DEV: { outline: boolean; hood: boolean; ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined } = { outline: false, hood: false, ranged: undefined, melee: undefined };
+/** What the dev page forces until `BuiltIn` carries the weapons: the ranged weapon (null: none), the blade, the hull (`&outline=1`) and the hood, worn up unless `&hood=0`. Undefined: the default loadout (bow and Rapier). */
+export const RANGER_DEV: { outline: boolean; hood: boolean; ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined } = { outline: false, hood: true, ranged: undefined, melee: undefined };
 const LOADOUT = { ranged: rangedGear('weapon_bow', 'weapon_duel_sword'), blade: bladeGear('weapon_duel_sword') };
 const DRAWN: { ranged: 'bow' | 'longbow' | null; blade: 'rapier' | 'knife' } = { ranged: LOADOUT.ranged, blade: LOADOUT.blade };
 /** The weapons a Ranger is drawn with now: what the dev page forces, else the default loadout (the object is reused). */

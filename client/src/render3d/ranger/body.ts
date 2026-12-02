@@ -44,9 +44,10 @@ export const RANGER_BUILD = {
    * The cape, round the body from the front (0) over the left side (a quarter turn): where it starts and ends, how long its short
    * front and its long back hang (from under the cowl's rolls), between which angles it grows, the arm it is hung for (rad under the bind pose's).
    */
-  capeFrom: 32 * DEG, capeTo: 200 * DEG, capeShort: 0.17, capeLong: 1.07, capeGrow: [50 * DEG, 112 * DEG], capeArm: 0.52,
-  /** The cape's bones: its three columns' angles and its four rows' lengths down the cloth (row 0 at the shoulder, row 0 to row 1 the upper arm's stretch). */
-  capeCols: [88 * DEG, 140 * DEG, 190 * DEG], capeRows: [0.1, 0.38, 0.62, 0.86],
+  // a full cape (the user, 2026-12-02): round the back to the same angle on the right; its length goes by the angle from the front on either side
+  capeFrom: 32 * DEG, capeTo: 328 * DEG, capeShort: 0.17, capeLong: 1.07, capeGrow: [42 * DEG, 88 * DEG], capeArm: 0.52,
+  /** The cape's bones: its five columns' angles (over the left arm, back left, the spine, back right, over the right arm) and its four rows' lengths down the cloth (row 0 at the shoulder, row 0 to row 1 the upper arm's stretch). */
+  capeCols: [88 * DEG, 140 * DEG, 180 * DEG, 220 * DEG, 272 * DEG], capeRows: [0.1, 0.38, 0.62, 0.86],
   /** The cowl's mantle: its top, how far it stays off the trunk. The jerkin: how far it stands off the trunk, its V opening's top, point and slope (half width per height). */
   cowlTop: 1.56, cowlOff: 0.03, jerkinOff: 0.018, vTop: 1.47, vPoint: 1.19, vSlope: 0.3,
   /**
@@ -56,7 +57,7 @@ export const RANGER_BUILD = {
    */
   // `grow`: between where the folds grow to their depth (the skirt: shares of its length; the cape: lengths down it)
   skirt: { strands: 72, steps: 40, cells: [26, 26], fold: 0.012, waves: [[7, 0.5, 0.6], [11, 1.7, 0.4]], grow: [0.15, 0.8] },
-  cape: { strands: 52, steps: 72, cells: [30, 44], fold: 0.022, waves: [[3.5, 0.8, 0.6], [5.8, 2.1, 0.4]], grow: [0.35, 0.85], edge: 0.55, hem: [0.025, 5] },
+  cape: { strands: 92, steps: 72, cells: [54, 44], fold: 0.022, waves: [[6, 0.8, 0.6], [10, 2.1, 0.4]], grow: [0.35, 0.85], edge: 1, hem: [0.025, 5] },
   /**
    * A ball round the head, a little wider than the skull's own (half axes 0.069, 0.088, 0.09 about [0, 1.712, -0.016]): centre, radius.
    * No shape is built from it; body.test.ts measures the ears against it (their tips stand at least 0.05 out of it).
@@ -78,12 +79,18 @@ export const RANGER_BUILD = {
    * `lie` off. Its arches run from the rim round the face back to the neckline, each cast from `eye` inside the guide: their ends go
    * round the mantle (`seam` down it) from the angle `from` to `to`, their tops from `peak` (rad above the front) over the crown down
    * to the mantle's back. `cells`: across x back; `chest`: between which heights its points pass from the head's bone to the chest's;
-   * `band`: between which distances from the rim the ornament band ends.
+   * `band`: between which distances from the rim the ornament band ends. It is large and pointed (the user's brief, 2026-12-02): over
+   * the head (`up`: between which heights) its middle is lifted to a peak (`point`: how high, over which half width) with a raised
+   * seam along it (`ridge`: height, half width), and at the rim pushed forward over the forehead (`brim`), so the opening is a V.
    */
   hood: {
-    ball: [[0, 1.72, -0.02], [0.1, 0.14, 0.135]] as [V, V], funnel: [[0, 1.68, -0.03], [0, 1.56, -0.012]] as [V, V], funnelR: [0.108, 0.082], k: 0.05,
-    eye: [0, 1.64, -0.03] as V, seam: 0.12, lie: 0.012, from: 40 * DEG, to: 115 * DEG, peak: 64 * DEG, cells: [40, 40], chest: [1.68, 1.56], band: [0.035, 0.06],
+    ball: [[0, 1.725, -0.015], [0.156, 0.16, 0.16]] as [V, V], funnel: [[0, 1.68, -0.03], [0, 1.54, -0.012]] as [V, V], funnelR: [0.135, 0.125], k: 0.05,
+    eye: [0, 1.64, -0.03] as V, seam: 0.42, lie: 0.02, from: 38 * DEG, to: 115 * DEG, peak: 54 * DEG, cells: [56, 40], chest: [1.68, 1.56], band: [0.035, 0.06],
+    up: [1.7, 1.8], point: [0.04, 0.12], ridge: [0.008, 0.022], brim: 0.035,
   },
+  /** The leather yoke on the shoulders: from and to which share down the cowl's mantle, how much further its four points reach, how far off the mantle it lies (over the cape), its mesh (round x down), its thickness; and how far off the mantle the brooch sits (on the yoke). */
+  // `cape`: between which angles from the front the cape comes under it; `over`: how much further off it lies there (at the top, more per share down)
+  yoke: { from: 0.3, to: 0.95, point: 0.5, off: 0.036, cape: [25 * DEG, 45 * DEG], over: [0.012, 0.03], cells: [64, 8], thick: 0.008 }, broochOff: 0.048,
 } as const;
 const BUILD = RANGER_BUILD;
 
@@ -99,14 +106,18 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 // ---------------------------------------------------------------- bones
-const CAPE_AT: V[][] = [
+const CAPE_LEFT: V[][] = [
   [armAt(0), [0.309, 1.287, 0.003], [0.326, 1.037, 0.003], [0.339, 0.8, 0.003]],
   [[0.123, 1.483, -0.129], [0.16, 1.209, -0.171], [0.178, 0.97, -0.19], [0.203, 0.731, -0.217]],
-  [[-0.028, 1.475, -0.16], [-0.035, 1.198, -0.207], [-0.039, 0.961, -0.228], [-0.045, 0.724, -0.26]],
+];
+/** The cape's bones in the bind pose, by column and row: the two left columns, the spine's, and the left ones mirrored. */
+const CAPE_AT: V[][] = [
+  ...CAPE_LEFT, [[0, 1.475, -0.16], [0, 1.198, -0.207], [0, 0.961, -0.228], [0, 0.724, -0.26]],
+  ...[CAPE_LEFT[1], CAPE_LEFT[0]].map((col) => col.map((p): V => [-p[0], p[1], p[2]])),
 ];
 const GRIP = armAt(ARM + 0.045, -0.03);
 /**
- * The Ranger's own bones after the 23: cape 12 (3 columns x 4 rows, `cape<column><row>`, each column a chain from the chest; column 0
+ * The Ranger's own bones after the 23: cape 20 (5 columns x 4 rows, `cape<column><row>`, each column a chain from the chest; column 0
  * lies over the left arm and its first bone pivots at the shoulder joint), hair 3 (a chain from the head), skirt 2 (front, back;
  * parent hips), then `GEAR_SLOTS` where the gear rests on a standing Ranger.
  */
@@ -185,7 +196,7 @@ function mantleAt(a: number, t: number, off = 0): V {
 
 /** The brooch's leaf on the mantle, its tip down and to the left: its way, the mantle's way across it there (`raw`), and the way across the leaf's own plane. */
 const BROOCH = (() => {
-  const at = (a: number, t: number) => mantleAt(a, t, 0.022), sub = (p: V, q: V): V => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+  const at = (a: number, t: number) => mantleAt(a, t, BUILD.broochOff), sub = (p: V, q: V): V => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
   const raw = norm(sub(at(0.45, 0.68), at(0.35, 0.68))), down = norm(sub(at(0.4, 0.76), at(0.4, 0.6)));
   const way = norm([0.8 * down[0] + 0.55 * raw[0], 0.8 * down[1] + 0.55 * raw[1], 0.8 * down[2] + 0.55 * raw[2]]);
   // as `leaf` squares its plane
@@ -194,7 +205,7 @@ const BROOCH = (() => {
   return { way, raw, across };
 })();
 /** Bind points the paint and the anchors use (the left eye is on +x); the brooch's leaf: its middle, its way to the tip and the way across it (unit vectors). */
-export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; broochAcross: V } = { eyeL: [0.03, 1.687, 0.079], eyeR: [-0.03, 1.687, 0.079], mouth: [0, 1.6155, 0.086], brooch: mantleAt(0.4, 0.68, 0.022), broochWay: BROOCH.way, broochAcross: BROOCH.across };
+export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; broochAcross: V } = { eyeL: [0.03, 1.687, 0.079], eyeR: [-0.03, 1.687, 0.079], mouth: [0, 1.6155, 0.086], brooch: mantleAt(0.4, 0.68, BUILD.broochOff), broochWay: BROOCH.way, broochAcross: BROOCH.across };
 
 /** The pelvis and the thighs in their trousers: the body's, and what the skirt lies on. */
 function legPrims(): Prim[] {
@@ -270,7 +281,7 @@ function headPrims(): Prim[] {
   const H = B.head, S = T(0), ps: Prim[] = [
     // an egg of a skull, the face's round mass in front of it, narrowing in a V to a pointed chin
     ball([0, 1.712, -0.016], [0.069, 0.088, 0.09], H, S, 0.04), ball([0, 1.672, 0.024], [0.056, 0.068, 0.064], H, S, 0.04),
-    cone([0, 1.645, 0.036], [0, 1.592, 0.058], 0.044, 0.02, H, S, 0.035), ball([0, 1.58, 0.066], [0.013, 0.013, 0.013], H, S, 0.02),
+    cone([0, 1.645, 0.034], [0, 1.606, 0.045], 0.045, 0.028, H, S, 0.035), ball([0, 1.596, 0.053], [0.019, 0.012, 0.013], H, S, 0.02),
     // the neck, down into the cowl
     cone([0, 1.6, -0.012], [0, 1.52, -0.016], 0.043, 0.046, B.neck, S, 0.04), cone([0, 1.53, -0.016], [0, 1.44, -0.014], 0.046, 0.05, B.chest, S, 0.04),
     cone([0, 1.585, 0.022], [0, 1.535, 0.02], 0.014, 0.012, B.neck, S, 0.02),
@@ -280,7 +291,7 @@ function headPrims(): Prim[] {
   ];
   for (const s of [1, -1]) {
     // the jaw's line from its corner, turning under to the chin; a high cheekbone; the brow's ridge, rising outward
-    ps.push(cone([s * 0.043, 1.634, 0], [s * 0.01, 1.584, 0.056], 0.013, 0.011, H, S, 0.035),
+    ps.push(cone([s * 0.043, 1.634, 0], [s * 0.015, 1.6, 0.045], 0.014, 0.012, H, S, 0.035),
       ball([s * 0.041, 1.667, 0.058], [0.016, 0.01, 0.014], H, S, 0.025),
       cone([s * 0.003, 1.704, 0.08], [s * 0.04, 1.711, 0.066], 0.009, 0.008, H, S, 0.018));
     // long ears: smooth blades swept back, up and a little outward; each is two round rims that run together to the point, the hollow between them the ear's cup
@@ -503,11 +514,13 @@ function skirt(b: Buf): void {
 }
 
 /** How long the cape hangs at the angle `a` round the body: short in front, where it only lies on the cowl; to the knee from the arm on, the hem a little uneven. */
-const capeLen = (a: number) => { const g = smooth(BUILD.capeGrow[0], BUILD.capeGrow[1], a); return BUILD.capeShort + (BUILD.capeLong - BUILD.capeShort) * g + BUILD.cape.hem[0] * g * Math.sin(a * BUILD.cape.hem[1]); };
+const capeLen = (a: number) => { const g = smooth(BUILD.capeGrow[0], BUILD.capeGrow[1], Math.min(a, 2 * Math.PI - a)); return BUILD.capeShort + (BUILD.capeLong - BUILD.capeShort) * g + BUILD.cape.hem[0] * g * Math.sin(a * BUILD.cape.hem[1]); };
 /** A cape point's bones: across between its two nearest columns, down between two rows, the top on the chest. */
 function capeWeights(a: number, s: number): Wt {
   const cols = BUILD.capeCols, rows = BUILD.capeRows, w: Wt = [];
-  const c0 = a <= cols[1] ? 0 : 1, f = clamp01((a - cols[c0]) / (cols[c0 + 1] - cols[c0]));
+  let c0 = 0;
+  while (c0 < cols.length - 2 && a > cols[c0 + 1]) c0++;
+  const f = clamp01((a - cols[c0]) / (cols[c0 + 1] - cols[c0]));
   const ramp = (r: number) => (r >= rows.length ? 0 : clamp01((s - (rows[r] - 0.05)) / 0.1));
   w.push([B.chest, 1 - ramp(0)]);
   for (let r = 0; r < rows.length; r++) {
@@ -517,8 +530,9 @@ function capeWeights(a: number, s: number): Wt {
   return w.filter((e) => e[1] > 0);
 }
 /**
- * The half cape: hung from under the cowl's rolls, it lies on the mantle from the brooch round the left side to the spine, over the
- * left shoulder and arm, and falls to the knee; in front it is only a short flap whose edge runs from the brooch across the arm.
+ * The cape, a full one: hung from under the cowl's rolls, it lies on the mantle from the brooch round the left side and the back to
+ * the same place on the right, over both shoulders and arms, and falls to the knee; in front it is only a short flap on each side whose
+ * edge runs across the arm. It is hung for both arms at rest (the right arm's shapes are the left's, mirrored).
  */
 function cape(b: Buf): void {
   const { strands: NT, steps: NS, cells, fold, waves: [w0, w1], edge: wide } = BUILD.cape, ds = (BUILD.capeLong + 0.04) / NS, a0 = BUILD.capeFrom, a1 = BUILD.capeTo, legs = legPrims();
@@ -529,12 +543,12 @@ function cape(b: Buf): void {
   const upper = arm.filter((p) => p.bone === B.upperArmL), lower = arm.filter((p) => p.bone !== B.upperArmL);
   // what it lies on: the mantle, the jerkin with the belt and its skirt, the arm (in its bracer below the elbow), the tunic's skirt over the legs
   const solid: Dist = (x, y, z) => Math.min(mantle(x, y, z), trunk(x, y, z) - JERKIN_OFF - 0.024 * smooth(1.3, 1.12, y) - 0.02 * smooth(1.02, 0.95, y),
-    field(upper, x, y, z) - 0.004, field(lower, x, y, z) - 0.02, field(legs, x, y, z) - 0.03);
+    field(upper, Math.abs(x), y, z) - 0.004, field(lower, Math.abs(x), y, z) - 0.02, field(legs, x, y, z) - 0.03);
   const grid: V[][] = [];
   for (let i = 0; i <= NT; i++) {
     const a = a0 + ((a1 - a0) * i) / NT, sx = Math.sin(a), cz = Math.cos(a);
     // it runs outward down the mantle, then falls; behind, a little away from the body
-    const out = 0.04 + 0.1 * smooth(1.8, 2.5, a);
+    const out = 0.04 + 0.1 * smooth(1.8, 2.5, Math.min(a, 2 * Math.PI - a));
     grid.push(hang(mantleAt(a, 0.2, BUILD.clear), NS, ds, (p) => { const o = out * smooth(1.4, 0.9, p[1]) + smooth(1.4, 1.47, p[1]); return [sx * o, -1, cz * o]; }, solid, BUILD.clear));
   }
   relax(grid, false, 4);
@@ -546,6 +560,20 @@ function cape(b: Buf): void {
     const a = a0 + (a1 - a0) * u, s = v * capeLen(a);
     return { p: sample(grid, u * NT, s / ds, false), w: capeWeights(a, s) };
   }, (u, v, outer) => [0, 1 - smooth(0.035, 0.06, Math.min(u * wide, (1 - u) * wide, (1 - v) * capeLen(a0 + (a1 - a0) * u))), v, outer ? 1 : 0], BUILD.cloth);
+}
+
+/**
+ * The leather yoke (the user's brief, 2026-12-02: layered and angled): a sheet round the shoulders over the cape and under the hood's
+ * hem, lying `off` over the cowl's mantle, with four points: on the chest, on each shoulder and on the back. Jerkin leather, no ornament.
+ */
+function yoke(b: Buf): void {
+  const Y = BUILD.yoke;
+  shell(b, Y.cells[0], Y.cells[1], (u, v) => {
+    const a = Math.PI * (2 * u - 1), q = (((a / (Math.PI / 2)) % 1) + 1) % 1, point = Math.abs(q - 0.5) * 2;
+    // beside the front the cape lies under it, and further out the further down
+    const t = Y.from + (Y.to + Y.point * point - Y.from) * v, over = smooth(Y.cape[0], Y.cape[1], Math.abs(a));
+    return { p: mantleAt(a, t, Y.off + over * (Y.over[0] + Y.over[1] * t)), w: [[B.chest, 1]] };
+  }, (_u, v) => [0, 0, v, 1], Y.thick);
 }
 
 const HOOD_GUIDE: Prim[] = [ball(BUILD.hood.ball[0], BUILD.hood.ball[1], 0, T(0), BUILD.hood.k), cone(BUILD.hood.funnel[0], BUILD.hood.funnel[1], BUILD.hood.funnelR[0], BUILD.hood.funnelR[1], 0, T(0), BUILD.hood.k)];
@@ -572,7 +600,14 @@ function hood(b: Buf): void {
     // the arch: the circle on the unit ball through its two ends and its top
     const ty = Math.sin(al), tz = Math.cos(al), ly = ty - e[1], lz = tz - e[2], f = (e[1] * ly + e[2] * lz) / (ly * ly + lz * lz), cy = e[1] - f * ly, cz = e[2] - f * lz;
     const rho = Math.hypot(ty - cy, tz - cz), by = (ty - cy) / rho, bz = (tz - cz) / rho, wide = Math.atan2(e[0], (e[1] - cy) * by + (e[2] - cz) * bz);
-    grid.push(Array.from({ length: nu + 1 }, (_, i) => { const a = wide * (1 - (2 * i) / nu), c = rho * Math.cos(a); return cast([rho * Math.sin(a), cy + c * by, cz + c * bz]); }));
+    grid.push(Array.from({ length: nu + 1 }, (_, i) => {
+      const a = wide * (1 - (2 * i) / nu), c = rho * Math.cos(a), p = cast([rho * Math.sin(a), cy + c * by, cz + c * bz]);
+      // the peak with its seam, fading down the back; the brim only at the rim
+      const tent = (w: number) => Math.max(0, 1 - Math.abs(p[0]) / w), up = smooth(H.up[0], H.up[1], p[1]), point = tent(H.point[1]);
+      p[1] += (H.point[0] * point + H.ridge[0] * tent(H.ridge[1])) * up * (1 - 0.6 * v);
+      p[2] += H.brim * point * up * (1 - v) ** 2;
+      return p;
+    }));
   }
   const gap = (p: V, q: V) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
   // along the rim, and from the rim along each line back
@@ -609,11 +644,12 @@ export function buildRangerSkin(cell: number = BUILD.cell): RangerSkin {
   const head = uncovered(meshed(headPrims(), [[-0.17, 1.36, -0.14], [0.17, 1.84, 0.14]], cell * c.head, 0.04, () => 0), (x, y, z) => Math.min(hairD(x, y, z) + 0.002, clothD(x, y, z) + 0.01), 0.006);
   const hair = meshed(hairP, [[-0.14, 1.26, -0.24], [0.14, 1.84, 0.15]], cell * c.hair, 0.05, alongHair);
   const hairUp = meshed(hairPrims(false), [[-0.14, 1.58, -0.16], [0.14, 1.84, 0.15]], cell * c.hair, 0.05, alongHair);
-  const sk = new Buf(), cp = new Buf(), hd = new Buf();
-  skirt(sk); cape(cp); hood(hd);
+  const sk = new Buf(), cp = new Buf(), hd = new Buf(), yk = new Buf();
+  skirt(sk); cape(cp); hood(hd); yoke(yk);
   // the tunic's chest shows only in the jerkin's opening
   const cloth = join([uncovered(meshed(clothP, [[-0.26, 1.12, -0.2], [0.26, 1.64, 0.2]], cell * c.cloth, reach, alongCloth, clothUv), leatherD, 0.005), sk.part()]);
   const torso = uncovered(meshed(torsoP, [[-0.26, 0.9, -0.2], [0.26, 1.56, 0.2]], cell * c.torso, reach, alongBody), clothD, 0.006);
-  const leather = join([torso, ...bracerP.map((ps) => meshed(ps, boxOf(ps), cell * c.arms, reach, alongBody)), meshed(bootP, [[-0.2, -0.03, -0.12], [0.2, 0.52, 0.24]], cell * c.boots, reach, alongBody)]);
+  // the yoke is a sheet: the leather's paint reads no uv
+  const leather = join([{ ...yk.part(), uv: null }, torso,...bracerP.map((ps) => meshed(ps, boxOf(ps), cell * c.arms, reach, alongBody)), meshed(bootP, [[-0.2, -0.03, -0.12], [0.2, 0.52, 0.24]], cell * c.boots, reach, alongBody)]);
   return { body, head, hair, cloth, leather, cape: cp.part(), hairUp, hood: hd.part() };
 }

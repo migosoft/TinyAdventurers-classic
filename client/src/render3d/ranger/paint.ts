@@ -24,11 +24,11 @@ export const RANGER_PAINT = {
   colour: {
     skin: 0xd6a886, skinWarm: 0xc98a72, lip: 0xb27a68, mouth: 0x57302a, brow: 0x6e5230,
     eyeWhite: 0xe9e5dc, eyeShade: 0x9a948c, iris: 0x4f7f5c, irisRim: 0x1b2a20, pupil: 0x0a0a0a, lid: 0x2a1a12, eyeFar: 0x33241c,
-    trousers: 0x2c2830,
+    trousers: 0x1e1b21,
     hair: 0xf3dd92, hairDark: 0xb08c3c, hairSheen: 0xfff3c4,
-    tunic: 0x5f8f3e, cowl: 0x25472a, trim: 0xb9d48a, lace: 0xd8c9a0, eyelet: 0x22180f, leaf: 0xa8cf6a, leafVein: 0x4f7a36,
-    jerkin: 0x7a4f2c, bracer: 0x86572f, belt: 0x4a2c18, boot: 0x5a3a22, sole: 0x24170e, thread: 0xcdb98c, vine: 0x9cc474,
-    cape: 0x3d6a3a, capeLining: 0x26362a,
+    tunic: 0x355635, cowl: 0x14241a, trim: 0x8fa870, lace: 0xd8c9a0, eyelet: 0x22180f, leaf: 0xa8cf6a, leafVein: 0x4f7a36,
+    jerkin: 0x4c3422, bracer: 0x573a22, belt: 0x2a1a0e, boot: 0x3c2819, sole: 0x24170e, thread: 0xcdb98c, vine: 0x9cc474,
+    cape: 0x24402b, capeLining: 0x141f18,
     hull: 0x14100c,
   },
   /** The least the vine's relative luminance lies above every leather's (the pattern reads without hue). */
@@ -131,6 +131,8 @@ export const RANGER_PAINT = {
     hemFrom: 0.8, twillDepth: 0.0003,
     /** The edge: the trim line (from, to, off the edge), the vine's middle, its swing and a swing's length, the inner line and how much it shows. */
     line: [0.004, 0.009], vineAt: 0.03, amp: 0.011, lam: 0.075, inner: [0.053, 0.056], innerShow: 0.7,
+    /** How much of the vine between the two lines shows (the user, 2026-12-02: less leaf pattern; 1 brings it back). */
+    vineShow: 0,
   },
   /**
    * The shimmer on the vines and the brooch: its colour, its light at a pulse's peak (linear, before the cast's doubling), the share
@@ -349,7 +351,7 @@ export function paintLeather(p: N, info: N, px: N, life: N): RangerPainted {
 export function paintCape(info: N, st: N, px: N, life: N): RangerPainted {
   const K = R.cape, u: N = st.x, v: N = st.y, outer: N = step(0.5, info.w).toVar();
   // its length here, as body.ts hangs it
-  const a: N = u.mul(BUILD.capeTo - BUILD.capeFrom).add(BUILD.capeFrom).toVar(), grow: N = smoothstep(BUILD.capeGrow[0], BUILD.capeGrow[1], a).toVar();
+  const a: N = u.mul(BUILD.capeTo - BUILD.capeFrom).add(BUILD.capeFrom).toVar(), grow: N = smoothstep(BUILD.capeGrow[0], BUILD.capeGrow[1], min(a, a.negate().add(TAU))).toVar();
   const len: N = grow.mul(BUILD.capeLong - BUILD.capeShort).add(BUILD.capeShort).add(grow.mul(BUILD.cape.hem[0]).mul(sin(a.mul(BUILD.cape.hem[1])))).toVar();
   const x: N = u.mul(BUILD.cape.edge).toVar(), y: N = v.mul(len).toVar();
   // the folds, as body.ts lays them: ridges lighter on the outer face, on the lining the other way round
@@ -366,7 +368,7 @@ function capeTrim(c: N, edge: N, s: N, outer: N, twill: N, px: N, life: N): Rang
   const K = R.cape;
   const vn: N = vine(s.mul(TAU / K.lam), edge.sub(K.vineAt), float(K.amp), float(K.lam), px).toVar();
   const band = (r: V): N => under(abs(edge.sub((r[0] + r[1]) / 2)), (r[1] - r[0]) / 2, px);
-  const m: N = vn.x.mul(step(K.line[1], edge)).mul(step(edge, K.inner[0])).mul(outer).toVar();
+  const m: N = vn.x.mul(step(K.line[1], edge)).mul(step(edge, K.inner[0])).mul(outer).mul(K.vineShow).toVar();
   const trim: N = max(m, max(band(K.line), band(K.inner).mul(K.innerShow)).mul(outer));
   return { albedo: mix(c, col('trim').mul(one(vn.y.mul(R.vine.ribDark).mul(m))), trim), h: twill.mul(K.twillDepth).add(m.mul(R.vine.depth)), emit: shimmer(m, s.mul(R.zones.runPer), life) };
 }

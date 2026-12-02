@@ -4,7 +4,7 @@
 // Query: `&act=` (rangerScript.ts; only `stand` is built so far, another falls back to it), `&at=<s>` (pins the act's clock), `&face=<deg>` (a
 // fixed aim), `&t=<s>` (pins the page's clock), `&zoom=`, `&light=work|game`, `&slow=<n>`, `&px=&pz=` (the Ranger's place, tiles),
 // `&ranged=bow|longbow|none` and `&melee=rapier|knife` (the weapons the dev page forces, `RANGER_DEV`), `&four=1` (four Rangers side by side,
-// each a quarter turn on), `&outline=1` (the hull on every Ranger drawn), `&hood=1` (the hood worn up, a variant). Readouts: `window.__r3d.built` and `window.__r3d.rangerMs`.
+// each a quarter turn on), `&outline=1` (the hull on every Ranger drawn), `&hood=0` (without the hood, which is worn up otherwise). Readouts: `window.__r3d.built` and `window.__r3d.rangerMs`.
 // `&at=` without `&t=` pins the page at 3 s.
 import { KIND, SIDE } from '../generated/defs';
 import { TERRAIN } from '../game/terrain-layers';
@@ -44,7 +44,7 @@ export function parseRanger(search: string): RangerOpts {
     act: RANGER_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'), face: face === null ? null : (face * Math.PI) / 180,
     px: num('px'), pz: num('pz'), slow: slow !== null && slow > 0 ? slow : 1,
     ranged: !RANGED.includes(ranged) ? undefined : ranged === 'none' ? null : ranged, melee: MELEE.includes(melee) ? melee : undefined,
-    four: q.get('four') === '1', outline: q.get('outline') === '1', hood: q.get('hood') === '1',
+    four: q.get('four') === '1', outline: q.get('outline') === '1', hood: q.get('hood') !== '0',
   };
 }
 

@@ -43,7 +43,9 @@ export const RANGER_STANCE = {
    * left, 2 at the spine) and row. Column 1's lower rows swing back: the cloth lies over the Rapier's sheath.
    */
   cape: { swing: 0.3, settle: 0.8,
-    hang: [[[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]], [[0.02, 0], [0.04, 0.02], [0.18, 0.03], [0.34, 0.04]], [[0.02, 0], [0.03, -0.02], [0.03, -0.03], [0.04, -0.03]]] },
+    hang: [[[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]], [[0.02, 0], [0.04, 0.02], [0.18, 0.03], [0.34, 0.04]], [[0.02, 0], [0.03, -0.02], [0.03, -0.03], [0.04, -0.03]],
+      // the right side (columns 3 back right, 4 over the right arm): as the left, mirrored by the stance; no sheath to swing back over
+      [[0.02, 0], [0.04, 0.02], [0.05, 0.03], [0.06, 0.03]], [[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]]] },
   /** The hair's three bones (x, y, z): it stays on the back while the head turns and tilts. */
   hair: [[0.04, 0.05, -0.03], [0.03, 0.04, -0.03], [-0.02, 0.02, -0.02]],
   /** The skirt's front and back bone (x, y, z): the front goes with the free thigh. */
@@ -83,10 +85,13 @@ export function standStance(pose: HumanPose, bow = true): void {
     pose.kneeOut[k] = f.kneeOut;
   }
   // the cape's shoulder bone goes with the upper arm (it is hung for an arm `capeArm` under the bind pose's); under the elbow the cloth hangs
-  const raise = armL[0] + RANGER_BUILD.capeArm, swing = armL[1] * S.cape.swing, C = S.cape;
-  for (let c = 0; c < 3; c++) for (let r = 0; r < 4; r++) {
-    const h = C.hang[c][r], own = c === 0 ? (r === 0 ? 1 : r === 1 ? -C.settle : 0) : 0;
-    turned(CAPE + c * 4 + r, h[0] - own * swing, 0, h[1] + own * raise);
+  const C = S.cape, cols = C.hang.length;
+  for (let c = 0; c < cols; c++) for (let r = 0; r < 4; r++) {
+    // columns 0 and the last lie over the left and the right arm; the right half turns the other way about z
+    const arm = c === 0 ? armL : c === cols - 1 ? S.armR : null, side = c > cols / 2 ? -1 : 1;
+    const h = C.hang[c][r], own = arm ? (r === 0 ? 1 : r === 1 ? -C.settle : 0) : 0;
+    const raise = arm ? arm[0] + RANGER_BUILD.capeArm : 0, swing = arm ? arm[1] * C.swing : 0;
+    turned(CAPE + c * 4 + r, h[0] - own * swing, 0, side * (h[1] + own * raise));
   }
   for (let i = 0; i < 3; i++) turned(HAIR + i, S.hair[i][0], S.hair[i][1], S.hair[i][2]);
   for (let i = 0; i < 2; i++) turned(SKIRT + i, S.skirt[i][0], S.skirt[i][1], S.skirt[i][2]);

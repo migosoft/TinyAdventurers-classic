@@ -8,15 +8,20 @@ beforeAll(() => { s = buildRangerSkin(0.05); });
 const points = (k: keyof RangerSkin) => s[k].position.length / 3;
 
 describe('the Ranger skin', () => {
-  it('has the human 23, its own 17 and the 9 gear slots, parents first', () => {
-    expect(BONES).toBe(23 + 17 + 9);
+  it('has the human 23, its own 25 and the 9 gear slots, parents first', () => {
+    expect(BONES).toBe(23 + 25 + 9);
     expect(RIG.n).toBe(BONES);
-    expect(GEAR_BASE).toBe(40);
-    expect(RANGER_EXTRA.map((d) => d[0]).slice(17)).toEqual([...GEAR_SLOTS]);
+    expect(GEAR_BASE).toBe(48);
+    expect(RANGER_EXTRA.map((d) => d[0]).slice(25)).toEqual([...GEAR_SLOTS]);
     GEAR_SLOTS.forEach((n, i) => expect(B[n]).toBe(GEAR_BASE + i));
     expect(B.cape00).toBe(HUMAN_BONES.length);
-    expect(B.cape23).toBe(B.cape00 + 11);
-    expect([B.hair0, B.hair2, B.skirtF, B.skirtB]).toEqual([35, 37, 38, 39]);
+    expect(B.cape43).toBe(B.cape00 + 19);
+    expect([B.hair0, B.hair2, B.skirtF, B.skirtB]).toEqual([43, 45, 46, 47]);
+    // the right half's bones are the left half's, mirrored
+    for (let r = 0; r < 4; r++) for (const [l, m] of [[0, 4], [1, 3]]) {
+      const a = RIG.bs.at.slice(B[`cape${l}${r}`] * 3, B[`cape${l}${r}`] * 3 + 3), b = RIG.bs.at.slice(B[`cape${m}${r}`] * 3, B[`cape${m}${r}`] * 3 + 3);
+      expect([-b[0], b[1], b[2]]).toEqual(Array.from(a));
+    }
     // the cape's shoulder column starts at the left shoulder joint, so a pose can turn it with the arm
     expect(Array.from(RIG.bs.at.slice(B.cape00 * 3, B.cape00 * 3 + 3))).toEqual(Array.from(RIG.bs.at.slice(B.upperArmL * 3, B.upperArmL * 3 + 3)));
   });
@@ -105,11 +110,11 @@ describe('the Ranger skin', () => {
     }
   });
 
-  it('hangs the cape on its twelve bones and the chest, the skirt on its two bones, the thighs and the hips, the hair on its three', () => {
+  it('hangs the cape on its twenty bones and the chest, the skirt on its two bones, the thighs and the hips, the hair on its three', () => {
     const used = (k: keyof RangerSkin) => { const u = new Set<number>(); for (let i = 0; i < s[k].skinIndex.length; i++) if (s[k].skinWeight[i] > 0) u.add(s[k].skinIndex[i]); return u; };
     const cape = used('cape');
-    for (let c = 0; c < 3; c++) for (let r = 0; r < 4; r++) expect(cape.has(B[`cape${c}${r}`]), `cape${c}${r}`).toBe(true);
-    expect([...cape].every((b) => b === B.chest || (b >= B.cape00 && b <= B.cape23))).toBe(true);
+    for (let c = 0; c < 5; c++) for (let r = 0; r < 4; r++) expect(cape.has(B[`cape${c}${r}`]), `cape${c}${r}`).toBe(true);
+    expect([...cape].every((b) => b === B.chest || (b >= B.cape00 && b <= B.cape43))).toBe(true);
     const cloth = used('cloth');
     for (const n of ['skirtF', 'skirtB', 'thighL', 'thighR', 'hips', 'chest']) expect(cloth.has(B[n]), n).toBe(true);
     const hair = used('hair');
@@ -120,15 +125,17 @@ describe('the Ranger skin', () => {
     for (const n of ['footL', 'toeR', 'handL', 'foreArmR', 'hips', 'spine', 'chest']) expect(leather.has(B[n]), n).toBe(true);
   });
 
-  it('lies on the left: the cape over the left shoulder, the brooch left of the middle, the cape bones in the cloth', () => {
+  it('the cape is a full one, as much on the right as on the left and open in front; the brooch left of the middle, the cape bones in the cloth', () => {
     const { cape } = s;
-    let left = 0;
-    for (let v = 0; v < points('cape'); v++) if (cape.position[v * 3] > 0) left++;
-    expect(left / points('cape')).toBeGreaterThan(0.75);
+    let left = 0, front = 0;
+    for (let v = 0; v < points('cape'); v++) { if (cape.position[v * 3] > 0) left++; if (Math.abs(cape.position[v * 3]) < 0.03 && cape.position[v * 3 + 2] > 0) front++; }
+    expect(left / points('cape')).toBeGreaterThan(0.45);
+    expect(left / points('cape')).toBeLessThan(0.55);
+    expect(front).toBe(0);
     expect(FACE.brooch[0]).toBeGreaterThan(0.02);
     expect(FACE.eyeL[0]).toBe(-FACE.eyeR[0]);
-    for (let c = 0; c < 3; c++) for (let r = 0; r < 4; r++) {
-      if (c === 0 && r === 0) continue;
+    for (let c = 0; c < 5; c++) for (let r = 0; r < 4; r++) {
+      if ((c === 0 || c === 4) && r === 0) continue;
       const at = RIG.bs.at.slice(B[`cape${c}${r}`] * 3, B[`cape${c}${r}`] * 3 + 3);
       let near = 1e9;
       for (let v = 0; v < points('cape'); v++) near = Math.min(near, Math.hypot(cape.position[v * 3] - at[0], cape.position[v * 3 + 1] - at[1], cape.position[v * 3 + 2] - at[2]));
