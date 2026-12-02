@@ -10,13 +10,13 @@ import { bladeGear, rangedGear } from '../gear/table';
 import { newHumanPose, placeHuman, type HumanPose } from '../human/skeleton';
 import { onBone } from '../skin/bones';
 import { restBuf } from '../skin/rest';
-import { B, BONES, FACE, GEAR_BASE, RIG, buildRangerSkin } from './body';
+import { B, BONES, FACE, GEAR_BASE, RANGER_TOP, RANGER_UNIT, RIG, buildRangerSkin } from './body';
 import { PAINT_OF } from './paint';
-import { placeGear, standStance } from './pose';
+import { PALM_L, placeGear, standStance } from './pose';
 import { rangerSkin } from './skinFile';
 
 /** `unit`: game px per builder unit (the crown is 18 px); `top`, `hem`: game px; `outline`: game px the dev page's hull stands out. */
-export const RANGER = { unit: 18 / RIG.p.crown, top: 18, hem: 6, outline: 0.5 } as const;
+export const RANGER = { unit: RANGER_UNIT, top: RANGER_TOP, hem: 6, outline: 0.5 } as const;
 /** What the dev page forces until `BuiltIn` carries the weapons: the ranged weapon (null: none), the blade, and the hull (`&outline=1`). Undefined: the default loadout (bow and Rapier). */
 export const RANGER_DEV: { outline: boolean; ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined } = { outline: false, ranged: undefined, melee: undefined };
 const LOADOUT = { ranged: rangedGear('weapon_bow', 'weapon_duel_sword'), blade: bladeGear('weapon_duel_sword') };
@@ -34,7 +34,7 @@ const v3 = (): V3 => [0, 0, 0];
 const HAND = at('handR'), CHEST = at('chest'), EYES: V3 = [0, FACE.eyeL[1], FACE.eyeL[2]];
 
 /** What one Ranger keeps between frames: its pose, bone matrices and what `draw` hands back (`paint`: `PAINT_OF`). */
-interface RangerMem { pose: HumanPose; bones: Float32Array; drawn: BuiltDrawn; t: number }
+interface RangerMem { pose: HumanPose; bones: Float32Array; drawn: BuiltDrawn; t: number; gear: Parameters<typeof placeGear>[2] }
 
 function newMem(): RangerMem {
   const bones = new Float32Array(BONES * 16);
@@ -42,7 +42,7 @@ function newMem(): RangerMem {
     body: newBuiltBuf(0, 0), glow: null, levels: [0, 0, 0, 0], yaw: 0, bones, paint: Float32Array.of(0, 1, 0, 0), show: 0,
     anchors: { hand: v3(), eyes: v3(), chest: v3(), muzzle: v3() }, halos: [], magic: { gem: 0, flare: 0 },
   };
-  return { pose: newHumanPose(), bones, drawn, t: 0 };
+  return { pose: newHumanPose(), bones, drawn, t: 0, gear: { ranged: null, blade: 'rapier', draw: 0, inHand: false } };
 }
 
 function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
@@ -51,10 +51,11 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   // shortcut: only the standing stance for now; the walk, the blows and the rest come with their tasks
   standStance(m.pose, ranged !== null);
   placeHuman(RIG, m.pose, b);
-  d.show = placeGear(RIG, b, { ranged, blade, draw: 0, inHand: false });
+  m.gear.ranged = ranged; m.gear.blade = blade;
+  d.show = placeGear(RIG, b, m.gear);
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
-  // the muzzle is the bow's arrow rest; with no ranged weapon it is the Bow's rest point on the (hidden) grip slot, a point by the left hand (the shoot task decides what it is then)
-  onBone(b, GEAR_BASE, BOW[ranged ?? 'bow'].rest, a.muzzle!);
+  // the muzzle is the bow's arrow rest; with no ranged weapon the bow's slots are not placed, so it is the left palm point on the hand (the shoot task decides what it is then)
+  if (ranged) onBone(b, GEAR_BASE, BOW[ranged].rest, a.muzzle!); else onBone(b, B.handL, PALM_L, a.muzzle!);
   m.t += dt;
   d.paint![PAINT_OF.clock] = m.t;
   d.yaw = s.aim;

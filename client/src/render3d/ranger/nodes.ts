@@ -16,7 +16,7 @@ import { FIGURE_ORDER, FIGURE_SHADE, keepOf, type FigureShared } from '../models
 import { vertexOf, type LichUniforms } from '../lich/nodes';
 import type { SkinMats } from '../skin/layer';
 import { bumped, shown, skinned } from '../skin/nodes';
-import { BONES, RANGER_PROPS, type SKIN_PARTS } from './body';
+import { BONES, RANGER_UNIT as UNIT, type SKIN_PARTS } from './body';
 import { paintGear } from '../gear/paint';
 import { RANGER_PAINT, paintCape, paintCloth, paintHair, paintLeather, paintSkin, rgbOf, type RangerPainted } from './paint';
 
@@ -26,8 +26,6 @@ export { PAINT_OF, RANGER_PAINT } from './paint';
 type N = any;
 
 const LUM = [0.299, 0.587, 0.114] as const;
-/** Game px per builder unit (the head's top at 18 game px). */
-const UNIT = 18 / RANGER_PROPS.crown;
 
 /**
  * The render order of the outline hull: before every figure, after the world. It is tested against the world's depth and writes none,

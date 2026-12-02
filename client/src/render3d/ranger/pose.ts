@@ -12,6 +12,7 @@ import { euler, mul3 } from '../skin/bones';
 import type { V } from '../skin/sdf';
 import { HUMAN, HUMAN_BONES, type HumanPose, type HumanRig } from '../human/skeleton';
 import { bowBones } from '../gear/shapes';
+import { GEAR_SLOT } from '../gear/slots';
 import { GEAR_BIT } from '../gear/table';
 import { B, GEAR_BASE, RANGER_BUILD, RIG } from './body';
 
@@ -99,7 +100,9 @@ const SIN = Math.sin(HUMAN.armOut), COS = Math.cos(HUMAN.armOut);
 const BASE_GRIP = new Float64Array([COS, SIN, 0, 0, 0, 1, SIN, -COS, 0]), BASE_HAND = new Float64Array([COS, -SIN, 0, 0, 0, 1, -SIN, -COS, 0]);
 const BASE_SHEATH = new Float64Array([-1, 0, 0, 0, -1, 0, 0, 0, 1]), BASE_QUIVER = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 const ROT = new Float64Array(9), HELD = new Float64Array(16), BOW_M = new Float32Array(6 * 16);
-const SLOT = { bowGrip: 0, arrow: 5, blade: 6, sheath: 7, quiver: 8 };
+const SLOT = GEAR_SLOT;
+/** The left hand's palm point in the bind pose (builder units, on the `handL` bone): where the hold puts the bow's grip. */
+export const PALM_L: V = [RIG.bs.at[B.bowGrip * 3], RIG.bs.at[B.bowGrip * 3 + 1], RIG.bs.at[B.bowGrip * 3 + 2]];
 
 /** `HELD` = bone `bone`'s matrix x the hold's frame (`base` turned by `h.turn`, at `h.at` + (ax, ay, az)): the part's own frame in the model. */
 function hold(bones: Float32Array, bone: number, base: Float64Array, h: Hold, ax: number, ay: number, az: number): void {

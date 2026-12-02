@@ -10,6 +10,7 @@ import type { V3 } from '../built';
 import { B, BONES, FACE, GEAR_BASE, RIG, buildRangerSkin } from './body';
 import { RANGER, RANGER_DEV, RANGER_FIGURE } from './figure';
 import { PAINT_OF } from './paint';
+import { PALM_L } from './pose';
 import { setRangerSkin } from './skinFile';
 
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
@@ -94,6 +95,25 @@ describe('the Ranger figure', () => {
     RANGER_DEV.ranged = 'longbow';
     const l = RANGER_FIGURE.draw(idle(), 0.016, RANGER_FIGURE.newMem()).anchors.muzzle!;
     expect(l).not.toEqual(a.muzzle);
+  });
+
+  it('allocates nothing per frame: the gear options and every object draw hands back are the memory\'s own', () => {
+    const m = RANGER_FIGURE.newMem() as { gear: object; pose: object; bones: Float32Array };
+    const gear = m.gear, pose = m.pose, bones = m.bones, d = RANGER_FIGURE.draw(idle(), 0.016, m);
+    const kept = [d, d.anchors, d.anchors.muzzle, d.paint, d.levels, d.magic, d.halos];
+    RANGER_DEV.ranged = null;
+    const e = RANGER_FIGURE.draw(idle(), 0.016, m);
+    expect(m.gear === gear && m.pose === pose && m.bones === bones).toBe(true);
+    expect([e, e.anchors, e.anchors.muzzle, e.paint, e.levels, e.magic, e.halos].map((x, i) => x === kept[i])).toEqual(kept.map(() => true));
+  });
+
+  it('with no ranged weapon the muzzle is the left hand\'s palm point, by the left hand and not near the model\'s origin', () => {
+    RANGER_DEV.ranged = null;
+    const d = RANGER_FIGURE.draw(idle(), 0.016, RANGER_FIGURE.newMem()), b = d.bones!;
+    const at = RIG.bs.at, i = B.handL * 3, hand = onBone(b, B.handL, [at[i], at[i + 1], at[i + 2]], [0, 0, 0]);
+    expect(Math.hypot(...(d.anchors.muzzle!.map((v, k) => v - hand[k]) as V3))).toBeLessThan(0.2);
+    expect(Math.hypot(...d.anchors.muzzle!)).toBeGreaterThan(0.4);
+    expect(d.anchors.muzzle).toEqual(onBone(b, B.handL, PALM_L, [0, 0, 0]));
   });
 
   it('the yaw is the entity\'s aim', () => {

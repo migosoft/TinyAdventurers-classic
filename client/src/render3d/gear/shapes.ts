@@ -26,7 +26,7 @@
 import { Vector3 } from 'three/webgpu';
 import { Buf, type SkinPart, type Wt } from '../skin/mesh';
 import { cross, dot, norm, type V } from '../skin/sdf';
-import { GEAR_SLOTS } from './slots';
+import { GEAR_SLOT } from './slots';
 import type { GearPart } from './table';
 
 export type { SkinPart } from '../skin/mesh';
@@ -77,7 +77,7 @@ export const BOW: Record<'bow' | 'longbow', { tipUp: V; tipLow: V; rest: V; nock
   longbow: { tipUp: [0, 0.75, -0.15], tipLow: [0, -0.75, -0.15], rest: [0.0265, 0.056, 0], nock: [0, 0.056, -0.15], draw: 0.575, bend: 0.4, hingeUp: [0, 0.295, -0.028], hingeLow: [0, -0.295, -0.028], root: 0.1 },
 };
 
-const SLOT = Object.fromEntries(GEAR_SLOTS.map((k, i) => [k, i])) as Record<(typeof GEAR_SLOTS)[number], number>;
+const SLOT = GEAR_SLOT;
 const TAU = 2 * Math.PI;
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const smooth = (a: number, b: number, x: number) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
