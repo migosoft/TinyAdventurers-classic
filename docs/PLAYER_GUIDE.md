@@ -395,7 +395,7 @@ Every attack shows its pose first, while the demon flashes red: that is your mom
 - The claw (**Strike**) and the **Swoop** hurl you back a long way; the scimitar (**Cleave**) pushes less (2.5 tiles).
 - **Ring of Fire / Ring of Frost:** fireballs or frost orbs fly out in every direction.
 - **Fireball / Frost Ball:** it points its left hand at a hero and an exploding ball flies. It pushes you a little.
-- **Fire Breath / Frost Breath:** it flings its arms wide and breathes a cone of fire that **leaves burning ground** behind, or of frost that **leaves frozen ground**. The breath does not push.
+- **Fire Breath / Frost Breath:** it flings its arms wide and breathes a cone of fire that **leaves burning ground** behind, or of frost that **leaves frozen ground**. The breath does not push. You see a thin beam from its mouth and a cloud where the beam lands: **the cloud shows where it hurts**. The cone hurts from the demon outward, so you are hit in its whole length, also where the picture is still thin near the demon.
 - **Ysskar's cold freezes:** its Frost Breath, Frost Ball and the orbs of its Ring of Frost **freeze** you for 2 seconds (no moving, no attacking, no turning), and the breath keeps freezing you while you stand in it. The frozen ground only **chills** (you walk at 70 % speed): you can always walk off it.
 - **Flight:** every 10 to 14 seconds it takes off, rising over its shadow, and hovers after the party for a few seconds. **Swords, axes, the dagger, the dash and pushes can't reach it in the air**; bolts, missiles and spells still hit. In the air it casts its balls and breathes from above, and it **flies over chasms, deep water and lava**; only walls and the force field of the boss hall stop it. It never lands in a hole: it comes down on the nearest ground that holds it.
 - **Landing slam:** a red circle on the ground shows where it comes down. The landing hits everyone inside the circle and pushes them away a long way (56 px, as far as its claws).
@@ -430,8 +430,8 @@ A dragon dungeon has one of two dragons, picked by a coin: **Ignathrax, the Red 
 | Landing smash, from its centre | 4.1 tiles | 3.6 tiles |
 
 All reaches are measured from the middle of its body: stand outside them, not outside the drawing of a paw. Every attack shows its pose first, while the dragon flashes red: that is your moment to step away.
-- **Fire Breath** (red): it rears its head back while smoke rises from its nostrils, then it breathes a cone of fire that **leaves burning ground** behind. The breath does not push.
-- **Frost Breath** (white): the same cone, but cold: it **freezes** whoever it hits, and the patches it leaves on the ground **slow** you down (they chill, they never freeze).
+- **Fire Breath** (red): it rears its head back while smoke rises from its nostrils, then it breathes a cone of fire that **leaves burning ground** behind. The breath does not push. You see a beam from its mouth and a cloud where the beam lands: **the cloud shows where it hurts**. The cone hurts from the dragon outward, so you are hit in its whole length, also where the picture is still thin near the dragon.
+- **Frost Breath** (white): the same cone and the same beam and cloud, but cold: it **freezes** whoever it hits, and the patches it leaves on the ground **slow** you down (they chill, they never freeze).
 - **Bite:** it pulls its head back, then lunges straight ahead with its neck, a little further than its claw reaches. Hard-hitting, pushes you back (24 px). Only the hero right in front of its mouth is bitten. The white dragon's bite is partly cold.
 - **Front claw** (**Strike**): raises a paw and swipes at heroes in front of its face, pushing them back (32 px). The Red Dragon's claws are partly fire, the White Dragon's partly cold.
 - **Tail Whip:** curls its tail, then whips anyone standing behind it and flings them away (44 px). The tail is physical damage.

@@ -1266,7 +1266,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect(f.figs[0].chest![1] - g.figs[0].chest![1]).toBeGreaterThan(up * 0.8);   // the hover's pose differs a little from the standing one
       expect(f.shadows.position[1]).toBeCloseTo(g.shadows.position[1], 9);
       // the hot air over it (#442) starts at the body in the air, not on the floor under it
-      expect(figureHeat(f.figs, new Set(), [])[0].y - figureHeat(g.figs, new Set(), [])[0].y).toBeCloseTo(up, 9);
+      expect(figureHeat(f.figs, new Set(), [], 0)[0].y - figureHeat(g.figs, new Set(), [], 0)[0].y).toBeCloseTo(up, 9);
     });
 
     it('a petrified demon is stone and gives no chest light', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANIM, KIND } from '../../generated/defs';
+import { ANIM, CONST, KIND } from '../../generated/defs';
 import { FIGURES, heroWeapons, isBossKind, isWindup } from './defs';
 
 describe('heroWeapons', () => {
@@ -42,5 +42,13 @@ describe('the white dragon (#377)', () => {
   it('is a boss kind drawn pale blue-white', () => {
     expect(isBossKind(KIND.WhiteDragon)).toBe(true);
     expect(FIGURES[KIND.WhiteDragon].tint).toBe(0xcfe6ff);
+  });
+});
+
+describe('the breath numbers (#480)', () => {
+  it('reach the client from the server', () => {
+    expect(CONST.BREATH_HALF_ARC).toBe(0.38);
+    expect(FIGURES[KIND.FireDemon].breath?.reach).toBe(CONST.DEMON_BREATH_RANGE);
+    expect(FIGURES[KIND.IceDemon].breath?.reach).toBe(CONST.DEMON_BREATH_RANGE);
   });
 });

@@ -93,8 +93,8 @@ export interface FigureDef {
   /** Where breath attacks come out (dragon mouth / nostrils), per body frame. */
   mouth?: FramePoints;
   nostrils?: FramePoints;
-  /** How far (px from the centre) the drawn breath reaches; the server's cone reach. Default 115. */
-  breath?: { reach: number };
+  /** How far (px from the centre) the drawn breath reaches (the server's cone reach; the demons' `CONST.DEMON_BREATH_RANGE` when absent); `size`: the beam's radius in tiles. */
+  breath?: { reach: number; size?: number };
   label?: string;
   /** Asleep (lying): pixels cut off the side that ends up on the floor, when the default (`lyingPose`) does not fit the frame. */
   lieCrop?: number;
@@ -162,6 +162,7 @@ export const FIGURES: Record<number, FigureDef> = {
     hipX: DEMON_FRAME.hipX,
     mouth: demonPoints,
     nostrils: demonPoints,
+    breath: { reach: CONST.DEMON_BREATH_RANGE },
     swing: { reach: 40, arc: 2.1, color: 0xffa080 },
     tail: { reach: CONST.DEMON_TAIL_RANGE, arc: 2.4, color: 0xffa080 },
     handY: 30,

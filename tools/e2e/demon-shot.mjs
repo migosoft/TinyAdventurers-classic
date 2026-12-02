@@ -7,6 +7,7 @@
 // Env: BROWSER (the executable), GPU=1 (a visible window on the real GPU with the notebook's start line, gpu.mjs), HEADED=1,
 //      READBACK=1 (also saves <name>-readback.png: the frame re-drawn off-screen and read back; a WebGPU canvas capture may be black),
 //      R3D_W / R3D_H (1280x768), ONLY=<regex> (only shots whose name matches), HIDE=0 (keep the panel on), ZOOM (default 4),
+//      Q (a query added to every page, e.g. Q='&quality=high'),
 //      KIND=fire|ice|both (default both: every shot is taken for each kind, named <kind>-<shot>; `two` is one of each and taken once).
 import { mkdirSync } from 'node:fs';
 import { launch, gpuOn, printGpu } from './gpu.mjs';
@@ -35,6 +36,8 @@ for (const fx of ['frozen', 'chilled', 'stone']) shots.push({ name: `fx-${fx}`, 
 for (const f of [0, 0.5, 1]) shots.push({ name: `fold-${f}`, q: `&fold=${f}${T}` });
 shots.push({ name: 'work-light', q: `&light=work${T}` });
 shots.push({ name: 'breath-fx', q: `&act=breath&at=1.5${T}` });
+// The breath (#480): as it starts, as the beam lands, in full, as it ends, its cloud lingering, and what it leaves behind when the demon turns.
+for (const [name, q] of [['br-start', '&at=0.95'], ['br-hit', '&at=1.1'], ['br-full', '&at=2.0'], ['br-end', '&at=2.5'], ['br-late', '&at=3.0'], ['br-turn', '&at=2.0&bturn=2']]) shots.push({ name, q: `&act=breath${q}${T}` });
 shots.push({ name: 'cast-fx', q: `&act=cast&at=0.7${T}` });
 // The burning scimitar: its flames, beads and puddles, standing and in the blow.
 shots.push({ name: 'blade-fx', q: `&zoom=8${T}`, zoom: '8' });
@@ -60,7 +63,7 @@ async function open(q, tag, zoomOf = zoom, lose = false) {
   watchPage(p, tag, mine, () => lose);
   p.on('console', (m) => m.type() === 'warning' && /shader|uniform|validation|WGSL/i.test(m.text()) && mine.push(`${tag}: ${m.text()}`));
   p._mine = mine;
-  await p.goto(`${base}?r3d=demon&zoom=${zoomOf}${backend}${q}`);
+  await p.goto(`${base}?r3d=demon&zoom=${zoomOf}${backend}${q}${process.env.Q ?? ''}`);
   await p.waitForFunction(() => window.__r3d?.frames > 10, null, { timeout: 40000 });
   await p.waitForFunction(() => window.__r3d?.built >= 1, null, { timeout: 60000 });
   return p;

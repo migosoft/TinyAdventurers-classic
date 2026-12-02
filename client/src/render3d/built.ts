@@ -63,10 +63,7 @@ export interface BuiltDrawn {
   temper?: 1 | -1;
   /** What the figure's own paint reads this frame (the demon: `PAINT_OF` in demon/figure.ts); the layer copies it into its uniforms. */
   paint?: Float32Array;
-  /**
-   * A large breather's breath (the dragon's: its body's size): the breath of `fx/figureFx.ts` has this number squared times the
-   * motes, each up to this much larger, in a jet that is white-hot at the mouth and begins there. Absent: the plain breath, as a card's.
-   */
+  /** A large breather's size (the dragon's: its body's size): its wind-up smoke and its air effects (`fx/dragonFx.ts`) scale by it. Absent: unscaled. */
   breath?: number;
   /** The air effects its body bears (`fx/demonFx.ts`: the demons' flames, embers and smoke, or mist, fog and snow, by `temper`; `fx/dragonFx.ts`: a dragon's smoke from `anchors.vents`, or the fog falling from its mouth). Absent: none. */
   air?: 'demon' | 'dragon';

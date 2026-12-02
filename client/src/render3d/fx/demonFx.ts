@@ -9,6 +9,7 @@ import { ANIM, EFFECT } from '../../generated/defs';
 import { has } from '../../game/effectBits';
 import { pushGlow } from '../cards';
 import { SKEL } from '../demon/skeleton';
+import { breathHeat } from './breath';
 import { registerFrameFx, type FxFrame } from './effects3d';
 import { stretchOf } from './figureFx';
 import { shown } from '../film';
@@ -426,10 +427,10 @@ export interface FigureHeat { x: number; y: number; z: number; r: number; h: num
 // shortcut: the half width is a fixed 1.4 tiles (the demon at its one size); take it from the figure's drawn scale once a demon is drawn at another
 const HEAT_COLUMN = { r: 1.4, h: 1.7 } as const;
 /**
- * The hot air of the frame's fire demons, written into `out` (its objects are reused): none for a cold demon, one held in ice or
+ * The hot air of the frame's fire demons and of the fire breaths burning at `now`, written into `out` (its objects are reused): none for a cold demon, one held in ice or
  * stone, a hidden or a faint one. The caller passes it to the view only while the heat shimmer is on (`shimmers(params)`).
  */
-export function figureHeat(figs: readonly DrawnFig[], hidden: ReadonlySet<number>, out: FigureHeat[]): FigureHeat[] {
+export function figureHeat(figs: readonly DrawnFig[], hidden: ReadonlySet<number>, out: FigureHeat[], now: number): FigureHeat[] {
   let n = 0;
   for (let i = 0; i < figs.length; i++) {
     const f = figs[i];
@@ -438,6 +439,8 @@ export function figureHeat(figs: readonly DrawnFig[], hidden: ReadonlySet<number
     // `foot` is the drawn body's own (a flier's hangs in the air with it), so the column starts at the body, not on the floor under it
     q.x = f.x; q.y = f.foot; q.z = f.z; q.h = f.top * HEAT_COLUMN.h; q.r = HEAT_COLUMN.r;
   }
+  // the fire breaths' columns (#480); `now` is the frame clock the effects pass gets
+  n = breathHeat(now, hidden, out, n);
   out.length = n;
   return out;
 }

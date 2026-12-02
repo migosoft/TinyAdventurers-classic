@@ -270,7 +270,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
           see: { openers: seenOpeners(fo.openers, ALL_VISIBLE, new Set()), look: seeLook(c.params) },
           lava: lava && game ? lava.texels : null, lavaVersion: 0, darkvision: null, casters, sight: SIGHT_OFF,
           ...(lo ? { lavaPool: { bubbles: lo.bubbles, stirs: lo.stirs, now: clock, heat: shimmers(c.params) } } : {}),
-          ...(shimmers(c.params) ? { figureHeat: figureHeat(fo.figs, NONE, heats) } : {}),
+          ...(shimmers(c.params) ? { figureHeat: figureHeat(fo.figs, NONE, heats, clock) } : {}),
           models: { insts: fo.models, built: fo.built, kit }, water: { ripples: wo.ripples, now: clock, reflect: reflects(c.params) },
           fx: { tris: pass.blend, lit: pass.lit, smoke: pass.smoke }, field: { age: fx.fieldAge(clock), t: clock },
           wallLights: { off: (i) => field.lights.get(i)?.on === false, now: clock },

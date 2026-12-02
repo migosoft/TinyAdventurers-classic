@@ -30,6 +30,11 @@ describe('the ?r3d=fx page', () => {
   it('has the ice demon\'s rows, and every group fits the slots', () => {
     const names = (g: string): string[] => FX_ROWS.filter((r) => r.group === g).map((r) => r.name);
     for (const n of ['demon scimitar', 'ice demon frost breath', 'ice demon ring of frost']) expect(names('bosses')).toContain(n);
+    // the small breath (#480): two breathers, fire and frost, only while the breath holds
+    const small = FX_ROWS.find((r) => r.name === 'small breath')!;
+    expect(small.at(1).breaths!.map((b) => b.cold)).toEqual([false, true]);
+    expect(small.at(1).breaths![0].since).toBeCloseTo(0.4, 9);
+    expect(small.at(0.3).breaths).toBeUndefined(); expect(small.at(2.5).breaths).toBeUndefined();
     expect(names('hazards')).toContain('frost patch');
     const shot = FX_ROWS.find((r) => r.name === 'frost orb and frost ball')!;
     expect(shot.at(0.5).ents.map((e) => e.kind).sort()).toEqual([KIND.FrostOrb, KIND.FrostBall].sort());
