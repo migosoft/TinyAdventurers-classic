@@ -50,7 +50,7 @@ function newMem(kind: DragonKind): () => DragonFigMem {
       // (its head bears the smoke or the fog of fx/dragonFx.ts)
       air: 'dragon',
       body: newBuiltBuf(0, 0), glow: null, levels: [0, 1, 1, 0], yaw: 0, lift: 0, bones, temper: kind === 'white' ? -1 : 1, paint: new Float32Array(12),
-      // its breath is as large as it is
+      // the figure's size: its wind-up smoke and air effects (fx/dragonFx.ts) scale by it
       breath: sizeOf(kind),
       // (its ball leaves the mouth)
       anchors: { hand: v3(), mouth, muzzle: mouth, chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3(), vents: [v3(), v3(), v3(), v3()] },
