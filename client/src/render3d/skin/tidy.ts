@@ -7,8 +7,11 @@ import type { SkinPart } from './mesh';
 /** A distance: negative inside. */
 export type Dist = (x: number, y: number, z: number) => number;
 
+/** How near a point must lie to a shape's ball for the shape to count there; a shape's melting width (`k`) must stay under it. */
+const NEAR = 0.06;
+
 /** The shapes' field, asked only of the shapes near the point (far from all of them: 1000). */
-export function fieldOf(prims: Prim[], slack = 0.06): Dist {
+export function fieldOf(prims: Prim[], slack = NEAR): Dist {
   return (x, y, z) => {
     const near = prims.filter((p) => Math.hypot(x - p.c[0], y - p.c[1], z - p.c[2]) - p.br < slack);
     return near.length ? field(near, x, y, z) : 1e3;
@@ -25,7 +28,7 @@ export function trued(sk: SdfMesh, prims: Prim[], cell: number, passes = 2): Flo
   const near: Prim[][] = [], ring: Set<number>[] = [];
   for (let v = 0; v < n; v++) {
     const x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
-    near.push(prims.filter((p) => Math.hypot(x - p.c[0], y - p.c[1], z - p.c[2]) - p.br < 0.06 + 2 * cell));
+    near.push(prims.filter((p) => Math.hypot(x - p.c[0], y - p.c[1], z - p.c[2]) - p.br < NEAR + 2 * cell));
     ring.push(new Set());
   }
   for (let t = 0; t < idx.length; t += 3) for (let a = 0; a < 3; a++) { ring[idx[t + a]].add(idx[t + ((a + 1) % 3)]); ring[idx[t + a]].add(idx[t + ((a + 2) % 3)]); }
@@ -56,8 +59,9 @@ export function trued(sk: SdfMesh, prims: Prim[], cell: number, passes = 2): Flo
 }
 
 /**
- * `p` without the triangles that lie wholly more than `depth` inside `cover`: what another part hides for good because it moves with
- * the same bones. The points no triangle uses any more are dropped.
+ * `p` without the triangles that lie wholly more than `depth` inside `cover` (in the bind pose). The caller promises that these stay
+ * covered through every pose: either both hang on the same bones, or `depth` is more than the cover can shift over them within the
+ * joint's bending range. The points no triangle uses any more are dropped.
  */
 export function uncovered(p: SkinPart, cover: Dist, depth: number): SkinPart {
   const n = p.position.length / 3, hid = new Uint8Array(n), map = new Int32Array(n).fill(-1), idx: number[] = [];

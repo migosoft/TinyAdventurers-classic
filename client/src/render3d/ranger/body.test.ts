@@ -53,13 +53,16 @@ describe('the Ranger skin', () => {
   });
 
   it('has long ears: their tips lie outside the head\'s ball by at least 0.05, one on each side', () => {
-    const { headAt, headR } = RANGER_BUILD, far = [0, 0];
-    for (let v = 0; v < points('head'); v++) {
-      const x = s.head.position[v * 3], d = Math.hypot(x - headAt[0], s.head.position[v * 3 + 1] - headAt[1], s.head.position[v * 3 + 2] - headAt[2]);
-      far[x > 0 ? 0 : 1] = Math.max(far[x > 0 ? 0 : 1], d);
+    // a finer head than the other tests' (the ears are thin), and only the points above the jaw and out at the sides: the neck, which
+    // the head part holds too, reaches further from the ball's centre than any ear
+    const { headAt, headR } = RANGER_BUILD, far = [0, 0], head = buildRangerSkin(0.024).head;
+    for (let v = 0; v < head.position.length / 3; v++) {
+      const x = head.position[v * 3], y = head.position[v * 3 + 1];
+      if (y < headAt[1] - 0.03 || Math.abs(x) < headR * 0.7) continue;
+      far[x > 0 ? 0 : 1] = Math.max(far[x > 0 ? 0 : 1], Math.hypot(x - headAt[0], y - headAt[1], head.position[v * 3 + 2] - headAt[2]));
     }
     for (const d of far) expect(d).toBeGreaterThan(headR + 0.05);
-  });
+  }, 30000);
 
   it('tags the materials in info.x, the ornaments in info.y and runs info.z along the parts', () => {
     const tags = (k: keyof RangerSkin) => new Set(Array.from({ length: points(k) }, (_, v) => Math.round(s[k].info[v * 4] / RANGER_BUILD.tag)));

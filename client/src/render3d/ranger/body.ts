@@ -45,7 +45,20 @@ export const RANGER_BUILD = {
   capeFrom: 32 * DEG, capeTo: 200 * DEG, capeShort: 0.17, capeLong: 1.07, capeGrow: [50 * DEG, 112 * DEG], capeArm: 0.52,
   /** The cape's bones: its three columns' angles and its four rows' lengths down the cloth (row 0 at the shoulder, row 0 to row 1 the upper arm's stretch). */
   capeCols: [88 * DEG, 140 * DEG, 190 * DEG], capeRows: [0.1, 0.38, 0.62, 0.86],
-  /** The head's ball the ears stand out of: centre, radius. */ headAt: [0, 1.69, 0] as V, headR: 0.105,
+  /** The cowl's mantle: its top, how far it stays off the trunk. The jerkin: how far it stands off the trunk, its V opening's top, point and slope (half width per height). */
+  cowlTop: 1.56, cowlOff: 0.03, jerkinOff: 0.018, vTop: 1.47, vPoint: 1.19, vSlope: 0.3,
+  /**
+   * The two hung sheets. `strands` x `steps`: the grid the cloth is hung on; `cells`: the sheet's mesh, across x down (the skirt's per
+   * panel); `fold`: the folds' depth; `waves`: the folds as sine waves (how many, phase, share): the skirt's round the body, the
+   * cape's across it. The cape's `edge`: its width for the ornament band along its free edges; `hem`: the hem's wobble (depth, waves per rad).
+   */
+  skirt: { strands: 72, steps: 40, cells: [26, 26], fold: 0.012, waves: [[7, 0.5, 0.6], [11, 1.7, 0.4]] },
+  cape: { strands: 52, steps: 72, cells: [30, 44], fold: 0.022, waves: [[3.5, 0.8, 0.6], [5.8, 2.1, 0.4]], edge: 0.55, hem: [0.025, 5] },
+  /**
+   * A ball round the head, a little wider than the skull's own (half axes 0.069, 0.088, 0.09 about [0, 1.712, -0.016]): centre, radius.
+   * No shape is built from it; body.test.ts measures the ears against it (their tips stand at least 0.05 out of it).
+   */
+  headAt: [0, 1.69, 0] as V, headR: 0.105,
 } as const;
 const BUILD = RANGER_BUILD;
 
@@ -130,7 +143,7 @@ function wrapped(fn: Dist, lo: number, hi: number, tag: Tag, k = 0.02): Prim[] {
   });
 }
 
-const COWL_TOP = 1.56, COWL_OFF = 0.03, JERKIN_OFF = 0.018;
+const COWL_TOP = BUILD.cowlTop, COWL_OFF = BUILD.cowlOff, JERKIN_OFF = BUILD.jerkinOff;
 /** The angle round the body: 0 in front, a quarter turn over the left side. */
 const round = (x: number, z: number) => Math.atan2(x, z);
 /** The cowl's lower edge by the angle round the body: lowest in front, highest over the shoulders. */
@@ -305,7 +318,7 @@ function clothPrims(): Prim[] {
 }
 
 /** The jerkin's opening in front: a V from the collar down to its point (negative inside). */
-const V_TOP = 1.47, V_POINT = 1.19, V_SLOPE = 0.3;
+const V_TOP = BUILD.vTop, V_POINT = BUILD.vPoint, V_SLOPE = BUILD.vSlope;
 const opening: Dist = (x, y, z) => Math.max((Math.abs(x) - (y - V_POINT) * V_SLOPE) * 0.96, V_POINT - y, 0.02 - z);
 
 /** The jerkin, the belt and the quiver's strap. */
@@ -422,7 +435,7 @@ function sample(grid: V[][], i: number, j: number, closed: boolean): V {
 
 /** The tunic's skirt: two panels of cloth hung from the waist over the hips and the thighs, slit at the sides, with a few folds. */
 function skirt(b: Buf): void {
-  const NT = 72, NS = 40, ds = 0.5 / NS, legs = legPrims();
+  const { strands: NT, steps: NS, cells, fold, waves: [w0, w1] } = BUILD.skirt, ds = 0.5 / NS, legs = legPrims();
   const solid: Dist = (x, y, z) => Math.min(trunk(x, y, z) - 0.004, field(legs, x, y, z));
   const grid: V[][] = [];
   for (let i = 0; i < NT; i++) {
@@ -431,11 +444,11 @@ function skirt(b: Buf): void {
   }
   relax(grid, true);
   for (let i = 0; i < NT; i++) for (let j = 0; j <= NS; j++) {
-    const a = (i / NT) * 2 * Math.PI, p = grid[i][j], f = 0.012 * smooth(0.15, 0.8, j / NS) * (0.6 * Math.sin(7 * a + 0.5) + 0.4 * Math.sin(11 * a + 1.7));
+    const a = (i / NT) * 2 * Math.PI, p = grid[i][j], f = fold * smooth(0.15, 0.8, j / NS) * (w0[2] * Math.sin(w0[0] * a + w0[1]) + w1[2] * Math.sin(w1[0] * a + w1[1]));
     p[0] += Math.sin(a) * f; p[2] += Math.cos(a) * f;
   }
   for (const from of [-Math.PI / 2, Math.PI / 2]) {
-    shell(b, 26, 26, (u, v) => {
+    shell(b, cells[0], cells[1], (u, v) => {
       const slit = BUILD.slit * clamp01((v - BUILD.slitFrom) / (1 - BUILD.slitFrom)), a = from + slit + u * (Math.PI - 2 * slit);
       const p = sample(grid, ((((a / (2 * Math.PI)) % 1) + 1) % 1) * NT, v * NS, true), low = smooth(0.06, 0.5, v), c = Math.cos(a), s = Math.sin(a);
       // the sides and half of the front and back ride on the thighs, the middle of each panel on its skirt bone
@@ -450,7 +463,7 @@ function skirt(b: Buf): void {
 }
 
 /** How long the cape hangs at the angle `a` round the body: short in front, where it only lies on the cowl; to the knee from the arm on, the hem a little uneven. */
-const capeLen = (a: number) => { const g = smooth(BUILD.capeGrow[0], BUILD.capeGrow[1], a); return BUILD.capeShort + (BUILD.capeLong - BUILD.capeShort) * g + 0.025 * g * Math.sin(a * 5); };
+const capeLen = (a: number) => { const g = smooth(BUILD.capeGrow[0], BUILD.capeGrow[1], a); return BUILD.capeShort + (BUILD.capeLong - BUILD.capeShort) * g + BUILD.cape.hem[0] * g * Math.sin(a * BUILD.cape.hem[1]); };
 /** A cape point's bones: across between its two nearest columns, down between two rows, the top on the chest. */
 function capeWeights(a: number, s: number): Wt {
   const cols = BUILD.capeCols, rows = BUILD.capeRows, w: Wt = [];
@@ -468,7 +481,7 @@ function capeWeights(a: number, s: number): Wt {
  * left shoulder and arm, and falls to the knee; in front it is only a short flap whose edge runs from the brooch across the arm.
  */
 function cape(b: Buf): void {
-  const NT = 52, NS = 72, ds = (BUILD.capeLong + 0.04) / NS, a0 = BUILD.capeFrom, a1 = BUILD.capeTo, legs = legPrims();
+  const { strands: NT, steps: NS, cells, fold, waves: [w0, w1], edge: wide } = BUILD.cape, ds = (BUILD.capeLong + 0.04) / NS, a0 = BUILD.capeFrom, a1 = BUILD.capeTo, legs = legPrims();
   // the left arm at rest: the bind pose's, turned down about the shoulder joint
   const cs = Math.cos(-BUILD.capeArm), sn = Math.sin(-BUILD.capeArm), sh = armAt(0);
   const down = (v: V): V => [sh[0] + (v[0] - sh[0]) * cs - (v[1] - sh[1]) * sn, sh[1] + (v[0] - sh[0]) * sn + (v[1] - sh[1]) * cs, v[2]];
@@ -486,11 +499,10 @@ function cape(b: Buf): void {
   }
   relax(grid, false, 4);
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NS; j++) {
-    const u = i / NT, a = a0 + (a1 - a0) * u, p = grid[i][j], f = 0.022 * smooth(0.35, 0.85, j * ds) * (0.6 * Math.sin(2 * Math.PI * 3.5 * u + 0.8) + 0.4 * Math.sin(2 * Math.PI * 5.8 * u + 2.1));
+    const u = i / NT, a = a0 + (a1 - a0) * u, p = grid[i][j], f = fold * smooth(0.35, 0.85, j * ds) * (w0[2] * Math.sin(2 * Math.PI * w0[0] * u + w0[1]) + w1[2] * Math.sin(2 * Math.PI * w1[0] * u + w1[1]));
     p[0] += Math.sin(a) * f; p[2] += Math.cos(a) * f;
   }
-  const wide = 0.55;
-  shell(b, 30, 44, (u, v) => {
+  shell(b, cells[0], cells[1], (u, v) => {
     const a = a0 + (a1 - a0) * u, s = v * capeLen(a);
     return { p: sample(grid, u * NT, s / ds, false), w: capeWeights(a, s) };
   }, (u, v, outer) => [0, 1 - smooth(0.035, 0.06, Math.min(u * wide, (1 - u) * wide, (1 - v) * capeLen(a0 + (a1 - a0) * u))), v, outer ? 1 : 0], BUILD.cloth);
@@ -507,9 +519,11 @@ export function buildRangerSkin(cell: number = BUILD.cell): RangerSkin {
 
   const limbs = meshed(bodyPrims(), [[-0.56, 0.26, -0.16], [0.56, 1.56, 0.16]], cell * c.body, reach, alongBody);
   const fingers = sides.map(([side, s]) => { const ps = fingerPrims(side, s); return meshed(ps, boxOf(ps), cell * c.fingers, 0.02, alongBody); });
-  // what its own leather hides of the body: the forearm in the bracer, the shin in the boot
+  // what its own leather hides of the body: the forearm in the bracer, the shin in the boot (the same bones). Across bones: the
+  // forearm's end in the glove (the hand's bone) and the fingers' roots in it, kept unless 0.006 deep, which a bent wrist does not uncover
   const body = uncovered(join([limbs, ...fingers]), leatherD, 0.006);
-  // the skull under the hair, the neck's foot in the cowl
+  // the skull under the hair (the same bone, 0.008 deep), and across bones the neck's foot in the cowl (the chest's bone): only what
+  // lies 0.016 deep in the cloth goes, so a turned or bowed neck shows no hole
   const head = uncovered(meshed(headPrims(), [[-0.17, 1.36, -0.14], [0.17, 1.84, 0.14]], cell * c.head, 0.04, () => 0), (x, y, z) => Math.min(hairD(x, y, z) + 0.002, clothD(x, y, z) + 0.01), 0.006);
   const hair = meshed(hairP, [[-0.14, 1.26, -0.24], [0.14, 1.84, 0.1]], cell * c.hair, 0.05, alongHair);
   const sk = new Buf(), cp = new Buf();
