@@ -1,5 +1,5 @@
 // The stage of the ?r3d=stone page (#380): the stonework's own level on the real code, no server. A knight walks with WASD.
-// `&stone=laid|rock|zones` (default: the map's own kinds), `&at=cave|border|hall|circle|mosaic|cave2|door|grate|torch|rocktorch|puddle` (puddle: just west of the puddle nearest the cave, #401), `&lamp=0` (the light that walks with the knight off),
+// `&stone=laid|rock|zones` (default: the map's own kinds), `&at=cave|border|hall|circle|mosaic|cave2|door|grate|torch|rocktorch|puddle|<x>,<z>` (puddle: just west of the puddle nearest the cave, #401), `&lamp=0` (the light that walks with the knight off),
 // `&break=1` (every crystal broken: its light is off and its cluster is stumps), `&t=<s>` shifts the clock of the lights' flicker and the puddles' drops; `&refl=0` turns the puddles' reflections off.
 import { hallhParam, wallhParam, withHall, withHeight } from '../heights';
 import { LIGHT, LIGHT_KIND } from '../../generated/defs';
