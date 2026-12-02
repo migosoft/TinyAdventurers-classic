@@ -384,7 +384,9 @@ function footBase(s: Shape, w: Wall, p: readonly number[], c: readonly number[],
   return on < Infinity ? on : weight > 0 ? sum / weight : 0;
 }
 
-/** The height of a tall rock cell's wall (`h`; `w` null: no lower neighbour) at a point, as `tallY` has it, with scratch arrays per call depth (a foot's height asks for another cell's). */
+/** Whether corner `k` of a tall wall cell has a slope of its own: `diag`, or an open diagonal neighbour with a lower wall beside it (unless an open side already slopes there). */
+export const tallCorner = (w: Wall, k: number): boolean => w.diag[k] || (w.dbase[k] === 0 && w.base[k & 1 ? 2 : 3] !== 0 && w.base[k & 2 ? 0 : 1] !== 0);
+/** The height of a tall rock cell's wall (`h`;`w` null: no lower neighbour) at a point, as `tallY` has it, with scratch arrays per call depth (a foot's height asks for another cell's). */
 const scratch: { po: number[]; co: number[]; pw: number[]; cw: number[] }[] = [];
 let scratchAt = 0;
 function tallH(s: Shape, h: number, w: Wall | null, x: number, z: number, p?: readonly number[], c?: readonly number[]): number {
@@ -404,7 +406,7 @@ function tallH(s: Shape, h: number, w: Wall | null, x: number, z: number, p?: re
       S.co[k] = S.cw[k] = 1;
       // an open diagonal neighbour is a corner of the open term even where a lower wall lies beside it (`diag` leaves that out), unless an open side already slopes there
       const near = w.dbase[k] === 0;
-      if (!(w.diag[k] || (near && w.base[k & 1 ? 2 : 3] !== 0 && w.base[k & 2 ? 0 : 1] !== 0))) continue;
+      if (!tallCorner(w, k)) continue;
       const q = c ? c[k] : along(cornerGap(w, k, x, z), (near ? w.reach : w.reachTall)[cornerKnot(k)]);
       if (near) { S.co[k] = q; openAny = true; } else { S.cw[k] = q; wallAny = true; }
     }

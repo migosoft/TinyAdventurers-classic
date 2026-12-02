@@ -4,20 +4,21 @@
 import { heightAt } from '../heights';
 import { STONE_PX } from './field';
 import { FACE_W } from './format';
-import { KIND } from './grid';
+import { KIND, SIDE_STEP } from './grid';
 import { NONE, type Corner, type Out, type Vec3 } from './laidMesh';
 import { slotZ, type SheetPlan } from './plan';
-import { BASIN_GRID, COLUMN, FOOT_TOP, along, columnBase, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, keyOf, sideReach, wallY, type Seg, type Shape, type Wall } from './shape';
-
-/** What the rock is meshed with: the level's shape, the sheets' plan and the chunk's ground texel of a world point. */
-export interface RockEnv { s: Shape; plan: SheetPlan; ground(x: number, z: number): Vec3 }
+import { BASIN_GRID, COLUMN, FOOT_TOP, LATTICE, along, columnBase, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, isColumn, keyOf, latticeOf, nearestOpen, openDist, sideReach, tallCorner, tallRock, tallY, wallOf, wallY, type Seg, type Shape, type Wall } from './shape';
+/** The vertex places of a wall cell's slope grid, `nx` by `nz`, row by row. */
+interface Grid { at: Vec3[]; nx: number; nz: number }
+/** What the rock is meshed with: the level's shape, the sheets' plan, the chunk's ground texel of a world point and the grids made so far (per cell). */
+export interface RockEnv { s: Shape; plan: SheetPlan; ground(x: number, z: number): Vec3; grids: Map<number, Grid> }
 
 /** The rows of vertices across a slope, as shares of its reach: closer together where it is steep. */
 export const SLOPE_ROWS = [0, 0.4, 0.65, 0.85, 1];
 /** The quads between a slope and the cell's far edge or the slope of the other side, and along a side without a slope. */
 const FILL = 2, PLAIN = 4;
-/** A wall taller than `FOOT_TOP` (#455): the rows across a slope and the quads along a side without one, fine enough for the cliff's ledges and creases. */
-const TALL_ROWS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], TALL_PLAIN = 8;
+/** A wall taller than `FOOT_TOP` (#455): the rows across a slope and the quads along a side without one, fine enough for the cliff's ledges and creases; `TALL_FILL`: the cliff runs on behind the foot's rows (#509). */
+const TALL_ROWS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], TALL_PLAIN = 8, TALL_FILL = 6;
 /** A vertex at height 0 whose normal points up at least this much is where a slope leaves the floor (below it: the foot of an upright face). */
 const FOOT_UP = 0.6;
 /** The rows of two slopes from opposite sides are spread over no more than this share of the cell together. */
@@ -29,13 +30,14 @@ const NORMAL_STEP = 0.02;
 /** A column's sides round. */
 const COLUMN_SIDES = 16;
 
-/** The offset from a point of a wall cell to the point `PUSH_IN` inside the nearest lower cell beside it. */
-function pushOf(e: RockEnv, w: Wall, px: number, pz: number): [number, number] {
-  let best = Infinity, cx = w.x, cz = w.z;
-  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
-    if (heightAt(e.s.map, w.x + dx, w.z + dz) >= w.h) continue;
-    const d = Math.max(w.x + dx - px, 0, px - w.x - dx - 1) ** 2 + Math.max(w.z + dz - pz, 0, pz - w.z - dz - 1) ** 2;
-    if (d < best) { best = d; cx = w.x + dx; cz = w.z + dz; }
+/** The offset from a point of the wall cell (x, z) to the point `PUSH_IN` inside the nearest lower cell beside it; tall rock reads in the nearest open cell within `SEARCH`. */
+function pushOf(e: RockEnv, x: number, z: number, px: number, pz: number): [number, number] {
+  const open = tallRock(e.s, x, z) ? nearestOpen(e.s, px, pz) : null;
+  let best = open ? openDist(e.s, px, pz) ** 2 : Infinity, cx = open ? open[0] : x, cz = open ? open[1] : z;
+  if (!open) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    if (heightAt(e.s.map, x + dx, z + dz) >= heightAt(e.s.map, x, z)) continue;
+    const d = Math.max(x + dx - px, 0, px - x - dx - 1) ** 2 + Math.max(z + dz - pz, 0, pz - z - dz - 1) ** 2;
+    if (d < best) { best = d; cx = x + dx; cz = z + dz; }
   }
   // at the foot hardly inside, so the slope is lit as the floor it rises from; deeper in the wall further, clear of the wall's own shade
   const m = Math.min(PUSH_IN, PUSH_FOOT + Math.sqrt(best));
@@ -55,7 +57,7 @@ function wallCorner(e: RockEnv, w: Wall, px: number, y: number, pz: number, sout
   const sb = w.open[2] && w.open[3] ? (east ? 2 : 3) : w.open[3] ? 3 : w.open[2] ? 2 : east ? 2 : 3;
   const diag = w.diag[(sb === 2 ? 1 : 0) + (sa === 0 ? 2 : 0)];
   return {
-    p: [px, y, pz], sheet: e.ground(px, pz), push: pushOf(e, w, px, pz),
+    p: [px, y, pz], sheet: e.ground(px, pz), push: pushOf(e, w.x, w.z, px, pz),
     a: w.open[sa] ? texel(sa, w.x, w.z, true, px - w.x) : diag ? texel(sa, w.x + (sb === 2 ? 1 : -1), w.z, false, px - w.x) : NONE,
     b: w.open[sb] ? texel(sb, w.x, w.z, true, pz - w.z) : diag ? texel(sb, w.x, w.z + (sa === 0 ? 1 : -1), false, pz - w.z) : NONE,
   };
@@ -72,7 +74,7 @@ function normalAt(e: RockEnv, x: number, z: number): Vec3 {
 function stations(low: boolean, high: boolean, tall: boolean): [number, number][] {
   const rows = tall ? TALL_ROWS : SLOPE_ROWS;
   const out: [number, number][] = low ? rows.map((t) => [0, t]) : [[1, 0]];
-  const n = low || high ? FILL : tall ? TALL_PLAIN : PLAIN;
+  const n = low || high ? (tall ? TALL_FILL : FILL) : tall ? TALL_PLAIN : PLAIN;
   for (let i = 1; i < n; i++) out.push([1, i / n]);
   if (high) for (let i = rows.length - 1; i >= 0; i--) out.push([2, rows[i]]);
   else out.push([1, 1]);
@@ -80,26 +82,32 @@ function stations(low: boolean, high: boolean, tall: boolean): [number, number][
 }
 
 /**
- * A rock wall cell beside open ground: a grid of vertices whose rows crowd into the slopes. A slope's rows lie at shares of its reach
- * there, so with no reach (against masonry) they stand upright in the cell's edge.
+ * The vertex places of a rock wall cell beside open ground: a grid whose rows crowd into the slopes. A slope's rows lie at shares of its reach
+ * there, so with no reach (against masonry) they stand upright in the cell's edge. Made once per cell; the cells beside it read its border (`edgeStations`).
  */
-export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
+function slopePoints(e: RockEnv, w: Wall): Grid {
+  const key = keyOf(e.s, w.x, w.z), kept = e.grids.get(key);
+  if (kept) return kept;
+  const tall = w.h > FOOT_TOP;
+  /** The reach of the slope from a side or at a corner: a tall wall's slope from a lower wall has its own (`reachTall`), as `tallY` has it. */
+  const sideR = (side: number, px: number, pz: number): number => sideReach(w, side, px, pz, tall && w.base[side] !== 0);
+  const cornerR = (k: number): number => (tall && w.dbase[k] !== 0 ? w.reachTall : w.reach)[cornerKnot(k)];
   /** The corners of each side (south, north, east, west) that alone touch open ground: the first one's half of the cell comes first along the side. */
   const corners = [[2, 3], [0, 1], [1, 3], [0, 2]].map((pair) => pair.filter((k) => w.diag[k]));
   /** The reach the rows of a side's slope are spread over at a point: an open side's own; else that of its corner (of two: the one in whose half the point lies); -1: no slope. */
   const spread = (side: number, px: number, pz: number): number => {
-    if (w.open[side]) return sideReach(w, side, px, pz);
+    if (w.open[side]) return sideR(side, px, pz);
     const cs = corners[side], far = side < 2 ? px >= w.x + 0.5 : pz >= w.z + 0.5;
-    return cs.length ? w.reach[cornerKnot(cs[cs.length === 2 && far ? 1 : 0])] : -1;
+    return cs.length ? cornerR(cs[cs.length === 2 && far ? 1 : 0]) : -1;
   };
   const active = (side: number): boolean => w.open[side] || corners[side].length > 0;
-  const tall = w.h > FOOT_TOP, xs = stations(active(3), active(2), tall), zs = stations(active(1), active(0), tall);
+  const xs = stations(active(3), active(2), tall), zs = stations(active(1), active(0), tall);
   /** A station's place along its axis (0..1) and its share of the low and of the high side's slope (1: beyond it). Two slopes that would cross are both drawn in. */
   const place = (st: [number, number], rl: number, rh: number): [number, number, number] => {
     const k = Math.min(1, MEET / (Math.max(0, rl) + Math.max(0, rh) || 1)), lo = Math.max(0, rl) * k, hi = 1 - Math.max(0, rh) * k;
     return st[0] === 0 ? [lo * st[1], rl < 0 ? 1 : st[1], 1] : st[0] === 2 ? [1 - (1 - hi) * st[1], 1, rh < 0 ? 1 : st[1]] : [lo + (hi - lo) * st[1], 1, 1];
   };
-  const at: Vec3[] = [], ids: number[] = [];
+  const at: Vec3[] = [];
   for (const sz of zs) for (const sx of xs) {
     // a slope's reach is taken where the vertex lies along its side, and that depends on the other axis's slopes: two rounds settle it
     let px = w.x + 0.5, pz = w.z + 0.5, ax = [0, 1, 1], az = [0, 1, 1];
@@ -111,10 +119,61 @@ export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
     }
     // how far up each slope the vertex lies: by its place, as `stoneHeight` has it; a slope with no reach stands upright, its rows one above the other by their shares
     const t = [az[2], az[1], ax[2], ax[1]], d = [w.z + 1 - pz, pz - w.z, w.x + 1 - px, px - w.x];
-    const p = d.map((di, side) => { const r = w.open[side] ? sideReach(w, side, px, pz) : -1; return r > 0 ? along(di, r) : r === 0 ? t[side] : 1; });
-    const c = w.diag.map((on, k) => { const r = on ? w.reach[cornerKnot(k)] : -1; return r > 0 ? along(cornerGap(w, k, px, pz), r) : r === 0 ? Math.min(1, Math.hypot(t[k & 1 ? 2 : 3], t[k & 2 ? 0 : 1])) : 1; });
-    at.push([px, wallY(e.s, w, p, c, px, pz), pz]);
+    const p = d.map((di, side) => { const r = w.open[side] ? sideR(side, px, pz) : -1; return r > 0 ? along(di, r) : r === 0 ? t[side] : 1; });
+    // a tall wall has the corners `tallY` has (an open diagonal beside a lower wall too)
+    const c = w.diag.map((on, k) => { const r = (tall ? tallCorner(w, k) : on) ? cornerR(k) : -1; return r > 0 ? along(cornerGap(w, k, px, pz), r) : r === 0 ? Math.min(1, Math.hypot(t[k & 1 ? 2 : 3], t[k & 2 ? 0 : 1])) : 1; });
+    at.push([px, tall ? tallY(e.s, w, px, pz, p, c) : wallY(e.s, w, p, c, px, pz), pz]);
   }
+  const grid = { at, nx: xs.length, nz: zs.length };
+  e.grids.set(key, grid);
+  return grid;
+}
+
+/** The shares (0..1, ascending, both ends, no doubles) of the points along the edge `side` (south, north, east, west) of the cell (x, z): a rock wall cell's border points on either side of it, else the lattice's. */
+export function edgeStations(e: RockEnv, x: number, z: number, side: number): number[] {
+  const [dx, dz] = SIDE_STEP[side];
+  for (const [cx, cz, sd] of [[x, z, side], [x + dx, z + dz, side ^ 1]]) {
+    const w = wallOf(e.s, cx, cz);
+    if (!w || isColumn(w)) continue;
+    const { at, nx, nz } = slopePoints(e, w), alongX = sd < 2, out: number[] = [];
+    for (let i = 0; i < (alongX ? nx : nz); i++) {
+      const p = at[alongX ? (sd === 0 ? nz - 1 : 0) * nx + i : i * nx + (sd === 2 ? nx - 1 : 0)], t = alongX ? p[0] - cx : p[2] - cz;
+      if (!out.length || t - out[out.length - 1] > 1e-9) out.push(t);
+    }
+    return out;
+  }
+  return Array.from({ length: LATTICE + 1 }, (_, k) => k / LATTICE);
+}
+
+/**
+ * A tall rock cell that no wall shapes but that leans back (`latticeOf` has a value below its top): the lattice's inner points as quads, and round them
+ * four strips to the cell's edge, each between the inner row and the edge's own points (`edgeStations`), so it meets a neighbouring wall's border or another such cell without a crack.
+ */
+export function rockBehind(e: RockEnv, x: number, z: number, out: Out): void {
+  const n = LATTICE + 1, L = latticeOf(e.s, x, z);
+  const vert = (px: number, y: number, pz: number): number => out.vert({ p: [px, y, pz], sheet: e.ground(px, pz), a: NONE, b: NONE, push: pushOf(e, x, z, px, pz) }, normalAt(e, px, pz), KIND.face);
+  const inner = (i: number, j: number): number => vert(x + i / LATTICE, L[j * n + i], z + j / LATTICE);
+  const ids = Array.from({ length: n }, (_, j) => Array.from({ length: n }, (_, i) => (i > 0 && j > 0 && i < n - 1 && j < n - 1 ? inner(i, j) : -1)));
+  for (let j = 1; j < n - 2; j++) for (let i = 1; i < n - 2; i++) { out.tri(ids[j][i], ids[j][i + 1], ids[j + 1][i + 1]); out.tri(ids[j][i], ids[j + 1][i + 1], ids[j + 1][i]); }
+  // side: south, north, east, west; the strip's inner row (lattice indices by k) and the edge's point at a share
+  const rows = [(k: number) => ids[n - 2][k], (k: number) => ids[1][k], (k: number) => ids[k][n - 2], (k: number) => ids[k][1]];
+  const edge = [(t: number): [number, number] => [x + t, z + 1], (t: number): [number, number] => [x + t, z], (t: number): [number, number] => [x + 1, z + t], (t: number): [number, number] => [x, z + t]];
+  for (let side = 0; side < 4; side++) {
+    const ts = edgeStations(e, x, z, side), eid = ts.map((t) => { const [px, pz] = edge[side](t); return vert(px, heightIn(e.s, px, pz), pz); });
+    // advance along whichever line has the smaller next share
+    let a = 1, b = 0;
+    while (a < n - 2 || b < ts.length - 1) {
+      const ta = a < n - 2 ? (a + 1) / LATTICE : Infinity, tb = b < ts.length - 1 ? ts[b + 1] : Infinity;
+      if (ta <= tb) { out.tri(rows[side](a), rows[side](a + 1), eid[b]); a++; } else { out.tri(rows[side](a), eid[b + 1], eid[b]); b++; }
+    }
+  }
+}
+
+/**
+ * A rock wall cell beside open ground, meshed from `slopePoints`.
+ */
+export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
+  const { at, nx: n, nz } = slopePoints(e, w), ids: number[] = [];
   /** A vertex is made when a triangle with an area first needs it: rows that fall together make none. */
   const id = (i: number): number => {
     if (ids[i] === undefined) {
@@ -128,8 +187,7 @@ export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
     const [p, q, r] = [at[a], at[b], at[c]], ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = r[0] - p[0], vy = r[1] - p[1], vz = r[2] - p[2];
     if ((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2 > 1e-14) out.tri(id(a), id(b), id(c));
   };
-  const n = xs.length;
-  for (let j = 0; j + 1 < zs.length; j++) for (let i = 0; i + 1 < n; i++) {
+  for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < n; i++) {
     const a = j * n + i, b = a + 1, d = a + n, c = d + 1;
     tri(a, b, c); tri(a, c, d);
   }
@@ -156,7 +214,7 @@ export function rockColumn(e: RockEnv, w: Wall, out: Out): void {
       out.tri(ids[0], ids[1], ids[2]); out.tri(ids[0], ids[2], ids[3]);
     }
   }
-  const top = (p: Vec3): number => out.vert({ p, sheet: e.ground(p[0], p[2]), a: NONE, b: NONE, push: pushOf(e, w, p[0], p[2]) }, [0, 1, 0], KIND.face);
+  const top = (p: Vec3): number => out.vert({ p, sheet: e.ground(p[0], p[2]), a: NONE, b: NONE, push: pushOf(e, w.x, w.z, p[0], p[2]) }, [0, 1, 0], KIND.face);
   const hub = top([cx, w.h, cz]), rim = Array.from({ length: N }, (_, i) => top(at(last, i)));
   for (let i = 0; i < N; i++) out.tri(hub, rim[i], rim[(i + 1) % N]);
 }

@@ -12,8 +12,12 @@ import { stoneField } from './field';
 import { buildStoneChunk, type StoneArrays } from './mesh';
 import { noMarks, placeMarks, type Marks } from './place';
 import { planSheets, slotZ } from './plan';
-import { floorHeight } from './shape';
-import { STONE_SEED, STONE_SPAWN, TORCH_TILES, stoneMap, zoneKinds } from './stoneMap';
+import { floorHeight, heightIn, latticeOf, openDist, shapeOf, tallRock, wallOf } from './shape';
+import { CRYSTAL_TILES, STONE_HALL, STONE_SEED, STONE_SPAWN, TORCH_TILES, stoneMap, zoneKinds } from './stoneMap';
+import { ROCK } from './field';
+import { withHall } from '../heights';
+import { laid } from './laidMesh';
+import { unplanned } from './plan';
 
 /** The wall height every test map is built with (the server's default). */
 const WALL_H = CONST.WALL_TOP / 16;
@@ -558,5 +562,98 @@ describe('buildStoneChunk', () => {
     const v = new TileMap(1, 1, Uint8Array.from([TILE_ID.Void]));
     const all = buildStoneChunk(v, stoneField(v), planSheets(v), noMarks(), 0, 0);
     expect(all.sheet[2]).toBe(-1);
+  });
+});
+
+/** The stone page's hall with 12-tile walls, all rock, and the six chunks that touch the lifted band (#509); built once for the file. */
+let hall: ReturnType<typeof makeHall> | undefined;
+function makeHall() {
+  const map = withHall(stoneMap(), 12, STONE_HALL), f = stoneField(map, new Uint8Array(map.w * map.h).fill(ROCK), STONE_SEED);
+  const marks = placeMarks(map, f, { lights: CRYSTAL_TILES.map(([x, y], i) => ({ id: i + 1, kind: LIGHT_KIND.Crystal, x, y, wall: 1 })), spawn: STONE_SPAWN });
+  const plan = planSheets(map), s = shapeOf(laid(map, f, unplanned(), marks, 0, 0, -1));
+  const chunks = [1, 2, 3].flatMap((cx) => [0, 1].map((cz) => buildStoneChunk(map, f, plan, marks, cx, cz)));
+  return { map, s, chunks };
+}
+const hallBand = () => (hall ??= makeHall());
+/** Task 0 measured this many triangles in the six chunks; the budget adds at most 60 000, and `TALL_HALL_TRIS` is what the finished mesh measures (66 698) plus 10 %. */
+const HALL_TRIS_BEFORE = 46310, TALL_HALL_TRIS = 73400;
+
+describe('the mesh of tall rock (#509)', () => {
+  const rounded = (p: number[]): string => p.map((c) => Math.round(c * 1e5)).join(',');
+  it('leaves no crack on a cell border of tall rock: every edge has one twin, across cells and chunks', () => {
+    const { map, s, chunks } = hallBand();
+    const count = new Map<string, number>();
+    for (const a of chunks) for (const t of triangles(a)) for (let i = 0; i < 3; i++) {
+      const p = t[i].p, q = t[(i + 1) % 3].p;
+      if (Math.max(p[1], q[1]) < 1e-6) continue; // the foot line along the floor
+      const vert = p[0] === q[0] && Number.isInteger(p[0]), horiz = p[2] === q[2] && Number.isInteger(p[2]);
+      if (!vert && !horiz) continue;
+      const mx = (p[0] + q[0]) / 2, mz = (p[2] + q[2]) / 2, k = vert ? p[0] : p[2];
+      if (k <= 0 || k >= (vert ? map.w : map.h)) continue;
+      const cells = vert ? [[k - 1, Math.floor(mz)], [k, Math.floor(mz)]] : [[Math.floor(mx), k - 1], [Math.floor(mx), k]];
+      // the cells that lean back behind the wall line: the twins of the wall-line cells' borders are another matter (see below)
+      if (!cells.some(([x, z]) => tallRock(s, x, z) && !wallOf(s, x, z) && Math.min(p[1], q[1]) < heightAt(map, x, z) - 1e-6)) continue;
+      const key = [rounded(p), rounded(q)].sort().join(' ');
+      count.set(key, (count.get(key) ?? 0) + 1);
+    }
+    expect(count.size).toBeGreaterThan(500);
+    const bad = [...count].filter(([, n]) => n !== 2).map(([k, n]) => `${k} x${n}`);
+    expect(bad.slice(0, 10)).toEqual([]);
+    // Wall-line cells (main builds them with stations of their own: a T-junction along some borders, as before) agree at least on the height of every
+    // border point between tall rock cells, the cells beside the hall's doorway corners ((29,16)/(30,16), (42,16)/(43,16)) among them.
+    let checked = 0;
+    for (const a of chunks) for (const v of vertices(a)) {
+      const [x, y, z] = v.p;
+      if (v.kind !== KIND.face || y < 0 || !(Number.isInteger(x) || Number.isInteger(z)) || x < 1 || z < 1 || x >= map.w || z >= map.h) continue;
+      if (![[-1e-6, -1e-6], [1e-6, -1e-6], [-1e-6, 1e-6], [1e-6, 1e-6]].every(([dx, dz]) => tallRock(s, Math.floor(x + dx), Math.floor(z + dz)))) continue;
+      expect(Math.abs(y - heightIn(s, x, z)), `${x},${z}`).toBeLessThan(1e-3);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(1000);
+  });
+  it('keeps the band between 0 and 12 and winds every triangle to its normal', () => {
+    const { s, chunks } = hallBand();
+    const inside = (c: number): boolean => c % 1 > 1e-6 && c % 1 < 1 - 1e-6;
+    let n = 0;
+    for (const a of chunks) {
+      for (const v of vertices(a)) if (v.kind === KIND.face && inside(v.p[0]) && inside(v.p[2]) && tallRock(s, Math.floor(v.p[0]), Math.floor(v.p[2]))) {
+        expect(v.p[1]).toBeGreaterThanOrEqual(0); expect(v.p[1]).toBeLessThanOrEqual(12 + 1e-9); n++;
+      }
+      for (const t of triangles(a)) {
+        const [p, q, r] = t.map((v) => v.p), e1 = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], e2 = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+        const c = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        // not the row along the map's edge: its wall cells leave slivers there (north of them is open ground beyond the map), as `main` does
+        if (Math.hypot(...c) > 1e-9 && Math.max(p[2], q[2], r[2]) > 1) expect(c[0] * t[0].n[0] + c[1] * t[0].n[1] + c[2] * t[0].n[2]).toBeGreaterThan(0);
+      }
+    }
+    expect(n).toBeGreaterThan(10000);
+  });
+  it('reads light and sight of every vertex of tall rock in an open cell when one lies within reach', () => {
+    const { map, s, chunks } = hallBand();
+    let n = 0;
+    for (const a of chunks) for (const v of vertices(a)) {
+      const x = Math.floor(v.p[0]), z = Math.floor(v.p[2]);
+      if (v.kind !== KIND.face || !tallRock(s, x, z) || !(v.p[0] % 1 > 1e-6) || !(v.p[2] % 1 > 1e-6) || openDist(s, v.p[0], v.p[2]) === Infinity) continue;
+      expect(heightAt(map, Math.floor(v.p[0] + v.push[0]), Math.floor(v.p[2] + v.push[1])), `${v.p}`).toBe(0);
+      n++;
+    }
+    expect(n).toBeGreaterThan(10000);
+  });
+  it('keeps a tall cell wholly at its top one quad of kind top', () => {
+    const { map, s, chunks } = hallBand();
+    let found = 0;
+    for (let z = 0; z < 32; z++) for (let x = 16; x < 64; x++) {
+      if (!tallRock(s, x, z) || wallOf(s, x, z) || latticeOf(s, x, z).some((v) => v < heightAt(map, x, z) - 1e-4)) continue;
+      const mine = triangles(chunks[(Math.floor(x / 16) - 1) * 2 + Math.floor(z / 16)]).filter((t) => Math.floor((t[0].p[0] + t[1].p[0] + t[2].p[0]) / 3) === x && Math.floor((t[0].p[2] + t[1].p[2] + t[2].p[2]) / 3) === z);
+      expect(mine.length, `${x},${z}`).toBe(2);
+      expect(mine.every((t) => t.every((v) => v.kind === KIND.top))).toBe(true);
+      found++;
+    }
+    expect(found).toBeGreaterThan(0);
+  });
+  it('keeps the hall\'s chunks within their triangle budget', () => {
+    const tris = hallBand().chunks.reduce((n, a) => n + a.index.length / 3, 0);
+    expect(tris - HALL_TRIS_BEFORE).toBeLessThanOrEqual(60000);
+    expect(tris).toBeLessThanOrEqual(TALL_HALL_TRIS);
   });
 });

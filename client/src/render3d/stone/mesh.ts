@@ -10,8 +10,8 @@ import { KIND, SIDE_STEP, chunkBounds } from './grid';
 import { STONE_PX, type StoneField } from './field';
 import { NONE, faceOf, laid, laidFace, laidFloor, type Corner, type Out, type Vec3 } from './laidMesh';
 import { grateBars } from './ornamentMesh';
-import { rockColumn, rockFloor, rockSlope, type RockEnv } from './rockMesh';
-import { isColumn, roughCell, shapeOf, wallOf } from './shape';
+import { rockBehind, rockColumn, rockFloor, rockSlope, type RockEnv } from './rockMesh';
+import { isColumn, latticeOf, roughCell, shapeOf, tallRock, wallOf } from './shape';
 import type { Marks } from './place';
 import { slotZ, type FaceSlot, type SheetPlan } from './plan';
 
@@ -109,7 +109,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
   };
 
   const c = laid(map, f, plan, marks, x0, z0, layer, skip);
-  const rock: RockEnv = { s: shapeOf(c), plan, ground };
+  const rock: RockEnv = { s: shapeOf(c), plan, ground, grids: new Map() };
   for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
     const h = heightAt(map, x, z);
     if (h === 0) {
@@ -125,6 +125,8 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
       for (let s = 0; s < 4; s++) if (w.open[s] && !inDipMesh(map, x + SIDE_STEP[s][0], z + SIDE_STEP[s][1])) foot(x, z, s, 0, plan.slotOf({ x, z, side: s as 0 | 1 | 2 | 3 }));
       continue;
     }
+    // tall rock behind the wall line that leans back (no lower neighbour, so no faces)
+    if (tallRock(rock.s, x, z) && latticeOf(rock.s, x, z).some((v) => v < h - 1e-4)) { rockBehind(rock, x, z, out); continue; }
     quad([flatCorner(x, h, z), flatCorner(x + 1, h, z), flatCorner(x + 1, h, z + 1), flatCorner(x, h, z + 1)], [0, 1, 0], KIND.top);
     for (let s = 0; s < 4; s++) {
       const fs = faceOf(c, x, z, s);
