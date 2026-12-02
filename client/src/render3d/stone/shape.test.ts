@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { CONST, LIGHT_KIND, TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
 import { heightAt, withHeight } from '../heights';
-import { ROCK, stoneField } from './field';
+import { LAID, ROCK, stoneField } from './field';
+import { laid } from './laidMesh';
 import { noMarks, placeMarks } from './place';
-import { REACH_MAX, cliffAt, floorHeight, stoneHeight } from './shape';
+import { unplanned } from './plan';
+import { FAR_LIMIT, REACH_FAR_MAX, REACH_FAR_MIN, REACH_MAX, cliffAt, farReach, floorHeight, nearestOpen, openDist, shapeOf, stoneHeight, tallRock } from './shape';
 import { CRYSTAL_TILES, STONE_SEED, STONE_SPAWN, stoneMap } from './stoneMap';
 import { PLATE_H, PLATE_W, PLATE_Y } from '../torch/torch';
 
@@ -113,14 +115,59 @@ describe('a rock wall taller than 2 tiles', () => {
   });
 });
 
+/** Solid rock, floor along the west and north edge; the cells x 1..5 are 12 tiles tall, x 6.. are 2 tiles. */
+const step = () => {
+  const t = new Uint8Array(16 * 12).fill(TILE_ID.Wall), tops = new Uint8Array(16 * 12);
+  for (let z = 0; z < 12; z++) for (let x = 0; x < 16; x++) { if (x === 0 || z === 0) t[z * 16 + x] = TILE_ID.Floor; else tops[z * 16 + x] = x <= 5 ? CONST.HALL_WALL_TOP : 32; }
+  const m = new TileMap(16, 12, t, tops);
+  return { m, f: rock(m) };
+};
+/** The shape of a map's rock, as the mesh asks for it. */
+const shapeIn = (m: TileMap) => shapeOf(laid(m, rock(m), unplanned(), noMarks(), 0, 0, -1));
+/** A map of `w` by 12 cells, all rock 12 tiles tall except the floor columns `floors`. */
+function slab(w: number, floors: number[]): TileMap {
+  const t = new Uint8Array(w * 12).fill(TILE_ID.Wall);
+  for (let z = 0; z < 12; z++) for (const x of floors) t[z * w + x] = TILE_ID.Floor;
+  return withHeight(new TileMap(w, 12, t), 12);
+}
+
+describe('the distance to open ground and the reach (#509)', () => {
+  it('is the distance to the nearest open cell as a rectangle', () => {
+    const m = withHeight(cave(), 12), s = shapeIn(m);
+    expect(openDist(s, 2, 4.5)).toBe(0);
+    expect(openDist(s, 1.5, 4.5)).toBeCloseTo(0.5, 12);
+    expect(openDist(s, 1, 4.5)).toBe(1);
+    expect(openDist(s, 1, 1)).toBeCloseTo(Math.SQRT2, 12);
+    expect(nearestOpen(s, 1, 1)).toEqual([2, 2]);
+    expect(tallRock(s, 1, 4)).toBe(true);
+    expect(tallRock(s, 3, 4)).toBe(false);
+    // five cells deep, and a point whose only lower neighbour lies outside the map
+    const st = shapeIn(step().m);
+    expect(openDist(st, 6.5, 6.5)).toBe(Infinity);
+    expect(nearestOpen(st, 6.5, 6.5)).toBeNull();
+    expect(openDist(shapeIn(slab(3, [])), 0.5, 5.5)).toBe(Infinity);
+  });
+  it('has a reach that is bounded, thin in a thin wall, long at a thick one, 0 at masonry and continuous', () => {
+    const s = shapeIn(slab(9, [0, 1, 2, 3, 5, 6, 7, 8]));
+    expect(farReach(s, 4.5, 6.5)).toBeLessThanOrEqual(FAR_LIMIT * 0.5);
+    const thick = shapeIn(slab(20, [4, 11]));
+    expect(farReach(thick, 5, 6.5)).toBeGreaterThanOrEqual(REACH_FAR_MIN * FAR_LIMIT);
+    // rock in x 5..13 of a slab, masonry (laid) from x 14 on: a corner inside the masonry (the rock amount smooths over a cell or so) has no reach
+    const m = slab(20, [4]), kinds = new Uint8Array(20 * 12).fill(ROCK);
+    for (let z = 0; z < 12; z++) for (let x = 14; x < 20; x++) kinds[z * 20 + x] = LAID;
+    const ms = shapeOf(laid(m, stoneField(m, kinds, 7), unplanned(), noMarks(), 0, 0, -1));
+    expect(farReach(ms, 17, 6)).toBe(0);
+    for (let z = 0; z < 12; z++) for (const x of [5, 6, 7, 9.5, 12, 13.5]) expect(farReach(ms, x, z + 0.5)).toBeLessThanOrEqual(REACH_FAR_MAX);
+    // continuity across cell edges along three lines
+    const lines: [number, number, number, number][] = [[4.5, 6.3, 1, 0], [6.4, 3, 0, 1], [5, 3, 1, 1]];
+    for (const [x0, z0, dx, dz] of lines) for (let i = 0; i < 400; i++) {
+      const x = x0 + dx * i * 0.017, z = z0 + dz * i * 0.017;
+      expect(Math.abs(farReach(thick, x + 0.01, z + 0.01) - farReach(thick, x, z)), `at ${x},${z}`).toBeLessThan(0.05);
+    }
+  });
+});
+
 describe('a tall rock wall beside a lower one', () => {
-  // solid rock, floor along the west and north edge; the cells x 1..5 are 12 tiles tall, x 6.. are 2 tiles
-  const step = () => {
-    const t = new Uint8Array(16 * 12).fill(TILE_ID.Wall), tops = new Uint8Array(16 * 12);
-    for (let z = 0; z < 12; z++) for (let x = 0; x < 16; x++) { if (x === 0 || z === 0) t[z * 16 + x] = TILE_ID.Floor; else tops[z * 16 + x] = x <= 5 ? CONST.HALL_WALL_TOP : 32; }
-    const m = new TileMap(16, 12, t, tops);
-    return { m, f: rock(m) };
-  };
   it('never dips below the lower wall\'s top where that wall is level', () => {
     const { m, f } = step(), none = noMarks();
     for (const z of [3.2, 5.5, 8.7]) for (let x = 5; x < 7; x += 0.01) expect(stoneHeight(f, m, none, x, z), `x ${x} z ${z}`).toBeGreaterThanOrEqual(2 - 1e-9);

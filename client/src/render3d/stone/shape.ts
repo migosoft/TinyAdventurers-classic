@@ -62,6 +62,14 @@ export function cliffAt(seed: number, t: number, x: number, z: number): number {
   });
   return sum / total;
 }
+/**
+ * The far reach of tall rock (#509): how far from open ground a tall wall's cliff climbs, as `farReach` works it out. `SEARCH`: how far (cells) open
+ * ground is looked for. The reach swings between `REACH_FAR_MIN` and `REACH_FAR_MAX` about `REACH_FAR` and never takes more than `FAR_LIMIT` of the wall's thickness.
+ */
+export const SEARCH = 4;
+export const REACH_FAR = 2.6, REACH_FAR_SWING = 0.5, REACH_FAR_MIN = 2, REACH_FAR_MAX = 3, FAR_LIMIT = 0.9;
+/** The wobble channel of the far reach (0, 1: rock amount, 2: the foot's reach, 4 to 15: the cliff; 16 to 33: task 2). */
+const FAR_CHANNEL = 3;
 /** The rock stands back from a big crystal: no slope within `NICHE_IN` tiles of its foot, the full one from `NICHE_OUT`. */
 const NICHE_IN = 0.16, NICHE_OUT = 0.5;
 /** A rock floor's corners lie up to this far below 0 (tiles), a puddle's basin this deep at its middle. */
@@ -83,6 +91,8 @@ export interface Shape {
   lean: Map<number, number>; low: Map<number, number>; rough: Map<number, boolean>; walls: Map<number, Wall | null>; reach: Map<number, number>;
   /** The puddles, crevice pieces and big crystals that reach a cell. */
   puddles: Map<number, Puddle[]>; segs: Map<number, Seg[]>; niches: Map<number, Shard[]>;
+  /** Per cell, the open cells (x, z pairs) within `SEARCH + 1` cells of it: where `openDist` looks. Per corner, `thickAt`. */
+  opens: Map<number, number[]>; thick: Map<number, number>;
 }
 /** A cell's or a corner's key; a ring of two beyond the map has keys of its own. */
 export const keyOf = (s: Shape, x: number, z: number): number => (z + 2) * (s.map.w + 4) + x + 2;
@@ -90,7 +100,7 @@ export const keyOf = (s: Shape, x: number, z: number): number => (z + 2) * (s.ma
 const reachKey = (s: Shape, X2: number, Z2: number): number => (Z2 + 4) * (s.map.w * 2 + 8) + X2 + 4;
 
 export function shapeOf(c: Laid): Shape {
-  const s: Shape = { f: c.f, map: c.map, marks: c.marks, laid: c, lean: new Map(), low: new Map(), rough: new Map(), walls: new Map(), reach: new Map(), puddles: new Map(), segs: new Map(), niches: new Map() };
+  const s: Shape = { f: c.f, map: c.map, marks: c.marks, laid: c, lean: new Map(), low: new Map(), rough: new Map(), walls: new Map(), reach: new Map(), puddles: new Map(), segs: new Map(), niches: new Map(), opens: new Map(), thick: new Map() };
   const add = <T>(m: Map<number, T[]>, x: number, z: number, v: T): void => {
     const k = keyOf(s, Math.floor(x), Math.floor(z)), list = m.get(k);
     if (!list) m.set(k, [v]);
@@ -223,6 +233,70 @@ function cornerLean(s: Shape, X: number, Z: number): number {
     s.lean.set(k, v);
   }
   return v;
+}
+/** A rock wall cell taller than `FOOT_TOP`. */
+export const tallRock = (s: Shape, x: number, z: number): boolean => rockWall(s.f, s.map, x, z) && heightAt(s.map, x, z) > FOOT_TOP;
+/** The open cells (x, z pairs) near the cell, listed once per cell. */
+function opensOf(s: Shape, cx: number, cz: number): number[] {
+  const k = keyOf(s, cx, cz);
+  let o = s.opens.get(k);
+  if (!o) {
+    o = [];
+    const R = SEARCH + 1; // a cell k cells off lies at least k - 1 tiles from every point of this one
+    for (let z = Math.max(0, cz - R); z <= Math.min(s.map.h - 1, cz + R); z++) for (let x = Math.max(0, cx - R); x <= Math.min(s.map.w - 1, cx + R); x++) if (heightAt(s.map, x, z) === 0) o.push(x, z);
+    s.opens.set(k, o);
+  }
+  return o;
+}
+/** The nearest open cell inside the map, and the point's straight distance (tiles) to its square; none within `SEARCH` tiles: null, `Infinity`. */
+function nearest(s: Shape, x: number, z: number): { cell: [number, number] | null; d: number } {
+  const o = opensOf(s, Math.floor(x), Math.floor(z));
+  let d = Infinity, cell: [number, number] | null = null;
+  for (let i = 0; i < o.length; i += 2) {
+    const e = Math.hypot(Math.max(o[i] - x, 0, x - o[i] - 1), Math.max(o[i + 1] - z, 0, z - o[i + 1] - 1));
+    if (e < d) { d = e; cell = [o[i], o[i + 1]]; }
+  }
+  return d > SEARCH ? { cell: null, d: Infinity } : { cell, d };
+}
+/** The straight distance from the point to the nearest open cell (tiles; 0 on its edge), `Infinity` if none lies within `SEARCH`. */
+export const openDist = (s: Shape, x: number, z: number): number => nearest(s, x, z).d;
+export const nearestOpen = (s: Shape, x: number, z: number): [number, number] | null => nearest(s, x, z).cell;
+
+/** `L` at a corner: 0 at masonry (`cornerLean` 0), growing to 1 in 3 tiles from it, so rock never dips behind a laid face. */
+function leanAt(s: Shape, X: number, Z: number): number {
+  let v = 1;
+  for (let j = Math.max(0, Z - 3); j <= Math.min(s.map.h, Z + 3); j++) for (let i = Math.max(0, X - 3); i <= Math.min(s.map.w, X + 3); i++) v = Math.min(v, cornerLean(s, i, j) + Math.hypot(i - X, j - Z) / 3);
+  return v;
+}
+/** `M` at a corner: the greatest `openDist` over the half-tile points within 3 tiles that touch tall rock and lie 1 tile from every lower wall (0 if none). */
+function thickAt(s: Shape, X: number, Z: number): number {
+  const k = keyOf(s, X, Z);
+  let m = s.thick.get(k);
+  if (m === undefined) {
+    m = 0;
+    for (let Z2 = (Z - 3) * 2; Z2 <= (Z + 3) * 2; Z2++) for (let X2 = (X - 3) * 2; X2 <= (X + 3) * 2; X2++) {
+      const px = X2 / 2, pz = Z2 / 2;
+      if (Math.hypot(px - X, pz - Z) > 3) continue;
+      let tall = false, h = 0;
+      for (let z = (Z2 - 1) >> 1; z <= Z2 >> 1; z++) for (let x = (X2 - 1) >> 1; x <= X2 >> 1; x++) if (tallRock(s, x, z)) { tall = true; h = Math.max(h, heightAt(s.map, x, z)); }
+      if (!tall) continue;
+      let ok = true;
+      for (let z = Math.floor(pz - 1); z <= Math.floor(pz + 1) && ok; z++) for (let x = Math.floor(px - 1); x <= Math.floor(px + 1); x++) {
+        const lower = x >= 0 && z >= 0 && x < s.map.w && z < s.map.h && heightAt(s.map, x, z) > 0 && heightAt(s.map, x, z) < h;
+        if (lower && Math.hypot(Math.max(x - px, 0, px - x - 1), Math.max(z - pz, 0, pz - z - 1)) < 1) { ok = false; break; }
+      }
+      if (ok) m = Math.max(m, Math.min(SEARCH, openDist(s, px, pz)));
+    }
+    s.thick.set(k, m);
+  }
+  return m;
+}
+/** How far from open ground the cliff of tall rock climbs at a point (tiles, continuous): `REACH_FAR` swung by a slow noise, shortened toward masonry and held under `FAR_LIMIT` of the wall's thickness. */
+export function farReach(s: Shape, x: number, z: number): number {
+  const X = Math.floor(x), Z = Math.floor(z), fx = x - X, fz = z - Z;
+  const at = (f: (X: number, Z: number) => number): number => mix2(f(X, Z), f(X + 1, Z), f(X, Z + 1), f(X + 1, Z + 1), fx, fz);
+  const swing = Math.min(REACH_FAR_MAX, Math.max(REACH_FAR_MIN, REACH_FAR + REACH_FAR_SWING * wobble(s.f.seed, x, z, FAR_CHANNEL)));
+  return Math.min(swing * at((i, j) => leanAt(s, i, j)), FAR_LIMIT * at((i, j) => thickAt(s, i, j)));
 }
 const mix2 = (a: number, b: number, c: number, d: number, fx: number, fz: number): number => a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
 /** How far the slope reaches into the wall from the point (x, z) of its foot, in the cell or on its edge. */
