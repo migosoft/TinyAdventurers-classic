@@ -12,7 +12,7 @@ import { stoneField } from './field';
 import { buildStoneChunk, type StoneArrays } from './mesh';
 import { noMarks, placeMarks, type Marks } from './place';
 import { planSheets, slotZ } from './plan';
-import { floorHeight, heightIn, latticeOf, openDist, shapeOf, tallRock, wallOf } from './shape';
+import { floorHeight, latticeOf, openDist, shapeOf, tallRock, wallOf } from './shape';
 import { CRYSTAL_TILES, STONE_HALL, STONE_SEED, STONE_SPAWN, TORCH_TILES, stoneMap, zoneKinds } from './stoneMap';
 import { ROCK } from './field';
 import { withHall } from '../heights';
@@ -575,8 +575,8 @@ function makeHall() {
   return { map, s, chunks };
 }
 const hallBand = () => (hall ??= makeHall());
-/** Task 0 measured this many triangles in the six chunks; the budget adds at most 60 000, and `TALL_HALL_TRIS` is what the finished mesh measures (66 698) plus 10 %. */
-const HALL_TRIS_BEFORE = 46310, TALL_HALL_TRIS = 73400;
+/** Task 0 measured this many triangles in the six chunks; the budget adds at most 60 000, and `TALL_HALL_TRIS` is what the finished mesh measures (66 340) plus 10 %. */
+const HALL_TRIS_BEFORE = 46310, TALL_HALL_TRIS = 73000;
 
 describe('the mesh of tall rock (#509)', () => {
   const rounded = (p: number[]): string => p.map((c) => Math.round(c * 1e5)).join(',');
@@ -591,25 +591,14 @@ describe('the mesh of tall rock (#509)', () => {
       const mx = (p[0] + q[0]) / 2, mz = (p[2] + q[2]) / 2, k = vert ? p[0] : p[2];
       if (k <= 0 || k >= (vert ? map.w : map.h)) continue;
       const cells = vert ? [[k - 1, Math.floor(mz)], [k, Math.floor(mz)]] : [[Math.floor(mx), k - 1], [Math.floor(mx), k]];
-      // the cells that lean back behind the wall line: the twins of the wall-line cells' borders are another matter (see below)
-      if (!cells.some(([x, z]) => tallRock(s, x, z) && !wallOf(s, x, z) && Math.min(p[1], q[1]) < heightAt(map, x, z) - 1e-6)) continue;
+      // borders between tall rock cells; those against a 2-tile cell or another lower cell are `main`'s (T-junctions along a flat or separately stationed border) and stay
+      if (!cells.every(([x, z]) => tallRock(s, x, z)) || Math.min(p[1], q[1]) >= heightAt(map, cells[0][0], cells[0][1]) - 1e-6) continue;
       const key = [rounded(p), rounded(q)].sort().join(' ');
       count.set(key, (count.get(key) ?? 0) + 1);
     }
-    expect(count.size).toBeGreaterThan(500);
+    expect(count.size).toBeGreaterThan(1000);
     const bad = [...count].filter(([, n]) => n !== 2).map(([k, n]) => `${k} x${n}`);
     expect(bad.slice(0, 10)).toEqual([]);
-    // Wall-line cells (main builds them with stations of their own: a T-junction along some borders, as before) agree at least on the height of every
-    // border point between tall rock cells, the cells beside the hall's doorway corners ((29,16)/(30,16), (42,16)/(43,16)) among them.
-    let checked = 0;
-    for (const a of chunks) for (const v of vertices(a)) {
-      const [x, y, z] = v.p;
-      if (v.kind !== KIND.face || y < 0 || !(Number.isInteger(x) || Number.isInteger(z)) || x < 1 || z < 1 || x >= map.w || z >= map.h) continue;
-      if (![[-1e-6, -1e-6], [1e-6, -1e-6], [-1e-6, 1e-6], [1e-6, 1e-6]].every(([dx, dz]) => tallRock(s, Math.floor(x + dx), Math.floor(z + dz)))) continue;
-      expect(Math.abs(y - heightIn(s, x, z)), `${x},${z}`).toBeLessThan(1e-3);
-      checked++;
-    }
-    expect(checked).toBeGreaterThan(1000);
   });
   it('keeps the band between 0 and 12 and winds every triangle to its normal', () => {
     const { s, chunks } = hallBand();

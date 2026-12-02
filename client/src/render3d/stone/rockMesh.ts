@@ -129,20 +129,43 @@ function slopePoints(e: RockEnv, w: Wall): Grid {
   return grid;
 }
 
-/** The shares (0..1, ascending, both ends, no doubles) of the points along the edge `side` (south, north, east, west) of the cell (x, z): a rock wall cell's border points on either side of it, else the lattice's. */
-export function edgeStations(e: RockEnv, x: number, z: number, side: number): number[] {
-  const [dx, dz] = SIDE_STEP[side];
-  for (const [cx, cz, sd] of [[x, z, side], [x + dx, z + dz, side ^ 1]]) {
-    const w = wallOf(e.s, cx, cz);
-    if (!w || isColumn(w)) continue;
-    const { at, nx, nz } = slopePoints(e, w), alongX = sd < 2, out: number[] = [];
-    for (let i = 0; i < (alongX ? nx : nz); i++) {
-      const p = at[alongX ? (sd === 0 ? nz - 1 : 0) * nx + i : i * nx + (sd === 2 ? nx - 1 : 0)], t = alongX ? p[0] - cx : p[2] - cz;
-      if (!out.length || t - out[out.length - 1] > 1e-9) out.push(t);
-    }
-    return out;
+/** The shares (ascending, no doubles) of the points along the border of a wall cell's grid on `side` (south, north, east, west). */
+function borderOf(e: RockEnv, w: Wall, side: number): number[] {
+  const { at, nx, nz } = slopePoints(e, w), alongX = side < 2, out: number[] = [];
+  for (let i = 0; i < (alongX ? nx : nz); i++) {
+    const p = at[alongX ? (side === 0 ? nz - 1 : 0) * nx + i : i * nx + (side === 2 ? nx - 1 : 0)], t = alongX ? p[0] - w.x : p[2] - w.z;
+    if (!out.length || t - out[out.length - 1] > 1e-9) out.push(t);
   }
+  return out;
+}
+/** Whether the wall cell and the cell beside its `side` are both tall rock walls (not columns): they share one set of border points (`edgeStations`). */
+const joinedAt = (e: RockEnv, w: Wall, side: number): boolean => {
+  const o = wallOf(e.s, w.x + SIDE_STEP[side][0], w.z + SIDE_STEP[side][1]);
+  return w.h > FOOT_TOP && !!o && o.h > FOOT_TOP && !isColumn(o);
+};
+
+/**
+ * The shares (0..1, ascending, both ends, no doubles) of the points along the edge `side` (south, north, east, west) of the cell (x, z): between two tall
+ * rock walls those of both; else a rock wall cell's border points on either side of it; else the lattice's.
+ */
+export function edgeStations(e: RockEnv, x: number, z: number, side: number): number[] {
+  const [dx, dz] = SIDE_STEP[side], own = wallOf(e.s, x, z), other = wallOf(e.s, x + dx, z + dz);
+  const a = own && !isColumn(own) ? own : null, b = other && !isColumn(other) ? other : null;
+  if (a && joinedAt(e, a, side)) {
+    const all = [...borderOf(e, a, side), ...borderOf(e, b!, side ^ 1)].sort((p, q) => p - q);
+    return all.filter((t, i) => !i || t - all[i - 1] > 1e-9);
+  }
+  if (a || b) return borderOf(e, (a ?? b)!, a ? side : side ^ 1);
   return Array.from({ length: LATTICE + 1 }, (_, k) => k / LATTICE);
+}
+
+/** Triangles between two rows of vertices (a, b) along an edge, `sa` and `sb` their places along it (ascending): advance along whichever line has the smaller next place. */
+function strip(a: number[], sa: number[], b: number[], sb: number[], tri: (p: number, q: number, r: number) => void): void {
+  let i = 0, j = 0;
+  while (i < a.length - 1 || j < b.length - 1) {
+    const ta = i < a.length - 1 ? sa[i + 1] : Infinity, tb = j < b.length - 1 ? sb[j + 1] : Infinity;
+    if (ta <= tb) { tri(a[i], a[i + 1], b[j]); i++; } else { tri(a[i], b[j + 1], b[j]); j++; }
+  }
 }
 
 /**
@@ -160,12 +183,8 @@ export function rockBehind(e: RockEnv, x: number, z: number, out: Out): void {
   const edge = [(t: number): [number, number] => [x + t, z + 1], (t: number): [number, number] => [x + t, z], (t: number): [number, number] => [x + 1, z + t], (t: number): [number, number] => [x, z + t]];
   for (let side = 0; side < 4; side++) {
     const ts = edgeStations(e, x, z, side), eid = ts.map((t) => { const [px, pz] = edge[side](t); return vert(px, heightIn(e.s, px, pz), pz); });
-    // advance along whichever line has the smaller next share
-    let a = 1, b = 0;
-    while (a < n - 2 || b < ts.length - 1) {
-      const ta = a < n - 2 ? (a + 1) / LATTICE : Infinity, tb = b < ts.length - 1 ? ts[b + 1] : Infinity;
-      if (ta <= tb) { out.tri(rows[side](a), rows[side](a + 1), eid[b]); a++; } else { out.tri(rows[side](a), eid[b + 1], eid[b]); b++; }
-    }
+    const ks = Array.from({ length: n - 2 }, (_, i) => i + 1);
+    strip(ks.map(rows[side]), ks.map((k) => k / LATTICE), eid, ts, out.tri);
   }
 }
 
@@ -173,7 +192,7 @@ export function rockBehind(e: RockEnv, x: number, z: number, out: Out): void {
  * A rock wall cell beside open ground, meshed from `slopePoints`.
  */
 export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
-  const { at, nx: n, nz } = slopePoints(e, w), ids: number[] = [];
+  const grid = slopePoints(e, w), { nx: n, nz } = grid, at = grid.at.slice(), ids: number[] = [];
   /** A vertex is made when a triangle with an area first needs it: rows that fall together make none. */
   const id = (i: number): number => {
     if (ids[i] === undefined) {
@@ -187,9 +206,26 @@ export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
     const [p, q, r] = [at[a], at[b], at[c]], ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], vx = r[0] - p[0], vy = r[1] - p[1], vz = r[2] - p[2];
     if ((uy * vz - uz * vy) ** 2 + (uz * vx - ux * vz) ** 2 + (ux * vy - uy * vx) ** 2 > 1e-14) out.tri(id(a), id(b), id(c));
   };
+  // Where a tall wall meets another (south, north, east, west), the ring of quads on that side is a strip from the second row to the border points of both cells, as `rockBehind` has it: the two make the same points.
+  const [S, N, E, W] = [0, 1, 2, 3].map((side) => joinedAt(e, w, side));
   for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < n; i++) {
+    if ((j === 0 && N) || (j === nz - 2 && S) || (i === 0 && W) || (i === n - 2 && E)) continue;
     const a = j * n + i, b = a + 1, d = a + n, c = d + 1;
     tri(a, b, c); tri(a, c, d);
+  }
+  for (const side of [0, 1, 2, 3]) {
+    if (![S, N, E, W][side]) continue;
+    const alongX = side < 2, ts = edgeStations(e, w.x, w.z, side), inner: number[] = [], sa: number[] = [];
+    const lo = (alongX ? W : N) ? 1 : 0, hi = (alongX ? n : nz) - 1 - ((alongX ? E : S) ? 1 : 0);
+    for (let k = lo; k <= hi; k++) {
+      const p = alongX ? (side === 0 ? nz - 2 : 1) * n + k : k * n + (side === 2 ? n - 2 : 1);
+      inner.push(p); sa.push(at[p][alongX ? 0 : 2]);
+    }
+    const edge = ts.map((t) => {
+      const px = alongX ? w.x + t : w.x + (side === 2 ? 1 : 0), pz = alongX ? w.z + (side === 0 ? 1 : 0) : w.z + t;
+      return at.push([px, heightIn(e.s, px, pz), pz]) - 1;
+    });
+    strip(inner, sa, edge, ts.map((t) => (alongX ? w.x : w.z) + t), tri);
   }
 }
 
