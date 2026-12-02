@@ -82,8 +82,8 @@ describe('Water3d', () => {
     let bubbles = 0, t = 0;
     const n = Math.round(CONST.DROWN_TIME * 60);
     for (let i = 0; i < n + 30; i++) { t += 1 / 60; bubbles += w.step(inp(t, 1 / 60, [])).cues.bubbles.length; }
-    expect(bubbles).toBeGreaterThanOrEqual(9);
-    expect(bubbles).toBeLessThanOrEqual(13);
+    expect(bubbles).toBeGreaterThanOrEqual(4);   // WADE.bubbleRate 6 a second for DROWN_TIME (#452: single bubbles, fewer)
+    expect(bubbles).toBeLessThanOrEqual(7);
     // ripples made over the drowning: count the sources born after the plunge (the buffer holds at most 16: all of them live)
     const w2 = new Water3d(room(), rng);
     w2.step(inp(0, 1 / 60, [], { sinks: [{ id: 9, x: 7, z: 2 }] }));
@@ -111,7 +111,7 @@ describe('Water3d', () => {
     const early = run({ t: 0.3, under: false, breathless: false });
     const under = run({ t: CONST.HEAD_UNDER + 0.5, under: true, breathless: false });
     expect(early.n).toBeGreaterThan(0);
-    expect(under.n).toBeGreaterThanOrEqual(early.n); // under = above = 2 a second since #448's fewer bubbles
+    expect(under.n).toBeGreaterThan(early.n); // 2 a second under, 1 a second with the head up (#452)
     expect(Math.abs(under.last!.x - under.x)).toBeLessThan(0.25);   // above its head, following it
     expect(run({ t: 2, under: false, breathless: true }).n).toBe(0);
     expect(run(null).n).toBe(0);

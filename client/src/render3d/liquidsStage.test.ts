@@ -168,8 +168,9 @@ describe('the water of the ?r3d=liquids stage (#345)', () => {
       const f = make(q).step(1)[0];
       return f.fx!.lit.n;
     };
-    expect(lit('?r3d=liquids&t=1.9')).toBe(0);
-    expect(lit('?r3d=liquids&push=water&t=1.9')).toBeGreaterThan(0);
+    // 2.6 s: the imp has been in the deep water long enough for its first bubble (one a second while its head is up, #452)
+    expect(lit('?r3d=liquids&t=2.6')).toBe(0);
+    expect(lit('?r3d=liquids&push=water&t=2.6')).toBeGreaterThan(0);
   });
 
   it('passes the pinned clock as the water\'s now and shows the rings of the replayed seconds', () => {
