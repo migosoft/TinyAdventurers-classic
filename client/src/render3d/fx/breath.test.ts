@@ -89,28 +89,45 @@ describe('breath', () => {
     expect(pb.slice(0, 300)).toEqual(pa.slice(0, 300));
   });
 
-  it('a fire breath, and two breaths together, stay in the budget', () => {
-    const out = run([src()], 0, 1);
-    expect(out.tris.n).toBeGreaterThan(1000);
-    expect(out.tris.n).toBeLessThan(13000);
-    expect(out.tris.dropped).toBe(0);
+  it('one breath, and two together, stay in the budget', () => {
+    for (const cold of [false, true]) {
+      clearBreaths();
+      const out = run([src({ cold })], 0, 1);
+      expect(out.tris.n).toBeGreaterThan(1000);
+      expect(out.tris.n).toBeLessThan(13000);
+      expect(out.tris.dropped).toBe(0);
+    }
     clearBreaths();
     const two = run([src(), src({ id: 2, cold: true, x: 3, mouth: [3, 2, 0] })], 0, 1);
     expect(breathCount()).toBe(2);
     expect(two.tris.n).toBeLessThan(13000);
   });
 
-  // The budget is binding, and the frost breath breaks it in its first 1.3 s: its first burst (70 % on top of the 28 balls, each
-  // living up to 1.4 s) overlaps the steady stream (measured 15,726 at 1.0 s, 11,449 at most once the burst is gone). The counts are
-  // look numbers, so they wait for a decision (#480); when they change and this passes, `it.fails` goes red: make it a plain `it` then.
-  it.fails('a frost breath stays in the budget', () => {
-    expect(run([src({ cold: true })], 0, 1).tris.n).toBeLessThan(13000);
+  /** The most triangles of any fed frame from 0 to 3 s. */
+  const peak = (srcs: BreathSource[], detail: number, ballDetail: 1 | 2): number => {
+    clearBreaths();
+    let most = 0;
+    for (let k = 0; k <= 90; k++) {
+      const now = k * STEP, f = frame(now, detail), out = newOut();
+      for (const s of srcs) feedBreath(s, now, now);
+      drawBreaths(out, { ...f, ctx: { ...f.ctx, ballDetail } });
+      most = Math.max(most, out.tris.n);
+    }
+    return most;
+  };
+  const QUALITIES = [[1, 2], [0.7, 2], [0.5, 1]] as const;
+  const pair = (): BreathSource[] => [src(), src({ id: 2, cold: true, x: 3, mouth: [3, 2, 0] })];
+
+  it('the budget holds at every frame of one breath, the first burst included', () => {
+    for (const cold of [false, true]) for (const [detail, ball] of QUALITIES) expect(peak([src({ cold })], detail, ball)).toBeLessThan(13000);
+    for (const [detail, ball] of QUALITIES.slice(1)) expect(peak(pair(), detail, ball)).toBeLessThan(13000);
   });
 
-  it('a frost breath stays in the budget once its first burst is gone', () => {
-    const out = run([src({ cold: true })], 0, 2);
-    expect(out.tris.n).toBeGreaterThan(1000);
-    expect(out.tris.n).toBeLessThan(13000);
+  // The budget is binding, and two breaths at detail 1 miss it by a hair in one frame (measured 13,001): each breath draws its tubes,
+  // glow rounds and white ball in full, whatever its share of the detail. It waits for a decision (#480); once this passes, `it.fails`
+  // goes red: make it a plain `it` then.
+  it.fails('the budget holds at every frame of two breaths together', () => {
+    expect(peak(pair(), 1, 2)).toBeLessThan(13000);
   });
 
   it('a long neck: the beam still lands ahead of the mouth, within the reach', () => {
