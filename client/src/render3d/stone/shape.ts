@@ -25,9 +25,11 @@ const REACH_THIN = 0.38;
  * The even share is small, so the floor runs into the foot almost without a bend and no lit line follows the cell's edge.
  */
 const FOOT_RISE = 0.05, STEEP = 2.2;
-/** How a rock wall's slope leans when the wall is taller than 2 tiles (#450): `spread` stretches the profile over the whole height; `foot` keeps today's foot in the lower 2 tiles and rises steeply above, within the last `UPRIGHT` share of the reach. */
-export type RockLean = 'spread' | 'foot';
-const UPRIGHT = 0.15;
+/**
+ * A rock wall taller than `FOOT_TOP` tiles (#450, #455): the foot keeps its shape in the lower `FOOT_TOP` tiles, as every 2-tile wall has it, and
+ * above it the face rises steeply within the last `UPRIGHT` share of the reach. So a tall wall and a low one beside it share one foot line.
+ */
+const FOOT_TOP = 2, UPRIGHT = 0.15;
 /** The rock stands back from a big crystal: no slope within `NICHE_IN` tiles of its foot, the full one from `NICHE_OUT`. */
 const NICHE_IN = 0.16, NICHE_OUT = 0.5;
 /** A rock floor's corners lie up to this far below 0 (tiles), a puddle's basin this deep at its middle. */
@@ -104,7 +106,11 @@ export function floorHeight(f: StoneField, map: TileMap, marks: Marks, x: number
 }
 
 export function heightIn(s: Shape, x: number, z: number): number {
-  const cx = Math.floor(x), cz = Math.floor(z), h = heightAt(s.map, cx, cz);
+  return cellHeight(s, Math.floor(x), Math.floor(z), x, z);
+}
+/** The stone's height at a point of the cell (cx, cz), which may lie on the cell's edge. */
+function cellHeight(s: Shape, cx: number, cz: number, x: number, z: number): number {
+  const h = heightAt(s.map, cx, cz);
   if (h === 0) return floorIn(s, x, z);
   const w = wallOf(s, cx, cz);
   if (!w) return h;
@@ -217,10 +223,9 @@ export function wallY(s: Shape, w: Wall, p: readonly number[], c: readonly numbe
   p.forEach((q, i) => { if (q < m || (q === m && w.base[i] < base)) { m = q; base = w.base[i]; } });
   c.forEach((q, i) => { if (q < m || (q === m && w.dbase[i] < base)) { m = q; base = w.dbase[i]; } });
   const rise = w.h - base;
-  if (s.f.lean === 'spread') return base + rise * profile;
-  // foot: today's foot in the lower 2 tiles, a steep continuous face above (equal to `spread` at 2 tiles)
+  // the foot in the lower tiles, a steep continuous face above
   const k = Math.min(1, Math.max(0, (t - (1 - UPRIGHT)) / UPRIGHT));
-  return base + Math.min(rise, 2) * profile + Math.max(0, rise - 2) * k * k * (3 - 2 * k);
+  return base + Math.min(rise, FOOT_TOP) * profile + Math.max(0, rise - FOOT_TOP) * k * k * (3 - 2 * k);
 }
 
 /** Where a column's foot starts toward the angle `ang`: the lower wall beside that side of the cell (0 beside open ground). */
