@@ -278,7 +278,7 @@ function dust(o: FxOut, f: FxFrame, r: FxRec, age: number, spec: BurstSpec, y: n
 
 // ---- a built figure's lights ----
 /** The glow of a built figure's gem (and of its skull's flare) as small magic lights; only a figure with `magic` (the lich today) has them. */
-function builtLights(out: FxOut, f: DrawnFig, st: number, now: number, burns: boolean): void {
+function builtLights(out: FxOut, f: DrawnFig, st: number, now: number, burns: number): void {
   const m = f.magic;
   if (!m) return;
   // the anchors are at the stretched height; lights work in true space (as the halo's does)
@@ -298,9 +298,9 @@ function builtLights(out: FxOut, f: DrawnFig, st: number, now: number, burns: bo
     const k = 0.5 * m.chest * f.alpha;
     addLight(out, 'lc' + f.id, f.chest[0], f.foot + (f.chest[1] - f.foot) / st, f.chest[2], r, own[0] * k, own[1] * k, own[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
-  // while a breath burns its light is the main one: the mouth's leaves its place
-  if (f.mouth && m.mouth && !burns) {
-    const k = 0.8 * m.mouth * f.alpha;
+  // while a breath burns its light is the main one: the mouth's fades out as the breath's fades in, and leaves its place
+  if (f.mouth && m.mouth && burns < 0.98) {
+    const k = 0.8 * m.mouth * f.alpha * (1 - burns);
     addLight(out, 'lm' + f.id, f.mouth[0], f.foot + (f.mouth[1] - f.foot) / st, f.mouth[2], r, own[0] * k, own[1] * k, own[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
   if (f.blade) {

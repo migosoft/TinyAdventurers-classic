@@ -407,6 +407,15 @@ describe('a built figure\'s anchor points and lights (#358)', () => {
       fx.frame(frameOf(1, [demon(ANIM.Breath, wind + 0.5)]), a);
       fx.frame(frameOf(1.016, [demon(ANIM.Breath, wind + 0.516)]), b);
       expect(b.lights.map((l) => l.id)).toEqual(['br5', 'lc5']);
+      // as the breath's light fades in the mouth light fades out: for a moment both are there, the mouth's dimmed
+      const fx2 = new Effects3d(map), d = newOut(), e = newOut();
+      clearBreaths();
+      fx2.frame(frameOf(1, [demon(ANIM.Breath, wind + 0.05)]), d);
+      fx2.frame(frameOf(1.016, [demon(ANIM.Breath, wind + 0.066)]), e);
+      expect(e.lights.map((l) => l.id)).toEqual(['br5', 'lc5', 'lm5']);
+      // (the full mouth light's red is 0.8)
+      expect(e.lights[2].r).toBeGreaterThan(0.05); expect(e.lights[2].r).toBeLessThan(0.75);
+      clearBreaths();
       // when the breath is over and has faded, the mouth light is back
       fx.frame(frameOf(3, [demon(ANIM.Idle, 0)]), c);
       expect(c.lights.map((l) => l.id)).toEqual(['lc5', 'lm5']);

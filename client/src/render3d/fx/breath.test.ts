@@ -210,7 +210,7 @@ describe('breath', () => {
     const out = draw(0.5, 1, [1]);
     expect(out.tris.n).toBe(0);
     expect(out.lit.n).toBe(0);
-    expect(breathLight(out, frame(0.5, 1, [1]), 1)).toBe(false);
+    expect(breathLight(out, frame(0.5, 1, [1]), 1)).toBe(0);
     expect(out.lights.length).toBe(0);
     expect(breathCount()).toBe(1);
     expect(draw(0.5).tris.n).toBeGreaterThan(0);
@@ -221,18 +221,18 @@ describe('breath', () => {
       clearBreaths();
       feedBreath(src({ cold }), 0, 0);
       const early = newOut();
-      expect(breathLight(early, frame(0), 1)).toBe(false);
+      expect(breathLight(early, frame(0), 1)).toBe(0);
       expect(early.lights.length).toBe(0);
       run([src({ cold })], STEP, 0.5, 0);
       const out = newOut();
-      expect(breathLight(out, frame(0.5), 1)).toBe(true);
+      expect(breathLight(out, frame(0.5), 1)).toBe(1);
       expect(out.lights.length).toBe(1);
       expect(out.lights[0].id).toBe('br1');
       expect(out.lights[0].kind).toBe(cold ? LIGHT_KIND.Magic : LIGHT_KIND.Fire);
       expect(out.lights[0].radius).toBeCloseTo(6.3, 6);
       expect(out.lights[0].x).toBeCloseTo(2.8, 6);
     }
-    expect(breathLight(newOut(), frame(0.5), 9)).toBe(false);
+    expect(breathLight(newOut(), frame(0.5), 9)).toBe(0);
   });
 
   it('everything on the ground sits on the floor it is given', () => {

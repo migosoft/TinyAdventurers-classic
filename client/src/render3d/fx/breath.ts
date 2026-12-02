@@ -442,22 +442,23 @@ function drawBreath(out: FxOut, ctx: FxCtx, b: Breath, det: number): void {
 }
 
 /**
- * Adds the breath's light for figure `id`, at the landing point; true while it burns (the caller then leaves the mouth light out:
- * the breath is the main light of the scene, and it takes that light's place among the figure's lights).
+ * Adds the breath's light for figure `id`, at the landing point, and returns how far it has faded in (0 none, 1 full). The caller
+ * dims the mouth light by that: the breath's light takes its place among the figure's lights without a dip or a jump.
  */
-export function breathLight(out: FxOut, frame: FxFrame, id: number): boolean {
+export function breathLight(out: FxOut, frame: FxFrame, id: number): number {
   const b = BREATHS.get(id);
-  if (!b || frame.hidden.has(id)) return false;
+  if (!b || frame.hidden.has(id)) return 0;
   const now = frame.ctx.now, L = B.light, K: Temper = b.cold ? 'frost' : 'fire';
   const gy = frame.floor ? frame.floor(b.lx, b.lz) : 0;
   const tLand = (Math.hypot(b.lx - b.mx, gy + B.endY - b.my, b.lz - b.mz) || 1) / B.speed;
   const t = now - b.start, off = Math.max(0, now - b.last - 0.02);
-  const lit = clamp01(t / (tLand + L.fadeIn)) * clamp01(1 - off / L.fadeOut) * (L.flicker[0] + L.flicker[1] * Math.sin(now * L.flicker[2]) * Math.sin(now * L.flicker[3]));
-  if (lit <= L.least) return false;
+  const fade = clamp01(t / (tLand + L.fadeIn)) * clamp01(1 - off / L.fadeOut);
+  const lit = fade * (L.flicker[0] + L.flicker[1] * Math.sin(now * L.flicker[2]) * Math.sin(now * L.flicker[3]));
+  if (lit <= L.least) return 0;
   const k = lit * L.k[K], c = L.rgb[K];
   // the height is in true space like the other figure lights: it is a ground height, which the view does not stretch
   addLight(out, b.lightId, b.lx, gy + b.reach * B.cloudR, b.lz, b.reach * L.r, c[0] * k, c[1] * k, c[2] * k, b.cold ? LIGHT_KIND.Magic : LIGHT_KIND.Fire, FX_FIGURE_LIGHT_CAP);
-  return true;
+  return fade;
 }
 
 /** Draws every breath that burns or lingers; a frame drawer. Each breath is drawn at its share of the detail (`Breath.share`). */
