@@ -124,9 +124,28 @@ describe('breath', () => {
   });
 
   // Two breaths share one breath's detail, but each draws its tubes, glow rounds and white ball in full (about 1,540 triangles):
-  // together they may take one breath's budget plus that (measured peak 13,001).
+  // together they may take one breath's budget plus that (measured peak 13,001). Every further breath adds about 1,540 more
+  // (three about 14,900).
   it('two breaths together stay near one breath\'s budget at every frame', () => {
     expect(peak(pair(), 1, 2)).toBeLessThan(14000);
+    expect(BREATHS.get(1)!.share).toBe(0.5);
+    expect(BREATHS.get(2)!.share).toBe(0.5);
+  });
+
+  it('a second breath that starts later leaves the first as it is', () => {
+    const alone = positions(run([src()], 0, 1));
+    clearBreaths();
+    const far = src({ id: 2, cold: true, x: 30, mouth: [30, 2, 0] });
+    run([src()], 0, 0.5 - STEP);
+    for (let k = 15; k <= 30; k++) {
+      feedBreath(src(), k * STEP, k * STEP);
+      feedBreath(far, k * STEP, (k - 15) * STEP);
+      draw(k * STEP);
+    }
+    expect(BREATHS.get(1)!.share).toBe(1);
+    expect(BREATHS.get(2)!.share).toBe(0.5);
+    // the second one hidden, the frame holds the first alone: the same triangles as without a second breath
+    expect(positions(draw(30 * STEP, 1, [2]))).toEqual(alone);
   });
 
   it('a long neck: the beam still lands ahead of the mouth, within the reach', () => {

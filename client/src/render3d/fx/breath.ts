@@ -37,8 +37,8 @@ export const BREATH = {
   gap: 1.5, gapMost: 0.3, endY: 0.05,
   /** Seconds the cloud lingers after the breath stops; the margin after which the record is dropped; a figure fed later than `fresh` after its last feed breathes anew. */
   linger: 1.4, drop: 0.5, fresh: 0.25,
-  /** The longest life of anything that keeps its place (the mist's): the history is kept `linger` plus this long. */
-  longest: 1.5,
+  /** The longest life of anything that keeps its place (a snow grain's: 1.2 s times at most 1.3): the history is kept `linger` plus this long. */
+  longest: 1.56,
   /** The cloud's ball radius as a share of the reach: the size of everything on the ground. */
   cloudR: 0.085,
   ramp: {
@@ -109,6 +109,8 @@ export interface Breath {
   dl: number; lx: number; lz: number; ground: number;
   /** The clock's second the breath began, and the last it was fed. */
   start: number; last: number;
+  /** The clock's second the record was made, and its share of the frame's detail: 1 / the breaths burning then (itself included). */
+  born: number; share: number;
   /** [t, foot x, foot z, aim, landing distance] of each fed frame. */
   hist: number[];
 }
@@ -123,8 +125,14 @@ export function feedBreath(src: BreathSource, now: number, sinceRelease: number)
   let b = BREATHS.get(src.id);
   // a clock that went back (a pinned page stepping again) is a new breath too: the old record's history lies in its future
   if (!b || now - b.last > B.fresh || now < b.last) {
-    b = { id: src.id, cold: src.cold, lightId: 'br' + src.id, mx: 0, my: 0, mz: 0, x: 0, z: 0, aim: 0, reach: 0, half: 0, radius: 0, dl: 0, lx: 0, lz: 0, ground: 0, start: now - sinceRelease, last: now, hist: [] };
+    b = { id: src.id, cold: src.cold, lightId: 'br' + src.id, mx: 0, my: 0, mz: 0, x: 0, z: 0, aim: 0, reach: 0, half: 0, radius: 0, dl: 0, lx: 0, lz: 0, ground: 0, start: now - sinceRelease, last: now, born: now, share: 1, hist: [] };
     BREATHS.set(src.id, b);
+    // The breaths that burn at this moment split one breath's detail. The share is fixed here and never changes: a count that
+    // followed the other breaths would pop live particles in and out when one of them starts or ends. Breaths born in this same
+    // frame take the same share, whichever was fed first.
+    let n = 0;
+    for (const r of BREATHS.values()) if (now >= r.last && now - r.last <= B.fresh) n++;
+    for (const r of BREATHS.values()) if (r.born === now) r.share = 1 / n;
   }
   b.cold = src.cold;
   b.mx = src.mouth[0]; b.my = src.mouth[1]; b.mz = src.mouth[2];
@@ -294,10 +302,10 @@ function drawBreath(out: FxOut, ctx: FxCtx, b: Breath, det: number): void {
 
   if (sT < 1) {
     // a faint clear envelope, a glowing sheath, the white-hot heart
-    const E = B.beam.envelope, S = B.beam.sheath, C = B.beam.heart, W = B.beam.glow;
+    const E = B.beam.envelope, S = B.beam.sheath, Ht = B.beam.heart, W = B.beam.glow;
     coat(T, b, R, ctx, t, sT, sH, E.wide, E.heat[K], E.rag, E.edge, E.alpha[K]);
     coat(T, b, R, ctx, t, sT, sH, S.wide, S.heat, S.rag, S.edge, S.alpha);
-    coat(T, b, R, ctx, t, sT, sH, C.wide, C.heat, C.rag, C.edge, C.alpha);
+    coat(T, b, R, ctx, t, sT, sH, Ht.wide, Ht.heat, Ht.rag, Ht.edge, Ht.alpha);
     // the glow around it: soft rounds along the beam
     for (let k = 0; k < W.n; k++) {
       const s = G.g0 + ((1 - G.g0) * k) / (W.n - 1);
@@ -452,22 +460,16 @@ export function breathLight(out: FxOut, frame: FxFrame, id: number): boolean {
   return true;
 }
 
-/** Draws every breath that burns or lingers; a frame drawer. Breaths in one frame share one breath's detail, so together they stay in one breath's budget. */
+/** Draws every breath that burns or lingers; a frame drawer. Each breath is drawn at its share of the detail (`Breath.share`). */
 export function drawBreaths(out: FxOut, frame: FxFrame): void {
   const now = frame.ctx.now;
-  let n = 0;
-  for (const [id, b] of BREATHS) {
+  for (const b of BREATHS.values()) {
     // a clock that went back (a pinned page stepping again) forgets the breath too
-    if (now - b.last > B.linger + B.drop || now < b.start) { BREATHS.delete(id); continue; }
-    if (!frame.hidden.has(id)) n++;
-  }
-  if (n === 0) return;
-  const det = frame.ctx.detail / n;
-  for (const [id, b] of BREATHS) {
+    if (now - b.last > B.linger + B.drop || now < b.start) { BREATHS.delete(b.id); continue; }
     // a hidden breather's breath is unseen too; its record stays, so it is whole again when the breather shows
-    if (frame.hidden.has(id)) continue;
+    if (frame.hidden.has(b.id)) continue;
     b.ground = frame.floor ? frame.floor(b.lx, b.lz) : 0;
-    drawBreath(out, frame.ctx, b, det);
+    drawBreath(out, frame.ctx, b, frame.ctx.detail * b.share);
   }
 }
 
