@@ -7,7 +7,7 @@ use super::abilities::{announce_cast, monster_use, tick_monster_slam};
 use super::effects::Creature;
 use super::entities::{AiState, Glance, Target, Windup};
 use super::Run;
-use crate::collision::{line_of_sight, move_box, walk_line};
+use crate::collision::{line_of_sight, move_box, terrain_line, walk_line};
 use crate::defs::attributes::Attr;
 use crate::defs::smarts::Smart;
 use crate::defs::classes::PLAYER_RADIUS;
@@ -177,12 +177,16 @@ pub enum Chase {
     Pathfind,
 }
 
-/// How this creature chases. The escorts (the wolf, a recruited knight) and the figures wider than a
-/// tile (the ogre) find their way; the rest walk straight. Giving another creature the smart chase is a
-/// change here.
-pub(crate) fn chase_of(run: &Run, mi: usize) -> Chase {
+/// The escorts (the wolf, a recruited knight) and the figures wider than a tile (the ogre) always find their way.
+fn smart_chaser(m: &super::entities::Monster) -> bool {
+    super::behaviour::role(m) == super::behaviour::Role::Escort || m.radius > TILE / 2.0
+}
+
+/// How this creature chases `goal`. The smart chasers (above) find their way; the rest walk straight, until
+/// terrain they cannot enter (water, a chasm, lava) lies on the line to the goal.
+pub(crate) fn chase_of(run: &Run, mi: usize, goal: Vec2) -> Chase {
     let m = &run.monsters[mi];
-    if super::behaviour::role(m) == super::behaviour::Role::Escort || m.radius > TILE / 2.0 {
+    if smart_chaser(m) || !terrain_line(&run.layout.map, m.pos, goal, m.mover_now()) {
         Chase::Pathfind
     } else {
         Chase::Straight
@@ -191,11 +195,18 @@ pub(crate) fn chase_of(run: &Run, mi: usize) -> Chase {
 
 /// One step of a chase toward `goal`, the way `chase_of` says. True when arrived.
 pub(crate) fn chase_step(run: &mut Run, mi: usize, goal: Vec2, speed: f64, dt: f64) -> bool {
-    match chase_of(run, mi) {
-        Chase::Straight => move_toward(run, mi, goal, speed, dt),
-        Chase::Pathfind => path_toward(run, mi, goal, speed, dt),
+    match chase_of(run, mi, goal) {
+        Chase::Straight => {
+            run.monsters[mi].ai.path.clear(); // a later detour plans anew instead of following old waypoints
+            move_toward(run, mi, goal, speed, dt)
+        }
+        // A straight walker that finds no way keeps walking at the goal, as it always did.
+        Chase::Pathfind => path_step(run, mi, goal, speed, dt, !smart_chaser(&run.monsters[mi])),
     }
 }
+
+/// How many nodes one A* search may open.
+pub const PATH_NODES: usize = 3000; // balancing: the longest river detour needs 2557
 
 /// The body a path is planned for: any creature, a monster or a charmed hero.
 #[derive(Clone, Copy)]
@@ -208,6 +219,8 @@ pub struct Walker {
     /// Moves in 8 directions only (a hero's input): a straight line is used only along one of them, so the
     /// walk never drifts off the line into a corner; any other way goes by the path's waypoints.
     pub eight: bool,
+    /// A search that fails sends it straight at the goal (and the next search comes after `repath_t`) instead of stopping.
+    pub press_on: bool,
 }
 
 /// Where a walker goes next.
@@ -265,7 +278,7 @@ pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64
     if need_repath {
         *repath_t = 0.6;
         let blocked = if wide { blocked } else { run.object_tiles_for(w.mover) };
-        match wide.then(|| astar_stand(map, pos, goal, 4 * 2500, w.mover, w.radius, &blocked)).flatten() {
+        match wide.then(|| astar_stand(map, pos, goal, 4 * PATH_NODES, w.mover, w.radius, &blocked)).flatten() {
             // Already as near the goal as the body fits: arrived, until the goal moves or the timer runs out.
             Some(p) if p.is_empty() => {
                 path.clear();
@@ -273,9 +286,13 @@ pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64
                 return Step::Done;
             }
             Some(p) => *path = p,
-            None => *path = astar_clear(map, pos, goal, 2500, w.mover, wide, &blocked).unwrap_or_default(),
+            None => *path = astar_clear(map, pos, goal, PATH_NODES, w.mover, wide, &blocked).unwrap_or_default(),
         }
         if path.is_empty() {
+            if w.press_on {
+                *path = vec![goal];
+                return Step::Waypoint(goal);
+            }
             return if w.boss { Step::Straight(goal) } else { Step::Done };
         }
     }
@@ -401,8 +418,12 @@ fn astar_stand(map: &Map, from: Vec2, to: Vec2, max_nodes: usize, mover: Mover, 
 
 /// Walk monster `mi` toward `goal` by `plan_step`. True when arrived or there is no way.
 pub fn path_toward(run: &mut Run, mi: usize, goal: Vec2, speed: f64, dt: f64) -> bool {
+    path_step(run, mi, goal, speed, dt, false)
+}
+
+fn path_step(run: &mut Run, mi: usize, goal: Vec2, speed: f64, dt: f64, press_on: bool) -> bool {
     let m = &mut run.monsters[mi];
-    let walker = Walker { pos: m.pos, mover: m.mover_now(), radius: m.radius, boss: m.is_boss, eight: false };
+    let walker = Walker { pos: m.pos, mover: m.mover_now(), radius: m.radius, boss: m.is_boss, eight: false, press_on };
     let (mut path, mut repath_t, mut arrived) = (std::mem::take(&mut m.ai.path), m.ai.repath_t, m.ai.arrived);
     let step = plan_step(run, &walker, &mut path, &mut repath_t, &mut arrived, goal, dt);
     let m = &mut run.monsters[mi];
@@ -528,6 +549,8 @@ fn tick_monster_inner(run: &mut Run, mi: usize, dt: f64) {
             Creature::Player(_) => Target::Player(fid),
             Creature::Monster(_) => Target::Monster(fid),
         };
+        // A new chase or a new foe starts without the old path; a running chase keeps its path and its timer (#361: no search every tick).
+        let fresh = ai.state != AiState::Chase || ai.target != Some(target);
         super::facing::see_target(ai, tick, dt, target, fpos);
         if ai.state != AiState::Chase {
             ai.glance = None;
@@ -535,7 +558,9 @@ fn tick_monster_inner(run: &mut Run, mi: usize, dt: f64) {
             ai.idle_look = None;
         }
         ai.state = AiState::Chase;
-        ai.path.clear();
+        if fresh {
+            ai.path.clear();
+        }
     } else if run.monsters[mi].ai.target.is_some() && run.monsters[mi].ai.windup.is_none() {
         // A running wind-up is committed: the loss counts when it ends. A target that left the cone but is
         // still in the open is turned toward (not walked to); a hidden one is searched.
@@ -1517,16 +1542,128 @@ pub(crate) mod tests {
         let wolf = crate::run::wolf::spawn_wolf(&mut run, 0);
         let wolf = run.monster_idx(wolf).unwrap();
         run.monsters[knight].side = Side::Neutral;
-        assert_eq!(chase_of(&run, knight), Chase::Straight, "the unrecruited knight");
+        assert_eq!(chase_of(&run, knight, at), Chase::Straight, "the unrecruited knight");
         let hero = run.players[0].id;
         let m = &mut run.monsters[knight];
         m.side = Side::Friendly;
         m.companion = Some(crate::run::entities::Companion { escort: &crate::defs::companions::KNIGHT_ESCORT, leader: hero, recruiter: hero, summoned: false, prey: None, following: false, reach_t: 0.0 });
-        assert_eq!(chase_of(&run, knight), Chase::Pathfind, "the recruited knight");
-        assert_eq!(chase_of(&run, wolf), Chase::Pathfind, "the wolf");
-        assert_eq!(chase_of(&run, ogre), Chase::Pathfind, "a wide figure");
-        assert_eq!(chase_of(&run, orc), Chase::Straight);
-        assert_eq!(chase_of(&run, archer), Chase::Straight);
+        assert_eq!(chase_of(&run, knight, at), Chase::Pathfind, "the recruited knight");
+        assert_eq!(chase_of(&run, wolf, at), Chase::Pathfind, "the wolf");
+        assert_eq!(chase_of(&run, ogre, at), Chase::Pathfind, "a wide figure");
+        assert_eq!(chase_of(&run, orc, at), Chase::Straight);
+        assert_eq!(chase_of(&run, archer, at), Chase::Straight);
+    }
+
+    /// An orc at the left of a 13-tile row of open floor and the goal at its right, with `tile` in a 3 x 5 block between.
+    fn across(tile: Tile) -> (Run, usize, Vec2) {
+        let mut run = test_run(&[ClassId::Paladin], BossId::Lich);
+        open_floor(&mut run);
+        run.monsters.retain(|m| m.is_boss);
+        let (tx, ty) = Map::tile_of(run.players[0].pos());
+        for y in ty - 2..=ty + 2 {
+            for x in tx - 1..=tx + 1 {
+                run.layout.map.set(x, y, tile);
+            }
+        }
+        let from = Map::center_of(tx - 6, ty);
+        let id = run.spawn_enemy(EnemyType::OrcWarrior, from, None);
+        let mi = run.monster_idx(id).unwrap();
+        (run, mi, Map::center_of(tx + 6, ty))
+    }
+
+    /// Chase for `secs`; false if the monster ever stood on `tile`.
+    fn chase_for(run: &mut Run, mi: usize, goal: Vec2, tile: Tile, secs: f64) -> bool {
+        let dt = crate::run::DT;
+        let speed = run.monsters[mi].base.speed;
+        for _ in 0..(secs / dt) as usize {
+            chase_step(run, mi, goal, speed, dt);
+            let (x, y) = Map::tile_of(run.monsters[mi].pos);
+            if run.layout.map.get(x, y) == tile as u8 {
+                return false;
+            }
+        }
+        true
+    }
+
+    #[test]
+    fn a_straight_chaser_walks_round_a_pool() {
+        let (mut run, mi, goal) = across(Tile::DeepWater);
+        assert!(chase_for(&mut run, mi, goal, Tile::DeepWater, 6.0), "never stood in the water");
+        assert!(run.monsters[mi].pos.dist(goal) < 2.0 * TILE, "got to the far side");
+    }
+
+    #[test]
+    fn the_same_round_a_chasm_and_round_lava() {
+        let (mut run, mi, goal) = across(Tile::Chasm);
+        assert!(chase_for(&mut run, mi, goal, Tile::Chasm, 6.0) && run.monsters[mi].pos.dist(goal) < 2.0 * TILE, "round the chasm");
+        let (mut run, mi, goal) = across(Tile::Lava);
+        assert!(chase_for(&mut run, mi, goal, Tile::Lava, 6.0) && run.monsters[mi].pos.dist(goal) < 2.0 * TILE, "round the lava");
+        run.monsters[mi].mover = Mover::Demon;
+        assert_eq!(chase_of(&run, mi, goal), Chase::Straight, "a demon walks through the lava");
+    }
+
+    #[test]
+    fn chase_of_is_straight_while_the_line_is_free_and_again_after() {
+        let (mut run, mi, goal) = across(Tile::DeepWater);
+        let (tx, ty) = Map::tile_of(run.players[0].pos());
+        assert_eq!(chase_of(&run, mi, Map::center_of(tx - 3, ty)), Chase::Straight, "in the open");
+        assert_eq!(chase_of(&run, mi, goal), Chase::Pathfind, "with the pool between");
+        run.monsters[mi].pos = Map::center_of(tx + 3, ty);
+        assert_eq!(chase_of(&run, mi, goal), Chase::Straight, "past it");
+    }
+
+    #[test]
+    fn a_wall_does_not_trigger_the_path() {
+        let (run, mi, goal) = across(Tile::Wall);
+        assert_eq!(chase_of(&run, mi, goal), Chase::Straight);
+    }
+
+    #[test]
+    fn a_ghost_and_a_dashing_creature_never_trigger_it() {
+        let (mut run, mi, goal) = across(Tile::DeepWater);
+        run.monsters[mi].mover = Mover::Incorporeal;
+        assert_eq!(chase_of(&run, mi, goal), Chase::Straight, "a ghost");
+        run.monsters[mi].mover = Mover::Enemy;
+        run.monsters[mi].airborne = true;
+        assert_eq!(chase_of(&run, mi, goal), Chase::Straight, "a dash");
+    }
+
+    #[test]
+    fn with_no_way_it_walks_to_the_bank_and_searches_once() {
+        let (mut run, mi, _) = across(Tile::DeepWater);
+        let (tx, ty) = Map::tile_of(run.players[0].pos());
+        // The goal on an island: a ring of water round it.
+        for y in ty - 1..=ty + 1 {
+            for x in tx + 5..=tx + 7 {
+                run.layout.map.set(x, y, Tile::DeepWater);
+            }
+        }
+        run.layout.map.set(tx + 6, ty, Tile::Floor);
+        let goal = Map::center_of(tx + 6, ty);
+        let (dt, speed, before) = (crate::run::DT, run.monsters[mi].base.speed, run.monsters[mi].pos);
+        chase_step(&mut run, mi, goal, speed, dt);
+        assert_eq!(run.monsters[mi].ai.path, vec![goal], "it presses on at the goal");
+        assert!(run.monsters[mi].pos.x > before.x, "toward the bank");
+        let t = run.monsters[mi].ai.repath_t;
+        chase_step(&mut run, mi, goal, speed, dt);
+        assert_eq!(run.monsters[mi].ai.path, vec![goal], "no new search");
+        assert!(run.monsters[mi].ai.repath_t < t && t > 0.5, "the timer runs, a search every 0.6 s");
+    }
+
+    /// The whole tick, not only `chase_step`: seeing the foe every tick must not throw the path away and search again (#361, review).
+    #[test]
+    fn a_seen_hero_on_an_island_is_searched_for_once_not_every_tick() {
+        let (mut run, mi, _) = across(Tile::DeepWater);
+        let hero = run.players[0].pos();
+        let (tx, ty) = Map::tile_of(hero);
+        run.layout.map.set(tx, ty, Tile::Floor);
+        crate::run::tests::face(&mut run, mi, hero);
+        for _ in 0..12 {
+            tick_monster(&mut run, mi, crate::run::DT);
+        }
+        assert_eq!(run.monsters[mi].ai.state, AiState::Chase);
+        assert_eq!(run.monsters[mi].ai.path, vec![hero], "it presses on at the hero");
+        assert!(run.monsters[mi].ai.repath_t < 0.6 - 5.0 * crate::run::DT, "one search, then the timer runs: {}", run.monsters[mi].ai.repath_t);
     }
 
     #[test]
@@ -1542,6 +1679,51 @@ pub(crate) mod tests {
         }
         let p = astar(&m, Map::center_of(2, 2), Map::center_of(8, 2), 1000, Mover::Enemy).unwrap();
         assert!(p.iter().any(|w| Map::tile_of(*w).1 >= 9));
+    }
+
+    /// Every river seed's crossings: from each clearing's middle to the Floor tile mirrored across the river.
+    fn bridge_searches(mut f: impl FnMut(u64, &Map, Vec2, Vec2)) {
+        for seed in 1..=100 {
+            let (l, w) = crate::dungeon::woodland::generate(seed);
+            let Some(r) = &w.river else { continue };
+            for c in &w.clearings {
+                let (cx, cy) = c.center();
+                let line = r.shape.line[cy as usize];
+                // a chase never reaches farther than the aggro range: only clearings within 40 tiles of the river
+                if (cx as f64 - line).abs() > 40.0 {
+                    continue;
+                }
+                let mx = (2.0 * line).round() as i32 - cx;
+                let to = (0..20).flat_map(|d| [mx - d, mx + d]).find(|&x| l.map.get(x, cy) == Tile::Floor as u8).unwrap_or_else(|| panic!("seed {seed}: no Floor near {mx},{cy}"));
+                f(seed, &l.map, Map::center_of(cx, cy), Map::center_of(to, cy));
+            }
+        }
+    }
+
+    #[test]
+    fn enemies_find_the_bridge() {
+        bridge_searches(|seed, map, from, to| {
+            assert!(astar(map, from, to, PATH_NODES, Mover::Enemy).is_some(), "seed {seed}: no path from {from:?} to {to:?} within {PATH_NODES} nodes");
+        });
+    }
+
+    #[test]
+    #[ignore]
+    fn worst_river_search_time() {
+        let mut worst = (std::time::Duration::ZERO, 0, 0);
+        bridge_searches(|seed, map, from, to| {
+            let t = std::time::Instant::now();
+            astar(map, from, to, usize::MAX, Mover::Enemy);
+            let dt = t.elapsed();
+            // nodes: the smallest cap that still finds it
+            let (mut lo, mut hi) = (0, 200_000);
+            while lo + 1 < hi {
+                let mid = (lo + hi) / 2;
+                if astar(map, from, to, mid, Mover::Enemy).is_some() { hi = mid } else { lo = mid }
+            }
+            worst = (worst.0.max(dt), worst.1.max(hi), worst.2.max(seed as usize));
+        });
+        println!("worst search {:?}, most nodes needed {}, last seed {}", worst.0, worst.1, worst.2);
     }
 
     #[test]
@@ -1890,7 +2072,7 @@ pub(crate) mod tests {
     /// The path monster `mi` plans toward `goal` from where it stands (a fresh plan).
     fn plan(run: &Run, mi: usize, goal: Vec2) -> (Step, Vec<Vec2>) {
         let m = &run.monsters[mi];
-        let w = Walker { pos: m.pos, mover: m.mover_now(), radius: m.radius, boss: false, eight: false };
+        let w = Walker { pos: m.pos, mover: m.mover_now(), radius: m.radius, boss: false, eight: false, press_on: false };
         let (mut path, mut t) = (Vec::new(), 0.0);
         let step = plan_step(run, &w, &mut path, &mut t, &mut None, goal, DT);
         (step, path)

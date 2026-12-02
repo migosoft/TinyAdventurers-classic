@@ -21,7 +21,7 @@ describe('the pond shape (#360)', () => {
   });
 
   it('a tile centre inside the shape is a water tile or a pond bridge\'s, and DeepWater lies inside', () => {
-    demo.forEach((l) => {
+    demo.slice(0, 4).forEach((l) => { // levels 0 to 3 are pond-only; 4 and 5 have the river (#361)
       const pond = l.woodland.pond!;
       const bridge = (x: number, y: number) => pond.bridges.some((b) => x >= b.rect[0] && x < b.rect[0] + b.rect[2] && y >= b.rect[1] && y < b.rect[1] + b.rect[3]);
       for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) {

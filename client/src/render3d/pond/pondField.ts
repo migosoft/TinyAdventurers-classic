@@ -1,17 +1,26 @@
 import type { BridgeInfo } from '../../generated/BridgeInfo';
 import type { PondInfo } from '../../generated/PondInfo';
-import { TILE_ID } from '../../generated/defs';
+import type { RiverInfo } from '../../generated/RiverInfo';
+import type { StreamInfo } from '../../generated/StreamInfo';
+import type { WoodlandInfo } from '../../generated/WoodlandInfo';
+import { BRIDGE_KIND, TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
 import { DEEP_BED, SHALLOW_BED, isWater, pondFieldOf, setPondField } from '../dips/shape';
 
 import { inside, lattice } from './pondShape';
+import { riverBox, riverDirection, riverInsideAt } from './riverShape';
 
 export { pondFieldOf, setPondField };
 
 /** Where an inflow meets the pond, and the flow direction there (tiles; the direction is a unit vector). */
 export interface Mouth { x: number; z: number; dx: number; dz: number }
-/** A bridge deck: its tile rect, the travel axis, whether it carries the road, and the top height above the ground. */
-export interface Deck { x0: number; z0: number; x1: number; z1: number; alongX: boolean; road: boolean; y: number }
+/**
+ * A bridge deck: its tile rect, the travel axis, whether it carries the road, its kind (`BRIDGE_KIND`) and the top height above the
+ * ground (a stone bridge's: its crown, `deckY` has the height at a place). `gaps`, on a stone bridge: the parapet tiles left open.
+ * `wet`: whether the low and the high end of the travel axis lie over water (the tiles past the rect there are water: a jetty's tip,
+ * #474). Such an end just stops: the deck does not reach past its rect there and has no landing. Absent: both ends land.
+ */
+export interface Deck { x0: number; z0: number; x1: number; z1: number; alongX: boolean; road: boolean; kind: number; y: number; gaps?: readonly (readonly [number, number])[]; wet?: readonly [boolean, boolean] }
 /**
  * The DRAWN water of a woodland pond. The tiles stay the truth for the rules (walking, slowing, drowning); what is drawn is the free
  * shape the server made the tiles from: the pond's body is `inside > 0` of its blobs (`pondShape.ts`; a body tile is water exactly
@@ -46,7 +55,14 @@ export interface PondField {
   seed: number;
   /** The tiles the field's grids cover: all the drawn water lies inside. */
   box: { x0: number; z0: number; x1: number; z1: number };
+  /** Only on a field joined with a river's: the pond's own field (null: the woodland has no pond), which the pond's fish and life are built for (`pondOf`). */
+  own?: PondField | null;
+  /** The river this field (or one of the fields it joins) is of: its running water's look, its life and its fish read it. */
+  river?: RiverInfo;
 }
+
+/** The field the pond's fish and life are built for: a plain field is its own pond's; a joined one names it (none: undefined). */
+export const pondOf = (f: PondField | undefined): PondField | undefined => (f && f.own !== undefined ? f.own ?? undefined : f);
 
 export const DECK_Y = 0.14; // tiles above the ground // balancing
 const SHORE_SHALLOW = 0.5, SHORE_SHELF = 3; // tiles from the shore where the bed is SHALLOW_BED, and where the shelf has reached its depth // balancing
@@ -58,6 +74,7 @@ const MARGIN = 3; // tiles of land the grids keep around the water
 const BODY_SOFT = 0.5, BODY_WIDE = 1.5; // tiles of the shape's `inside` over which the body's mask (and `bodyAt`) goes from 0.5 on the shore to 1 and to 0
 const BROOK_MIN = 0.3, BROOK_MAX = 0.5, BROOK_WAVE = 2.5; // tiles: a brook's half-width swells between these, over about this length
 const MOUTH_HALF = 0.7, MOUTH_LEN = 2; // tiles: the half-width at a brook's pond end, reached over this length
+const RIVER_REACH = 1.6; // tiles a brook's drawn channel runs on into the river past its last point // balancing
 const STREAM_SOFT = 0.4; // tiles: the brook's mask goes from 0.5 on its edge to 1 (and 0) over this distance
 const EDGE_ROUGH = 0.09, EDGE_WAVE = 0.9; // tiles: how far a brook's edge strays, and the size of its bumps
 const CURVE_STEPS = 8; // straight pieces per span of the curve through a stream's points
@@ -66,9 +83,12 @@ export const DEEP_MIN = 1.2; // the least bed depth at a DeepWater tile's centre
 const DEEP_PIT = 0.7, DEEP_RAMP = 0.2; // tiles: the radius of the hollow that keeps a DeepWater tile's centre DEEP_MIN deep where the shore is near; it starts this far from the shore
 const CORE = 0.5, REACH = 1.5; // stream: full current within CORE of the line, none REACH away // balancing
 const FADE = 3; // tiles into the pond, straight on from the end segment, over which the current dies // balancing
-const DECK_GROW = 0.5; // a deck reaches this far past its rect at both ends of its travel axis // balancing
+const DECK_GROW = 0.5; // a deck reaches this far past its rect at each end of its travel axis that lands (not at one over water, `Deck.wet`) // balancing
 const LAND_FROM = DECK_GROW, LAND_SOFT = 0.3; // tiles past a deck's rect where its landing is dry, and over which the drawn water fades toward it (#449)
 
+const FLOW_OUT = 1, FLOW_IN = 0.5; // a river's current: full strength from FLOW_IN tiles inside the DeepWater tiles' edge, none FLOW_OUT tiles outside it // balancing
+
+const OWN = 3; // tiles around a pond's blobs, streams and bridges that its own water lies in (the grids' box)
 const FAR = 1e12; // stands for infinity in the distance transform
 const smooth = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 
@@ -113,19 +133,26 @@ function edt1(f: Float64Array, out: Float64Array, n: number, v: Int32Array, z: F
   }
 }
 
-/** `viewMap` is the view copy (`pondViewMap`) when the caller has one already; else it is made here. */
-export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): PondField {
-  const view = viewMap ?? pondViewMap(rules, pond);
+/**
+ * One water body: the shape the server cut its tiles from (`inside` > 0 in it, tiles; none: only streams), its streams and decks, the
+ * seed that wobbles its edge and bed, and `box`, the tiles (inclusive) its grids are built around. `flow`, given, is the body's own
+ * current's direction (a river's tangent): its strength follows the DeepWater tiles. Without it the streams carry the current.
+ */
+export interface WaterBody {
+  inside?: (x: number, z: number) => number;
+  streams: readonly StreamInfo[];
+  decks: readonly BridgeInfo[];
+  seed: number;
+  box: { x0: number; z0: number; x1: number; z1: number };
+  flow?: (x: number, z: number) => { x: number; z: number };
+}
+
+/** The field of one body over the view map `view` (its tiles with the decks' water: `waterViewMap`). */
+export function bodyField(body: WaterBody, view: TileMap): PondField {
   const R = FIELD_RES;
   const wet = (x: number, z: number): boolean => isWater(view.get(x, z));
-  // The grids cover the water tiles and the streams' points with MARGIN tiles of land around: tile (ox, oz), bw x bh tiles.
-  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-  const grow = (x: number, z: number): void => { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); };
-  const blobs = pond.blobs;
-  for (let z = 0; z < view.h; z++) for (let x = 0; x < view.w; x++) if (wet(x, z)) grow(x, z);
-  for (const [cx, cz, rx, rz] of blobs) { grow(Math.floor(cx - rx - 1), Math.floor(cz - rz - 1)); grow(Math.ceil(cx + rx + 1), Math.ceil(cz + rz + 1)); }
-  for (const s of pond.streams) for (const [px, pz] of s.points) grow(Math.floor(px / 16), Math.floor(pz / 16));
-  if (x0 === Infinity) { x0 = z0 = 0; x1 = z1 = -1; } // no water at all: empty grids
+  // The grids cover the body's box with MARGIN tiles of land around: tile (ox, oz), bw x bh tiles.
+  const { x0, z0, x1, z1 } = body.box;
   const ox = x0 - MARGIN, oz = z0 - MARGIN, bw = Math.max(0, x1 - x0 + 1 + 2 * MARGIN), bh = Math.max(0, z1 - z0 + 1 + 2 * MARGIN);
   const W = bw * R, H = bh * R, n = Math.max(W, H, 1);
   // Sample (i, j) lies at tile point (ox + (i + 0.5) / R, oz + (j + 0.5) / R).
@@ -150,15 +177,15 @@ export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): Po
 
   // The water tiles (for the limit below), and the pond's body: the server's own free shape, evaluated at every sample. `inside` is
   // about "tiles inside"; the mask is 0.5 on its zero line. `body` is the same with a wide ramp: how much of the pond is around.
-  const tileWater = new Uint8Array(W * H), body = new Float32Array(W * H), mask = new Float32Array(W * H);
+  const tileWater = new Uint8Array(W * H), bodyMask = new Float32Array(W * H), mask = new Float32Array(W * H);
   for (let tz = 0; tz < bh; tz++) for (let tx = 0; tx < bw; tx++) {
     if (!wet(ox + tx, oz + tz)) continue;
     for (let j = tz * R; j < tz * R + R; j++) for (let i = tx * R; i < tx * R + R; i++) tileWater[j * W + i] = 1;
   }
-  if (blobs.length) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const v = inside(blobs, pond.seed, px(i), pz(j));
+  if (body.inside) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const v = body.inside(px(i), pz(j));
     mask[j * W + i] = Math.min(1, Math.max(0, 0.5 + v / (2 * BODY_SOFT)));
-    body[j * W + i] = Math.min(1, Math.max(0, 0.5 + v / (2 * BODY_WIDE)));
+    bodyMask[j * W + i] = Math.min(1, Math.max(0, 0.5 + v / (2 * BODY_WIDE)));
   }
 
   // The brooks join the body softly (1 - (1 - a)(1 - b)): brook and pond are one shape, with no notch at a mouth.
@@ -174,10 +201,17 @@ export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): Po
   // A brook: a channel along a smooth curve through the stream's points. Its half-width swells and narrows along its length, its
   // edge is uneven (both seeded), and it opens toward the pond.
   const channel = new Float32Array(W * H);
-  for (const [si, s] of pond.streams.entries()) {
-    const widthSeed = (pond.seed + 7919 * (si + 1)) >>> 0;
+  for (const [si, s] of body.streams.entries()) {
+    const widthSeed = (body.seed + 7919 * (si + 1)) >>> 0;
     const curve = streamCurve(s.points.map(([qx, qz]) => [qx / 16, qz / 16] as [number, number]));
     if (curve.length < 2) continue;
+    // A brook that ends in the river (#361) runs on RIVER_REACH tiles into it, opening as at a pond: its last point is the middle of
+    // the river's outermost water tile, where the river's own drawn shore may lie a little further in, and bank would part the two.
+    const into = s.river ? RIVER_REACH : 0;
+    if (into > 0) {
+      const [ax, az] = curve[curve.length - 2], [bx, bz] = curve[curve.length - 1], l = Math.hypot(bx - ax, bz - az) || 1;
+      curve.push([bx + ((bx - ax) / l) * into, bz + ((bz - az) / l) * into]);
+    }
     const len = [0];
     for (let k = 1; k < curve.length; k++) len.push(len[k - 1] + Math.hypot(curve[k][0] - curve[k - 1][0], curve[k][1] - curve[k - 1][1]));
     const total = len[len.length - 1];
@@ -192,7 +226,8 @@ export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): Po
         // the half-width: its own swell along the length, opening toward the stream's pond end (an inflow's last point, an outflow's first)
         const along = len[k - 1] + (len[k] - len[k - 1]) * t, toPond = s.inflow ? total - along : along;
         const own = BROOK_MIN + (BROOK_MAX - BROOK_MIN) * noise2(widthSeed, along / BROOK_WAVE, 0.5);
-        const half = own + (MOUTH_HALF - own) * smooth(1 - toPond / MOUTH_LEN);
+        const open = into > 0 ? Math.max(smooth(1 - toPond / MOUTH_LEN), smooth(1 - (total - along - into) / MOUTH_LEN)) : smooth(1 - toPond / MOUTH_LEN);
+        const half = own + (MOUTH_HALF - own) * open;
         const m = Math.min(1, Math.max(0, 0.5 + (half - d) / (2 * STREAM_SOFT)));
         if (m > channel[j * W + i]) channel[j * W + i] = m;
       }
@@ -204,10 +239,11 @@ export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): Po
   for (let k = 0; k < W * H; k++) mask[k] *= 1 - smooth((fromTiles[k] / R - CLIP_NEAR) / (CLIP_FAR - CLIP_NEAR));
   // A bridge lands on dry ground (#449): the drawn water may reach into the floor tile past a deck's end, so it is cleared from the
   // landing (that tile, across the deck's width, from LAND_FROM past the rect), fading over LAND_SOFT: the shore lies under the deck.
-  for (const b of pond.bridges) {
-    const d = deckOf(b);
+  // An end over water (a jetty's tip, #474) has no landing: the pond stays whole there.
+  const decks: Deck[] = body.decks.map((b) => deckOf(b, view));
+  for (const d of decks) {
     const [a0, a1, c0, c1] = d.alongX ? [d.x0, d.x1, d.z0, d.z1] : [d.z0, d.z1, d.x0, d.x1];
-    for (const [l0, l1] of [[a0 - 1, a0 - LAND_FROM], [a1 + LAND_FROM, a1 + 1]]) {
+    for (const [l0, l1] of [[a0 - 1, a0 - LAND_FROM], [a1 + LAND_FROM, a1 + 1]].filter((_, end) => !d.wet?.[end])) {
       const [lx0, lx1, lz0, lz1] = d.alongX ? [l0, l1, c0, c1] : [c0, c1, l0, l1];
       const i0 = Math.max(0, Math.floor((lx0 - LAND_SOFT - ox) * R)), i1 = Math.min(W - 1, Math.ceil((lx1 + LAND_SOFT - ox) * R));
       const j0 = Math.max(0, Math.floor((lz0 - LAND_SOFT - oz) * R)), j1 = Math.min(H - 1, Math.ceil((lz1 + LAND_SOFT - oz) * R));
@@ -253,7 +289,7 @@ export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): Po
   interface Seg { ax: number; az: number; bx: number; bz: number; fadeFrom: 0 | 1 | null }
   const segs: Seg[] = [];
   const mouths: Mouth[] = [];
-  for (const s of pond.streams) {
+  for (const s of body.streams) {
     const pts = s.points.map(([px, pz]) => [px / 16, pz / 16] as [number, number]);
     for (let i = 1; i < pts.length; i++) segs.push({ ax: pts[i - 1][0], az: pts[i - 1][1], bx: pts[i][0], bz: pts[i][1], fadeFrom: null });
     if (pts.length < 2) continue;
@@ -268,10 +304,17 @@ export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): Po
     } else {
       const p = pts[0], { dx, dz } = dirOf(p, pts[1]);
       segs.push({ ax: p[0] - dx * FADE, az: p[1] - dz * FADE, bx: p[0], bz: p[1], fadeFrom: 1 });
+      if (s.river) { // an outflow that ends in the river: a second mouth where it enters
+        const e = pts[pts.length - 1], d = dirOf(pts[pts.length - 2], e);
+        mouths.push({ x: e[0], z: e[1], dx: d.dx, dz: d.dz });
+      }
     }
   }
 
-  const flowAt = (x: number, z: number): { x: number; z: number; s: number } => {
+  const riverFlow = (x: number, z: number): { x: number; z: number; s: number } => ({
+    ...body.flow!(x, z), s: smooth((deepInAt(x, z) + FLOW_OUT) / (FLOW_OUT + FLOW_IN)),
+  });
+  const streamFlow = (x: number, z: number): { x: number; z: number; s: number } => {
     let best = { x: 0, z: 0, s: 0 };
     for (const g of segs) {
       const ex = g.bx - g.ax, ez = g.bz - g.az, len2 = ex * ex + ez * ez || 1;
@@ -285,21 +328,21 @@ export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): Po
     }
     return best;
   };
+  const flowAt = body.flow ? riverFlow : streamFlow;
 
-  const decks: Deck[] = pond.bridges.map(deckOf);
   const deckAt = (x: number, z: number): number | null => {
     for (const d of decks) {
-      const gx = d.alongX ? DECK_GROW : 0, gz = d.alongX ? 0 : DECK_GROW;
-      if (x >= d.x0 - gx && x <= d.x1 + gx && z >= d.z0 - gz && z <= d.z1 + gz) return d.y;
+      const lo = d.wet?.[0] ? 0 : DECK_GROW, hi = d.wet?.[1] ? 0 : DECK_GROW;
+      if (d.alongX ? x >= d.x0 - lo && x <= d.x1 + hi && z >= d.z0 && z <= d.z1 : z >= d.z0 - lo && z <= d.z1 + hi && x >= d.x0 && x <= d.x1) return deckY(d, x, z);
     }
     return null;
   };
 
   return {
-    shoreAt, bankAt: read(bank, MARGIN), wetAt: read(mask, 0), bodyAt: read(body, 0),
+    shoreAt, bankAt: read(bank, MARGIN), wetAt: read(mask, 0), bodyAt: read(bodyMask, 0),
     // the hollow of a DeepWater tile only inside the drawn water
-    depthAt: (x, z) => { const s = shoreAt(x, z); return s > 0 ? Math.max(depthOf(pond.seed, x, z, s, deepInAt(x, z)), deepAt(x, z) * smooth(s / DEEP_RAMP)) : 0; },
-    flowAt, deckAt, mouths, decks, seed: pond.seed, box: { x0: ox, z0: oz, x1: ox + bw, z1: oz + bh },
+    depthAt: (x, z) => { const s = shoreAt(x, z); return s > 0 ? Math.max(depthOf(body.seed, x, z, s, deepInAt(x, z)), deepAt(x, z) * smooth(s / DEEP_RAMP)) : 0; },
+    flowAt, deckAt, mouths, decks, seed: body.seed, box: { x0: ox, z0: oz, x1: ox + bw, z1: oz + bh },
   };
 }
 
@@ -326,17 +369,135 @@ function streamCurve(p: [number, number][]): [number, number][] {
   return out;
 }
 
-function deckOf(b: BridgeInfo): Deck {
-  const [x, z, w, h] = b.rect;
-  return { x0: x, z0: z, x1: x + w, z1: z + h, alongX: b.along_x, road: b.road, y: DECK_Y };
+/** The deck of a bridge on the view map `view` (its own tiles are water there): an end is `wet` when every tile past it, across the deck, is water. */
+function deckOf(b: BridgeInfo, view: TileMap): Deck {
+  const [x, z, w, h] = b.rect, stone = b.kind === BRIDGE_KIND.Stone;
+  const over = (a: number): boolean => {
+    for (let c = b.along_x ? z : x; c < (b.along_x ? z + h : x + w); c++) if (!isWater(b.along_x ? view.get(a, c) : view.get(c, a))) return false;
+    return true;
+  };
+  const wet: [boolean, boolean] = b.along_x ? [over(x - 1), over(x + w)] : [over(z - 1), over(z + h)];
+  return { x0: x, z0: z, x1: x + w, z1: z + h, alongX: b.along_x, road: b.road, kind: b.kind, y: stone ? HUMP.lip + HUMP.crown : DECK_Y, ...(stone ? { gaps: b.gaps } : {}), ...(wet[0] || wet[1] ? { wet } : {}) };
 }
 
-/** A copy of the map for drawing: a bridge's tiles are ShallowWater, so the bed and the water run on under the deck. */
+/**
+ * The stone bridge's humpback (#361): its deck's height is a function of the place along the way alone. It leaves the ground `lip`
+ * high at both ends of the deck's reach, climbs over `ramp` of the way (a share of it) and is gently round between: `round` is the
+ * share of the crown that is one long arc from end to end. A figure visibly climbs it and none is hidden behind it. // balancing
+ */
+export const HUMP = { lip: 0.012, crown: 0.6, ramp: 0.28, round: 0.25 } as const;
+
+/** The height of a deck's top at (x, z), which lies in its reach: flat for wood, the hump for the stone bridge. The field (`deckAt`) and the bridge's mesh share it. */
+export function deckY(d: Deck, x: number, z: number): number {
+  if (d.kind !== BRIDGE_KIND.Stone) return d.y;
+  const [a0, a1, a] = d.alongX ? [d.x0, d.x1, x] : [d.z0, d.z1, z];
+  const u = Math.min(1, Math.max(0, (a - (a0 - DECK_GROW)) / (a1 - a0 + 2 * DECK_GROW)));
+  return HUMP.lip + HUMP.crown * ((1 - HUMP.round) * smooth(Math.min(u, 1 - u) / HUMP.ramp) + HUMP.round * Math.sin(Math.PI * u));
+}
+
+/** The pond's field. `viewMap` is the view copy (`waterViewMap`) when the caller has one already; else it is made here. */
+export function pondField(rules: TileMap, pond: PondInfo, viewMap?: TileMap): PondField {
+  const view = viewMap ?? pondViewMap(rules, pond);
+  // The grids cover the pond's own water tiles (those near its blobs, streams and bridges: a river's are not its own) and the streams' points.
+  let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+  const grow = (x: number, z: number): void => { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); };
+  const region = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+  const reach = (x: number, z: number): void => { region.x0 = Math.min(region.x0, x - OWN); region.z0 = Math.min(region.z0, z - OWN); region.x1 = Math.max(region.x1, x + OWN); region.z1 = Math.max(region.z1, z + OWN); };
+  for (const [cx, cz, rx, rz] of pond.blobs) { reach(cx - rx, cz - rz); reach(cx + rx, cz + rz); }
+  for (const s of pond.streams) for (const [px, pz] of s.points) reach(px / 16, pz / 16);
+  for (const b of pond.bridges) { reach(b.rect[0], b.rect[1]); reach(b.rect[0] + b.rect[2], b.rect[1] + b.rect[3]); }
+  for (let z = Math.max(0, Math.floor(region.z0)); z <= Math.min(view.h - 1, Math.ceil(region.z1)); z++) {
+    for (let x = Math.max(0, Math.floor(region.x0)); x <= Math.min(view.w - 1, Math.ceil(region.x1)); x++) if (isWater(view.get(x, z))) grow(x, z);
+  }
+  for (const [cx, cz, rx, rz] of pond.blobs) { grow(Math.floor(cx - rx - 1), Math.floor(cz - rz - 1)); grow(Math.ceil(cx + rx + 1), Math.ceil(cz + rz + 1)); }
+  for (const s of pond.streams) for (const [px, pz] of s.points) grow(Math.floor(px / 16), Math.floor(pz / 16));
+  if (x0 === Infinity) { x0 = z0 = 0; x1 = z1 = -1; } // no water at all: empty grids
+  return bodyField({
+    inside: pond.blobs.length ? (x, z) => inside(pond.blobs, pond.seed, x, z) : undefined,
+    streams: pond.streams, decks: pond.bridges, seed: pond.seed, box: { x0, z0, x1, z1 },
+  }, view);
+}
+
+/** The river's field over the view map. */
+export function riverField(river: RiverInfo, view: TileMap): PondField {
+  return { ...bodyField({
+    inside: riverInsideAt(river), streams: [], decks: [river.bridge], seed: river.seed, box: riverBox(river), flow: riverDirection(river),
+  }, view), river };
+}
+
+const within = (b: PondField['box'], x: number, z: number): boolean => x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1;
+
+/**
+ * One field answering for several bodies (a pond, a river): each read is made from the fields whose grids hold the point, which are
+ * the only ones with an answer there. Wet: `1 - (1-a)(1-b)`; shore, depth and body the largest; bank the smallest; the current the
+ * stronger; a deck the first. One field is returned as it is, unless `own` is given: the pond's own field among them (`PondField.own`;
+ * null: none, the fields are a river's). At least one.
+ */
+export function joinFields(fields: PondField[], own?: PondField | null): PondField {
+  if (fields.length === 1 && own === undefined) return fields[0];
+  // The reads are plain loops: every ground pixel, water texel and figure goes through them, so they allocate nothing.
+  const n = fields.length;
+  const most = (read: 'shoreAt' | 'bodyAt' | 'depthAt') => (x: number, z: number): number => {
+    let m = 0;
+    for (let i = 0; i < n; i++) { const f = fields[i]; if (within(f.box, x, z)) m = Math.max(m, f[read](x, z)); }
+    return m;
+  };
+  const box = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+  for (const f of fields) { box.x0 = Math.min(box.x0, f.box.x0); box.z0 = Math.min(box.z0, f.box.z0); box.x1 = Math.max(box.x1, f.box.x1); box.z1 = Math.max(box.z1, f.box.z1); }
+  return {
+    shoreAt: most('shoreAt'), bodyAt: most('bodyAt'), depthAt: most('depthAt'),
+    // shortcut: 1 - (1 - w) is kept for a single field (not w itself) so the result stays bit for bit what the product gave.
+    wetAt: (x, z) => { let dry = 1; for (let i = 0; i < n; i++) { const f = fields[i]; if (within(f.box, x, z)) dry *= 1 - f.wetAt(x, z); } return 1 - dry; },
+    bankAt: (x, z) => { let m = MARGIN, any = false; for (let i = 0; i < n; i++) { const f = fields[i]; if (within(f.box, x, z)) { const b = f.bankAt(x, z); m = any ? Math.min(m, b) : b; any = true; } } return m; },
+    flowAt: (x, z) => {
+      let best: { x: number; z: number; s: number } | null = null;
+      for (let i = 0; i < n; i++) { const f = fields[i]; if (within(f.box, x, z)) { const v = f.flowAt(x, z); if (v.s > (best ? best.s : 0)) best = v; } }
+      return best ?? { x: 0, z: 0, s: 0 };
+    },
+    deckAt: (x, z) => { for (let i = 0; i < n; i++) { const d = fields[i].deckAt(x, z); if (d !== null) return d; } return null; },
+    mouths: fields.flatMap((f) => f.mouths), decks: fields.flatMap((f) => f.decks), seed: fields[0].seed, own, box,
+    river: fields.find((f) => f.river)?.river,
+  };
+}
+
+/** The pond's bridges as water in a copy of the map: DeepWater where the tiles on both long sides are deep, else ShallowWater (#361). */
 export function pondViewMap(rules: TileMap, pond: PondInfo): TileMap {
   const view = new TileMap(rules.w, rules.h, rules.tiles.slice(), rules.wallTop.slice());
   for (const b of pond.bridges) {
     const [x, z, w, h] = b.rect;
-    for (let j = z; j < z + h; j++) for (let i = x; i < x + w; i++) view.set(i, j, TILE_ID.ShallowWater);
+    const deep = (i: number, j: number): boolean => rules.get(i, j) === TILE_ID.DeepWater;
+    for (let j = z; j < z + h; j++) {
+      for (let i = x; i < x + w; i++) {
+        const both = b.along_x ? deep(i, j - 1) && deep(i, j + 1) : deep(i - 1, j) && deep(i + 1, j);
+        view.set(i, j, both ? TILE_ID.DeepWater : TILE_ID.ShallowWater);
+      }
+    }
   }
+  return view;
+}
+
+/**
+ * A copy of the map for drawing: a bridge's tiles are water, so the bed and the water run on under the deck. A pond's wooden deck
+ * tile is DeepWater where the tiles on both long sides are, else ShallowWater. The river's stone bridge (its deck, its parapet rows)
+ * and its two Barrier rows copy, where they cover water, the tile of the nearest river row outside them in the same column: the
+ * river runs straight there, and the deep channel carries on (#361).
+ */
+export function waterViewMap(rules: TileMap, woodland: Pick<WoodlandInfo, 'pond' | 'river'>): TileMap {
+  const { pond, river } = woodland;
+  const view = pond ? pondViewMap(rules, pond) : new TileMap(rules.w, rules.h, rules.tiles.slice(), rules.wallTop.slice());
+  if (!river) return view;
+  const { x0, x1 } = riverBox(river), [, by, , bh] = river.bridge.rect;
+  // rows r0..r1 each copy the nearer of the rows r0 - 1 and r1 + 1
+  const copy = (r0: number, r1: number): void => {
+    for (let z = r0; z <= r1; z++) {
+      const src = z - r0 <= r1 - z ? r0 - 1 : r1 + 1;
+      for (let x = x0; x <= x1; x++) {
+        const t = rules.get(x, src), here = rules.get(x, z);
+        if (isWater(t) && (here === TILE_ID.Road || here === TILE_ID.Barrier)) view.set(x, z, t);
+      }
+    }
+  };
+  copy(by - 1, by + bh);
+  for (const end of river.ends) copy(end, end);
   return view;
 }

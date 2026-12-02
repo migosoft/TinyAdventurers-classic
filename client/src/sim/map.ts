@@ -1,4 +1,5 @@
 import { CONST, TILE_ID } from '../generated/defs';
+import type { RiverLine } from './water';
 
 export const TILE = 16;
 
@@ -31,6 +32,8 @@ export class TileMap {
   /** Whether `wallTop` follows `set` (a dev or test map built without one); the server's bytes never change: walls are fixed for the run. */
   private readonly derived: boolean;
   private top: number | null = null;
+  /** The woodland's river (#361): the line and flow of its current; null on every other map. Mirrors `Map.river`. */
+  river: RiverLine | null = null;
 
   constructor(
     public w: number,

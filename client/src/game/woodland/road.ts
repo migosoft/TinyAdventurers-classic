@@ -41,7 +41,7 @@ export function roadEdge(samples: ArrayLike<number>, decks: readonly BridgeInfo[
   const n = samples.length, at = (i: number) => samples[Math.min(n - 1, Math.max(0, i))];
   // One 1-2-1 pass: where the generator's clamp cuts a peak flat, the corner at each end becomes a short bend.
   const soft = Float64Array.from({ length: n }, (_, i) => (at(i - 1) + 2 * at(i) + at(i + 1)) / 4);
-  const N = n * SUB + 1, line = new Float64Array(N), even = new Float64Array(N);
+  const N = n * SUB + 1, line = new Float64Array(N), even = new Float64Array(N), level = new Float64Array(N), weight = new Float64Array(N);
   for (let k = 0; k < N; k++) {
     // A sample belongs to its column's middle, and a row's tiles to their middle: both half a tile on.
     const t = Math.min(n - 1, Math.max(0, k / SUB - 0.5)), i = Math.min(n - 2, Math.floor(t));
@@ -52,10 +52,14 @@ export function roadEdge(samples: ArrayLike<number>, decks: readonly BridgeInfo[
     const grow = along_x ? DECK_GROW : 0, x0 = dx - grow, x1 = dx + dw + grow, mid = dy + dh / 2;
     for (let k = Math.max(0, Math.floor((x0 - DECK_FADE) * SUB)); k < N && k <= (x1 + DECK_FADE) * SUB; k++) {
       const g = smooth(1 - Math.max(x0 - k / SUB, k / SUB - x1, 0) / DECK_FADE);
-      line[k] += (mid - line[k]) * g;
+      // The weight grows without bound toward the deck, so on a deck only that deck counts; between two decks the level glides from one to the other.
+      const w = g / (1 - g + 1e-12);
+      level[k] += w * mid; weight[k] += w;
       even[k] = Math.max(even[k], g);
     }
   }
+  // Each entry squares up to the decks near it, the nearest most: chained, a second deck nearby would pull the first off its middle (#361).
+  for (let k = 0; k < N; k++) if (weight[k] > 0) line[k] += (level[k] / weight[k] - line[k]) * even[k];
   // Per entry: how much of a step in y is a step across the road, and the two sides' half-widths (north: smaller y).
   const across = new Float64Array(N), north = new Float64Array(N), south = new Float64Array(N);
   for (let k = 0; k < N; k++) {

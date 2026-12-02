@@ -136,6 +136,7 @@ export const CONST = {
   "CHEST_RADIUS": 6.0,
   "COOLDOWN_LEEWAY": 0.05,
   "CRYSTAL_RADIUS": 5.0,
+  "CURRENT_SPEED": 32.0,
   "DASH_SPEED": 300.0,
   "DEMON_BREATH_TIME": 1.4,
   "DEMON_BREATH_WINDUP": 0.8,
@@ -1735,6 +1736,12 @@ export const PLANT_KIND = {
   "Tall": 2,
   "Wide": 1,
   "Willow": 5
+} as const;
+
+export const BRIDGE_KIND = {
+  "Jetty": 2,
+  "Stone": 1,
+  "Wood": 0
 } as const;
 
 export const ENEMY_KINDS = {

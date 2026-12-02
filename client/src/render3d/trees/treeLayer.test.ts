@@ -414,7 +414,7 @@ describe('chunkGeometry', () => {
       sums.push(fnv(g.getIndex()!.array as ArrayLike<number>, true));
       h = fnv([h, k, ...sums], true);
     }
-    expect(chunks.size).toBe(64);
-    expect(h.toString(16)).toBe('9e340654');
+    expect(chunks.size).toBe(95);
+    expect(h.toString(16)).toBe('a72ac2b'); // re-recorded in #361: the level is 276×96 (98 chunks, was 64); in #474: the demo pond's jetty pick moved its plants (95)
   }, 60_000);
 });

@@ -123,6 +123,7 @@ fn export_defs() {
     });
     // A second object: one json! with all of them hits the macro recursion limit.
     let demon = json!({
+        "CURRENT_SPEED": crate::dungeon::water_shapes::CURRENT_SPEED,
         "DEMON_CLAW_WINDUP": demon_ability(AbilityId::Strike).windup,
         "DEMON_SCIMITAR_WINDUP": demon_ability(AbilityId::Cleave).windup,
         "DEMON_SWOOP_WINDUP": demon_ability(AbilityId::Swoop).windup,
@@ -239,6 +240,7 @@ fn export_defs() {
         .collect();
     let leaf_palette: serde_json::Map<_, _> = crate::defs::foliage::LeafPalette::ALL.iter().map(|k| (format!("{k:?}"), json!(*k as u8))).collect();
     let plant_kind: serde_json::Map<_, _> = crate::dungeon::woodland::PlantKind::ALL.iter().map(|k| (format!("{k:?}"), json!(*k as u8))).collect();
+    let bridge_kind: serde_json::Map<_, _> = crate::dungeon::woodland::BridgeKind::ALL.iter().map(|k| (format!("{k:?}"), json!(*k as u8))).collect();
     assert_eq!(anims.get("Summon"), Some(&json!(16)));
     assert_eq!(consts["MINION_WINDUP"], json!(0.7));
     assert_eq!(consts["LICH_GLOOM_WINDUP"], json!(0.5));
@@ -269,6 +271,7 @@ fn export_defs() {
          export const ABILITY_RUNES: Partial<Record<AbilityId, {{ look: number; primary: boolean }}>> = {};\n\n\
          export const LEAF_PALETTE = {} as const;\n\n\
          export const PLANT_KIND = {} as const;\n\n\
+         export const BRIDGE_KIND = {} as const;\n\n\
          export const ENEMY_KINDS = {} as const;\n\n{}",
         p(&json!(kinds)),
         p(&json!(anims)),
@@ -292,6 +295,7 @@ fn export_defs() {
         p(&json!(ability_runes)),
         p(&json!(leaf_palette)),
         p(&json!(plant_kind)),
+        p(&json!(bridge_kind)),
         p(&json!(enemy_kinds())),
         crate::run::rules_log::tags::export_tag_names(),
     );
@@ -663,6 +667,46 @@ fn export_fixtures() {
         assert!(dived > 100 && out[399][4] == json!(false), "the case dives, runs out of breath and comes up: {dived}");
         moves.push(json!({ "start": [start.x, start.y], "speed": speed, "traits": ranger.traits, "breath": ranger.breath, "inputs": inputs, "out": out }));
     }
+    // The river's current (#361): a swimmer drifting, then swimming against it and across it, a drowning hero walking out
+    // sideways, a push and a dash in the channel, and one stop against a parapet row, on a straight channel flowing south.
+    let river_map = {
+        let mut m = Map::new(24, 40);
+        for y in 1..39 {
+            for x in 1..23 {
+                m.set(x, y, if (8..=13).contains(&x) { Tile::DeepWater } else if (6..=7).contains(&x) || (14..=15).contains(&x) { Tile::ShallowWater } else { Tile::Floor });
+            }
+        }
+        for x in 6..=15 {
+            m.set(x, 30, Tile::Barrier);
+        }
+        m.river = Some(crate::dungeon::water_shapes::RiverLine { line: vec![11.0; 40], half: vec![5.0; 40], flow: 1 });
+        m
+    };
+    let mut river_moves = Vec::new();
+    for (body, speed) in [(WaterBody { traits: classes::def(ClassId::ElvenRanger).traits, breath: crate::dungeon::BREATH }, 80.0), (plain, 60.0)] {
+        let mut s = MoveState::at(11.0 * TILE, 4.0 * TILE);
+        let start = s;
+        let (mut inputs, mut out) = (Vec::new(), Vec::new());
+        for step in 0..900 {
+            let (mx, my): (i8, i8) = match step / 100 { 0 | 4 => (0, 0), 1 => (0, -1), 2 | 5 => (1, 0), 3 => (-1, 1), _ => (0, 1) };
+            let dash = step == 330;
+            if dash {
+                s.dash_t = 0.18;
+                s.dash_dx = 0.0;
+                s.dash_dy = -1.0;
+            }
+            let knock = step == 150;
+            if knock {
+                s.knock_vx = -crate::collision::knock_speed(30.0, DT);
+            }
+            let (pushed, dive) = ([s.knock_vx, s.knock_vy], step == 40);
+            s = step_move(&river_map, &s, mx, my, dive, speed, ab::DASH_SPEED, PLAYER_RADIUS, DT, &solids, body);
+            inputs.push(json!({ "mx": mx, "my": my, "dive": dive, "dash": if dash { json!([s.dash_dx, s.dash_dy]) } else { json!(null) }, "knock": if knock { json!(pushed) } else { json!(null) } }));
+            out.push(json!([s.x, s.y, s.water_t, s.breath_t, s.diving]));
+        }
+        river_moves.push(json!({ "start": [start.x, start.y], "speed": speed, "traits": body.traits, "breath": body.breath, "inputs": inputs, "out": out }));
+    }
+    let river_case = json!({ "w": river_map.w, "h": river_map.h, "tiles": river_map.tiles, "river": river_map.river.as_ref().map(|r| json!({ "line": r.line, "half": r.half, "flow": r.flow })), "moves": river_moves });
     let mut fov = Fov::new(map.w, map.h);
     let mut fovs = Vec::new();
     use crate::dungeon::Blocker;
@@ -769,7 +813,7 @@ fn export_fixtures() {
         "predictor": predictor_case(),
         "radius": PLAYER_RADIUS, "dt": DT, "dashSpeed": ab::DASH_SPEED, "fovRadius": PLAYER_FOV_RADIUS,
         "solids": solids.iter().map(|s| json!([s.x, s.y, s.half])).collect::<Vec<_>>(),
-        "moves": moves, "fov": fovs,
+        "moves": moves, "fov": fovs, "riverCase": river_case,
     });
     std::fs::create_dir_all(out_dir()).unwrap();
     std::fs::write(out_dir().join("fixtures.json"), serde_json::to_string(&doc).unwrap()).unwrap();
@@ -811,17 +855,23 @@ fn export_woodland_demo() {
 /// bridge, an inflow and an outflow, and a bridge over the pond.
 #[cfg(test)]
 fn pond_demo_levels() -> Vec<(crate::dungeon::Layout, crate::dungeon::woodland::Woodland)> {
-    use crate::dungeon::woodland::Pond;
-    let wanted: [fn(&Pond) -> bool; 4] = [
-        |p| p.streams.is_empty() && p.bridges.is_empty(),
+    use crate::dungeon::woodland::Woodland;
+    // Levels 0 to 3 are pond-only (no river: the client's pond tests assume it), 4 and 5 have the river (#361).
+    // Level 6 is the first pond with a jetty running east-west (#474; since the jetty rule, levels 0 to 2 have one too, all three
+    // running north-south: 0 is a pond with nothing but a jetty).
+    let wanted: [fn(&Woodland) -> bool; 7] = [
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && !p.bridges.is_empty() && p.bridges.iter().all(|b| b.kind == crate::dungeon::woodland::BridgeKind::Jetty)),
         // exclusive cases (#431: with more footbridges the first match was one seed for all three)
-        |p| p.streams.iter().all(|s| s.inflow) && p.streams.iter().any(|s| s.inflow) && p.bridges.iter().any(|b| b.road) && p.bridges.iter().all(|b| b.road),
-        |p| p.streams.iter().any(|s| s.inflow) && p.streams.iter().any(|s| !s.inflow) && p.bridges.iter().all(|b| b.road),
-        |p| p.streams.is_empty() && p.bridges.iter().any(|b| !b.road),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().all(|s| s.inflow) && p.streams.iter().any(|s| s.inflow) && p.bridges.iter().any(|b| b.road) && p.bridges.iter().all(|b| b.road || b.kind == crate::dungeon::woodland::BridgeKind::Jetty)),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.inflow) && p.streams.iter().any(|s| !s.inflow) && p.bridges.iter().all(|b| b.road || b.kind == crate::dungeon::woodland::BridgeKind::Jetty)),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.streams.is_empty() && p.bridges.iter().any(|b| !b.road && b.kind == crate::dungeon::woodland::BridgeKind::Wood)),
+        |w| w.river.is_some(),
+        |w| w.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.to_river)),
+        |w| w.river.is_none() && w.pond.as_ref().is_some_and(|p| p.bridges.iter().any(|b| b.kind == crate::dungeon::woodland::BridgeKind::Jetty && b.along_x)),
     ];
     wanted
         .iter()
-        .map(|want| (1..=2000u64).map(crate::dungeon::woodland::generate).find(|(_, w)| w.pond.as_ref().is_some_and(want)).expect("a seed for every pond case"))
+        .map(|want| (1..=4000u64).map(crate::dungeon::woodland::generate).find(|(_, w)| want(w)).expect("a seed for every pond case"))
         .collect()
 }
 
@@ -833,6 +883,7 @@ fn pond_demo_levels() -> Vec<(crate::dungeon::Layout, crate::dungeon::woodland::
 fn export_bindings_pond_shape_fixture() {
     let ponds: Vec<serde_json::Value> = pond_demo_levels()
         .iter()
+        .take(4) // the river levels may have no pond
         .map(|(_, w)| {
             let p = w.pond.as_ref().unwrap();
             let (x0, x1) = (p.blobs.iter().map(|b| b.cx - b.rx).fold(f64::MAX, f64::min) - 3.0, p.blobs.iter().map(|b| b.cx + b.rx).fold(f64::MIN, f64::max) + 3.0);
@@ -846,6 +897,46 @@ fn export_bindings_pond_shape_fixture() {
         .collect();
     std::fs::create_dir_all(out_dir()).unwrap();
     std::fs::write(out_dir().join("pond-shape-fixture.json"), serde_json::to_string(&ponds).unwrap()).unwrap();
+}
+
+/// The river's parity fixture (#361): two demo rivers (the first seeds with a river flowing south and one flowing north), their tables and
+/// seed, and on a 30 x 20 grid over the river's span `river_inside` and `current_at` (with the map's real tile, and with deep water forced).
+/// The client's port (`sim/water.ts`) must give the same values. Named `export_bindings_…` like the pond fixture.
+#[test]
+fn export_bindings_river_fixture() {
+    use crate::dungeon::water_shapes::{current_at, half_at, line_at, river_inside};
+    let find = |want: fn(&crate::dungeon::woodland::River) -> bool| (1..=2000u64).map(crate::dungeon::woodland::generate).find(|(_, w)| w.river.as_ref().is_some_and(want)).expect("a seed for the river case");
+    // one river flows south, one north: both directions are pinned
+    let rivers: Vec<serde_json::Value> = [find(|r| r.shape.flow == 1), find(|r| r.shape.flow == -1)]
+        .iter()
+        .map(|(layout, w)| {
+            let r = w.river.as_ref().unwrap();
+            let rows = r.shape.line.len() as f64;
+            let sample = |x: f64, y: f64| {
+                let tile = layout.map.get(x.floor() as i32, y.floor() as i32);
+                let (cx, cy) = current_at(&r.shape, tile, x, y);
+                let (dx, dy) = current_at(&r.shape, Tile::DeepWater as u8, x, y);
+                json!([x, y, river_inside(&r.shape, r.seed, x, y), tile, cx, cy, dx, dy])
+            };
+            let mut samples: Vec<serde_json::Value> = (0..20)
+                .flat_map(|j| (0..30).map(move |i| (i, j)))
+                .map(|(i, j)| {
+                    let y = rows * (j as f64 + 0.37) / 20.0;
+                    sample(line_at(&r.shape, y) - half_at(&r.shape, y) - 2.0 + (2.0 * half_at(&r.shape, y) + 4.0) * i as f64 / 29.0, y)
+                })
+                .collect();
+            // the tables' ends: y in [0, 0.5) and [h - 0.5, h], in the channel, on the bank and well outside
+            for y in [0.0, 0.1, 0.4, rows - 0.5, rows - 0.4, rows - 0.1, rows] {
+                let (c, h) = (line_at(&r.shape, y), half_at(&r.shape, y));
+                for x in [c, c + h * 0.9, c - h - 0.5, c + h + 3.0] {
+                    samples.push(sample(x, y));
+                }
+            }
+            json!({ "line": r.shape.line, "half": r.shape.half, "flow": r.shape.flow, "seed": r.seed, "samples": samples })
+        })
+        .collect();
+    std::fs::create_dir_all(out_dir()).unwrap();
+    std::fs::write(out_dir().join("river-fixture.json"), serde_json::to_string(&rivers).unwrap()).unwrap();
 }
 
 /// Named `export_bindings_…` for the same reason as the shape fixture above.

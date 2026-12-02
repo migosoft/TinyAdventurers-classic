@@ -11,7 +11,7 @@ const wavy = (p1: number, p2: number): number[] => Array.from({ length: W }, (_,
 const flat = (c: number): number[] => new Array<number>(W).fill(c);
 const PHASES: [number, number][] = [[0, 0], [1.3, 4.1], [1.1, 1.45], [5.2, 2.6], [3.3, 0.4]]; // the third has both sines peaking together: the clamp cuts
 /** The road deck over column `x` of a line: the column's three Road rows, as the generator lays it. */
-const deckAt = (samples: number[], x: number): BridgeInfo => ({ rect: [x, Math.ceil(samples[x] - 1.5), 1, 3], along_x: true, road: true });
+const deckAt = (samples: number[], x: number): BridgeInfo => ({ rect: [x, Math.ceil(samples[x] - 1.5), 1, 3], along_x: true, road: true, kind: 0, gaps: [] });
 /** The column where a line is steepest. */
 function steepestOf(samples: number[]): number {
   let steep = 1;
@@ -43,7 +43,9 @@ describe('the road line', () => {
     for (const [p1, p2] of PHASES) {
       const samples = wavy(p1, p2);
       // Squaring up to a deck costs height the line makes up beside it: with decks on the steepest stretches (0.58) the S may reach 1.25.
-      for (const [decks, limit] of [[[], 1], [[deckAt(samples, steepestOf(samples)), deckAt(samples, 60), deckAt(samples, 147)], 1.25]] as [BridgeInfo[], number][]) {
+      // Each deck is level at its own row (#361), so two decks whose level stretches touch would make a step: the steepest one only where it is clear of the others.
+      const steep = [steepestOf(samples)].filter((x) => Math.abs(x - 60) > 2 * DECK_FADE && Math.abs(x - 147) > 2 * DECK_FADE);
+      for (const [decks, limit] of [[[], 1], [[...steep.map((x) => deckAt(samples, x)), deckAt(samples, 60), deckAt(samples, 147)], 1.25]] as [BridgeInfo[], number][]) {
         const edge = roadEdge(samples, decks, SEED);
         let steepest = 0;
         for (let x = -3; x < W + 3; x += 1 / 16) steepest = Math.max(steepest, Math.abs(edge.lineAt(x + 1 / 16) - edge.lineAt(x)) * 16);
@@ -108,7 +110,7 @@ describe('the road\'s width', () => {
 
 describe('a road bridge', () => {
   const samples = Array.from({ length: W }, (_, x) => 43.3 + (x - 147) * 0.5); // arrives slanted and 0.2 tiles off the deck's middle
-  const deck: BridgeInfo = { rect: [147, 42, 1, 3], along_x: true, road: true };
+  const deck: BridgeInfo = { rect: [147, 42, 1, 3], along_x: true, road: true, kind: 0, gaps: [] };
   const edge = roadEdge(samples, [deck], SEED), plain = roadEdge(samples, [], SEED);
 
   it('gets the line level at the deck\'s middle, three tiles wide', () => {
@@ -130,8 +132,15 @@ describe('a road bridge', () => {
     expect(Math.abs(edge.lineAt(half) - 43.5)).toBeGreaterThan(0.1);
   });
 
+  it('squares up to the nearest of two decks close together', () => {
+    const second: BridgeInfo = { rect: [151, 45, 1, 3], along_x: true, road: true, kind: 0, gaps: [] }; // 4 tiles on: each inside the other's fade
+    const both = roadEdge(samples, [deck, second], SEED);
+    expect(both.lineAt(147.5)).toBeCloseTo(43.5, 9);
+    expect(both.lineAt(151.5)).toBeCloseTo(46.5, 9);
+  });
+
   it('ignores footbridges', () => {
-    const foot = roadEdge(samples, [{ rect: [109, 52, 5, 1], along_x: true, road: false }], SEED);
+    const foot = roadEdge(samples, [{ rect: [109, 52, 5, 1], along_x: true, road: false, kind: 0, gaps: [] }], SEED);
     for (let x = 100; x < 125; x += 0.37) for (const y of [48, 52.5, 60]) expect(foot.insideAt(x, y)).toBe(plain.insideAt(x, y));
   });
 });
@@ -153,7 +162,7 @@ describe('the road and its tiles', () => {
   it.skipIf(!('road' in demo[0].woodland))('matches the Road tiles of the generated demo maps', () => {
     for (const m of demo) {
       const samples = (m.woodland as unknown as { road: number[] }).road;
-      const decks = (m.woodland.pond?.bridges ?? []) as BridgeInfo[];
+      const decks = (m.woodland.pond?.bridges ?? []) as unknown as BridgeInfo[];
       expect(samples.length).toBe(m.w);
       const onDeck = (x: number, y: number) => decks.some(({ rect: [dx, dy, dw, dh], road }) => road && x >= dx && x < dx + dw && y >= dy && y < dy + dh);
       for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if (m.tiles[y * m.w + x] === TILE_ID.Road) expect(Math.abs(y - samples[x])).toBeLessThanOrEqual(1.5);

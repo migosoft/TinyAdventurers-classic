@@ -3,7 +3,7 @@
 import { CONST, TILE_ID } from '../generated/defs';
 import type { Traits } from '../generated/Traits';
 import { TILE, TileMap, drowningTile, type Mover } from './map';
-import { breathStep, canDive, waterSpeed, waterState } from './water';
+import { breathStep, canDive, currentAt, waterSpeed, waterState } from './water';
 
 const EPS = 0.001;
 
@@ -179,7 +179,9 @@ export function stepMove(
       vy = 0;
     }
   }
-  const [x, y] = moveBox(map, n.x, n.y, vx * dt, vy * dt, r, mover, solids);
+  // The river's current carries what swims or sinks in it, on top of its own movement (a dash is dry: no current).
+  const [cx, cy] = map.river && (state === 'swimming' || state === 'under') ? currentAt(map.river, tile, n.x / TILE, n.y / TILE) : [0, 0];
+  const [x, y] = moveBox(map, n.x, n.y, (vx + cx) * dt, (vy + cy) * dt, r, mover, solids);
   n.x = x;
   n.y = y;
   return n;

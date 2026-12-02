@@ -248,23 +248,49 @@ pub struct WoodlandInfo {
     pub pond: Option<PondInfo>,
     /// The road's centre line in tiles, one value per column (#430).
     pub road: Vec<f64>,
+    /// The river's line, if the seed has one (#361).
+    pub river: Option<RiverInfo>,
 }
 
-/// A stream in flow order: points in px; `inflow` runs into the pond, else out of it.
+/// The river: the centre line and half width of every row in tiles (`sim/water.ts` computes the current from
+/// them), the flow (1 south, -1 north), the seed that wobbles its banks,
+/// the two Barrier rows across the water, and the road's stone bridge.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct RiverInfo {
+    pub seed: u32,
+    pub line: Vec<f64>,
+    pub half: Vec<f64>,
+    pub flow: i8,
+    pub ends: [i32; 2],
+    pub bridge: BridgeInfo,
+}
+
+/// A stream in flow order: points in px; `inflow` runs into the pond, else out of it; `river` an outflow that ends in the river.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct StreamInfo {
     pub inflow: bool,
     pub points: Vec<[i32; 2]>,
+    pub river: bool,
 }
 
-/// A bridge deck as `[x, y, w, h]` in tiles; `along_x` is its travel axis, `road` a road bridge.
+/// A bridge deck as `[x, y, w, h]` in tiles; `along_x` is its travel axis, `road` a road bridge; `kind` a
+/// `BridgeKind` id; `gaps` the parapet tiles a stone bridge leaves open.
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export)]
 pub struct BridgeInfo {
     pub rect: [i32; 4],
     pub along_x: bool,
     pub road: bool,
+    pub kind: u8,
+    pub gaps: Vec<[i32; 2]>,
+}
+
+impl From<&crate::dungeon::woodland::Bridge> for BridgeInfo {
+    fn from(b: &crate::dungeon::woodland::Bridge) -> Self {
+        BridgeInfo { rect: [b.rect.x, b.rect.y, b.rect.w, b.rect.h], along_x: b.along_x, road: b.road, kind: b.kind as u8, gaps: b.gaps.iter().map(|&(x, y)| [x, y]).collect() }
+    }
 }
 
 /// The woodland's water: the pond's shape (`blobs`: ellipses as `[cx, cy, rx, ry]` in tiles, their edge wobbled by
@@ -305,6 +331,14 @@ impl From<&crate::dungeon::woodland::Woodland> for WoodlandInfo {
             sun: SunInfo::from(w.sun),
             palette: w.palette as u8,
             road: w.road.clone(),
+            river: w.river.as_ref().map(|r| RiverInfo {
+                seed: r.seed,
+                line: r.shape.line.clone(),
+                half: r.shape.half.clone(),
+                flow: r.shape.flow,
+                ends: [r.ends.0, r.ends.1],
+                bridge: BridgeInfo::from(&r.bridge),
+            }),
             pond: w.pond.as_ref().map(|p| PondInfo {
                 seed: p.seed,
                 blobs: p.blobs.iter().map(|b| [b.cx, b.cy, b.rx, b.ry]).collect(),
@@ -314,9 +348,10 @@ impl From<&crate::dungeon::woodland::Woodland> for WoodlandInfo {
                     .map(|s| StreamInfo {
                         inflow: s.inflow,
                         points: s.points.iter().map(|&(x, y)| [(x * TILE).round() as i32, (y * TILE).round() as i32]).collect(),
+                        river: s.to_river,
                     })
                     .collect(),
-                bridges: p.bridges.iter().map(|b| BridgeInfo { rect: [b.rect.x, b.rect.y, b.rect.w, b.rect.h], along_x: b.along_x, road: b.road }).collect(),
+                bridges: p.bridges.iter().map(BridgeInfo::from).collect(),
             }),
         }
     }
@@ -670,7 +705,7 @@ mod tests {
         let src = w.pond.as_ref().unwrap();
         let info = WoodlandInfo::from(&w).pond.expect("the pond is sent");
         assert_eq!(info.seed, src.seed);
-        assert!((2..=4).contains(&info.blobs.len()));
+        assert!((3..=5).contains(&info.blobs.len()));
         assert_eq!(info.blobs, src.blobs.iter().map(|b| [b.cx, b.cy, b.rx, b.ry]).collect::<Vec<_>>());
         assert_eq!(info.streams.len(), src.streams.len());
         assert_eq!(info.bridges.len(), src.bridges.len());
@@ -680,6 +715,26 @@ mod tests {
         assert_eq!(i.points[0], [(s.points[0].0 * 16.0).round() as i32, (s.points[0].1 * 16.0).round() as i32]);
         let (b, j) = (&src.bridges[0], &info.bridges[0]);
         assert_eq!(j.rect, [b.rect.x, b.rect.y, b.rect.w, b.rect.h]);
+    }
+
+    #[test]
+    fn the_river_travels() {
+        use crate::dungeon::woodland::{generate, BridgeKind};
+        // Fixed seeds (searching for a brook into the river takes 150 s in a debug build): a river, a brook into the
+        // river. If the generator changes, the asserts below say which to re-pick.
+        let (w, brook) = (generate(15).1, generate(1061).1);
+        assert!(w.river.is_some(), "seed 15: a river");
+        assert!(brook.pond.as_ref().is_some_and(|p| p.streams.iter().any(|s| s.to_river)), "seed 1061: a brook into the river");
+        let (src, info) = (w.river.as_ref().unwrap(), WoodlandInfo::from(&w).river.expect("the river is sent"));
+        assert_eq!((info.seed, info.line.as_slice(), info.half.as_slice(), info.flow), (src.seed, src.shape.line.as_slice(), src.shape.half.as_slice(), src.shape.flow));
+        assert_eq!(info.ends, [src.ends.0, src.ends.1]);
+        let (b, j) = (&src.bridge, &info.bridge);
+        assert_eq!((j.rect, j.along_x, j.road, j.kind), ([b.rect.x, b.rect.y, b.rect.w, b.rect.h], b.along_x, b.road, BridgeKind::Stone as u8));
+        assert_eq!(j.gaps, b.gaps.iter().map(|&(x, y)| [x, y]).collect::<Vec<_>>());
+        // a brook that ends in the river says so; the pond's wooden bridges are wood
+        let p = WoodlandInfo::from(&brook).pond.unwrap();
+        assert_eq!(p.streams.iter().map(|s| s.river).collect::<Vec<_>>(), brook.pond.as_ref().unwrap().streams.iter().map(|s| s.to_river).collect::<Vec<_>>());
+        assert!(p.bridges.iter().all(|b| b.kind != BridgeKind::Stone as u8 && b.gaps.is_empty()));
     }
 
     #[test]

@@ -110,7 +110,7 @@ describe('waterField', () => {
 
   it('the flow channels follow the field (#360)', () => {
     // a round pond with a brook running into it from the north
-    const pond: PondInfo = { seed: 11, blobs: [[10.5, 12.5, 4, 4]], streams: [{ inflow: true, points: [[168, 24], [168, 88], [168, 136]] }], bridges: [] };
+    const pond: PondInfo = { seed: 11, blobs: [[10.5, 12.5, 4, 4]], streams: [{ inflow: true, points: [[168, 24], [168, 88], [168, 136]], river: false }], bridges: [] };
     const m = new TileMap(21, 21, new Uint8Array(21 * 21).fill(TILE_ID.Floor));
     for (let z = 9; z <= 16; z++) for (let x = 7; x <= 13; x++) if (Math.hypot(x - 10, z - 12) < 4) m.set(x, z, TILE_ID.ShallowWater);
     for (let z = 1; z < 9; z++) m.set(10, z, TILE_ID.ShallowWater);
