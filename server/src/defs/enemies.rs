@@ -439,7 +439,7 @@ pub fn haunt_for(boss: BossId) -> Option<EnemyType> {
     match boss {
         BossId::Lich => Some(EnemyType::Ghost),
         BossId::FireDemon | BossId::IceDemon => Some(EnemyType::Shade),
-        BossId::Dragon => None,
+        BossId::RedDragon | BossId::WhiteDragon => None,
     }
 }
 
@@ -716,7 +716,7 @@ mod tests {
     fn only_the_dragon_has_no_haunt() {
         assert_eq!(haunt_for(BossId::Lich), Some(EnemyType::Ghost));
         assert_eq!(haunt_for(BossId::FireDemon), Some(EnemyType::Shade));
-        assert_eq!(haunt_for(BossId::Dragon), None);
+        assert_eq!(haunt_for(BossId::RedDragon), None);
     }
 
     #[test]

@@ -58,14 +58,16 @@ mod tests {
     #[test]
     fn the_hit_cylinder_matches_the_parity_table() {
         use crate::defs::{bosses, enemies::{self, EnemyType}};
-        use crate::run::entities::{hit_radius, DRAGON_LIFT};
+        use crate::run::entities::hit_radius;
         use crate::protocol::BossId;
         // (radius, height of the top, point, shot height, hit)
         let g = (enemies::def(EnemyType::GoblinArcher).radius, EnemyType::GoblinArcher);
         let gk = enemies::def(g.1).kind;
         let ogre = enemies::def(EnemyType::Ogre);
         let fd = bosses::def(BossId::FireDemon);
-        let dr = bosses::def(BossId::Dragon);
+        let dr = bosses::def(BossId::RedDragon);
+        // The airborne dragon's top, and a point 2.9 px inside its edge (the shot's radius is 3).
+        let (top, inside) = (dr.kind.body_height() + dr.kind.flight_lift(), dr.radius + 2.9);
         let rows: [(f64, f64, (f64, f64), Option<f64>, bool); 13] = [
             (g.0, gk.body_height(), (8.9, 0.0), None, true),
             (g.0, gk.body_height(), (9.1, 0.0), None, false),
@@ -74,12 +76,12 @@ mod tests {
             (ogre.radius, ogre.kind.body_height(), (0.0, -12.9), None, true),
             (ogre.radius, ogre.kind.body_height(), (0.0, -18.0), None, false),
             (fd.radius, fd.kind.body_height(), (0.0, -45.0), None, false),
-            (dr.radius, dr.kind.body_height() + DRAGON_LIFT, (0.0, -19.9), None, true),
-            (dr.radius, dr.kind.body_height() + DRAGON_LIFT, (0.0, -50.0), None, false),
+            (dr.radius, top, (0.0, -inside), None, true),
+            (dr.radius, top, (0.0, -(dr.radius + 33.0)), None, false),
             (g.0, gk.body_height(), (5.0, 0.0), Some(9.9), true),
             (g.0, gk.body_height(), (5.0, 0.0), Some(10.0), false),
-            (dr.radius, dr.kind.body_height() + DRAGON_LIFT, (19.9, 0.0), Some(67.9), true),
-            (dr.radius, dr.kind.body_height() + DRAGON_LIFT, (19.9, 0.0), Some(68.0), false),
+            (dr.radius, top, (inside, 0.0), Some(top - 0.1), true),
+            (dr.radius, top, (inside, 0.0), Some(top), false),
         ];
         for (i, (r, top, p, z, hit)) in rows.into_iter().enumerate() {
             assert_eq!(shot_touches(z, Vec2::new(0.0, 0.0), hit_radius(r), top, Vec2::new(p.0, p.1), 3.0), hit, "row {i}");

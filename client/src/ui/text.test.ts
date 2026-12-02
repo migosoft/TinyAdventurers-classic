@@ -6,6 +6,11 @@ describe('BOSS_TEXT', () => {
     expect([BOSS_TEXT.FireDemon.name, BOSS_TEXT.FireDemon.short]).toEqual(['Kharzul, Lord of Cinders', 'Kharzul']);
     expect([BOSS_TEXT.IceDemon.name, BOSS_TEXT.IceDemon.short]).toEqual(['Ysskar, Lord of Rime', 'Ysskar']);
   });
+
+  it('names the two dragons', () => {
+    expect([BOSS_TEXT.RedDragon.name, BOSS_TEXT.RedDragon.short]).toEqual(['Ignathrax, the Red Dragon', 'Ignathrax']);
+    expect([BOSS_TEXT.WhiteDragon.name, BOSS_TEXT.WhiteDragon.short]).toEqual(['Nivareth, the White Dragon', 'Nivareth']);
+  });
 });
 
 describe('className', () => {

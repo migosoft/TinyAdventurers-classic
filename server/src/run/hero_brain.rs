@@ -33,7 +33,7 @@ const LAST_KNOWN_REACHED: f64 = 12.0;
 
 impl Brain {
     pub fn new() -> Brain {
-        Brain { path: Vec::new(), repath_t: 0.0, last_known: None, shot: AI_SHOT_BASE, aim: Default::default() }
+        Brain { path: Vec::new(), repath_t: 0.0, arrived: None, last_known: None, shot: AI_SHOT_BASE, aim: Default::default() }
     }
 }
 
@@ -87,14 +87,14 @@ fn steer(run: &mut Run, pi: usize, goal: Vec2, mover: Mover) -> (i8, i8) {
     let pos = run.players[pi].pos();
     let walker = Walker { pos, mover, radius: PLAYER_RADIUS, boss: false, eight: true, press_on: false };
     let Some(c) = run.players[pi].charm.as_mut() else { return (0, 0) };
-    let (mut path, mut repath_t) = (std::mem::take(&mut c.brain.path), c.brain.repath_t);
-    let step = plan_step(run, &walker, &mut path, &mut repath_t, goal, DT);
+    let (mut path, mut repath_t, mut arrived) = (std::mem::take(&mut c.brain.path), c.brain.repath_t, c.brain.arrived);
+    let step = plan_step(run, &walker, &mut path, &mut repath_t, &mut arrived, goal, DT);
     while step != Step::Done && path.first().is_some_and(|w| pos.dist(*w) < WAYPOINT_REACHED) {
         path.remove(0);
     }
     let first = path.first().copied();
     let Some(c) = run.players[pi].charm.as_mut() else { return (0, 0) };
-    (c.brain.path, c.brain.repath_t) = (path, repath_t);
+    (c.brain.path, c.brain.repath_t, c.brain.arrived) = (path, repath_t, arrived);
     match step {
         Step::Done => (0, 0),
         Step::Straight(to) => quantize(to - pos),

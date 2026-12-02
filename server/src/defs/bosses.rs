@@ -11,6 +11,8 @@ pub struct BossDef {
     /// At the boss's own CON (10 + modifier); scaled by party size.
     pub hp: f64,
     pub radius: f64,
+    /// How much larger its radius is than its base body's (0 unless it has grown): the breath and the Smash reach that much further.
+    pub grown: f64,
     /// At the boss's own CON (10 + modifier).
     pub speed: f64,
     /// The kind's modifier from 10; read the Attributes through `attr_sources(…).total()`.
@@ -28,10 +30,41 @@ pub fn def(id: BossId) -> BossDef {
     use ItemId::*;
     match id {
         // The ice demon holds the fire demon's kit until its own weapons and abilities come (#442).
-        BossId::FireDemon => BossDef { kind: EntityKind::FireDemon, hp: 1300.0, radius: 11.0, speed: 50.0, attr_mods: Attributes::new(12, 4, 10, 4, 6, 10), weight: 40.0, abilities: &[Strike, Cleave, Swoop, RingOfFire, TailWhip, Fireball, FireBreath, Smash], weapons: &[DemonClaws, BurningScimitar, DemonTail] },
-        BossId::IceDemon => BossDef { kind: EntityKind::IceDemon, hp: 1300.0, radius: 11.0, speed: 50.0, attr_mods: Attributes::new(12, 4, 10, 4, 6, 10), weight: 40.0, abilities: &[Strike, Cleave, Swoop, RingOfFrost, TailWhip, FrostBall, FrostBreath, Smash], weapons: &[IceClaws, IceScimitar, DemonTail] },
-        BossId::Lich => BossDef { kind: EntityKind::Lich, hp: 900.0, radius: 8.0, speed: 34.0, attr_mods: Attributes::new(0, 4, 4, 12, 8, 6), weight: 40.0, abilities: &[Nova, GloomBolts, BlindingCurse, SleepMist, StoneGaze, RaiseDead], weapons: &[] },
-        BossId::Dragon => BossDef { kind: EntityKind::Dragon, hp: 2000.0, radius: 17.0, speed: 34.0, attr_mods: Attributes::new(14, 0, 12, 6, 4, 10), weight: 40.0, abilities: &[Strike, AbilityId::Bite, TailWhip, FireBreath, Smash, Fireball], weapons: &[DragonClaws, DragonBite, DragonTail] },
+        BossId::FireDemon => BossDef { kind: EntityKind::FireDemon, hp: 1300.0, radius: 11.0, grown: 0.0, speed: 50.0, attr_mods: Attributes::new(12, 4, 10, 4, 6, 10), weight: 40.0, abilities: &[Strike, Cleave, Swoop, RingOfFire, TailWhip, Fireball, FireBreath, Smash], weapons: &[DemonClaws, BurningScimitar, DemonTail] },
+        BossId::IceDemon => BossDef { kind: EntityKind::IceDemon, hp: 1300.0, radius: 11.0, grown: 0.0, speed: 50.0, attr_mods: Attributes::new(12, 4, 10, 4, 6, 10), weight: 40.0, abilities: &[Strike, Cleave, Swoop, RingOfFrost, TailWhip, FrostBall, FrostBreath, Smash], weapons: &[IceClaws, IceScimitar, DemonTail] },
+        BossId::Lich => BossDef { kind: EntityKind::Lich, hp: 900.0, radius: 8.0, grown: 0.0, speed: 34.0, attr_mods: Attributes::new(0, 4, 4, 12, 8, 6), weight: 40.0, abilities: &[Nova, GloomBolts, BlindingCurse, SleepMist, StoneGaze, RaiseDead], weapons: &[] },
+        BossId::RedDragon => dragon(EntityKind::RedDragon, RED_DRAGON_SIZE, 2000.0, Attributes::new(14, 0, 12, 6, 4, 10), &[Strike, AbilityId::Bite, TailWhip, FireBreath, Smash, Fireball], &[DragonClaws, DragonBite, DragonTail]),
+        BossId::WhiteDragon => dragon(EntityKind::WhiteDragon, WHITE_DRAGON_SIZE, 1700.0, Attributes::new(12, 0, 10, 4, 2, 8), &[Strike, AbilityId::Bite, TailWhip, FrostBreath, Smash, FrostBall], &[FrostDragonClaws, FrostDragonBite, DragonTail]),
+    }
+}
+
+/// How many times the old dragon (radius 17, height 51, flight lift 17) each dragon is. First guesses (#377).
+pub const RED_DRAGON_SIZE: f64 = 2.5;
+pub const WHITE_DRAGON_SIZE: f64 = 0.8 * RED_DRAGON_SIZE;
+const DRAGON_BASE_RADIUS: f64 = 17.0;
+/// The old dragon's body height and flight lift (px), which the size multiplies.
+pub const DRAGON_BASE_HEIGHT: f64 = 51.0;
+pub const FLIGHT_BASE_LIFT: f64 = 17.0;
+
+/// A dragon's size (1 for the other bosses).
+#[cfg(test)]
+pub fn size(id: BossId) -> f64 {
+    match id {
+        BossId::RedDragon => RED_DRAGON_SIZE,
+        BossId::WhiteDragon => WHITE_DRAGON_SIZE,
+        _ => 1.0,
+    }
+}
+
+fn dragon(kind: EntityKind, size: f64, hp: f64, attr_mods: Attributes, abilities: &'static [AbilityId], weapons: &'static [ItemId]) -> BossDef {
+    BossDef { kind, hp, radius: DRAGON_BASE_RADIUS * size, grown: DRAGON_BASE_RADIUS * size - DRAGON_BASE_RADIUS, speed: 34.0, attr_mods, weight: 40.0, abilities, weapons }
+}
+
+/// The size of the boss's hall in tiles, `(w, h)`. First guess.
+pub fn hall(id: BossId) -> (i32, i32) {
+    match id {
+        BossId::RedDragon | BossId::WhiteDragon => (38, 28),
+        _ => (26, 20),
     }
 }
 
@@ -61,9 +94,9 @@ pub const LICH_NOVA_EXTRA_WAIT: f64 = 2.0;
 
 /// Flight (s), shared with the client: lifting off, hovering after the party, landing (the landing uses
 /// Smash). The dragon's attacks are its kit's abilities: their numbers come from there.
-pub const DRAGON_TAKEOFF: f64 = 0.5;
+pub const DRAGON_TAKEOFF: f64 = 0.8;
 pub const DRAGON_FLIGHT: f64 = 3.5;
-pub const DRAGON_LAND: f64 = 0.6;
+pub const DRAGON_LAND: f64 = 0.8;
 /// Seconds on the ground between flights (random in this range).
 pub const DRAGON_FLIGHT_EVERY: (f64, f64) = (10.0, 12.0);
 
@@ -73,7 +106,8 @@ pub fn races(id: BossId) -> &'static [Race] {
         BossId::FireDemon => &[Race::Demon, Race::Fire],
         BossId::IceDemon => &[Race::Demon, Race::Ice],
         BossId::Lich => &[Race::Undead],
-        BossId::Dragon => &[Race::Dragon],
+        BossId::RedDragon => &[Race::Dragon, Race::Fire],
+        BossId::WhiteDragon => &[Race::Dragon, Race::Ice],
     }
 }
 
@@ -96,8 +130,7 @@ pub fn profile(id: BossId) -> Profile {
     let adj = match id {
         BossId::FireDemon | BossId::IceDemon => Adjust { res: Resistances::of(&[(Magical, 0.2)]), effect_res: Fx::of(&[(Sleep, 1.0), (Fear, 0.5)]), vision: BOSS_VISION, turn: Some(0.5), ..Adjust::NONE },
         BossId::Lich => Adjust { res: Resistances::of(&[(Physical, 0.4), (Magical, 0.4)]), effect_res: Fx::of(&[(Blind, 1.0), (Petrified, 0.5)]), vision: BOSS_VISION, ..Adjust::NONE },
-        BossId::Dragon => Adjust {
-            res: Resistances::of(&[(Heat, 1.0)]),
+        BossId::RedDragon | BossId::WhiteDragon => Adjust {
             effect_res: Fx::of(&[(Sleep, 1.0), (Blind, 0.5), (Petrified, 0.5), (Slowed, 0.5), (Accelerated, 0.5), (Fear, 1.0)]),
             vision: BOSS_VISION,
             ..Adjust::NONE
@@ -120,6 +153,49 @@ mod tests {
     use super::*;
     use crate::defs::attributes::Attr;
 
+    fn kit_of(id: BossId) -> impl Fn(AbilityId) -> crate::sheet::ResolvedAbility {
+        let kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(id), &attr_sources(id).total(), &[]);
+        move |a| kit.get(a).unwrap_or_else(|| panic!("{id:?} has {a:?}")).clone()
+    }
+    fn breath_of(id: BossId) -> AbilityId {
+        if id == BossId::WhiteDragon { AbilityId::FrostBreath } else { AbilityId::FireBreath }
+    }
+    fn ball_of(id: BossId) -> AbilityId {
+        if id == BossId::WhiteDragon { AbilityId::FrostBall } else { AbilityId::Fireball }
+    }
+
+    #[test]
+    fn a_dragons_size_moves_its_body_and_what_is_measured_from_its_centre() {
+        use AbilityId::{Smash, Strike, TailWhip};
+        for (id, s) in [(BossId::RedDragon, 2.5), (BossId::WhiteDragon, 2.0)] {
+            let (d, k) = (def(id), kit_of(id));
+            assert_eq!((size(id), d.radius, d.grown), (s, 17.0 * s, 17.0 * s - 17.0));
+            assert_eq!((d.kind.body_height(), d.kind.flight_lift()), (51.0 * s, 17.0 * s));
+            assert_eq!(k(AbilityId::Bite).range, 24.0 + d.radius); // reaches unchanged: reach + body
+            assert_eq!(k(Strike).range, 18.0 + d.radius);
+            assert_eq!(k(TailWhip).range, 24.0 + d.radius);
+            assert_eq!(k(breath_of(id)).range, 115.0 + d.grown); // red 140.5, white 132
+            assert_eq!(k(Smash).radius, 40.0 + d.grown); // red 65.5, white 57
+            assert_eq!(k(ball_of(id)).range, 260.0); // not scaled
+            assert_eq!(d.speed, 34.0);
+        }
+    }
+
+    #[test]
+    fn nobody_else_grows() {
+        for id in [BossId::FireDemon, BossId::IceDemon, BossId::Lich] {
+            assert_eq!((size(id), def(id).grown), (1.0, 0.0));
+        }
+        assert_eq!(kit_of(BossId::FireDemon)(AbilityId::Smash).radius, 40.0);
+        assert_eq!((EntityKind::FireDemon.flight_lift(), EntityKind::Lich.flight_lift(), EntityKind::Ogre.flight_lift()), (17.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn the_dragons_hall_and_flight() {
+        assert_eq!((hall(BossId::RedDragon), hall(BossId::WhiteDragon), hall(BossId::Lich)), ((38, 28), (38, 28), (26, 20)));
+        assert_eq!((DRAGON_TAKEOFF, DRAGON_LAND, DRAGON_FLIGHT), (0.8, 0.8, 3.5));
+    }
+
     #[test]
     fn bosses_weigh_forty() {
         for id in BossId::ALL {
@@ -127,8 +203,26 @@ mod tests {
         }
         assert_eq!(attr_sources(BossId::Lich).total().get(Attr::Int), 22);
         assert_eq!(attr_sources(BossId::FireDemon).total(), Attributes::new(22, 14, 20, 14, 16, 20));
-        assert_eq!(attr_sources(BossId::Dragon).total(), Attributes::new(24, 10, 22, 16, 14, 20));
+        assert_eq!(attr_sources(BossId::RedDragon).total(), Attributes::new(24, 10, 22, 16, 14, 20));
         assert_eq!(attr_sources(BossId::Lich).total(), Attributes::new(10, 14, 14, 22, 18, 16));
+    }
+
+    #[test]
+    fn the_white_dragon_is_the_weaker_twin() {
+        let (r, w) = (def(BossId::RedDragon), def(BossId::WhiteDragon));
+        assert_eq!((w.hp, w.speed, w.weight), (1700.0, r.speed, r.weight));
+        // red (14, 0, 12, 6, 4, 10): each that is not 0, lowered by 2
+        assert_eq!(w.attr_mods, Attributes::new(12, 0, 10, 4, 2, 8));
+        assert_eq!((races(BossId::RedDragon), races(BossId::WhiteDragon)), (&[Race::Dragon, Race::Fire][..], &[Race::Dragon, Race::Ice][..]));
+    }
+
+    #[test]
+    fn the_dragons_temperature_is_their_race() {
+        use crate::defs::damage::DamageType::{Cold, Heat};
+        let (r, w) = (profile(BossId::RedDragon), profile(BossId::WhiteDragon));
+        assert_eq!((r.res.get(Heat), r.res.get(Cold)), (1.0, -0.5));
+        assert_eq!((w.res.get(Heat), w.res.get(Cold)), (-0.5, 1.0));
+        assert_eq!(r.effect_res, w.effect_res);
     }
 
     #[test]

@@ -243,10 +243,19 @@ fn along_eight(d: Vec2) -> bool {
 }
 
 /// The one pathfinding of every creature: straight at `goal` when the line is free, else along an A* path
-/// (kept in `path`, remade when empty or every `repath_t` run-out). Figures wider than a tile (the demon,
-/// the dragon) prefer paths a tile clear of walls and terrain. The path and its timer are the caller's.
-pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64, goal: Vec2, dt: f64) -> Step {
+/// (kept in `path`, remade when empty or every `repath_t` run-out). A figure wider than a tile (the ogre, the
+/// demon, the dragon) walks straight only where its whole body clears the line and paths over the places
+/// its body stands (`astar_stand`); where it cannot stand at the goal, it arrives at the nearest place it can
+/// and waits there (`arrived`, the goal it arrived for) until the goal moves or the timer runs out.
+/// The path, its timer and `arrived` are the caller's.
+pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64, arrived: &mut Option<Vec2>, goal: Vec2, dt: f64) -> Step {
     *repath_t -= dt;
+    if let Some(at) = *arrived {
+        if at.dist(goal) <= LATTICE && *repath_t > 0.0 {
+            return Step::Done;
+        }
+        *arrived = None;
+    }
     let need_repath = path.is_empty() || *repath_t <= 0.0;
     let pos = w.pos;
     if pos.dist(goal) < 4.0 {
@@ -255,16 +264,30 @@ pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64
     let wide = w.radius > TILE / 2.0;
     let side = (goal - pos).norm().perp() * w.radius;
     let map = &run.layout.map;
+    // The solid objects' tiles, only where they are used: a wide body's planning, a small body's repath.
+    let blocked = if wide && need_repath { run.object_tiles_for(w.mover) } else { HashSet::new() };
     // An 8-direction walker never slides along a wall, so its whole body must clear the line, not only its centre.
     let body_clear = !w.eight || along_eight(goal - pos) && walk_line(map, pos + side, goal + side, w.mover) && walk_line(map, pos - side, goal - side, w.mover);
-    if body_clear && walk_line(map, pos, goal, w.mover) && (w.mover == Mover::Incorporeal || object_free_line(run, pos, goal, w.radius)) && (!wide || terrain_line(map, pos + side, goal + side, w.mover) && terrain_line(map, pos - side, goal - side, w.mover)) {
+    // A wide body tests the line when it plans (every tick while it walks straight), with the test its path is made
+    // with: the straight way and the path agree.
+    let line_free = if wide { need_repath && body_line(map, pos, goal, w.radius, w.mover, &blocked) } else { walk_line(map, pos, goal, w.mover) && (w.mover == Mover::Incorporeal || object_free_line(run, pos, goal, w.radius)) };
+    if body_clear && line_free {
         path.clear();
         return Step::Straight(goal);
     }
     if need_repath {
-        let blocked = run.object_tiles_for(w.mover);
-        *path = astar_clear(map, pos, goal, PATH_NODES, w.mover, wide, &blocked).unwrap_or_default();
         *repath_t = 0.6;
+        let blocked = if wide { blocked } else { run.object_tiles_for(w.mover) };
+        match wide.then(|| astar_stand(map, pos, goal, 4 * PATH_NODES, w.mover, w.radius, &blocked)).flatten() {
+            // Already as near the goal as the body fits: arrived, until the goal moves or the timer runs out.
+            Some(p) if p.is_empty() => {
+                path.clear();
+                *arrived = Some(goal);
+                return Step::Done;
+            }
+            Some(p) => *path = p,
+            None => *path = astar_clear(map, pos, goal, PATH_NODES, w.mover, wide, &blocked).unwrap_or_default(),
+        }
         if path.is_empty() {
             if w.press_on {
                 *path = vec![goal];
@@ -276,6 +299,123 @@ pub fn plan_step(run: &Run, w: &Walker, path: &mut Vec<Vec2>, repath_t: &mut f64
     path.first().map_or(Step::Done, |&next| Step::Waypoint(next))
 }
 
+/// The body stands all along the straight line from `a` to `b`: every tile its square sweeps over is free
+/// (`Map::body_tile_free`). Row by row: the part of the line whose square reaches into the row, plus the body.
+fn body_line(map: &Map, a: Vec2, b: Vec2, r: f64, mover: Mover, blocked: &HashSet<(i32, i32)>) -> bool {
+    const EPS: f64 = 0.001;
+    let tile = |v: f64| (v / TILE).floor() as i32;
+    let d = b - a;
+    (tile(a.y.min(b.y) - r)..=tile(a.y.max(b.y) + r - EPS)).all(|ty| {
+        // The centre heights whose square overlaps row `ty`, as a span of the line (t from 0 to 1).
+        let (lo, hi) = (ty as f64 * TILE - r + EPS, (ty + 1) as f64 * TILE + r - EPS);
+        let (t0, t1) = if d.y.abs() < 1e-9 { (0.0, 1.0) } else { let (u, v) = ((lo - a.y) / d.y, (hi - a.y) / d.y); (u.min(v).max(0.0), u.max(v).min(1.0)) };
+        if t0 > t1 {
+            return true;
+        }
+        let (xa, xb) = (a.x + d.x * t0, a.x + d.x * t1);
+        (tile(xa.min(xb) - r)..=tile(xa.max(xb) + r - EPS)).all(|tx| map.body_tile_free(tx, ty, mover, blocked))
+    })
+}
+
+/// The lattice of a wide body's path: half a tile.
+const LATTICE: f64 = TILE / 2.0;
+
+/// A* for a body of radius `r` over the points of a half-tile lattice where it stands (`Map::body_stands`),
+/// in 8 directions (a diagonal step only where both straight steps beside it stand, so no corner is cut).
+/// The way leads to the goal, or where the body cannot stand there, to the reachable point nearest it.
+/// Returns the waypoints after the start, with points along a straight run dropped (empty: the body is
+/// already as near as it gets); None when the body stands at no lattice point within a tile of `from`.
+fn astar_stand(map: &Map, from: Vec2, to: Vec2, max_nodes: usize, mover: Mover, r: f64, blocked: &HashSet<(i32, i32)>) -> Option<Vec<Vec2>> {
+    let at = |p: (i32, i32)| Vec2::new(p.0 as f64 * LATTICE, p.1 as f64 * LATTICE);
+    let near = |v: Vec2| ((v.x / LATTICE).round() as i32, (v.y / LATTICE).round() as i32);
+    // Flat grids over the map's lattice (a hash map per node is too slow for a search every repath).
+    let (nx, ny) = (2 * map.w + 1, 2 * map.h + 1);
+    let idx = |p: (i32, i32)| (p.0 >= 0 && p.1 >= 0 && p.0 < nx && p.1 < ny).then(|| (p.1 * nx + p.0) as usize);
+    // 0 not yet asked, 1 yes, 2 no: per tile (free for this mover, no object on it), per lattice point (stands).
+    let mut free = vec![0u8; (map.w * map.h) as usize];
+    let mut memo = vec![0u8; (nx * ny) as usize];
+    let mut stands = |p: (i32, i32)| {
+        idx(p).is_some_and(|i| {
+            if memo[i] == 0 {
+                let ok = Map::square_on(at(p), r, |x, y| {
+                    if x < 0 || y < 0 || x >= map.w || y >= map.h {
+                        return false;
+                    }
+                    let t = (y * map.w + x) as usize;
+                    if free[t] == 0 {
+                        free[t] = if map.body_tile_free(x, y, mover, blocked) { 1 } else { 2 };
+                    }
+                    free[t] == 1
+                });
+                memo[i] = if ok { 1 } else { 2 };
+            }
+            memo[i] == 1
+        })
+    };
+    // The standing point nearest `v` within `reach` lattice steps.
+    let mut nearest = |v: Vec2, reach: i32| {
+        let c = near(v);
+        let mut around: Vec<(i32, i32)> = (-reach..=reach).flat_map(|dy| (-reach..=reach).map(move |dx| (c.0 + dx, c.1 + dy))).collect();
+        around.sort_by(|&p, &q| at(p).dist(v).total_cmp(&at(q).dist(v)));
+        around.into_iter().find(|&p| stands(p))
+    };
+    let start = nearest(from, 2)?;
+    // Where the search heads: the standing point nearest the goal within the body's reach plus two tiles.
+    let target = nearest(to, ((r + 2.0 * TILE) / LATTICE).ceil() as i32).unwrap_or(near(to));
+    let h = |p: (i32, i32)| {
+        let (dx, dy) = ((p.0 - target.0).abs(), (p.1 - target.1).abs());
+        10 * dx.max(dy) + 4 * dx.min(dy)
+    };
+    let mut open = BinaryHeap::from([Reverse((h(start), start))]);
+    // Per lattice point, 0 for none (zeroed grids are cheap): the cost so far plus 1, and the index plus 1 of
+    // the point it was reached from. `start` stands, so it has an index.
+    let mut g = vec![0u32; (nx * ny) as usize];
+    let mut came = vec![0u32; (nx * ny) as usize];
+    g[idx(start).unwrap()] = 1;
+    let mut best = start;
+    let mut expanded = 0;
+    while let Some(Reverse((f, cur))) = open.pop() {
+        // A stale entry: the node was improved after this was pushed, and the better entry was already handled.
+        if f != g[idx(cur).unwrap()] as i32 - 1 + h(cur) {
+            continue;
+        }
+        if at(cur).dist(to) < at(best).dist(to) {
+            best = cur;
+        }
+        expanded += 1;
+        if cur == target || expanded > max_nodes {
+            break;
+        }
+        let ci = idx(cur).unwrap();
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let nb = (cur.0 + dx, cur.1 + dy);
+            if !stands(nb) || dx != 0 && dy != 0 && !(stands((cur.0 + dx, cur.1)) && stands((cur.0, cur.1 + dy))) {
+                continue;
+            }
+            let (ng, i) = (g[ci] + if dx != 0 && dy != 0 { 14 } else { 10 }, idx(nb).unwrap());
+            if g[i] == 0 || ng < g[i] {
+                g[i] = ng;
+                came[i] = ci as u32 + 1;
+                open.push(Reverse((ng as i32 - 1 + h(nb), nb)));
+            }
+        }
+    }
+    let mut way = vec![best];
+    let mut i = idx(best).unwrap();
+    while came[i] != 0 {
+        i = came[i] as usize - 1;
+        way.push((i as i32 % nx, i as i32 / nx));
+    }
+    way.reverse();
+    // Turn points only: a point stays where the step into it differs from the step out of it.
+    let mut path: Vec<Vec2> = way.windows(3).filter(|s| (s[1].0 - s[0].0, s[1].1 - s[0].1) != (s[2].0 - s[1].0, s[2].1 - s[1].1)).map(|s| at(s[1])).collect();
+    if way.len() > 1 {
+        // The goal itself when the body stands there and its lattice point is the end.
+        path.push(if best == near(to) && map.body_stands(to, r, mover, blocked) { to } else { at(best) });
+    }
+    Some(path)
+}
+
 /// Walk monster `mi` toward `goal` by `plan_step`. True when arrived or there is no way.
 pub fn path_toward(run: &mut Run, mi: usize, goal: Vec2, speed: f64, dt: f64) -> bool {
     path_step(run, mi, goal, speed, dt, false)
@@ -284,10 +424,10 @@ pub fn path_toward(run: &mut Run, mi: usize, goal: Vec2, speed: f64, dt: f64) ->
 fn path_step(run: &mut Run, mi: usize, goal: Vec2, speed: f64, dt: f64, press_on: bool) -> bool {
     let m = &mut run.monsters[mi];
     let walker = Walker { pos: m.pos, mover: m.mover_now(), radius: m.radius, boss: m.is_boss, eight: false, press_on };
-    let (mut path, mut repath_t) = (std::mem::take(&mut m.ai.path), m.ai.repath_t);
-    let step = plan_step(run, &walker, &mut path, &mut repath_t, goal, dt);
+    let (mut path, mut repath_t, mut arrived) = (std::mem::take(&mut m.ai.path), m.ai.repath_t, m.ai.arrived);
+    let step = plan_step(run, &walker, &mut path, &mut repath_t, &mut arrived, goal, dt);
     let m = &mut run.monsters[mi];
-    (m.ai.path, m.ai.repath_t) = (path, repath_t);
+    (m.ai.path, m.ai.repath_t, m.ai.arrived) = (path, repath_t, arrived);
     match step {
         Step::Done => true,
         Step::Straight(to) => move_toward(run, mi, to, speed, dt),
@@ -899,7 +1039,7 @@ pub(crate) mod tests {
     #[test]
     fn wide_bosses_reach_every_spot_of_their_hall_around_the_chasms() {
         for seed in 0..24u64 {
-            for boss in [BossId::FireDemon, BossId::Dragon] {
+            for boss in [BossId::FireDemon, BossId::RedDragon, BossId::WhiteDragon] {
                 let mut run = test_run_seed(&[ClassId::Paladin], boss, seed);
                 crate::run::levels::boss::start(&mut run);
                 let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
@@ -913,15 +1053,19 @@ pub(crate) mod tests {
                     let goal = Map::center_of(x, y);
                     run.monsters[bi].pos = home;
                     run.monsters[bi].ai.path.clear();
-                    for _ in 0..(15.0 / super::super::DT) as usize {
-                        if run.monsters[bi].pos.dist(goal) < 24.0 {
+                    // Close enough to fight: a pocket by a wall-side chasm may keep a wide boss a little off.
+                    let near = run.monsters[bi].radius + 2.0 * TILE;
+                    // 40 s: the dragons walk 34 px/s through a 38 x 28 hall (the demon 50 px/s through 26 x 20).
+                    for _ in 0..(40.0 / super::super::DT) as usize {
+                        if run.monsters[bi].pos.dist(goal) < near {
                             break;
                         }
+                        // A boss walks facing where it goes (walking off the facing is slow).
+                        let next = run.monsters[bi].ai.path.first().copied().unwrap_or(goal);
+                        super::super::tests::face(&mut run, bi, next);
                         path_toward(&mut run, bi, goal, speed, super::super::DT);
                     }
-                    // Close enough to fight: a pocket by a wall-side chasm may keep a wide boss a little off.
                     let at = run.monsters[bi].pos;
-                    let near = run.monsters[bi].radius + 2.0 * TILE;
                     assert!(at.dist(goal) < near, "seed {seed} {boss:?}: stuck at {at:?} on the way to {goal:?}");
                 }
             }
@@ -1372,7 +1516,7 @@ pub(crate) mod tests {
         let m = &mut run.monsters[mi];
         m.etype = None;
         m.base_ai = BaseAi::Melee;
-        m.kit = monster_kit(&[ab::AbilityId::Bite], &attrs, &[ItemId::BeastBite], Body { radius }, &[]);
+        m.kit = monster_kit(&[ab::AbilityId::Bite], &attrs, &[ItemId::BeastBite], Body::of(radius), &[]);
         let (hp, before, speed) = (run.players[0].hp, run.monsters[mi].pos, run.monsters[mi].base.speed);
         let dt = crate::run::DT;
         tick_monster(&mut run, mi, dt);
@@ -1892,6 +2036,152 @@ pub(crate) mod tests {
         let beside = |clear: bool| astar_clear(&m, Map::center_of(2, 5), Map::center_of(8, 5), 1000, Mover::Enemy, clear, &blocked).unwrap().iter().any(|w| Map::tile_of(*w) == (5, 4) || Map::tile_of(*w) == (5, 6));
         assert!(beside(false), "an ordinary body takes the short way past the barrel");
         assert!(!beside(true), "a wide body goes around it");
+    }
+
+    /// The dragon's body (#377).
+    const BIG: f64 = 42.5;
+    use crate::run::DT;
+
+    /// A run on an open floor of 40 x 30 tiles inside a wall, with walls at `walls`, no objects, and one monster
+    /// of radius `radius` at `at`. Returns the run and the monster's index.
+    fn wide_field(walls: &[(i32, i32)], radius: f64, at: Vec2) -> (Run, usize) {
+        let mut run = test_run(&[ClassId::Paladin], BossId::Lich);
+        let mut m = Map::new(40, 30);
+        for y in 1..29 {
+            for x in 1..39 {
+                m.set(x, y, Tile::Floor);
+            }
+        }
+        for &(x, y) in walls {
+            m.set(x, y, Tile::Wall);
+        }
+        run.layout.map = m;
+        run.objects.clear();
+        run.monsters.clear();
+        let id = run.spawn_enemy(EnemyType::OrcWarrior, at, None);
+        let mi = run.monster_idx(id).unwrap();
+        run.monsters[mi].radius = radius;
+        (run, mi)
+    }
+
+    /// A wall across the field at row 12 with an opening of `gap` tiles from x = 17.
+    fn wall_with_gap(gap: i32) -> Vec<(i32, i32)> {
+        (1..39).filter(|x| !(17..17 + gap).contains(x)).map(|x| (x, 12)).collect()
+    }
+
+    /// The path monster `mi` plans toward `goal` from where it stands (a fresh plan).
+    fn plan(run: &Run, mi: usize, goal: Vec2) -> (Step, Vec<Vec2>) {
+        let m = &run.monsters[mi];
+        let w = Walker { pos: m.pos, mover: m.mover_now(), radius: m.radius, boss: false, eight: false, press_on: false };
+        let (mut path, mut t) = (Vec::new(), 0.0);
+        let step = plan_step(run, &w, &mut path, &mut t, &mut None, goal, DT);
+        (step, path)
+    }
+
+    /// Every point of the planned way (from `from` through the waypoints, every 2 px) is one the body stands on.
+    fn way_stands(run: &Run, from: Vec2, path: &[Vec2], r: f64) -> bool {
+        let blocked = run.object_tiles_for(Mover::Enemy);
+        std::iter::once(from).chain(path.iter().copied()).collect::<Vec<_>>().windows(2).all(|s| {
+            let n = (s[0].dist(s[1]) / 2.0).ceil().max(1.0) as i32;
+            (0..=n).all(|i| run.layout.map.body_stands(s[0] + (s[1] - s[0]) * (i as f64 / n as f64), r, Mover::Enemy, &blocked))
+        })
+    }
+
+    /// Walk monster `mi` toward `goal` for `secs` (facing where it goes); true once `path_toward` says arrived.
+    fn walk_for(run: &mut Run, mi: usize, goal: Vec2, secs: f64) -> bool {
+        let speed = run.monsters[mi].speed;
+        for _ in 0..(secs / DT) as usize {
+            let next = run.monsters[mi].ai.path.first().copied().unwrap_or(goal);
+            crate::run::tests::face(run, mi, next);
+            if path_toward(run, mi, goal, speed, DT) {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn a_wide_body_paths_through_a_gap_just_its_width() {
+        // 6 tiles (96 px) for a body of 85 px: its centre fits only within 5.5 px of the gap's middle, a tile edge.
+        let (from, goal) = (Map::center_of(8, 20), Map::center_of(30, 5));
+        let (run, mi) = wide_field(&wall_with_gap(6), BIG, from);
+        let (step, path) = plan(&run, mi, goal);
+        assert!(matches!(step, Step::Waypoint(_)), "not straight through the wall: {step:?}");
+        assert_eq!(path.last().copied(), Some(goal), "the path leads to the goal: {path:?}");
+        assert!(way_stands(&run, from, &path, BIG), "the body stands all along the path: {path:?}");
+    }
+
+    #[test]
+    fn a_gap_too_narrow_ends_the_path_at_the_nearest_spot_on_the_near_side() {
+        let (from, goal) = (Map::center_of(8, 20), Map::center_of(19, 5));
+        let (run, mi) = wide_field(&wall_with_gap(5), BIG, from);
+        let (_, path) = plan(&run, mi, goal);
+        let end = *path.last().expect("a path toward the gap");
+        assert!(way_stands(&run, from, &path, BIG), "the body stands all along the path: {path:?}");
+        assert!(end.y > 13.0 * TILE, "it stays on the near side: {end:?}");
+        // No lattice point on the near side where the body stands is nearer the goal.
+        let none = HashSet::new();
+        let nearest = (0..80).flat_map(|i| (0..60).map(move |j| Vec2::new(i as f64 * 8.0, j as f64 * 8.0))).filter(|p| p.y > 13.0 * TILE && run.layout.map.body_stands(*p, BIG, Mover::Enemy, &none)).map(|p| p.dist(goal)).fold(f64::MAX, f64::min);
+        assert!((end.dist(goal) - nearest).abs() < 1e-9, "it ends at the nearest standing spot: {end:?} at {} vs {nearest}", end.dist(goal));
+    }
+
+    #[test]
+    fn a_wide_body_goes_around_two_barrels_too_close_to_pass_between() {
+        let (from, goal) = (Map::center_of(20, 24), Map::center_of(20, 6));
+        let (mut run, mi) = wide_field(&[], BIG, from);
+        for x in [Map::center_of(20, 15).x - 40.0, Map::center_of(20, 15).x + 40.0] {
+            run.spawn_object(crate::defs::kinds::EntityKind::Barrel, Vec2::new(x, Map::center_of(20, 15).y), super::super::objects::ObjState::Barrel(super::super::objects::Barrel::new()));
+        }
+        let (step, path) = plan(&run, mi, goal);
+        assert!(matches!(step, Step::Waypoint(_)), "not straight between the barrels: {step:?}");
+        assert!(way_stands(&run, from, &path, BIG), "the path goes around the barrels: {path:?}");
+        assert!(walk_for(&mut run, mi, goal, 30.0), "it walks there");
+        assert!(run.monsters[mi].pos.dist(goal) < 4.0, "and arrives: {:?}", run.monsters[mi].pos);
+    }
+
+    #[test]
+    fn a_wide_body_arrives_as_near_a_corner_as_it_fits_and_stays_put() {
+        let goal = Map::center_of(37, 1);
+        let (mut run, mi) = wide_field(&wall_with_gap(8), BIG, Map::center_of(8, 22));
+        assert!(walk_for(&mut run, mi, goal, 40.0), "path_toward reports arrival");
+        let at = run.monsters[mi].pos;
+        assert!(at.dist(goal) < BIG + 2.0 * TILE, "near the corner: {at:?}");
+        let mut moved = 0.0;
+        for _ in 0..(3.0 / DT) as usize {
+            let before = run.monsters[mi].pos;
+            assert!(walk_for(&mut run, mi, goal, DT * 1.5), "still arrived");
+            moved += run.monsters[mi].pos.dist(before);
+        }
+        assert!(moved < 8.0, "no dithering: moved {moved} px in 3 s");
+    }
+
+    #[test]
+    fn a_wide_body_waiting_where_it_fits_plans_on_its_timer_and_sets_off_when_the_goal_moves() {
+        // The goal is beyond a wall with no gap: the body arrives at the nearest spot on its side and waits.
+        let goal = Map::center_of(20, 5);
+        let (mut run, mi) = wide_field(&wall_with_gap(0), BIG, Map::center_of(20, 22));
+        assert!(walk_for(&mut run, mi, goal, 20.0), "it arrives");
+        // Each plan sets the timer to 0.6 s (a tick without one counts it down): count the ticks that end at 0.6.
+        let mut plans = 0;
+        for _ in 0..(3.0 / DT) as usize {
+            assert!(walk_for(&mut run, mi, goal, DT * 1.5), "still arrived");
+            plans += ((run.monsters[mi].ai.repath_t - 0.6).abs() < 1e-9) as i32;
+        }
+        assert!(plans <= 6, "at most twice a second: {plans} plans in 3 s");
+        // The goal moves to the near side: it sets off within one repath interval.
+        let (at, moved_goal) = (run.monsters[mi].pos, Map::center_of(30, 22));
+        walk_for(&mut run, mi, moved_goal, 0.6 + DT);
+        assert!(run.monsters[mi].pos.dist(at) > 8.0, "it sets off: {:?} from {at:?}", run.monsters[mi].pos);
+    }
+
+    #[test]
+    fn a_small_body_keeps_the_tile_path() {
+        let walls: Vec<(i32, i32)> = (3..20).map(|y| (10, y)).collect();
+        let (run, mi) = wide_field(&walls, 6.0, Map::center_of(5, 10));
+        let (_, path) = plan(&run, mi, Map::center_of(15, 10));
+        // The waypoints `main`'s tile search gave (7aa5648d): up the wall, over its end at row 2, down again.
+        let main = [(104, 168), (120, 168), (136, 168), (152, 168), (152, 152), (152, 136), (152, 120), (152, 104), (152, 88), (152, 72), (152, 56), (152, 40), (168, 40), (184, 40), (184, 56), (184, 72), (184, 88), (184, 104), (184, 120), (184, 136), (184, 152), (184, 168), (200, 168), (216, 168), (232, 168), (248, 168)];
+        assert_eq!(path, main.map(|(x, y)| Vec2::new(x as f64, y as f64)).to_vec());
     }
 
     #[test]

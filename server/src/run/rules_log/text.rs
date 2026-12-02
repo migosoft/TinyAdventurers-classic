@@ -52,7 +52,7 @@ fn hazard_name(k: EntityKind) -> &'static str {
         FirePatch => "fire",
         FrostPatch => "frost",
         Wizard | Paladin | Barbarian | ElvenRanger | GoblinArcher | SkeletonWarrior | SkeletonArcher | OrcWarrior | OrcArcher | Necromancer
-        | RaisedSkeleton | Disciple | Mimic | Imp | Chort | Summoner | Ogre | Ghost | Shade | Knight | Bunny | Deer | Stag | Boar | DireWolf | FireDemon | IceDemon | Lich | Dragon | Missile | Fireball | Bolt
+        | RaisedSkeleton | Disciple | Mimic | Imp | Chort | Summoner | Ogre | Ghost | Shade | Knight | Bunny | Deer | Stag | Boar | DireWolf | FireDemon | IceDemon | Lich | RedDragon | WhiteDragon | Missile | Fireball | Bolt
         | Arrow | ShadowBolt | FrostBolt | FireBreath | FireOrb | FrostBreath | FrostOrb | FrostBall | DragonFireball | FireBolt | GloomBolt | BlindOrb | SleepOrb | CharmOrb | ChainSpark
         | Judgement | ThrownAxe | Chest | Barrel | Torch | Crystal => "hazard",
     }

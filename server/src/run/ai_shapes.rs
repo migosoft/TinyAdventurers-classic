@@ -140,7 +140,7 @@ mod tests {
     fn hero_ability(run: &Run, id: AbilityId) -> ResolvedAbility {
         let s = &run.players[0].sheet;
         let weapons: Vec<_> = std::iter::once(s.melee.clone()).chain(s.ranged.clone()).collect();
-        resolve_ability(&ab::def(id), &s.attrs, &weapons, Body { radius: PLAYER_RADIUS }).expect("resolvable")
+        resolve_ability(&ab::def(id), &s.attrs, &weapons, Body::of(PLAYER_RADIUS)).expect("resolvable")
     }
 
     #[test]

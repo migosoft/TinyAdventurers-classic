@@ -82,7 +82,7 @@ fn rune(id: AbilityId) -> Option<RuneLook> {
 pub fn look(figure: EntityKind, id: AbilityId) -> Look {
     match (figure, id) {
         // The dragon's fireball is its own ball, bursting with the boss shockwave of the old volley.
-        (EntityKind::Dragon, AbilityId::Fireball) => Look { projectile: Some(EntityKind::DragonFireball), boom: 4, ..default_look(id) },
+        (EntityKind::RedDragon, AbilityId::Fireball) => Look { projectile: Some(EntityKind::DragonFireball), boom: 4, ..default_look(id) },
         _ => default_look(id),
     }
 }
@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn the_dragon_fireball_keeps_its_rune() {
-        assert_eq!(look(EntityKind::Dragon, AbilityId::Fireball).rune, Some(RuneLook::Fire));
+        assert_eq!(look(EntityKind::RedDragon, AbilityId::Fireball).rune, Some(RuneLook::Fire));
     }
 
     #[test]

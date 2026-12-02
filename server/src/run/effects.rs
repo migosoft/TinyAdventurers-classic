@@ -1058,7 +1058,8 @@ mod tests {
     fn boss_effect_resistances_follow_the_table() {
         for (b, sleep, blind, petrify) in [
             (BossId::Lich, None, None, Some(1.5)),
-            (BossId::Dragon, None, Some(1.5), Some(1.5)),
+            (BossId::RedDragon, None, Some(1.5), Some(1.5)),
+            (BossId::WhiteDragon, None, Some(1.5), Some(1.5)),
             (BossId::FireDemon, None, Some(3.0), Some(3.0)),
         ] {
             let mut run = test_run(&[ClassId::Wizard], b);
@@ -1099,7 +1100,7 @@ mod tests {
 
     #[test]
     fn boss_charm_resistances_follow_the_table() {
-        for (b, want) in [(BossId::Lich, None), (BossId::Dragon, Some(1.5)), (BossId::FireDemon, Some(1.5))] {
+        for (b, want) in [(BossId::Lich, None), (BossId::RedDragon, Some(1.5)), (BossId::WhiteDragon, Some(1.5)),(BossId::FireDemon, Some(1.5))] {
             let mut run = test_run(&[ClassId::Wizard], b);
             crate::run::levels::boss::start(&mut run);
             run.apply_effect(Creature::Monster(boss(&run)), EffectKind::Charmed, Some(3.0));
@@ -1743,7 +1744,7 @@ mod tests {
 
     #[test]
     fn dragon_haste_is_halved() {
-        let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Wizard], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         let c = Creature::Monster(boss(&run));
         assert!(run.apply(c, Apply { power: Some(0), magical: true, ..Apply::plain(EffectKind::Accelerated, None) }));

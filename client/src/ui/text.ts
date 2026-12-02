@@ -32,7 +32,8 @@ export const BOSS_TEXT: Record<BossId, { name: string; short: string; blurb: str
   IceDemon: { name: 'Ysskar, Lord of Rime', short: 'Ysskar', blurb: 'Claws, a tail swipe for whoever stands behind it, a Swoop across the hall, Frost Ball, rings of frost and Frost Breath. Takes to the air, where blades cannot reach it, and lands with a Smash.' },
   FireDemon: { name: 'Kharzul, Lord of Cinders', short: 'Kharzul', blurb: 'Claws, a tail swipe for whoever stands behind it, a Swoop across the hall, Fireball, rings of fire and Fire Breath. Takes to the air, where blades cannot reach it, and lands with a Smash.' },
   Lich: { name: 'Vael, the Undying Lich', short: 'Lich', blurb: 'Immune while its disciples live. Gloom Bolts, skeleton hordes and a Nova.' },
-  Dragon: { name: 'Ignathrax, the Red Dragon', short: 'Red Dragon', blurb: 'Fire Breath that burns the ground, bites, claws, tail whips and Fireball. Takes to the air, where blades cannot reach it, and lands with a Smash.' },
+  RedDragon: { name: 'Ignathrax, the Red Dragon', short: 'Ignathrax', blurb: 'Fire Breath that burns the ground, bites, claws, tail whips and Fireball. Takes to the air, where blades cannot reach it, and lands with a Smash.' },
+  WhiteDragon: { name: 'Nivareth, the White Dragon', short: 'Nivareth', blurb: 'Frost Breath that chills the ground, bites, claws, tail whips and a Frost Ball. Takes to the air, where blades cannot reach it, and lands with a Smash.' },
 };
 
 export const LEVEL_TEXT: Record<LevelId, { name: string; victory: string; defeat: string }> = {

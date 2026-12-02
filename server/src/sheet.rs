@@ -4,7 +4,7 @@
 //! each Attribute point above or below moves it. The simulation reads heroes
 //! and monsters from here.
 
-use crate::defs::abilities::{self as ab, AbilityCategory, AbilityDef, AbilityId, AbilitySlot, Uses};
+use crate::defs::abilities::{self as ab, AbilityCategory, AbilityDef, AbilityId, AbilitySlot, Shape, Uses};
 use crate::defs::attributes::{self, Attr, AttrSources, Attributes, Scaled, CD_PCT, CON_MOVE};
 use crate::defs::bosses;
 use crate::defs::classes::{self, PLAYER_RADIUS};
@@ -182,6 +182,15 @@ fn with_share(split: DamageSplit, share: Option<(DamageType, f64)>) -> DamageSpl
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Body {
     pub radius: f64,
+    /// How much the body has grown past its base size: a breath's range and a Smash's radius reach that much further.
+    pub grown: f64,
+}
+
+impl Body {
+    /// A body that has not grown.
+    pub fn of(radius: f64) -> Body {
+        Body { radius, grown: 0.0 }
+    }
 }
 
 /// Whether weapon `w` meets the weapon-kind requirement of `d` (true if it has none).
@@ -243,7 +252,7 @@ pub fn resolve_ability(d: &AbilityDef, attrs: &Attributes, weapons: &[ResolvedWe
         per_cast: 0,
         alive: 0,
     };
-    Some(match d.uses {
+    let mut resolved = match d.uses {
         Uses::Melee => {
             let melee = weapon_for(d, weapons)?;
             let base = Base { ability_mult: mult.damage, ..melee.base };
@@ -320,7 +329,14 @@ pub fn resolve_ability(d: &AbilityDef, attrs: &Attributes, weapons: &[ResolvedWe
                 ..blank
             }
         }
-    })
+    };
+    // A grown body breathes further and smashes wider; every other body has grown 0.
+    match d.shape {
+        Shape::Breath => resolved.range += body.grown,
+        Shape::Ring if own.range == 0.0 => resolved.radius += body.grown,
+        _ => {}
+    }
+    Some(resolved)
 }
 
 /// The abilities of a monster, resolved at spawn from its Attributes, weapons and body.
@@ -434,14 +450,14 @@ pub fn kit_for(src: KitSource, attrs: &Attributes, muted: &[Lasting]) -> Kit {
     match src {
         KitSource::Enemy(t) => {
             let d = enemies::def(t);
-            monster_kit(d.abilities, attrs, d.weapons, Body { radius: d.radius }, muted)
+            monster_kit(d.abilities, attrs, d.weapons, Body::of(d.radius), muted)
         }
         KitSource::Boss(b) => {
             let d = bosses::def(b);
-            monster_kit(d.abilities, attrs, d.weapons, Body { radius: d.radius }, muted)
+            monster_kit(d.abilities, attrs, d.weapons, Body { radius: d.radius, grown: d.grown }, muted)
         }
         KitSource::Wolf(mods) => {
-            let kit = monster_kit(&[AbilityId::Bite, AbilityId::Pounce], attrs, &[ItemId::BeastBite], Body { radius: WOLF_RADIUS }, muted);
+            let kit = monster_kit(&[AbilityId::Bite, AbilityId::Pounce], attrs, &[ItemId::BeastBite], Body::of(WOLF_RADIUS), muted);
             kit.modded(AbilityId::Pounce, mods.pounce.as_slice())
         }
     }
@@ -654,7 +670,7 @@ struct PickCx {
 impl PickCx {
     fn resolve(&self, d: &AbilityDef) -> Option<ResolvedAbility> {
         let weapons: Vec<ResolvedWeapon> = std::iter::once(self.melee.clone()).chain(self.ranged.clone()).collect();
-        resolve_ability(d, &self.attrs, &weapons, Body { radius: PLAYER_RADIUS })
+        resolve_ability(d, &self.attrs, &weapons, Body::of(PLAYER_RADIUS))
     }
 }
 
@@ -791,7 +807,7 @@ fn sheet_core(class: ClassId, b: &Build, effects: Attributes, muted: &[Lasting])
     let reach = melee.reach + PLAYER_RADIUS;
     let strike_def = ab::def(AbilityId::Strike);
     let weapons: Vec<ResolvedWeapon> = std::iter::once(melee.clone()).chain(ranged.clone()).collect();
-    let strike = resolve_ability(&strike_def, &attrs, &weapons, Body { radius: PLAYER_RADIUS }).expect("Strike uses the melee weapon");
+    let strike = resolve_ability(&strike_def, &attrs, &weapons, Body::of(PLAYER_RADIUS)).expect("Strike uses the melee weapon");
     let strike = keystone_ability(strike, &strike_def, &ks);
     // Radiant lights two tiles, unless a worn light reaches further.
     if ks.has(Keystone::Radiant) && light.is_none_or(|l| lights::def(LightKind::Radiant).radius > lights::def(l).radius) {
@@ -1194,7 +1210,7 @@ mod tests {
     #[test]
     fn minion_counts_scale_with_int_and_round() {
         use crate::defs::attributes::Attributes;
-        let at = |id, int| resolve_ability(&ab::def(id), &Attributes::new(10, 10, 10, int, 10, 10), &[], Body { radius: 6.0 }).expect("a minion summon needs no weapon");
+        let at = |id, int| resolve_ability(&ab::def(id), &Attributes::new(10, 10, 10, int, 10, 10), &[], Body::of(6.0)).expect("a minion summon needs no weapon");
         for id in [AbilityId::RaiseDead, AbilityId::SummonImps] {
             for (int, per_cast, alive) in [(10, 1, 2), (12, 1, 3), (15, 2, 4), (17, 2, 4), (22, 3, 5)] {
                 let a = at(id, int);
@@ -1221,7 +1237,7 @@ mod tests {
                 let a = only(attr, v);
                 let weapons = [arm(ItemId::KnightSword, &a, &[], vec![], 0)];
                 let w: &[ResolvedWeapon] = if matches!(id, AbilityId::Charge | AbilityId::Strike) { &weapons } else { &[] };
-                resolve_ability(&ab::def(id), &a, w, Body { radius: 8.0 }).expect("resolves").cooldown
+                resolve_ability(&ab::def(id), &a, w, Body::of(8.0)).expect("resolves").cooldown
             };
             assert!((cd(20) - cd(10) / 2.0).abs() < 1e-12, "{id:?} at 20");
             assert!((cd(5) - cd(10) * 2.0).abs() < 1e-12, "{id:?} at 5");
@@ -1235,7 +1251,7 @@ mod tests {
             ItemId::ALL.iter().filter(|&&id| matches!(items::def(id).base, ItemBase::Melee(..) | ItemBase::Ranged(..))).map(|&id| arm(id, &a, &[], vec![], 0)).collect();
         for &id in AbilityId::ALL.iter() {
             let d = ab::def(id);
-            let Some(r) = resolve_ability(&d, &a, &weapons, Body { radius: 8.0 }) else { continue };
+            let Some(r) = resolve_ability(&d, &a, &weapons, Body::of(8.0)) else { continue };
             let expected = if d.own.cooldown > 0.0 {
                 d.own.cooldown
             } else {
@@ -1247,7 +1263,7 @@ mod tests {
 
     #[test]
     fn skills_act_after_the_attribute() {
-        let r = resolve_ability(&ab::def(AbilityId::Fireball), &Attributes::new(10, 10, 10, 20, 10, 10), &[], Body { radius: 8.0 }).unwrap();
+        let r = resolve_ability(&ab::def(AbilityId::Fireball), &Attributes::new(10, 10, 10, 20, 10, 10), &[], Body::of(8.0)).unwrap();
         assert_eq!(apply_mods(r, &[AbilityMod::CooldownAdd(-0.5)]).cooldown, 2.5);
     }
 
@@ -1267,20 +1283,20 @@ mod tests {
         assert_eq!((bosses::attr_sources(BossId::FireDemon).total().get(Attr::Cha), bosses::attr_sources(BossId::FireDemon).total().get(Attr::Dex)), (20, 14));
         near(cd(&k, AbilityId::RingOfFire), 4.5, "Ring of Fire");
         near(cd(&k, AbilityId::Swoop), 6.0 * 10.0 / 14.0, "Swoop");
-        let k = kit(KitSource::Boss(BossId::Dragon), bosses::attr_sources(BossId::Dragon).total());
-        assert_eq!(bosses::attr_sources(BossId::Dragon).total().get(Attr::Cha), 20);
+        let k = kit(KitSource::Boss(BossId::RedDragon), bosses::attr_sources(BossId::RedDragon).total());
+        assert_eq!(bosses::attr_sources(BossId::RedDragon).total().get(Attr::Cha), 20);
         near(cd(&k, AbilityId::FireBreath), 6.5 * 10.0 / 20.0, "Fire Breath");
     }
 
     #[test]
     fn the_floor_holds_after_attribute_and_berserker() {
-        let r = resolve_ability(&ab::def(AbilityId::MagicMissile), &Attributes::new(10, 10, 10, 200, 10, 10), &[], Body { radius: 8.0 }).unwrap();
+        let r = resolve_ability(&ab::def(AbilityId::MagicMissile), &Attributes::new(10, 10, 10, 200, 10, 10), &[], Body::of(8.0)).unwrap();
         assert_eq!(r.cooldown, MIN_COOLDOWN, "not 0.0175");
     }
 
     #[test]
     fn vanish_follows_the_general_innate_rule() {
-        let vanish = |cha| resolve_ability(&ab::def(AbilityId::Vanish), &only(Attr::Cha, cha), &[], Body { radius: 8.0 }).expect("Vanish needs no weapon").cooldown;
+        let vanish = |cha| resolve_ability(&ab::def(AbilityId::Vanish), &only(Attr::Cha, cha), &[], Body::of(8.0)).expect("Vanish needs no weapon").cooldown;
         assert_eq!(vanish(20), 10.0);
         assert_eq!(vanish(10), 20.0);
     }
@@ -1313,7 +1329,7 @@ mod tests {
         let attrs = classes::attr_sources(ClassId::Barbarian).total();
         let soft = ResolvedWeapon { push: 0.0, ..arm(ItemId::WarHammer, &attrs, &[], vec![], 0) };
         let club = arm(ItemId::SpikedClub, &attrs, &[], vec![], 0);
-        let body = Body { radius: PLAYER_RADIUS };
+        let body = Body::of(PLAYER_RADIUS);
         let a = resolve_ability(&d, &attrs, &[soft], body).unwrap();
         assert_eq!((a.push, a.windup), (24.0, ab::SLAM_WINDUP));
         assert_eq!(resolve_ability(&d, &attrs, &[club], body).unwrap().push, 28.0);
@@ -1336,7 +1352,7 @@ mod tests {
     fn a_duration_mod_lengthens_the_effect_seconds_of_every_timed_ability() {
         let sheet = hero_sheet(ClassId::Paladin, &Build::start(ClassId::Paladin)).unwrap();
         for id in [AbilityId::PoisonCoat, AbilityId::Haste, AbilityId::WarCry, AbilityId::Purify, AbilityId::Entangle] {
-            let r = resolve_ability(&ab::def(id), &sheet.attrs, &[sheet.melee.clone()], Body { radius: PLAYER_RADIUS }).unwrap();
+            let r = resolve_ability(&ab::def(id), &sheet.attrs, &[sheet.melee.clone()], Body::of(PLAYER_RADIUS)).unwrap();
             let longer = apply_mods(r.clone(), &[AbilityMod::DurationAdd(2.0)]);
             assert!(!r.effect.is_empty(), "{id:?} has own effects");
             assert!(longer.effect.iter().all(|e| e.secs == r.duration + 2.0), "{id:?}: the effects follow the duration");
@@ -1349,7 +1365,7 @@ mod tests {
         use crate::defs::abilities::{OwnEffect, WeaponMult};
         use crate::defs::effects::EffectLook;
         let sheet = hero_sheet(ClassId::Paladin, &Build::start(ClassId::Paladin)).unwrap();
-        let resolve = |d: &AbilityDef| resolve_ability(d, &sheet.attrs, &[sheet.melee.clone()], Body { radius: PLAYER_RADIUS }).unwrap();
+        let resolve = |d: &AbilityDef| resolve_ability(d, &sheet.attrs, &[sheet.melee.clone()], Body::of(PLAYER_RADIUS)).unwrap();
         // An own split wins over the projectile's.
         let mm = ab::def(AbilityId::MagicMissile);
         let cold = DamageSplit::pure(DamageType::Cold);
@@ -1819,25 +1835,25 @@ mod tests {
     /// the one resolver every ability goes through (a kit is built once, using an ability only reads it).
     #[test]
     fn every_monster_ability_equals_the_resolver() {
-        let check = |what: &str, kit: &Kit, ids: &[AbilityId], attrs: &Attributes, weapons: &[ItemId], radius: f64| {
+        let check = |what: &str, kit: &Kit, ids: &[AbilityId], attrs: &Attributes, weapons: &[ItemId], body: Body| {
             let armed: Vec<ResolvedWeapon> = weapons.iter().map(|&w| arm(w, attrs, &[], own_on_hits(w, &[]), 0)).collect();
             for &id in ids {
-                let want = resolve_ability(&ab::def(id), attrs, &armed, Body { radius }).expect("resolves");
+                let want = resolve_ability(&ab::def(id), attrs, &armed, body).expect("resolves");
                 assert_eq!(kit.get(id), Some(&want), "{what} {id:?}");
             }
         };
         for t in EnemyType::ALL {
             let d = enemies::def(t);
             let attrs = enemies::attr_sources(t).total();
-            check(&format!("{t:?}"), &kit_for(KitSource::Enemy(t), &attrs, &[]), d.abilities, &attrs, d.weapons, d.radius);
+            check(&format!("{t:?}"), &kit_for(KitSource::Enemy(t), &attrs, &[]), d.abilities, &attrs, d.weapons, Body::of(d.radius));
         }
         for b in BossId::ALL {
             let d = bosses::def(b);
             let attrs = bosses::attr_sources(b).total();
-            check(&format!("{b:?}"), &kit_for(KitSource::Boss(b), &attrs, &[]), d.abilities, &attrs, d.weapons, d.radius);
+            check(&format!("{b:?}"), &kit_for(KitSource::Boss(b), &attrs, &[]), d.abilities, &attrs, d.weapons, Body { radius: d.radius, grown: d.grown });
         }
         let ids = [AbilityId::Bite, AbilityId::Pounce];
-        check("wolf", &kit_for(KitSource::Wolf(WolfMods::NONE), &crate::defs::companions::wolf_attr_sources().total(), &[]), &ids, &crate::defs::companions::wolf_attr_sources().total(), &[ItemId::BeastBite], WOLF_RADIUS);
+        check("wolf", &kit_for(KitSource::Wolf(WolfMods::NONE), &crate::defs::companions::wolf_attr_sources().total(), &[]), &ids, &crate::defs::companions::wolf_attr_sources().total(), &[ItemId::BeastBite], Body::of(WOLF_RADIUS));
         // A version's mod goes through `apply_mods`, on the Pounce alone.
         let faster = AbilityMod::CooldownAdd(-0.5);
         let kit = kit_for(KitSource::Wolf(WolfMods { hp_mul: 1.0, pounce: Some(faster) }), &crate::defs::companions::wolf_attr_sources().total(), &[]);
@@ -1856,7 +1872,7 @@ mod tests {
                 assert!(k.get(id).is_some(), "{b:?} {id:?}");
             }
         }
-        let dragon = kit_for(KitSource::Boss(BossId::Dragon), &crate::defs::bosses::attr_sources(BossId::Dragon).total(), &[]);
+        let dragon = kit_for(KitSource::Boss(BossId::RedDragon), &crate::defs::bosses::attr_sources(BossId::RedDragon).total(), &[]);
         let demon = kit_for(KitSource::Boss(BossId::FireDemon), &crate::defs::bosses::attr_sources(BossId::FireDemon).total(), &[]);
         let lich = kit_for(KitSource::Boss(BossId::Lich), &crate::defs::bosses::attr_sources(BossId::Lich).total(), &[]);
         let check = |k: &Kit, id: AbilityId, damage: f64, push: f64| {
@@ -1898,7 +1914,7 @@ mod tests {
         for (t, v) in enemies_today {
             assert_eq!(enemies::attr_sources(t).total(), a(v), "{t:?}");
         }
-        for (b, v) in [(BossId::FireDemon, [22, 14, 20, 14, 16, 20]), (BossId::Lich, [10, 14, 14, 22, 18, 16]), (BossId::Dragon, [24, 10, 22, 16, 14, 20])] {
+        for (b, v) in [(BossId::FireDemon, [22, 14, 20, 14, 16, 20]), (BossId::Lich, [10, 14, 14, 22, 18, 16]), (BossId::RedDragon, [24, 10, 22, 16, 14, 20])] {
             assert_eq!(bosses::attr_sources(b).total(), a(v), "{b:?}");
         }
         for (c, v) in [(ClassId::Wizard, [8, 14, 12, 15, 13, 10]), (ClassId::Paladin, [15, 8, 13, 10, 12, 14]),
@@ -2044,7 +2060,7 @@ mod tests {
     #[test]
     fn cd_steps_record_each_step() {
         let d = ab::def(AbilityId::Fireball);
-        let r = resolve_ability(&d, &only(Attr::Int, 20), &[], Body { radius: 8.0 }).expect("Fireball needs no weapon");
+        let r = resolve_ability(&d, &only(Attr::Int, 20), &[], Body::of(8.0)).expect("Fireball needs no weapon");
         assert_eq!(r.cd_steps, CdSteps { base: 6.0, attr: Attr::Int, have: 20, scaled: 3.0, mods: 3.0 });
         let r = apply_mods(r, &[AbilityMod::CooldownAdd(-0.2)]);
         let mut ks = KeystoneSet::default();

@@ -1,5 +1,5 @@
-//! Red dragon: it uses the abilities of its kit and decides which, when and where to aim. Strike with its
-//! claws, Bite straight ahead, Tail Whip against heroes behind it, Fire Breath, Fireball and, on landing,
+//! A dragon (red or white): it uses the abilities of its kit and decides which, when and where to aim. Strike with its
+//! claws, Bite straight ahead, Tail Whip against heroes behind it, its breath, its ball and, on landing,
 //! Smash. Every 10-12 s it takes off and hovers after the party: melee cannot reach it then, and its
 //! only attack is the breath. The numbers (damage, reach, push, wind-up, cooldown) are the kit's.
 //!
@@ -35,21 +35,30 @@ pub struct Dragon {
     /// Seconds before the script may first choose each ability: when it opens, not how an ability works. It
     /// only gates the script's decision; the kit's cooldowns (`cds`) are the uses' alone.
     opening: Vec<(AbilityId, f64)>,
+    /// The kit's abilities in the two roles that differ between the red and the white dragon.
+    breath: AbilityId,
+    ball: AbilityId,
 }
 
-impl Default for Dragon {
-    fn default() -> Self {
+impl Dragon {
+    pub fn of(breath: AbilityId, ball: AbilityId) -> Dragon {
         Dragon {
             flight: Flight::new(FlightTimes { takeoff: DRAGON_TAKEOFF, air: DRAGON_FLIGHT, land: DRAGON_LAND, every: DRAGON_FLIGHT_EVERY }, DRAGON_FLIGHT_EVERY.0),
             action: None,
-            opening: OPENING.to_vec(),
+            // How long (s) after the fight starts each ability may first be used: the dragon does not open with all of them at once.
+            opening: vec![(breath, 3.0), (AbilityId::TailWhip, 2.0), (AbilityId::Strike, 1.5), (AbilityId::Bite, 2.0), (ball, 6.0)],
+            breath,
+            ball,
         }
     }
 }
 
-/// How long (s) after the fight starts each ability may first be used: the dragon does not open with all of
-/// them at once.
-const OPENING: [(AbilityId, f64); 5] = [(AbilityId::FireBreath, 3.0), (AbilityId::TailWhip, 2.0), (AbilityId::Strike, 1.5), (AbilityId::Bite, 2.0), (AbilityId::Fireball, 6.0)];
+#[cfg(test)]
+impl Default for Dragon {
+    fn default() -> Self {
+        Dragon::of(AbilityId::FireBreath, AbilityId::Fireball)
+    }
+}
 /// Strike frames after the hit (s): claw and bite, tail whip, fireball.
 const RECOVER_CLAW: f64 = 0.3;
 const RECOVER_TAIL: f64 = 0.5;
@@ -59,8 +68,8 @@ const FIREBALL_POSE: f64 = 0.6;
 /// How far inside its reach (px, centre distance) a hero must stand for a strike or the tail whip to start.
 const STRIKE_SLACK: f64 = 4.0;
 const TAIL_SLACK: f64 = 2.0;
-/// Hovering, it does not chase heroes closer than this.
-const HOVER_KEEP: f64 = 30.0;
+/// Hovering, it does not chase heroes closer than its body's radius plus the hero's plus this (px).
+const HOVER_GAP: f64 = 7.0;
 
 impl Dragon {
     /// Starts an action whose animation (wind-up first) is `anim`.
@@ -105,8 +114,8 @@ impl BossBehaviour for Dragon {
                 // The Breath animation already runs since the wind-up began; the use starts the channel.
                 Action::BreathWindup => {
                     let at = ahead(run, bi);
-                    monster_use(run, bi, AbilityId::FireBreath, at);
-                    self.action = Some((Action::Breath, kit(run, bi, AbilityId::FireBreath).duration));
+                    monster_use(run, bi, self.breath, at);
+                    self.action = Some((Action::Breath, kit(run, bi, self.breath).duration));
                 }
                 Action::Breath | Action::Recover => set_anim(run, bi, Anim::Idle),
                 Action::Tail => {
@@ -123,7 +132,7 @@ impl BossBehaviour for Dragon {
                 }
                 Action::Fireball => {
                     let at = target(run, bi).map_or_else(|| ahead(run, bi), |(_, ppos, _)| ppos);
-                    monster_use(run, bi, AbilityId::Fireball, at);
+                    monster_use(run, bi, self.ball, at);
                     self.action = Some((Action::Recover, RECOVER_FIREBALL));
                 }
             }
@@ -145,13 +154,13 @@ impl BossBehaviour for Dragon {
         let to_target = pos.angle_to(ppos);
         // The head follows the hero; the body turns only for a strike or a breath it wants to start.
         run.monsters[bi].look_to = Some(to_target);
-        let (breath, bite, claw) = (kit(run, bi, AbilityId::FireBreath), kit(run, bi, AbilityId::Bite), kit(run, bi, AbilityId::Strike));
-        if ready(run, bi, &self.opening, AbilityId::FireBreath) && dist < breath.range && face_for(run, bi, ppos, AbilityId::FireBreath) {
+        let (breath, bite, claw) = (kit(run, bi, self.breath), kit(run, bi, AbilityId::Bite), kit(run, bi, AbilityId::Strike));
+        if ready(run, bi, &self.opening, self.breath) && dist < breath.range && face_for(run, bi, ppos, self.breath) {
             self.start(run, bi, Action::BreathWindup, breath.windup, Anim::Breath);
-            announce_cast(run, Creature::Monster(bi), AbilityId::FireBreath, breath.windup, to_target);
+            announce_cast(run, Creature::Monster(bi), self.breath, breath.windup, to_target);
         } else if air {
             // Flying: hover after the party.
-            if dist > HOVER_KEEP {
+            if dist > run.monsters[bi].radius + PLAYER_RADIUS + HOVER_GAP {
                 let speed = run.monsters[bi].speed;
                 path_toward(run, bi, ppos, speed, dt);
                 set_anim(run, bi, Anim::Move);
@@ -162,10 +171,10 @@ impl BossBehaviour for Dragon {
             self.start(run, bi, Action::Bite, bite.windup, Anim::Bite);
         } else if ready(run, bi, &self.opening, AbilityId::Strike) && dist <= claw.range + PLAYER_RADIUS - STRIKE_SLACK && face_for(run, bi, ppos, AbilityId::Strike) {
             self.start(run, bi, Action::Claw, claw.windup, Anim::Melee);
-        } else if ready(run, bi, &self.opening, AbilityId::Fireball) && face_for(run, bi, ppos, AbilityId::Fireball) {
+        } else if ready(run, bi, &self.opening, self.ball) && face_for(run, bi, ppos, self.ball) {
             self.start(run, bi, Action::Fireball, FIREBALL_POSE, Anim::Windup);
-            announce_cast(run, Creature::Monster(bi), AbilityId::Fireball, FIREBALL_POSE, to_target);
-        } else if dist > 60.0 {
+            announce_cast(run, Creature::Monster(bi), self.ball, FIREBALL_POSE, to_target);
+        } else if dist > claw.range + PLAYER_RADIUS - STRIKE_SLACK {
             let speed = run.monsters[bi].speed;
             path_toward(run, bi, ppos, speed, dt);
             set_anim(run, bi, Anim::Move);
@@ -189,8 +198,12 @@ mod tests {
 
     /// A dragon run with heroes at `offs` from the dragon; only the abilities named are ready.
     fn dragon_with_ready(offs: &[Vec2], ready: &[AbilityId]) -> (Run, Dragon, usize) {
+        run_with_ready(BossId::RedDragon, Dragon::of(AbilityId::FireBreath, AbilityId::Fireball), offs, ready)
+    }
+
+    fn run_with_ready(boss: BossId, mut d: Dragon, offs: &[Vec2], ready: &[AbilityId]) -> (Run, Dragon, usize) {
         let classes = vec![ClassId::Paladin; offs.len()];
-        let mut run = test_run(&classes, BossId::Dragon);
+        let mut run = test_run(&classes, boss);
         crate::run::levels::boss::start(&mut run);
         let bi = boss_idx(&run).unwrap();
         run.monsters[bi].aim = 0.0;
@@ -199,12 +212,11 @@ mod tests {
             p.mv.x = at.x + off.x;
             p.mv.y = at.y + off.y;
         }
-        for id in [AbilityId::Strike, AbilityId::Bite, AbilityId::TailWhip, AbilityId::FireBreath, AbilityId::Fireball] {
+        for id in [AbilityId::Strike, AbilityId::Bite, AbilityId::TailWhip, d.breath, d.ball] {
             if !ready.contains(&id) {
                 run.monsters[bi].cds.start(id, 99.0);
             }
         }
-        let mut d = Dragon::default();
         d.flight.t = 99.0;
         d.opening = Vec::new();
         (run, d, bi)
@@ -259,19 +271,21 @@ mod tests {
 
     #[test]
     fn the_bite_starts_at_todays_distance_from_a_hero() {
-        // Today's bite: it starts within 46 - 4 px of the hero's centre, and not beyond.
-        for (dist, starts) in [(42.0, true), (42.5, false)] {
+        // Today's bite: it starts within 46 - 4 px of the hero's centre, and not beyond, measured from the body's
+        // edge (the dragon's size moves the centre out by `grown`).
+        let g = crate::defs::bosses::def(BossId::RedDragon).grown;
+        for (dist, starts) in [(42.0 + g, true), (42.5 + g, false)] {
             let (mut run, mut d, _) = dragon_with_ready(&[Vec2::new(dist, 0.0)], &[AbilityId::Bite]);
             d.tick(&mut run, DT);
             assert_eq!(d.action.map(|(a, _)| a) == Some(Action::Bite), starts, "{dist} px");
         }
         // And the hit reaches the 46 px of today.
-        let (mut run, mut d, bi) = dragon_with_ready(&[Vec2::new(42.0, 0.0)], &[AbilityId::Bite]);
+        let (mut run, mut d, bi) = dragon_with_ready(&[Vec2::new(42.0 + g, 0.0)], &[AbilityId::Bite]);
         let hp = run.players[0].hp;
         let w = windup(&run, bi, AbilityId::Bite);
         ticks(&mut run, &mut d, w + 2.0 * DT);
         assert!(run.players[0].hp < hp);
-        let (mut run, _, bi) = dragon_with_ready(&[Vec2::new(46.0, 0.0), Vec2::new(47.0, 0.0)], &[AbilityId::Bite]);
+        let (mut run, _, bi) = dragon_with_ready(&[Vec2::new(46.0 + g, 0.0), Vec2::new(47.0 + g, 0.0)], &[AbilityId::Bite]);
         let hp: Vec<f64> = run.players.iter().map(|p| p.hp).collect();
         let at = ahead(&run, bi);
         assert!(monster_use(&mut run, bi, AbilityId::Bite, at));
@@ -317,8 +331,9 @@ mod tests {
 
     #[test]
     fn the_tail_whip_hits_behind_only() {
-        // One hero behind the dragon (it faces east), one in front and close.
-        let (mut run, mut d, bi) = dragon_with_ready(&[Vec2::new(-30.0, 0.0), Vec2::new(30.0, 0.0)], &[AbilityId::TailWhip]);
+        // One hero behind the dragon (it faces east), one in front and close (both beyond its body).
+        let g = crate::defs::bosses::def(BossId::RedDragon).grown;
+        let (mut run, mut d, bi) = dragon_with_ready(&[Vec2::new(-30.0 - g, 0.0), Vec2::new(30.0 + g, 0.0)], &[AbilityId::TailWhip]);
         let hp: Vec<f64> = run.players.iter().map(|p| p.hp).collect();
         d.tick(&mut run, DT);
         assert_eq!(run.monsters[bi].anim, Anim::Tail, "the whip starts with its wind-up");
@@ -373,7 +388,7 @@ mod tests {
         assert_eq!(ball.kind, EntityKind::DragonFireball, "the dragon's own ball");
         assert_eq!((ball.side, ball.explode_k), (crate::run::targets::Side::Hostile, 4));
         let attrs = run.monsters[bi].attrs;
-        let expected = resolve_ability(&ab::def(AbilityId::Fireball), &attrs, &[], Body { radius: 17.0 }).unwrap();
+        let expected = resolve_ability(&ab::def(AbilityId::Fireball), &attrs, &[], Body::of(17.0)).unwrap();
         assert!((ball.damage.amount - expected.damage).abs() < 1e-9);
         assert!((ball.damage.amount - 46.8).abs() < 1e-9, "45 at INT 15, the dragon has INT 16: {}", ball.damage.amount);
         assert_eq!(ball.push, ab::FIREBALL_PUSH);
@@ -537,7 +552,7 @@ mod tests {
 
     #[test]
     fn the_smash_spares_heroes_outside_its_radius() {
-        let radius = ab::def(AbilityId::Smash).own.radius;
+        let radius = ab::def(AbilityId::Smash).own.radius + crate::defs::bosses::def(BossId::RedDragon).grown;
         let (mut run, _, bi) = dragon_with(&[Vec2::new(radius + 8.0, 0.0)]);
         let hp = run.players[0].hp;
         let at = ahead(&run, bi);
@@ -559,17 +574,17 @@ mod tests {
 
     #[test]
     fn a_boss_hit_from_behind_looks_then_turns_to_the_blow() {
-        crate::run::bosses::tests::hit_from_behind(BossId::Dragon);
+        crate::run::bosses::tests::hit_from_behind(BossId::RedDragon);
     }
 
     #[test]
     fn a_boss_looks_to_where_it_lost_a_hero() {
-        crate::run::bosses::tests::looks_to_where_it_lost_a_hero(BossId::Dragon);
+        crate::run::bosses::tests::looks_to_where_it_lost_a_hero(BossId::RedDragon);
     }
 
     /// A dragon run (full `Run::step`), facing east, a hero `deg` degrees off at `dist` px; only `ready` abilities are ready.
     fn stepped(deg: f64, dist: f64, ready: &[AbilityId]) -> (Run, usize) {
-        let (mut run, bi) = crate::run::bosses::tests::arena(BossId::Dragon, 0.0, Vec2::from_angle(deg.to_radians()) * dist);
+        let (mut run, bi) = crate::run::bosses::tests::arena(BossId::RedDragon, 0.0, Vec2::from_angle(deg.to_radians()) * dist);
         for id in [AbilityId::Strike, AbilityId::Bite, AbilityId::TailWhip, AbilityId::FireBreath, AbilityId::Fireball] {
             if !ready.contains(&id) {
                 run.monsters[bi].cds.start(id, 99.0);
@@ -631,6 +646,66 @@ mod tests {
         assert_eq!(run.monsters[bi].anim, Anim::Tail);
     }
 
+    fn kit_of(boss: BossId, id: AbilityId) -> crate::sheet::ResolvedAbility {
+        let kit = crate::sheet::kit_for(crate::sheet::KitSource::Boss(boss), &crate::defs::bosses::attr_sources(boss).total(), &[]);
+        kit.get(id).unwrap_or_else(|| panic!("{boss:?} has {id:?}")).clone()
+    }
+
+    #[test]
+    fn the_white_kit_mirrors_the_red_kit() {
+        use crate::defs::damage::DamageType::{Cold, Heat};
+        for (red, white) in [(AbilityId::FireBreath, AbilityId::FrostBreath), (AbilityId::Strike, AbilityId::Strike), (AbilityId::Bite, AbilityId::Bite), (AbilityId::TailWhip, AbilityId::TailWhip)] {
+            let (r, w) = (kit_of(BossId::RedDragon, red), kit_of(BossId::WhiteDragon, white));
+            // The cooldown is not compared: it follows the Attributes, which the white dragon has fewer of.
+            assert_eq!((r.windup, r.duration, r.push, r.arc), (w.windup, w.duration, w.push, w.arc), "{white:?}");
+        }
+        for id in [AbilityId::Strike, AbilityId::Bite] {
+            let split = kit_of(BossId::WhiteDragon, id).split;
+            assert!(split.share(Cold) > 0.0 && split.share(Heat) == 0.0, "{id:?}");
+        }
+    }
+
+    /// Plays the dragon's real script for `secs`, a hero in reach, with every ability ready; what kinds of
+    /// projectiles and patches ever existed, and whether the hero was ever Frozen.
+    fn fight_kinds(boss: BossId, d: Dragon, secs: f64) -> (Vec<EntityKind>, bool) {
+        let (mut run, mut d, bi) = run_with_ready(boss, d, &[Vec2::new(60.0, 0.0)], &[AbilityId::Strike, AbilityId::Bite, AbilityId::TailWhip, AbilityId::FireBreath, AbilityId::Fireball, AbilityId::FrostBreath, AbilityId::FrostBall]);
+        d.opening = Dragon::of(d.breath, d.ball).opening;
+        let (mut kinds, mut frozen) = (Vec::new(), false);
+        for _ in 0..(secs / DT) as usize {
+            let cdt = run.monsters[bi].effects.cooldown_dt(DT);
+            run.monsters[bi].cds.tick(cdt);
+            d.tick(&mut run, DT);
+            tick_channel(&mut run, bi, DT);
+            run.players[0].hp = run.players[0].max_hp;
+            frozen |= run.players[0].effects.has(crate::defs::effects::EffectKind::Frozen);
+            for k in run.projectiles.iter().map(|p| p.kind).chain(run.hazards.iter().map(|h| h.kind)) {
+                if !kinds.contains(&k) {
+                    kinds.push(k);
+                }
+            }
+            run.projectiles.clear();
+        }
+        (kinds, frozen)
+    }
+
+    #[test]
+    fn the_white_dragon_never_uses_fire() {
+        let (kinds, frozen) = fight_kinds(BossId::WhiteDragon, Dragon::of(AbilityId::FrostBreath, AbilityId::FrostBall), 60.0);
+        for k in [EntityKind::Fireball, EntityKind::DragonFireball, EntityKind::FireBreath, EntityKind::FirePatch] {
+            assert!(!kinds.contains(&k), "{k:?}");
+        }
+        assert!(kinds.contains(&EntityKind::FrostBall) && kinds.contains(&EntityKind::FrostPatch), "{kinds:?}");
+        assert!(frozen, "a hero in the breath is frozen");
+    }
+
+    #[test]
+    fn the_red_dragon_is_unchanged_by_the_roles() {
+        // `dragon_flight_is_pinned` holds the red fight's value; here: the red fight never turns cold.
+        let (kinds, frozen) = fight_kinds(BossId::RedDragon, Dragon::of(AbilityId::FireBreath, AbilityId::Fireball), 30.0);
+        assert!(kinds.contains(&EntityKind::DragonFireball) && kinds.contains(&EntityKind::FirePatch), "{kinds:?}");
+        assert!(!kinds.contains(&EntityKind::FrostBall) && !kinds.contains(&EntityKind::FrostPatch) && !frozen);
+    }
+
     /// One tick of the dragon's script and the turn pass, as `Run::step` does them.
     fn drive(run: &mut Run, d: &mut Dragon, bi: usize, dt: f64) {
         let b = run.monsters[bi].pos;
@@ -652,11 +727,15 @@ mod tests {
         d.flight.t = 99.0;
         d.opening = Vec::new();
         run.monsters[bi].airborne = true;
+        let mut before = run.monsters[bi].pos;
         for _ in 0..(1.5 / DT) as usize {
+            before = run.monsters[bi].pos;
             drive(&mut run, &mut d, bi, DT);
         }
+        // Where it flies: its last step. (2026-12-01, wide bodies walk by clearance, #377: the straight line to the hero
+        // passes the tile of a barrel, so the dragon flies a path round it and no longer straight at the hero.)
         let m = &run.monsters[bi];
-        let flight = m.pos.angle_to(run.players[0].pos());
+        let flight = before.angle_to(m.pos);
         assert!(crate::math::angle_diff(m.aim, flight).abs() < 20f64.to_radians(), "it faces where it flies: {} vs {}", m.aim.to_degrees(), flight.to_degrees());
     }
 }

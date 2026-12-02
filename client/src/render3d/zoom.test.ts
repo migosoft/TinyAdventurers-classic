@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pickZoom } from './quality';
-import { WheelZoom, labelZoom, wheelFactor, zoomLimits } from './zoom';
+import { BOSS_CUE, WheelZoom, labelZoom, wakeCue, wheelFactor, zoomLimits } from './zoom';
 
 function settle(z: WheelZoom, w: number, h: number, frames = 600): number {
   let v = 0;
@@ -94,5 +94,80 @@ describe('WheelZoom', () => {
     for (let i = 0; i < 40; i++) z.wheel(100, 0);
     settle(z, 1280, 768);
     expect(settle(z, 1920, 1080)).toBeCloseTo(zoomLimits(1920, 1080, 7).min, 3);
+  });
+});
+
+describe('WheelZoom.cue (#377)', () => {
+  const CUE = { tiles: 24, secs: 1.5 };
+  const END = 1280 / (16 * 24);
+  const run = (z: WheelZoom, n: number, w = 1280, h = 768): number[] => Array.from({ length: n }, () => z.frame(1 / 60, w, h));
+  it('eases out to the cue: after secs the view is 24 tiles across, and it is monotonic on the way', () => {
+    const z = new WheelZoom();
+    z.cue(CUE);
+    const v = run(z, 91);
+    expect(v[0]).toBeLessThanOrEqual(5);
+    for (let i = 1; i < v.length; i++) expect(v[i]).toBeLessThanOrEqual(v[i - 1] + 1e-12);
+    expect(v[45]).toBeGreaterThan(END + 0.05);
+    expect(v[90]).toBeCloseTo(END, 6);
+  });
+  it('never zooms in: a player already showing 26 tiles is left alone', () => {
+    const z = new WheelZoom();
+    const far = 1280 / (16 * 26);
+    for (let i = 0; i < 40; i++) z.wheel(100, 0);
+    const before = settle(z, 1280, 768);
+    expect(before).toBeLessThan(far + 0.2);
+    for (let i = 0; i < 40; i++) z.wheel(100, 0);
+    settle(z, 1280, 768);
+    z.cue(CUE);
+    const l = zoomLimits(1280, 768, 5);
+    for (const x of run(z, 120)) expect(x).toBeLessThanOrEqual(l.min + 1e-9);
+  });
+  it('a wheel turn during the ease ends the cue; the zoom goes on from where it is, by that notch', () => {
+    const z = new WheelZoom();
+    z.cue(CUE);
+    const mid = run(z, 30).at(-1)!;
+    z.wheel(-100, 0);
+    const after = run(z, 300).at(-1)!;
+    expect(after).toBeCloseTo(mid * 1.12, 2);
+  });
+  it('stays there afterwards: 10 s of frames later the zoom is the cue\'s end', () => {
+    const z = new WheelZoom();
+    z.cue(CUE);
+    expect(run(z, 600).at(-1)).toBeCloseTo(END, 6);
+  });
+  it('is clamped to the window\'s far limit: in a 900 px wide window the end is the limit, not beyond', () => {
+    const z = new WheelZoom();
+    z.cue(CUE);
+    const l = zoomLimits(900, 768, pickZoom(900, 768));
+    expect(900 / (16 * 24)).toBeLessThan(l.min);
+    expect(run(z, 200, 900, 768).at(-1)).toBeCloseTo(l.min, 6);
+  });
+  it('a cue of 0 s is at its end on the next frame, even with dt 0, and finite', () => {
+    const z = new WheelZoom();
+    z.cue({ tiles: 24, secs: 0 });
+    const v = z.frame(0, 1280, 768);
+    expect(Number.isFinite(v)).toBe(true);
+    expect(v).toBeCloseTo(END, 6);
+  });
+  it('a second cue while one runs replaces it, and still never zooms in', () => {
+    const z = new WheelZoom();
+    z.cue(CUE);
+    const mid = run(z, 30).at(-1)!;
+    z.cue({ tiles: 20, secs: 1 });
+    const v = run(z, 200);
+    expect(v[0]).toBeLessThanOrEqual(mid);
+    expect(v.at(-1)).toBeCloseTo(END, 6);
+  });
+});
+
+describe('wakeCue (#377)', () => {
+  it('fires on the bar appearing after a snapshot without one, if the boss has a cue', () => {
+    expect(wakeCue(false, 'RedDragon')).toBe(BOSS_CUE.RedDragon);
+    expect(wakeCue(false, 'Lich')).toBeUndefined();
+  });
+  it('does not fire on the first snapshot of a run, nor while the bar stays', () => {
+    expect(wakeCue(null, 'RedDragon')).toBeUndefined();
+    expect(wakeCue(true, 'RedDragon')).toBeUndefined();
+    expect(wakeCue(false, undefined)).toBeUndefined();
   });
 });

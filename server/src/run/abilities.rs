@@ -1614,7 +1614,7 @@ mod tests {
         let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
         let mi = put_enemy(&mut run, 0, EnemyType::SkeletonWarrior, 30.0, 10.0);
         let d = crate::defs::enemies::def(EnemyType::SkeletonWarrior);
-        run.monsters[mi].kit = monster_kit(&[AbilityId::Strike, AbilityId::Vanish], &run.monsters[mi].attrs, d.weapons, Body { radius: d.radius }, &[]);
+        run.monsters[mi].kit = monster_kit(&[AbilityId::Strike, AbilityId::Vanish], &run.monsters[mi].attrs, d.weapons, Body::of(d.radius), &[]);
         run.monsters[mi].traits.invisibility = true;
         let kit_cd = run.monsters[mi].kit.get(AbilityId::Vanish).expect("Vanish in the kit").cooldown;
         let c = Creature::Monster(mi);
@@ -1939,7 +1939,7 @@ mod tests {
 
     #[test]
     fn a_breath_patch_belongs_to_the_side_of_the_one_who_breathed() {
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
         run.monsters[bi].side = Side::Friendly;
@@ -1953,7 +1953,7 @@ mod tests {
 
     #[test]
     fn a_shot_keeps_its_users_numbers_after_the_user_dies() {
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         run.monsters.retain(|m| m.is_boss);
         let at = run.players[0].pos() + Vec2::new(60.0, 0.0);
         let owner = run.spawn_enemy(EnemyType::Imp, at, None);
@@ -1982,7 +1982,7 @@ mod tests {
     fn a_pushing_shot_keeps_its_push_and_strength_after_the_user_dies() {
         use crate::defs::attributes::push_dist;
         // The dragon's Fireball pushes with the dragon's STR (24), not the 30 a scripted boss push once had.
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         run.monsters.retain(|m| m.is_boss);
         run.objects.clear();
@@ -2041,12 +2041,12 @@ mod tests {
 
     #[test]
     fn an_enemy_explosion_with_knock_pushes_heroes_away() {
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         let at = run.players[0].pos() - Vec2::new(10.0, 0.0);
         let pusher_str = 30; // above every hero's weight + 4
         explode(&mut run, at, 30.0, Damage::physical(5.0), Side::Hostile, None, 4, false, 20.0, pusher_str, None);
         assert!(run.players[0].mv.knock_vx > 0.0, "pushed east, away from the blast");
-        let mut run = test_run(&[ClassId::Paladin], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Paladin], BossId::RedDragon);
         explode(&mut run, at, 30.0, Damage::physical(5.0), Side::Hostile, None, 4, false, 0.0, 0, None);
         assert!(!run.players[0].mv.knocked(), "no knock: no push");
     }
@@ -2073,7 +2073,7 @@ mod tests {
 
     #[test]
     fn a_fireball_never_pushes_a_boss_or_a_hiding_mimic() {
-        let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Wizard], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         let at = run.players[0].pos() + Vec2::new(60.0, 0.0);
         run.monsters.retain(|m| m.is_boss);
@@ -2669,7 +2669,7 @@ mod tests {
             run.monsters[mi].attrs.add(Attr::Cha, cha - now);
             // The kit is resolved at spawn: resolve it again with the changed Attribute.
             let d = crate::defs::enemies::def(t);
-            run.monsters[mi].kit = crate::sheet::monster_kit(d.abilities, &run.monsters[mi].attrs, d.weapons, crate::sheet::Body { radius: d.radius }, &[]);
+            run.monsters[mi].kit = crate::sheet::monster_kit(d.abilities, &run.monsters[mi].attrs, d.weapons, crate::sheet::Body::of(d.radius), &[]);
         }
         crate::run::tests::face(&mut run, mi, p);
         assert!(monster_use(&mut run, mi, AbilityId::FireBolt, p));
@@ -3563,7 +3563,7 @@ mod tests {
         let mut run = test_run(&[ClassId::Wizard], BossId::FireDemon);
         let mi = put_enemy(&mut run, 0, EnemyType::SkeletonWarrior, 30.0, 10.0);
         let d = crate::defs::enemies::def(EnemyType::SkeletonWarrior);
-        let kit = monster_kit(&[AbilityId::Strike, AbilityId::Vanish], &run.monsters[mi].attrs, d.weapons, Body { radius: d.radius }, &[]);
+        let kit = monster_kit(&[AbilityId::Strike, AbilityId::Vanish], &run.monsters[mi].attrs, d.weapons, Body::of(d.radius), &[]);
         let own = kit.get(AbilityId::Vanish).expect("Vanish in the kit").effect.first().copied().expect("Vanish's own effect");
         assert_eq!(own.kind, EffectKind::Invisible, "Invisible stays its first entry");
         run.monsters[mi].kit = kit.with_own_effects(AbilityId::Vanish, vec![own, eff(EffectKind::Accelerated)]);
@@ -4572,7 +4572,7 @@ mod tests {
     fn a_low_arc_hits_the_flying_dragon() {
         // A Dragon's top is 51 + 17 px: the arc's 35 px peak does not pass over it, though it does over a goblin.
         let (lost, landed) = arrow_at_goblin(130.0, 260.0, |run, gi| {
-            run.monsters[gi].kind = EntityKind::Dragon;
+            run.monsters[gi].kind = EntityKind::RedDragon;
             run.monsters[gi].airborne = true;
         });
         assert!(lost > 0.0 && landed == 0, "lost {lost}, landed {landed}");
@@ -4867,7 +4867,7 @@ mod monster_uses {
         use crate::defs::attributes::Attributes;
         use crate::defs::items::ItemId;
         let attrs = Attributes::default();
-        let body = crate::sheet::Body { radius: 5.0 };
+        let body = crate::sheet::Body::of(5.0);
         // Bite needs a bite weapon, Shoot a bow.
         for (id, weapon) in [(AbilityId::Bite, ItemId::SkeletonSword), (AbilityId::Shoot, ItemId::SkeletonSword)] {
             let r = std::panic::catch_unwind(|| crate::sheet::monster_kit(&[id], &attrs, &[weapon], body, &[]));
@@ -4881,7 +4881,7 @@ mod monster_uses {
         use crate::sheet::{monster_kit, Body};
         // The Wizard's Fireball and the dragon's, the dragon given the Wizard's Attributes: the same
         // damage, push and push STR, only the projectile drawn (the look) differs.
-        let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Wizard], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         open_floor(&mut run);
         run.monsters.retain(|m| m.is_boss);
@@ -4891,7 +4891,7 @@ mod monster_uses {
         let hero_ball = run.projectiles.pop().expect("the Wizard's Fireball");
         let attrs = run.players[0].sheet.attrs;
         let bi = run.monsters.iter().position(|m| m.is_boss).unwrap();
-        run.monsters[bi].kit = monster_kit(&[AbilityId::Fireball], &attrs, &[], Body { radius: run.monsters[bi].radius }, &[]);
+        run.monsters[bi].kit = monster_kit(&[AbilityId::Fireball], &attrs, &[], Body::of(run.monsters[bi].radius), &[]);
         assert!(monster_use(&mut run, bi, AbilityId::Fireball, at + Vec2::new(60.0, 0.0)));
         let dragon_ball = run.projectiles.pop().expect("the dragon's Fireball");
         assert_eq!(hero_ball.damage.why.what, What::Ability(AbilityId::Fireball));
@@ -5233,7 +5233,7 @@ mod hero_sides {
         ];
         for (name, attack) in attacks {
             for (side, hurt) in [(Side::Friendly, true), (Side::Hostile, false)] {
-                let mut run = test_run(&[ClassId::Paladin, ClassId::Paladin], BossId::Dragon);
+                let mut run = test_run(&[ClassId::Paladin, ClassId::Paladin], BossId::RedDragon);
                 crate::run::levels::boss::start(&mut run);
                 open_floor(&mut run);
                 run.monsters.retain(|m| m.is_boss);

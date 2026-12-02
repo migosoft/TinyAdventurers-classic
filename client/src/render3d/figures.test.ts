@@ -11,6 +11,11 @@ import { BUILT_OF_KIND, builtPoint } from './built';
 import { DEMON, DEMON_FIGURE } from './demon/figure';
 import { buildDemonSkin } from './demon/body';
 import { setDemonSkin } from './demon/skinFile';
+import { BONES as BONES_DRAGON, buildDragonSkin } from './dragon/body';
+import { DRAGON_FIGURES } from './dragon/figure';
+import { LOOKS } from './dragon/look';
+import { PALETTE } from './dragon/paintSkin';
+import { setDragonSkin } from './dragon/skinFile';
 import { LICH_FIGURE } from './lich/figure';
 import { SOUTH } from './models/objectPose3d';
 import { LIE_SINK, sideReach } from './models/pose3d';
@@ -326,8 +331,8 @@ describe('Figures3d', () => {
 
   it("places the dragon's mouth above its foot on the side it faces, and has none for a frame without a point", () => {
     const fg = make();
-    const d = FIGURES[KIND.Dragon];
-    const e = (aim: number) => ent(10, KIND.Dragon, { x: 88, y: 88, aim, anim: ANIM.Breath, animMs: 2000 });
+    const d = FIGURES[KIND.RedDragon];
+    const e = (aim: number) => ent(10, KIND.RedDragon, { x: 88, y: 88, aim, anim: ANIM.Breath, animMs: 2000 });
     fg.frame(frame([e(Math.PI)]), cam());
     const m = fg.framePoint(10, d.mouth);
     expect(m).not.toBeNull();
@@ -1284,6 +1289,210 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       const second = built([ent(12, KIND.Knight)], painted(), fg).figs[0];
       expect(second).toBe(first);   // the same pooled object
       expect([second.blade, second.eyeL, second.eyeR, second.temper]).toEqual([undefined, undefined, undefined, undefined]);
+    });
+  });
+
+  describe('the dragons as built figures (#377)', () => {
+    const dragon = (kind: number, id: number, o: Partial<EntState> = {}) => ent(id, kind, o);
+    const built = (ents: EntState[], fg = make()) => fg.frame(frame(ents), cam(), look({ kit, ...all }));
+    const stub = () => vi.stubGlobal('fetch', () => new Promise(() => {}));
+    afterAll(() => { for (const k of ['red', 'white', 'gold'] as const) setDragonSkin(k, null); });
+
+    it('a red dragon is a card until its skin is loaded, and a built figure after; a missing white skin leaves the red one built', () => {
+      stub();
+      try {
+        for (const k of ['red', 'white', 'gold'] as const) setDragonSkin(k, null);
+        const plain = built([dragon(KIND.RedDragon, 21)]);
+        expect(plain.built).toEqual([]);
+        expect(owned(plain.cards, 21) + owned(plain.ghosts, 21)).toBeGreaterThan(0);
+        setDragonSkin('red', buildDragonSkin(LOOKS.red, 0.3));
+        const out = built([dragon(KIND.RedDragon, 21), dragon(KIND.WhiteDragon, 22), dragon(KIND.FireDemon, 23)]);
+        // the white dragon has no skin yet: a card, and no error; the red one is built
+        expect(out.built.map((b) => [b.key, b.owner])).toEqual([['dragon', 21]]);
+        expect(owned(out.cards, 22) + owned(out.ghosts, 22)).toBeGreaterThan(0);
+        expect(owned(out.cards, 21) + owned(out.ghosts, 21)).toBe(0);
+        setDragonSkin('white', buildDragonSkin(LOOKS.white, 0.3));
+        expect(built([dragon(KIND.WhiteDragon, 22)]).built.map((b) => b.key)).toEqual(['whiteDragon']);
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it('a red skin whose fetch fails, or whose file is cut short, leaves the red dragon a card with one warning each, and the white one built', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        for (const body of ['reject', 'short'] as const) {
+          warn.mockClear();
+          setDragonSkin('red', null);
+          setDragonSkin('white', buildDragonSkin(LOOKS.white, 0.3));
+          vi.stubGlobal('fetch', () => (body === 'reject' ? Promise.reject(new Error('gone')) : Promise.resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
+          const ents = [dragon(KIND.RedDragon, 21), dragon(KIND.WhiteDragon, 22)];
+          built(ents);
+          await new Promise((r) => setTimeout(r, 20));
+          for (let i = 0; i < 3; i++) {
+            const out = built(ents);
+            expect(out.built.map((b) => b.key), body).toEqual(['whiteDragon']);
+            expect(owned(out.cards, 21) + owned(out.ghosts, 21), body).toBeGreaterThan(0);
+          }
+          const mine = warn.mock.calls.filter((c) => String(c[0]).includes('dragon-red-skin.bin'));
+          expect(mine.length, body).toBe(1);
+        }
+      } finally { vi.unstubAllGlobals(); warn.mockRestore(); }
+    });
+
+    it('the sight reach of a built figure is its own body radius where that is larger than its card\'s half width (a dragon\'s, not 2 tiles of card)', () => {
+      setDragonSkin('red', buildDragonSkin(LOOKS.red, 0.3));
+      // a card 16 px wide (half a tile): the old rule's reach would be 0.5 tile, however big the figure
+      const narrow = new Figures3d(init(), frames, () => ({ l: 0, r: 15, t: 0, w: 16, h: 16 }));
+      const b = built([dragon(KIND.RedDragon, 21)], narrow).built[0], f = DRAGON_FIGURES.red;
+      expect(b.reach).toBeCloseTo(f.hem / TILE, 9);
+      expect(b.reach).toBeGreaterThan(2.5);
+    });
+
+    it('the built dragon stands on the floor at the exported size, with the oval on the floor and its anchors listed', () => {
+      setDragonSkin('red', buildDragonSkin(LOOKS.red, 0.3));
+      const fg = make(), out = built([dragon(KIND.RedDragon, 21)], fg), b = out.built[0], lf = out.figs[0];
+      expect(b.scale).toBeCloseTo(DRAGON_FIGURES.red.unit / TILE, 9);
+      expect(b.bones!.length).toBe(BONES_DRAGON * 16);
+      // the bar and the marks hang on the model's own standing head, not on the server's hit height (127.5 px)
+      expect(fg.anchors.get(21)!.height).toBeCloseTo(DRAGON_FIGURES.red.top, 6);
+      expect(DRAGON_FIGURES.red.top).toBeLessThan(CONST.RED_DRAGON_SIZE * 51 * 0.6);
+      expect(lf.mouth![1]).toBeGreaterThan(lf.foot);
+      expect(lf.chest![1]).toBeGreaterThan(lf.foot);
+      expect(out.casters.length).toBe(1);
+      // its shots leave the mouth; its lights reach with its size, in its fire's colour
+      expect([...lf.muzzle!]).toEqual([...lf.mouth!]);
+      expect(lf.magic!.r).toBeCloseTo(7.5, 9);
+      expect(lf.magic!.rgb).toBe(PALETTE.red.fire);
+      // its breath is as large as it is; it bears none of the demons' air effects, but its own smoke, from four points above the floor
+      expect(lf.breath).toBe(CONST.RED_DRAGON_SIZE);
+      expect(lf.air).toBe('dragon');
+      expect(lf.vents!.length).toBe(4);
+      for (const v of lf.vents!) expect(v[1]).toBeGreaterThan(lf.foot);
+      // a figure listed after it in the same slot's pool has no muzzle
+      expect(built([ent(30, KIND.Knight)], fg).figs[0].muzzle).toBeUndefined();
+    });
+
+    describe('its death in a run: the server sends `Died` and the entity no more (visibility.rs)', () => {
+      let clock = 10;
+      const step = (fg: Figures3d, ents: EntState[], dt = 0.05, models = true) => fg.frame(frame(ents, { dt, now: (clock += dt) }), cam(), models ? look({ kit, ...all }) : look());
+      const died = (fg: Figures3d, id = 21, kind: number = KIND.RedDragon) => fg.event({ t: 'Died', id, x: at(0), y: 8, kind });
+      const skulls = (out: ReturnType<typeof step>): number => out.decals.n + out.models.filter((m) => m.model === 'skull').length;
+      const skins = () => { setDragonSkin('red', buildDragonSkin(LOOKS.red, 0.3)); setDragonSkin('white', buildDragonSkin(LOOKS.white, 0.3)); };
+
+      it('the body stays where it was and plays its death from the pose it was in; it lies there 2 s later, its glow out, and no skull is left', () => {
+        skins();
+        const fg = make(), alive = dragon(KIND.RedDragon, 21, { aim: 1, anim: ANIM.Breath, animMs: 1000 });
+        let out = step(fg, [alive]);
+        for (let i = 0; i < 10; i++) out = step(fg, [alive]);
+        const was = { bones: Float32Array.from(out.built[0].bones!), chest: out.figs[0].chest![1], x: out.built[0].x, yaw: out.built[0].yaw };
+        expect(out.figs[0].magic!.mouth).toBeGreaterThan(0.5);
+        died(fg);
+        // the next frame: the same figure in nearly the same pose (the death begins, nothing snaps)
+        out = step(fg, [], 0.016);
+        expect(out.built.map((b) => [b.owner, b.key])).toEqual([[21, 'dragon']]);
+        expect([out.built[0].x, out.built[0].yaw]).toEqual([was.x, was.yaw]);
+        let moved = 0;
+        for (let i = 12; i < was.bones.length; i += 16) moved = Math.max(moved, Math.hypot(out.built[0].bones![i] - was.bones[i], out.built[0].bones![i + 1] - was.bones[i + 1], out.built[0].bones![i + 2] - was.bones[i + 2]));
+        expect(moved).toBeLessThan(0.5);
+        // it breathes no more (the effects see a figure that stands, not one that breathes)
+        expect(out.figs.find((f) => f.id === 21)!.anim).toBe(ANIM.Idle);
+        expect(out.figs.find((f) => f.id === 21)!.magic).toBeUndefined();
+        for (let i = 0; i < 40; i++) out = step(fg, []);
+        expect(out.built.length).toBe(1);
+        expect(skulls(out)).toBe(0);
+        const lf = out.figs.find((f) => f.id === 21)!;
+        expect(lf.chest![1]).toBeLessThan(was.chest - 0.3);
+        // a lying body casts no light of its own and bears no air effects, whatever the figure (from the first dead frame on)
+        expect(lf.magic).toBeUndefined(); expect(lf.air).toBeUndefined();
+        // and for the rest of the run
+        for (let i = 0; i < 200; i++) out = step(fg, [], 0.1);
+        expect(out.built.length).toBe(1);
+        // a dead body is not a figure that counts, has no bar and opens no wall for the sight
+        expect(fg.count).toBe(0);
+        expect(fg.anchors.has(21)).toBe(false);
+        expect(out.openers).toEqual([]);
+      });
+
+      it('the entity may still be sent for a few frames after `Died` (the interpolation): the death begins when it is gone', () => {
+        skins();
+        const fg = make(), alive = dragon(KIND.RedDragon, 21);
+        step(fg, [alive]);
+        died(fg);
+        const a = step(fg, [alive]), chest = a.figs[0].chest![1];
+        expect(a.built.length).toBe(1);
+        expect(fg.count).toBe(1);
+        let out = step(fg, [alive]);
+        expect(out.figs[0].chest![1]).toBeCloseTo(chest, 3);
+        for (let i = 0; i < 30; i++) out = step(fg, []);
+        expect(out.built.length).toBe(1);
+        expect(out.figs[0].chest![1]).toBeLessThan(chest - 0.3);
+      });
+
+      it('a dragon that dies in the air comes down to the floor', () => {
+        skins();
+        const fg = make(), up = dragon(KIND.WhiteDragon, 22, { flags: FLAG.AIRBORNE });
+        let out = step(fg, [up]);
+        for (let i = 0; i < 80; i++) out = step(fg, [up]);
+        const high = out.figs[0].chest![1];
+        died(fg, 22, KIND.WhiteDragon);
+        for (let i = 0; i < 80; i++) out = step(fg, []);
+        expect(out.built.map((b) => b.key)).toEqual(['whiteDragon']);
+        expect(out.figs[0].chest![1]).toBeLessThan(high - 1);
+      });
+
+      it('a dragon that died unseen lies there at once; one drawn as a card leaves the skull as before', () => {
+        skins();
+        const unseen = make();
+        step(unseen, [ent(30, KIND.Knight)]);
+        died(unseen);
+        const out = step(unseen, []);
+        expect(out.built.map((b) => b.owner)).toEqual([21]);
+        expect(skulls(out)).toBe(0);
+        const standing = step(make(), [dragon(KIND.RedDragon, 21)]).figs[0].chest![1];
+        expect(out.figs.find((f) => f.id === 21)!.chest![1]).toBeLessThan(standing - 0.3);
+        // without models (a run today, until #355) nothing changes: the card is gone and a skull lies there
+        const cards = make();
+        step(cards, [dragon(KIND.RedDragon, 21)], 0.05, false);
+        died(cards);
+        const plain = step(cards, [], 0.05, false);
+        expect(plain.built).toEqual([]);
+        expect(skulls(plain)).toBe(1);
+      });
+
+      it('the body is gone when its entity is sent again (a dev page\'s loop)', () => {
+        skins();
+        const fg = make(), alive = dragon(KIND.RedDragon, 21);
+        step(fg, [alive]);
+        died(fg);
+        let out = step(fg, []);
+        for (let i = 0; i < 40; i++) out = step(fg, []);
+        const lying = out.figs[0].chest![1];
+        out = step(fg, [alive]);
+        expect(out.built.length).toBe(1);
+        expect(fg.count).toBe(1);
+        for (let i = 0; i < 60; i++) out = step(fg, [alive]);
+        expect(out.figs[0].chest![1]).toBeGreaterThan(lying + 0.3);
+        // and it can die again
+        died(fg);
+        expect(step(fg, []).built.length).toBe(1);
+      });
+
+      it('the lich and the demons are unchanged: they are gone at once and leave the skull', () => {
+        setDemonSkin(buildDemonSkin(0.2));
+        try {
+          for (const [kind, k] of [[KIND.Lich, withPicture()], [KIND.FireDemon, kit], [KIND.IceDemon, kit]] as const) {
+            const fg = make(), l = look({ kit: k, ...all });
+            const alive = fg.frame(frame([ent(11, kind)]), cam(), l);
+            expect(alive.built.length, String(kind)).toBe(1);
+            // the demons bear their air effects (fx/demonFx.ts), the lich none; none has a large breath
+            expect(alive.figs[0].air, String(kind)).toBe(kind === KIND.Lich ? undefined : 'demon');
+            expect(alive.figs[0].breath, String(kind)).toBeUndefined();
+            fg.event({ t: 'Died', id: 11, x: at(0), y: 8, kind });
+            const out = fg.frame(frame([]), cam(), l);
+            expect(out.built, String(kind)).toEqual([]);
+            expect(out.models.filter((m) => m.model === 'skull').length, String(kind)).toBe(1);
+          }
+        } finally { setDemonSkin(null); }
+      });
     });
   });
 

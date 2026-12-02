@@ -93,6 +93,8 @@ export interface FigureDef {
   /** Where breath attacks come out (dragon mouth / nostrils), per body frame. */
   mouth?: FramePoints;
   nostrils?: FramePoints;
+  /** How far (px from the centre) the drawn breath reaches; the server's cone reach. Default 115. */
+  breath?: { reach: number };
   label?: string;
   /** Asleep (lying): pixels cut off the side that ends up on the floor, when the default (`lyingPose`) does not fit the frame. */
   lieCrop?: number;
@@ -170,30 +172,46 @@ export const FIGURES: Record<number, FigureDef> = {
   [KIND.Ghost]: { ...mob('ghost'), swing: GHOST_TOUCH, lunge: 3, pulse: true, handY: 6, attack: 'melee', base: 0xb8e0ff, baseR: 4, label: 'Ghost' },
   [KIND.Shade]: { ...mob('shade'), swing: SHADE_TOUCH, lunge: 3, veil: true, incorporealAlpha: 0.75, silhouette: true, handY: 6, attack: 'melee', base: 0x2a2433, baseR: 4, label: 'Shade' },
   [KIND.Lich]: { ...mob('lich'), weapon: 'weapon_lich_staff', mount: 'staff', weaponScale: 1.3, handX: 7, handY: 11, attack: 'caster', base: GLOOM.light, baseR: 7, slam: { r: CONST.LICH_NOVA_RADIUS, anim: ANIM.Slam, t: CONST.LICH_NOVA_WINDUP, color: GLOOM.light, gloom: true } },
-  [KIND.Dragon]: {
+  [KIND.RedDragon]: {
     idle: dragonFrames.idle.prefix,
     run: dragonFrames.walk.prefix,
     frames: dragonFrames,
     windups: { [ANIM.Melee]: CONST.DRAGON_CLAW_WINDUP, [ANIM.Bite]: CONST.DRAGON_BITE_WINDUP, [ANIM.Tail]: CONST.DRAGON_TAIL_WINDUP, [ANIM.Breath]: CONST.DRAGON_BREATH_WINDUP },
     slam: { r: CONST.DRAGON_SMASH_RADIUS, anim: ANIM.Land, t: CONST.DRAGON_LAND },
     flight: { takeoff: CONST.DRAGON_TAKEOFF, land: CONST.DRAGON_LAND },
-    lift: 14,
+    lift: 14 * CONST.RED_DRAGON_SIZE,
     footY: DRAGON_FRAME.footY,
     mouth: DRAGON_POINTS.mouth,
     nostrils: DRAGON_POINTS.nostrils,
-    swing: { ...CLAW, reach: 40, color: 0xffc0a0 },
-    tail: { reach: 46, arc: 2.4, color: 0xffc0a0 },
+    breath: { reach: CONST.DRAGON_BREATH_RANGE },
+    swing: { ...CLAW, reach: CONST.DRAGON_CLAW_RANGE, color: 0xffc0a0 },
+    tail: { reach: CONST.DRAGON_TAIL_RANGE, arc: 2.4, color: 0xffc0a0 },
     bite: { reach: CONST.DRAGON_BITE_RANGE, color: 0xfff0d0 },
     handX: 8,
     handY: 16,
     attack: 'melee',
     base: 0x7a1010,
-    baseR: 16,
-    scale: 1.2,
+    baseR: 16 * CONST.RED_DRAGON_SIZE,
+    scale: 1.2 * CONST.RED_DRAGON_SIZE,
   },
 };
 // The ice demon's card is the fire demon's (#442); it is cold, so what it breathes is frost.
 FIGURES[KIND.IceDemon] = { ...FIGURES[KIND.FireDemon], temper: -1 };
+// The white dragon is the red sprite tinted pale blue-white until it has a look of its own (#377); cold, so it breathes frost.
+FIGURES[KIND.WhiteDragon] = {
+  ...FIGURES[KIND.RedDragon],
+  tint: 0xcfe6ff,
+  temper: -1,
+  windups: { [ANIM.Melee]: CONST.WHITE_DRAGON_CLAW_WINDUP, [ANIM.Bite]: CONST.WHITE_DRAGON_BITE_WINDUP, [ANIM.Tail]: CONST.WHITE_DRAGON_TAIL_WINDUP, [ANIM.Breath]: CONST.WHITE_DRAGON_BREATH_WINDUP },
+  breath: { reach: CONST.WHITE_DRAGON_BREATH_RANGE },
+  slam: { ...FIGURES[KIND.RedDragon].slam!, r: CONST.WHITE_DRAGON_SMASH_RADIUS },
+  lift: 14 * CONST.WHITE_DRAGON_SIZE,
+  swing: { ...FIGURES[KIND.RedDragon].swing!, reach: CONST.WHITE_DRAGON_CLAW_RANGE },
+  tail: { ...FIGURES[KIND.RedDragon].tail!, reach: CONST.WHITE_DRAGON_TAIL_RANGE },
+  bite: { ...FIGURES[KIND.RedDragon].bite!, reach: CONST.WHITE_DRAGON_BITE_RANGE },
+  baseR: 16 * CONST.WHITE_DRAGON_SIZE,
+  scale: 1.2 * CONST.WHITE_DRAGON_SIZE,
+};
 
 /** Projectiles: a pack sprite (arrows) or a runtime glow of the given color. `gloom`: the lich's dark purple shimmer (a flickering glow trailing dark smoke and sparks). */
 export const PROJECTILES: Record<number, { frame?: string; scale: number; glow?: number; trail?: number; gloom?: boolean; spin?: boolean; /** A frame shot that is magic: the colour of its trail and sparkles in 3D (#407; none yet). */ magic?: number; /** Overrides the air's guess from size and glow; rarely needed. */ air?: { r?: number; heat?: number } }> = {
@@ -234,7 +252,7 @@ export function isHazardKind(k: number): boolean {
 /** A wind-up anim: the plain one or the summoning's (the server's `Anim::Windup` and `Anim::Summon`). */
 export const isWindup = (anim: number): boolean => anim === ANIM.Windup || anim === ANIM.Summon;
 export function isBossKind(k: number): boolean {
-  return k === KIND.FireDemon || k === KIND.IceDemon || k === KIND.Lich || k === KIND.Dragon;
+  return k === KIND.FireDemon || k === KIND.IceDemon || k === KIND.Lich || k === KIND.RedDragon || k === KIND.WhiteDragon;
 }
 
 /** The weapon frames a hero holds in the run (Ruling 8): a ranged-style figure the ranged item (thrusting with the

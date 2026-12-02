@@ -1,5 +1,5 @@
 // The mouse pick of the 3D view: which hostile creature's hit cylinder (the one shots use, #323) lies under the pointer. Pure; the caller supplies the cylinders.
-import { CONST, FLAG, HITBOX, KIND } from '../generated/defs';
+import { FLAG, HITBOX, KIND } from '../generated/defs';
 import { shotPassesThrough } from '../game/shotTargets';
 import { bodyHitRadius, isRevivable } from '../game/revive';
 import { hitRadius } from '../sim/hitbox';
@@ -19,7 +19,7 @@ export function pickable(e: { kind: number; side: number; flags: number }): bool
 export function cylinderOf(e: { id: number; kind: number; side: number; flags: number }, a: { x: number; z: number; y: number; alpha: number }): PickCyl | null {
   const r = hitRadius(e.kind);
   if (r === null || a.alpha <= 0 || !pickable(e)) return null;
-  return { id: e.id, x: a.x, z: a.z, y: a.y, r, h: HITBOX[e.kind].h + (e.flags & FLAG.AIRBORNE ? CONST.DRAGON_LIFT : 0) };
+  return { id: e.id, x: a.x, z: a.z, y: a.y, r, h: HITBOX[e.kind].h + (e.flags & FLAG.AIRBORNE ? HITBOX[e.kind].lift : 0) };
 }
 
 /** A revivable fallen creature of `side` (the ritual's target): the same cylinder, for a body lying down. */

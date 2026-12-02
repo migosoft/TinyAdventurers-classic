@@ -901,17 +901,19 @@ mod tests {
     #[test]
     fn a_charmed_boss_fights_hostiles_with_its_kit() {
         use crate::defs::damage::What;
-        for boss in [BossId::FireDemon, BossId::Dragon] {
+        for boss in [BossId::FireDemon, BossId::RedDragon] {
             let (mut run, bi) = boss_run(boss, 60.0);
             let kit: Vec<_> = run.monsters[bi].kit.iter().map(|a| a.id).collect();
             assert!(!kit.is_empty());
-            let oi = spawn(&mut run, EnemyType::OrcWarrior, 90.0);
+            // The dragon's body is wider than the orc's 30 px gap from the old one: it keeps to its master
+            // (the hero) and fights only what comes into its reach, so its orc stands on the far side of the hero.
+            let oi = spawn(&mut run, EnemyType::OrcWarrior, if crate::defs::bosses::def(boss).grown > 0.0 { -1.2 * crate::defs::bosses::def(boss).radius } else { 90.0 });
             let (orc, hp) = (run.monsters[oi].id, run.monsters[oi].hp);
             let at = run.monsters[oi].pos;
             crate::run::tests::face(&mut run, bi, at);
             charm(&mut run, bi, 0, 10.0);
             let mut hit_by = None;
-            for _ in 0..60 {
+            for _ in 0..120 {
                 run.step();
                 let Some(oi) = run.monster_idx(orc) else { break };
                 if run.monsters[oi].hp < hp {

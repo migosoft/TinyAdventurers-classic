@@ -431,7 +431,7 @@ mod tests {
         assert_eq!(ball.kind, EntityKind::Fireball);
         assert_eq!(ball.damage.why.what, What::Ability(AbilityId::Fireball));
         let attrs = run.monsters[bi].attrs;
-        let expected = resolve_ability(&ab::def(AbilityId::Fireball), &attrs, &[], Body { radius: 11.0 }).unwrap();
+        let expected = resolve_ability(&ab::def(AbilityId::Fireball), &attrs, &[], Body::of(11.0)).unwrap();
         assert!((ball.damage.amount - expected.damage).abs() < 1e-9);
         assert!(!run.monsters[bi].cds.ready(AbilityId::Fireball), "the kit's cooldown runs");
         assert_eq!(run.events.iter().filter(|(e, _)| matches!(e, Ev::Cast { .. })).count(), 1, "announced once");

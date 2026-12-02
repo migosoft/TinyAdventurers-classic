@@ -18,7 +18,6 @@ export const KIND = {
   "Deer": 28,
   "DireWolf": 23,
   "Disciple": 17,
-  "Dragon": 32,
   "DragonFireball": 58,
   "ElvenRanger": 3,
   "FireBolt": 59,
@@ -49,6 +48,7 @@ export const KIND = {
   "OrcWarrior": 13,
   "Paladin": 1,
   "RaisedSkeleton": 16,
+  "RedDragon": 32,
   "Roots": 72,
   "Shade": 25,
   "ShadowBolt": 54,
@@ -59,6 +59,7 @@ export const KIND = {
   "Summoner": 21,
   "ThrownAxe": 65,
   "Torch": 82,
+  "WhiteDragon": 35,
   "Wizard": 0
 } as const;
 
@@ -158,20 +159,22 @@ export const CONST = {
   "DEMON_TAIL_WINDUP": 0.4,
   "DEMON_TAKEOFF": 0.5,
   "DRAGON_BITE_KNOCK": 24.0,
-  "DRAGON_BITE_RANGE": 46.0,
+  "DRAGON_BITE_RANGE": 71.5,
   "DRAGON_BITE_WINDUP": 0.45,
+  "DRAGON_BREATH_RANGE": 140.5,
   "DRAGON_BREATH_TIME": 1.4,
   "DRAGON_BREATH_WINDUP": 0.8,
   "DRAGON_CLAW_KNOCK": 32.0,
+  "DRAGON_CLAW_RANGE": 65.5,
   "DRAGON_CLAW_WINDUP": 0.4,
   "DRAGON_FIREBALL_KNOCK": 20.0,
-  "DRAGON_LAND": 0.6,
-  "DRAGON_LIFT": 17.0,
+  "DRAGON_LAND": 0.8,
   "DRAGON_SMASH_KNOCK": 36.0,
-  "DRAGON_SMASH_RADIUS": 40.0,
+  "DRAGON_SMASH_RADIUS": 65.5,
   "DRAGON_TAIL_KNOCK": 44.0,
+  "DRAGON_TAIL_RANGE": 71.5,
   "DRAGON_TAIL_WINDUP": 0.4,
-  "DRAGON_TAKEOFF": 0.5,
+  "DRAGON_TAKEOFF": 0.8,
   "DROWN_TIME": 0.9,
   "DT": 0.016666666666666666,
   "FALL_TIME": 0.7,
@@ -203,6 +206,7 @@ export const CONST = {
   "OGRE_SLAM_WINDUP": 1.0,
   "PLAYER_RADIUS": 5.0,
   "POS_SCALE": 16.0,
+  "RED_DRAGON_SIZE": 2.5,
   "SHOT_HEIGHT": 8.0,
   "SHOT_MIN_RADIUS": 6.0,
   "SNAPSHOT_HZ": 30.0,
@@ -219,7 +223,17 @@ export const CONST = {
   "VOLLEY_ARROWS": 3,
   "VOLLEY_SPREAD": 0.5235987755982988,
   "WADE_SPEED": 0.7,
-  "WALL_TOP": 32
+  "WALL_TOP": 32,
+  "WHITE_DRAGON_BITE_RANGE": 63.0,
+  "WHITE_DRAGON_BITE_WINDUP": 0.45,
+  "WHITE_DRAGON_BREATH_RANGE": 132.0,
+  "WHITE_DRAGON_BREATH_WINDUP": 0.8,
+  "WHITE_DRAGON_CLAW_RANGE": 57.0,
+  "WHITE_DRAGON_CLAW_WINDUP": 0.4,
+  "WHITE_DRAGON_SIZE": 2.0,
+  "WHITE_DRAGON_SMASH_RADIUS": 57.0,
+  "WHITE_DRAGON_TAIL_RANGE": 63.0,
+  "WHITE_DRAGON_TAIL_WINDUP": 0.4
 } as const;
 
 export const CLASSES = {
@@ -1114,109 +1128,140 @@ export const ITEMS = {
   }
 } as const;
 
-export const HITBOX: Record<number, { r: number; h: number }> = {
+export const HITBOX: Record<number, { r: number; h: number; lift: number }> = {
   "10": {
     "h": 10.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "11": {
     "h": 13.0,
+    "lift": 0.0,
     "r": 5.0
   },
   "12": {
     "h": 13.0,
+    "lift": 0.0,
     "r": 5.0
   },
   "13": {
     "h": 16.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "14": {
     "h": 16.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "15": {
     "h": 16.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "16": {
     "h": 13.0,
+    "lift": 0.0,
     "r": 5.0
   },
   "17": {
     "h": 16.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "18": {
     "h": 14.0,
+    "lift": 0.0,
     "r": 6.0
   },
   "19": {
     "h": 11.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "20": {
     "h": 18.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "21": {
     "h": 16.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "22": {
     "h": 26.0,
+    "lift": 0.0,
     "r": 10.0
   },
   "24": {
     "h": 13.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "25": {
     "h": 13.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "26": {
     "h": 12.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "27": {
     "h": 8.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "28": {
     "h": 16.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "29": {
     "h": 16.0,
+    "lift": 0.0,
     "r": 5.0
   },
   "30": {
     "h": 58.0,
+    "lift": 17.0,
     "r": 11.0
   },
   "31": {
     "h": 28.0,
+    "lift": 0.0,
     "r": 8.0
   },
   "32": {
-    "h": 51.0,
-    "r": 17.0
+    "h": 127.5,
+    "lift": 42.5,
+    "r": 42.5
   },
   "33": {
     "h": 12.0,
+    "lift": 0.0,
     "r": 4.0
   },
   "34": {
     "h": 58.0,
+    "lift": 17.0,
     "r": 11.0
+  },
+  "35": {
+    "h": 102.0,
+    "lift": 34.0,
+    "r": 34.0
   },
   "80": {
     "h": 0.0,
+    "lift": 0.0,
     "r": 6.0
   },
   "81": {
     "h": 0.0,
+    "lift": 0.0,
     "r": 6.0
   }
 };
@@ -1945,9 +1990,10 @@ export const TAG_NAME: Record<number, string> = {
   29: "Stag",
   30: "Fire Demon",
   31: "Lich",
-  32: "Dragon",
+  32: "Red Dragon",
   33: "Boar",
   34: "Ice Demon",
+  35: "White Dragon",
   80: "Chest",
   81: "Barrel",
 };

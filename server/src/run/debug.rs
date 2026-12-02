@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn debug_player_is_immortal_and_gets_a_path_to_the_boss() {
-        let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Wizard], BossId::RedDragon);
         run.debug = true;
         run.set_debug(0, true);
         let hp = run.players[0].hp;
@@ -296,7 +296,7 @@ mod tests {
 
     #[test]
     fn a_debug_hero_gets_a_path_to_the_cove_until_standing_in_it() {
-        let mut run = test_run(&[ClassId::Wizard], BossId::Dragon);
+        let mut run = test_run(&[ClassId::Wizard], BossId::RedDragon);
         let cove = run.layout.cove.expect("a dungeon has a cove");
         assert!(!cove.rect.contains(run.players[0].pos()), "the heroes start outside the cove");
         let path = cove_path(&run, 0);

@@ -12,6 +12,7 @@ import { aimGround, toCanvas } from './screen';
 import { WindowClock, type FallenView } from '../game/revive';
 import { cylinderOf, fallenCylinderOf, pickCylinder, type PickCyl } from './pick';
 import type { Overlay3d } from './overlay';
+import { wakeCue, type ZoomCue } from './zoom';
 import type { EntState } from '../game/world';
 import { Floats, layoutBars, layoutCones, layoutDebugPaths, layoutFallen, layoutHeroTags, layoutTags, layoutUseHint, Marks, type LayoutIn, type OverlayItem } from './overlayLayout';
 import { emptyGlows, emptyQuads, emptyShadows, fillGlows, fillQuads, fillShadows, type Dynamic } from './cards';
@@ -103,6 +104,10 @@ export class RunView3d implements RunView {
 
   /** The run's mouse: where the pointer is (set by the stage). */
   mouse: RunMouse | null = null;
+  /** The host's camera cue (set by the stage); fired when the boss bar first appears (#377). */
+  cue: ((c: ZoomCue) => void) | null = null;
+  /** Whether the last snapshot had a boss bar; null before the first one (a run joined mid-fight gets no cue). */
+  private barSeen: boolean | null = null;
   /** The rules log's tag over a creature (set by the stage; null: no tags). */
   tagOf: ((e: EntState) => string | null) | null = null;
   private v: View | null = null;
@@ -381,6 +386,11 @@ export class RunView3d implements RunView {
     const pitch = rad(c.params.pitch);
     const yaw = rad(c.params.yaw);
     const dt = f.dt;
+    if (f.snap) {
+      const wake = wakeCue(this.barSeen, f.snap.boss?.kind);
+      if (wake) this.cue?.(wake);
+      this.barSeen = f.snap.boss != null;
+    }
     if (dt > 0) this.fps = this.fps === 0 ? 1 / dt : this.fps * 0.9 + (1 / dt) * 0.1;
 
     // The own hero, for `window.__r3d`.

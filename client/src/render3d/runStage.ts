@@ -186,6 +186,7 @@ export function createRunStage(
   run.input.primary = () => mouse.takePrimary();
   run.input.secondary = () => mouse.takeSecondary();
   runView.mouse = mouse;
+  runView.cue = (c) => host.cue(c);
   runView.tagOf = (e) => run.log.tagOf(e);
 
   // The help line names the turn keys by the player's layout.

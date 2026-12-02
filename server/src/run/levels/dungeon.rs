@@ -24,7 +24,7 @@ impl DungeonLevel {
         let boss_id = boss.unwrap_or_else(|| match rng.random_range(0..3) {
             0 => if rng.random_bool(0.5) { BossId::FireDemon } else { BossId::IceDemon },
             1 => BossId::Lich,
-            _ => BossId::Dragon,
+            _ => if rng.random_bool(0.5) { BossId::RedDragon } else { BossId::WhiteDragon },
         });
         let (layout, parts) = generate(seed, Theme::for_boss(boss_id)).split();
         let encounter = BossEncounter::new(boss_id, *parts.boss_hall(), parts.door);

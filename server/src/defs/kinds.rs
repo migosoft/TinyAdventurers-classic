@@ -1,5 +1,7 @@
 //! Numeric ids used in compact snapshots. Exported to `client/src/generated/kinds.ts`.
 
+use super::bosses;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum EntityKind {
@@ -38,10 +40,11 @@ pub enum EntityKind {
     // Bosses
     FireDemon = 30,
     Lich = 31,
-    Dragon = 32,
+    RedDragon = 32,
     /// Wildlife (#227): fights back when hit (the next free monster id after the bosses).
     Boar = 33,
     IceDemon = 34,
+    WhiteDragon = 35,
     // Projectiles
     Missile = 50,
     Fireball = 51,
@@ -96,7 +99,7 @@ impl serde::Serialize for EntityKind {
 
 impl EntityKind {
     #[cfg(test)]
-    pub const ALL: [EntityKind; 57] = [
+    pub const ALL: [EntityKind; 58] = [
         EntityKind::Wizard,
         EntityKind::Paladin,
         EntityKind::Barbarian,
@@ -123,9 +126,10 @@ impl EntityKind {
         EntityKind::Stag,
         EntityKind::FireDemon,
         EntityKind::Lich,
-        EntityKind::Dragon,
+        EntityKind::RedDragon,
         EntityKind::Boar,
         EntityKind::IceDemon,
+        EntityKind::WhiteDragon,
         EntityKind::Missile,
         EntityKind::Fireball,
         EntityKind::Bolt,
@@ -175,7 +179,8 @@ impl EntityKind {
             Boar => 12.0,
             Lich => 28.0,
             // 43 px frames drawn at 1.2x.
-            Dragon => 51.0,
+            RedDragon => bosses::DRAGON_BASE_HEIGHT * bosses::RED_DRAGON_SIZE,
+            WhiteDragon => bosses::DRAGON_BASE_HEIGHT * bosses::WHITE_DRAGON_SIZE,
             FireDemon | IceDemon => 58.0,
             // 12 opaque rows plus the 1-px idle bob (client/scripts/spectre-frames.ts).
             Ghost | Shade => 13.0,
@@ -184,6 +189,17 @@ impl EntityKind {
             Paladin => 20.0,
             Barbarian => 21.0,
             Mimic => 14.0,
+            _ => 0.0,
+        }
+    }
+
+    /// How far a flier's body hangs above its foot in the air (px): 0 for everything that does not fly.
+    pub fn flight_lift(self) -> f64 {
+        use EntityKind::*;
+        match self {
+            FireDemon | IceDemon => bosses::FLIGHT_BASE_LIFT,
+            RedDragon => bosses::FLIGHT_BASE_LIFT * bosses::RED_DRAGON_SIZE,
+            WhiteDragon => bosses::FLIGHT_BASE_LIFT * bosses::WHITE_DRAGON_SIZE,
             _ => 0.0,
         }
     }

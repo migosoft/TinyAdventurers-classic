@@ -1,6 +1,6 @@
 import { newSmokeBuf } from './smoke';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ANIM, EFFECT, KIND, LIGHT_KIND, MOVE_MODE } from '../../generated/defs';
+import { ANIM, CONST, EFFECT, KIND, LIGHT_KIND, MOVE_MODE } from '../../generated/defs';
 import type { Snapshot } from '../../generated/Snapshot';
 import { FIGURES } from '../../game/anim/defs';
 import type { EntState } from '../../game/world';
@@ -12,7 +12,7 @@ import { FxTris } from './tris';
 import { newGlowBuf } from '../cards';
 import { ghost } from '../models/descs/ghost';
 import type { SpectreSpec } from '../models/tubeDesc';
-import type { DrawnFig, FxOut, MimicCue } from './types';
+import { FX_FIGURE_LIGHT_CAP, FX_LIGHT_CAP, type DrawnFig, type FxOut, type MimicCue } from './types';
 
 const map = new TileMap(4, 4, new Uint8Array(16));
 const newOut = (): FxOut => ({ tris: new FxTris(20000), lit: new FxTris(5000), glows: newGlowBuf(), lights: [], smoke: newSmokeBuf() });
@@ -84,10 +84,10 @@ describe('figure effects', () => {
 
   it('breath motes start at the mouth', () => {
     const fx = new Effects3d(map), out = newOut();
-    const d = FIGURES[KIND.Dragon], wind = d.windups![ANIM.Breath] ?? 0;
+    const d = FIGURES[KIND.RedDragon], wind = d.windups![ANIM.Breath] ?? 0;
     const mouth: [number, number, number] = [6, 1.2, 5];
     // at the start the breath has only just left: every mote is still at the mouth
-    fx.frame(frameOf(3, [fig(4, KIND.Dragon, { anim: ANIM.Breath, animT: wind + 0.08, mouth, nostril: [6, 1.4, 5] })]), out);
+    fx.frame(frameOf(3, [fig(4, KIND.RedDragon, { anim: ANIM.Breath, animT: wind + 0.08, mouth, nostril: [6, 1.4, 5] })]), out);
     expect(out.tris.n).toBeGreaterThan(0);
     const buf = { position: [] as number[], rgba: [] as number[], n: 0 };
     out.tris.flush(buf, cam, false);
@@ -97,28 +97,36 @@ describe('figure effects', () => {
     }
     // later the cone is full: motes reach into it and not past it
     const late = newOut();
-    fx.frame(frameOf(3.6, [fig(4, KIND.Dragon, { anim: ANIM.Breath, animT: wind + 0.6, mouth, nostril: [6, 1.4, 5] })]), late);
+    fx.frame(frameOf(3.6, [fig(4, KIND.RedDragon, { anim: ANIM.Breath, animT: wind + 0.6, mouth, nostril: [6, 1.4, 5] })]), late);
     expect(late.tris.n).toBeGreaterThan(40);
     const lb = { position: [] as number[], rgba: [] as number[], n: 0 };
     late.tris.flush(lb, cam, false);
     let far = 0;
     for (let i = 0; i < lb.position.length; i += 3) far = Math.max(far, Math.hypot(lb.position[i] - 5, lb.position[i + 2] - 5));
-    expect(far).toBeLessThan(115 / 16 + 1);
-    expect(far).toBeGreaterThan(40 / 16);
+    // a single moment holds few motes near the end of their flight: look at several
+    for (let k = 1; k <= 8; k++) {
+      const o = newOut(), b = { position: [] as number[], rgba: [] as number[], n: 0 };
+      fx.frame(frameOf(3.6 + k * 0.05, [fig(4, KIND.RedDragon, { anim: ANIM.Breath, animT: wind + 0.6 + k * 0.05, mouth, nostril: [6, 1.4, 5] })]), o);
+      o.tris.flush(b, cam, false);
+      for (let i = 0; i < b.position.length; i += 3) far = Math.max(far, Math.hypot(b.position[i] - 5, b.position[i + 2] - 5));
+    }
+    const reach = d.breath!.reach / 16;
+    expect(far).toBeLessThanOrEqual(reach + 0.01);
+    expect(far).toBeGreaterThan(0.9 * reach);
     // without a mouth point nothing flies
     const none = newOut();
-    fx.frame(frameOf(3, [fig(4, KIND.Dragon, { anim: ANIM.Breath, animT: wind + 0.01 })]), none);
+    fx.frame(frameOf(3, [fig(4, KIND.RedDragon, { anim: ANIM.Breath, animT: wind + 0.01 })]), none);
     expect(none.tris.n).toBe(0);
   });
 
   it('a cold figure breathes frost: no dot is redder than it is blue, in the wind-up neither, and a warm one keeps the fire', () => {
-    const d = FIGURES[KIND.Dragon], wind = d.windups![ANIM.Breath] ?? 0;
+    const d = FIGURES[KIND.RedDragon], wind = d.windups![ANIM.Breath] ?? 0;
     const mouth: [number, number, number] = [6, 1.2, 5];
     const rgbaOf = (T: FxTris): number[] => { const b = { position: [] as number[], rgba: [] as number[], n: 0 }; T.flush(b, cam, false); return b.rgba; };
     const redOverBlue = (c: number[]): number => { let n = 0; for (let i = 0; i < c.length; i += 4) if (c[i] > c[i + 2]) n++; return n; };
     const draw = (temper: 1 | -1 | undefined, anim: number, animT: number): FxOut => {
       const out = newOut();
-      new Effects3d(map).frame(frameOf(3.6, [fig(4, KIND.Dragon, { anim, animT, mouth, nostril: [6, 1.4, 5], temper })]), out);
+      new Effects3d(map).frame(frameOf(3.6, [fig(4, KIND.RedDragon, { anim, animT, mouth, nostril: [6, 1.4, 5], temper })]), out);
       return out;
     };
     const cold = draw(-1, ANIM.Breath, wind + 0.6);
@@ -136,6 +144,75 @@ describe('figure effects', () => {
     expect(redOverBlue(rgbaOf(mist.lit))).toBe(0);
     expect(smoke.tris.n).toBeGreaterThan(0);
     expect(mist.tris.n).toBe(0);
+  });
+
+  it('a card dragon\'s breath is what it was before the built dragons got theirs (eb346356): the motes\' count, places, colours and sizes', () => {
+    // [tris, the sum of their corners' coordinates, of their colours and alphas, the widest dot; the same four of the lit list; glow quads],
+    // worked out with the code of eb346356 for a card as `Figures3d` lists it (the def's temper, the frame's mouth and nostril, no `breath`)
+    const WAS: Record<string, number[]> = {
+      [`${KIND.RedDragon}:breath`]: [80, 3847.8225, 605.3134, 0.217808, 0, 0, 0, 0, 0],
+      [`${KIND.RedDragon}:windup`]: [18, 743.0864, 121.2706, 0.09375, 16, 689.0493, 70.2402, 0.1875, 0],
+      [`${KIND.WhiteDragon}:breath`]: [80, 3791.0333, 826.8663, 0.217808, 0, 0, 0, 0, 0],
+      [`${KIND.WhiteDragon}:windup`]: [0, 0, 0, 0, 16, 647.9362, 146.852, 0.1875, 0],
+    };
+    const sums = (T: FxTris): number[] => {
+      const n = T.n, b = { position: [] as number[], rgba: [] as number[], n: 0 };
+      T.flush(b, cam, false);
+      let w = 0;
+      for (let i = 0; i < b.position.length; i += 18) w = Math.max(w, Math.hypot(b.position[i + 3] - b.position[i], b.position[i + 4] - b.position[i + 1], b.position[i + 5] - b.position[i + 2]));
+      return [n, +b.position.reduce((a, v) => a + v, 0).toFixed(4), +b.rgba.reduce((a, v) => a + v, 0).toFixed(4), +w.toFixed(6)];
+    };
+    for (const kind of [KIND.RedDragon, KIND.WhiteDragon]) for (const [name, at] of [['breath', 0.6], ['windup', -0.4]] as const) {
+      const d = FIGURES[kind], wind = d.windups![ANIM.Breath] ?? 0, out = newOut();
+      new Effects3d(map).frame(frameOf(3.6, [fig(4, kind, { aim: 0.4, anim: ANIM.Breath, animT: wind + at, mouth: [7, 1.2, 5.5], nostril: [7, 1.4, 5.5], temper: d.temper })]), out);
+      expect([...sums(out.tris), ...sums(out.lit), out.glows.n], `${kind}:${name}`).toEqual(WAS[`${kind}:${name}`]);
+    }
+    // the card defs say nothing of a breath's size: that is a built figure's own
+    expect(Object.keys(FIGURES[KIND.RedDragon].breath!)).toEqual(['reach']);
+    expect(Object.keys(FIGURES[KIND.WhiteDragon].breath!)).toEqual(['reach']);
+  });
+
+  describe('a built figure\'s large breath (`DrawnFig.breath`, the dragons\', #377)', () => {
+    const dump = (T: FxTris): number[] => { const b = { position: [] as number[], rgba: [] as number[], n: 0 }; T.flush(b, cam, false); return b.position; };
+    const breathOf = (kind: number, o: Partial<DrawnFig> = {}, late = 0.6): FxOut => {
+      const out = newOut(), wind = FIGURES[kind].windups![ANIM.Breath] ?? 0;
+      new Effects3d(map).frame(frameOf(3.6, [fig(4, kind, { anim: ANIM.Breath, animT: wind + late, mouth: [6, 1.2, 5], nostril: [6, 1.4, 5], ...o })]), out);
+      return out;
+    };
+    /** The widest dot of a list of camera-facing squares (two triangles each: 18 numbers). */
+    const widest = (p: number[]): number => { let w = 0; for (let i = 0; i < p.length; i += 18) w = Math.max(w, Math.hypot(p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2])); return w; };
+
+    it('has more and larger motes, above full white at the mouth (they bloom); a figure without one (a card, a demon) has the plain breath', () => {
+      const rgba = (T: FxTris): number[] => { const b = { position: [] as number[], rgba: [] as number[], n: 0 }; T.flush(b, cam, false); return b.rgba; };
+      const top = (c: number[], ch: number): number => { let m = 0; for (let i = ch; i < c.length; i += 4) m = Math.max(m, c[i]); return m; };
+      const demon = breathOf(KIND.FireDemon), red = breathOf(KIND.RedDragon, { breath: CONST.RED_DRAGON_SIZE }), white = breathOf(KIND.WhiteDragon, { temper: -1, breath: CONST.WHITE_DRAGON_SIZE });
+      // a card dragon: the same count and sizes as the demon's plain breath
+      const card = breathOf(KIND.RedDragon);
+      expect(card.tris.n).toBe(demon.tris.n);
+      expect(widest(dump(card.tris))).toBeLessThanOrEqual(3.5 / 16 + 1e-6);
+      expect(demon.tris.n).toBeLessThanOrEqual(80);
+      expect(widest(dump(demon.tris))).toBeLessThanOrEqual(3.5 / 16 + 1e-6);
+      expect(top(rgba(demon.tris), 0)).toBeLessThanOrEqual(1);
+      expect(red.tris.n).toBeGreaterThan(demon.tris.n * 2);
+      expect(widest(dump(red.tris))).toBeGreaterThan(1.5 * 3.5 / 16);
+      expect(top(rgba(red.tris), 0)).toBeGreaterThan(1.2);
+      // the frost is brightest in blue, the fire in red
+      expect(top(rgba(white.tris), 2)).toBeGreaterThan(1.2);
+      expect(top(rgba(white.tris), 2)).toBeGreaterThanOrEqual(top(rgba(white.tris), 0));
+      expect(top(rgba(red.tris), 0)).toBeGreaterThan(top(rgba(red.tris), 2));
+      // no glow quads: the motes themselves glow
+      expect(red.glows.n).toBe(0);
+    });
+
+    it('no mote flies back behind a mouth that is far ahead of the body: the cone begins at the mouth', () => {
+      // the body at (5, 5) aims east; the mouth 4.5 tiles ahead and 2.5 up (a built dragon's)
+      const mouth: [number, number, number] = [9.5, 2.5, 5];
+      for (const late of [0.3, 0.6, 0.9, 1.2]) {
+        const p = dump(breathOf(KIND.RedDragon, { mouth, breath: 2.5 }, late).tris);
+        expect(p.length).toBeGreaterThan(0);
+        for (let i = 0; i < p.length; i += 3) expect(p[i]).toBeGreaterThan(mouth[0] - 0.6);
+      }
+    });
   });
 
   it('gaze needs a target', () => {
@@ -328,6 +405,19 @@ describe('a built figure\'s anchor points and lights (#358)', () => {
       expect(lights(lich({ chest: P, mouth: P, magic: { gem: 0, flare: 0, chest: 0 } }))).toHaveLength(0);
       expect(lights(lich({ chest: P, mouth: P, magic: { gem: 0, flare: 0 } }))).toHaveLength(0);
       expect(lights(lich({ chest: P, mouth: P, magic: { gem: 0, flare: 0, chest: 1, mouth: 1 }, effects: 1 << EFFECT.Petrified }))).toHaveLength(0);
+    });
+
+    it('a figure may name the reach and the colour of its chest and mouth lights (a dragon\'s, #377); three of them stay inside the cap', () => {
+      const P: [number, number, number] = [5, 0.5, 5], rgb: [number, number, number] = [0.2, 0.9, 1];
+      const big = (id: number): DrawnFig => fig(id, KIND.Lich, { chest: P, mouth: P, temper: -1, magic: { gem: 0, flare: 0, chest: 1, mouth: 0.5, r: 7.5, rgb } });
+      const ls = lights(big(5));
+      expect(ls.map((l) => [l.id, l.radius])).toEqual([['lc5', 7.5], ['lm5', 7.5]]);
+      expect([ls[0].r, ls[0].g, ls[0].b]).toEqual([0.2 * 0.5, 0.9 * 0.5, 0.5]);
+      expect(ls[1].b).toBeCloseTo(0.8 * 0.5, 9);
+      const out = newOut();
+      new Effects3d(map).frame(frameOf(1, [big(5), big(6), big(7)]), out);
+      expect(out.lights.length).toBe(FX_FIGURE_LIGHT_CAP);
+      expect(FX_FIGURE_LIGHT_CAP).toBeLessThan(FX_LIGHT_CAP);
     });
 
     it('the demon\'s blade gives a light at its middle, flickering; a cold demon\'s lights are cold', () => {

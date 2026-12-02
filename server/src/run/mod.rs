@@ -1809,7 +1809,7 @@ pub mod tests {
         let mi = run.monster_idx(owner).unwrap();
         if run.monsters[mi].kit.get(id).is_none() {
             let m = &run.monsters[mi];
-            run.monsters[mi].kit = crate::sheet::monster_kit(&[id], &m.attrs, &[], crate::sheet::Body { radius: m.radius }, &[]);
+            run.monsters[mi].kit = crate::sheet::monster_kit(&[id], &m.attrs, &[], crate::sheet::Body::of(m.radius), &[]);
         }
         face(run, mi, to); // a release goes no further than the gate off the body
         assert!(abilities::monster_use(run, mi, id, to), "{id:?} is used");
@@ -2031,7 +2031,8 @@ pub mod tests {
         // 2026-11-28, deep cores (#448): a tile is deep where everything within two tiles is pool (before, the whole 5x5 square: almost no pool had deep water), so seed 4 differs again, 1948873238254605753 to 12159987013742696874.
         // 2026-11-29, the party starts the hall (#162): the boss and its servants no longer exist at setup; they appear when the whole party is inside. So every seed's hash loses the boss row (and the lich's disciples) and the ids of everything set up after the boss shift (haunts' Ghosts, the cove's animals, the knight). Proof: `canon` (map tiles, monsters sorted without ids, objects sorted, players, the next rng value) of main without the boss and its extras equals the branch's for seeds 0 to 5: the same layouts, the same monsters at the same places, no random draw moved (neither `spawn` nor `spawn_extras` draws). Re-recorded once, on purpose.
         // 2026-11-30, no animals in the cove (#471): every dungeon loses its 15 wild animals (spawned last, after the knight). Proof: main's fingerprint with the wild monsters left out of the hash and of `next_id` gives exactly the new values. Re-recorded once, on purpose.
-        assert_eq!(got, vec![5182400877524254442, 11711576181257511735, 2035973190178890477, 15534340971555733635, 15828312091625905317, 15598502870103204796]);
+        // 2026-12-01, the dragon's size 2.5 and 2.0, its hall 38 x 28 (#377): seed 4 is the only dragon seed and since the coin for red or white it rolls the white dragon; its hall is larger (38 x 28, chasm gaps and barrel ring from its body), so the layout differs (old 15828312091625905317). The other five seeds did not move. Re-recorded once, on purpose.
+        assert_eq!(got, vec![5182400877524254442, 11711576181257511735, 2035973190178890477, 15534340971555733635, 6258444382553642594, 15598502870103204796]);
         assert_ne!(got[0], got[1]);
         // 2026-10-21, plan 3a: checked again, unchanged.
         // 2026-11-01, the Ghost (#169): seeds 1 and 2 (lich dungeons) changed, the others did not; the lich's
@@ -2068,7 +2069,7 @@ pub mod tests {
         // 2026-11-28, wider shallows and deep cores (#448): same as in `level_setup_is_unchanged`.
         // 2026-11-29, the party starts the hall (#162): same as in `level_setup_is_unchanged`.
         // 2026-11-30, no animals in the cove (#471): every dungeon loses its 15 wild animals (spawned last, after the knight). Proof: main's fingerprint with the wild monsters left out of the hash and of `next_id` gives exactly the new values. Re-recorded once, on purpose.
-        assert_eq!(got, vec![5182400877524254442, 11711576181257511735, 2035973190178890477, 15534340971555733635, 15828312091625905317, 15598502870103204796]);
+        assert_eq!(got, vec![5182400877524254442, 11711576181257511735, 2035973190178890477, 15534340971555733635, 6258444382553642594, 15598502870103204796]);
     }
 
     // Unchanged after pushes by weight and durations by save (2026-10-19); the
@@ -2122,7 +2123,11 @@ pub mod tests {
         // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and every entity id shifts. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 300 steps for the fire demon (first), the dragon (third) and the ice demon (fourth): only ids and the boss's place in `run.monsters` changed. The lich's (second) differs for one reason: at its start one disciple moves 8 px from (1040, 2032) to (1048, 2024), onto free ground (its ring spot straddled the wall column x = 64, a blocking tile under its box, and `appear` moves every servant to the nearest free spot), and the fight follows from there. Re-recorded once, on purpose.
         // 2026-11-30, sunken chests (#459): the lich's (second) and dragon's (third) water dungeons now hold chests under water (old 7693247694990785212, 9994089297518625044). Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old values come back. Re-recorded once, on purpose.
         // 2026-11-30, no animals in the cove (#471): the 15 wild animals no longer exist, so they leave the hash and no longer act (or draw from the run's rng) during the 300 steps. The setup without them is unchanged (proof in `level_setup_is_unchanged`). Re-recorded once, on purpose.
-        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 10532322631182469412, 3737999164574305236]);
+        // 2026-12-01, the coin for red or white, the red dragon's weakness to cold (#377): `BossId::ALL` has a fifth boss, the white dragon (fifth value, new); the first four values did not move.
+        // 2026-12-01, the dragon's size 2.5 and 2.0, its hall 38 x 28, take-off and landing 0.8 s (#377): the red dragon's (third) and the white dragon's (fifth) values moved (old 10532322631182469412 and 14708400257971322676): both dragons' bodies, reaches and halls changed. The lich's and the demons' values did not move.
+        // 2026-12-01, chasms the body can pass (#377): the boss hall keeps a chasm only if every floor tile still lies within the body's radius plus two tiles of a spot the body can walk to, so the dragons' halls keep other chasms. Red (third) 6538936993915804851 -> 15321234834353029747, white (fifth) 17596181869663008094 -> 11128773171923557918.
+        // 2026-12-01, the white dragon's own kit (#377): only the white dragon's (fifth) value moved, 11128773171923557918 -> 17779442033033136360 (frost breath, ball, cold claws and bite instead of the red kit). The other four did not move.
+        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 15321234834353029747, 3737999164574305236, 17779442033033136360]);
     }
 
     #[test]
@@ -2152,18 +2157,22 @@ pub mod tests {
         // 2026-11-29, the party starts the hall (#162): same re-recording as in the test without the log.
         // 2026-11-30, sunken chests (#459): same re-recording as in the test without the log.
         // 2026-11-30, no animals in the cove (#471): the 15 wild animals no longer exist, so they leave the hash and no longer act (or draw from the run's rng) during the 300 steps. The setup without them is unchanged (proof in `level_setup_is_unchanged`). Re-recorded once, on purpose.
-        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 10532322631182469412, 3737999164574305236]);
+        // 2026-12-01, the coin for red or white, the red dragon's weakness to cold (#377): the fifth value (white dragon) is new, as in the test without the log.
+        // 2026-12-01, the dragon's size 2.5 and 2.0, its hall 38 x 28, take-off and landing 0.8 s (#377): same re-recording as in the test without the log.
+        // 2026-12-01, chasms the body can pass (#377): same re-recording as in the test without the log.
+        // 2026-12-01, the white dragon's own kit (#377): same re-recording as in the test without the log (fifth value only).
+        assert_eq!(got, vec![1377094847473207638, 12209484155273070546, 15321234834353029747, 3737999164574305236, 17779442033033136360]);
     }
 
     /// The dragon's behaviour over a whole flight (#379): with today's timings the first flight starts at 10 s
-    /// and lands at 14.6 s, and the second interval is under way at 18.3 s. The heroes are kept alive so the
+    /// and lands at 15.1 s (0.8 s take-off, 3.5 s in the air, 0.8 s landing), and the second interval is under way at 18.3 s. The heroes are kept alive so the
     /// fight lasts. The hash runs over every step (the run's fingerprint, the boss's anim and airborne flag),
     /// so a shift of a few ticks shows even when the end state is the same.
     #[test]
     fn dragon_flight_is_pinned() {
         let mut got = Vec::new();
         for log in [false, true] {
-            let mut run = test_run(&[ClassId::Paladin, ClassId::Wizard], BossId::Dragon);
+            let mut run = test_run(&[ClassId::Paladin, ClassId::Wizard], BossId::RedDragon);
             run.log.forced = log;
             let hall = run.level.boss().unwrap().arena.center_px();
             for p in &mut run.players {
@@ -2200,7 +2209,10 @@ pub mod tests {
         // 2026-11-29, the party starts the hall (#162): the boss and its servants appear when the whole party is inside (here at tick 1, both heroes stand in the hall) and the entity ids shift. Proof: on main and on the branch, `canon` (map, monsters sorted without ids, objects, players, the next rng value) was equal on every one of the 1100 steps, so only ids and the boss's later spawn (and its place in `run.monsters`) changed. The flight is unchanged (the asserts above). Re-recorded once, on purpose.
         // 2026-11-30, sunken chests (#459): the dragon's water dungeon holds a chest under water; the flight is unchanged. Proved before re-recording: with SUNKEN_CHEST_CHANCE 0 the old value comes back (old 17407654229986555964). Re-recorded once, on purpose.
         // 2026-11-30, no animals in the cove (#471): the cove's 15 animals (in the fingerprint, acting during the flight) are gone; the flight is unchanged (the asserts above). Re-recorded once, on purpose.
-        assert_eq!(got, [9850339629638733737, 9850339629638733737]); // log off, log on: the same value
+        // 2026-12-01, the dragon's size 2.5 and 2.0, its hall 38 x 28, take-off and landing 0.8 s (#377): the dragon's body, reaches, hall, flight times changed; the flight still happens (the asserts above). Old 9850339629638733737. Re-recorded once, on purpose.
+        // 2026-12-01, chasms the body can pass (#377): the hall keeps a chasm only where the body can still get near every floor tile, so its chasms changed; the flight still happens (the asserts above). 8359692978978193235 -> 16104343382313107034.
+        // 2026-12-01, hover and walk-in distances follow the body (#377): the flight still happens (the asserts above). 16104343382313107034 -> 16104441878409803940.
+        assert_eq!(got, [16104441878409803940, 16104441878409803940]); // log off, log on: the same value
     }
 
     /// A short fight over `run.step()`: hero 0 aims east, holding its primary if `fire`, at enemies
@@ -2559,7 +2571,7 @@ pub mod tests {
         let mi = run.monster_idx(id).unwrap();
         let (m, d) = (&run.monsters[mi], enemies::def(EnemyType::SkeletonWarrior));
         let abilities = [d.abilities, &[crate::defs::abilities::AbilityId::FireBreath]].concat();
-        run.monsters[mi].kit = crate::sheet::monster_kit(&abilities, &m.attrs, d.weapons, crate::sheet::Body { radius: m.radius }, &[]);
+        run.monsters[mi].kit = crate::sheet::monster_kit(&abilities, &m.attrs, d.weapons, crate::sheet::Body::of(m.radius), &[]);
         run.monsters[mi].channel = Some((crate::defs::abilities::AbilityId::FireBreath, 100.0, 0.0));
         run.events.clear();
         for _ in 0..30 {

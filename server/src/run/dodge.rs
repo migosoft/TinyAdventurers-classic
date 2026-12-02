@@ -751,7 +751,7 @@ mod tests {
             ("cast", Box::new(|m| m.ai.cast = Some((AbilityId::Shoot, 9.0)))),
             ("slam", Box::new(|m| m.slam = Some(9.0))),
             ("channel", Box::new(|m| {
-                m.kit = crate::sheet::monster_kit(&[AbilityId::FireBreath], &m.attrs, &[], crate::sheet::Body { radius: m.radius }, &[]);
+                m.kit = crate::sheet::monster_kit(&[AbilityId::FireBreath], &m.attrs, &[], crate::sheet::Body::of(m.radius), &[]);
                 m.channel = Some((AbilityId::FireBreath, 9.0, 1.0));
             })),
             ("hold", Box::new(|m| m.ai.hold = 9.0)),
@@ -1081,7 +1081,7 @@ mod tests {
 
     #[test]
     fn the_dragon_almost_never_dodges() {
-        let mut run = test_run(&[ClassId::ElvenRanger], BossId::Dragon);
+        let mut run = test_run(&[ClassId::ElvenRanger], BossId::RedDragon);
         crate::run::levels::boss::start(&mut run);
         let bi = crate::run::bosses::boss_idx(&run).unwrap();
         let at = run.monsters[bi].pos;

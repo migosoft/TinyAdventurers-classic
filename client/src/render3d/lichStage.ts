@@ -15,6 +15,7 @@ import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
 import { TERRAIN } from '../game/terrain-layers';
 import type { EntState } from '../game/world';
+import type { PictureEv } from '../run/view';
 import { snap } from '../run/testing';
 import { TILE } from '../sim/map';
 import { atlasBounds } from './atlasBounds';
@@ -23,6 +24,7 @@ import { closeCam, keysToWorld } from './camera';
 import { glowsOf, quadsOf, shadowsOf, type Dynamic } from './cards';
 import { Effects3d } from './fx/effects3d';
 import { FxPass } from './fx/pass';
+import { FxTris } from './fx/tris';
 import { landingAt } from './dips/shape';
 import { figureHeat, type FigureHeat } from './fx/demonFx';
 import { rng } from './fx/rand';
@@ -119,12 +121,17 @@ export interface HallBoss {
   slow?: number;
   /** Moves the boss by `dt` to page time `t`. */
   sim(dt: number, t: number, knight: { x: number; z: number }): void;
-  /** The boss's entities at page time `t` (`moveT`: the seconds the page has run, for a walk's frames) and the drain list a snapshot would carry. */
-  ents(t: number, moveT: number): { ents: EntState[]; drain: [number, number][] | null };
+  /**
+   * The boss's entities at page time `t` (`moveT`: the seconds the page has run, for a walk's frames) and the drain list a snapshot would
+   * carry. `events`: what a run would send with this step (the dragon page's `Died`); they go to the figures and the effects before the frame.
+   */
+  ents(t: number, moveT: number): { ents: EntState[]; drain: [number, number][] | null; events?: PictureEv[] };
   /** The label's text at page time `clock`. */
   label(clock: number): string;
   /** The page's buttons; `now` is the page time. */
   buttons(now: () => number): PageButton[];
+  /** Flat shapes on the floor the page adds to the frame's blended triangles (the dragon page's circles); called each frame at page time `t`. */
+  floor?(T: FxTris, t: number): void;
 }
 
 /**
@@ -141,6 +148,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
   const readout = modelsReadouter(kit);
   const pass = new FxPass(NONE), floor = (x: number, z: number): number => landingAt(map, x, z), heats: FigureHeat[] = [];
   const fx = new Effects3d(map);
+  const floorTris = new FxTris(boss.floor ? 1024 : 1);
   const water = new Water3d(map);
 
   const centre = HALL_CENTRE;
@@ -188,6 +196,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
     const game = c.params.light === 'game';
     const ambient = game ? dungeonAmbient(c.params.amb) : WORK_AMBIENT;
     const mine = boss.ents(t, moveT);
+    if (mine.events) for (const ev of mine.events) { figures.event(ev); fx.event(ev, t, false); }
     const ents: EntState[] = [...torches, fxEnt(KNIGHT_ID, KIND.Paladin, knight.x, knight.z, { side: SIDE.Friendly, aim: knight.aim, anim: knight.moving ? ANIM.Move : ANIM.Idle, animMs: moveT * 1000 }), ...mine.ents];
     const frame = galleryFrame(ents, t, dt);
     if (mine.drain) frame.snap = snap({ drain: mine.drain, lights: [] }) as unknown as Snapshot;
@@ -236,6 +245,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
       if (!c.view) return 0;
 
       const { fo, wo, lo, fp, ambient, game } = advance(c, clock, dt);
+      if (boss.floor) { floorTris.clear(); boss.floor(floorTris, clock); floorTris.flush(pass.blend, cam, true); }
       // the first 30 frames (shader and picture start-up) are not counted; the mean is seeded with the 31st sample, then exponential
       if (++samples > 30) meanMs = samples === 31 ? lastMs : meanMs + (lastMs - meanMs) * 0.02;
       const dynamic: Dynamic = { cards: quadsOf(fo.cards), ghosts: quadsOf(fo.ghosts), decals: quadsOf(fo.decals), shadows: shadowsOf(fo.shadows), glows: glowsOf(fo.glows) };

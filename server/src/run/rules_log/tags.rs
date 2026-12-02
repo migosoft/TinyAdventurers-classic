@@ -69,7 +69,8 @@ pub fn tag_name(kind: EntityKind) -> Option<&'static str> {
         FireDemon => Some("Fire Demon"),
         IceDemon => Some("Ice Demon"),
         Lich => Some("Lich"),
-        Dragon => Some("Dragon"),
+        RedDragon => Some("Red Dragon"),
+        WhiteDragon => Some("White Dragon"),
         Chest => Some("Chest"),
         Barrel => Some("Barrel"),
         Wizard | Paladin | Barbarian | ElvenRanger | Missile | Fireball | Bolt | Arrow | ShadowBolt | FrostBolt | FireBreath | FireOrb

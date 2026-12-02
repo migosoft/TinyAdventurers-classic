@@ -1,8 +1,12 @@
 // The demon's skeleton and its shapes (spike #379, moved here by #442). Left is +x, up +y, the front +z; about 2.7 units tall to the crown.
 // The bind pose stands upright with the arms a little out and the wings spread. Every part is built here, ahead of time, into a
-// `SkinPart` (build-demon-skin.ts writes them to a file); no browser is needed.
+// `SkinPart` (build-demon-skin.ts writes them to a file); no browser is needed. The shapes and the mesher come from ../skin/sdf, the
+// buffer, curve, tube and merge helpers from ../skin/mesh (#377); the sheet, the chevrons and the crystal split are the demon's own.
 import * as THREE from 'three/webgpu';
-import { ball, blade as bladePlate, cone, field, kite, outline, skin, slab, type Prim, type Tag, type V } from './sdf';
+import { ball, blade as bladePlate, cone, field, kite, norm, outline, plate, skin, slab, type Prim, type Tag, type V } from '../skin/sdf';
+import { Buf, chain, part, placed, tube, type PlacedShape, type SkinPart, type Wt } from '../skin/mesh';
+
+export type { SkinPart } from '../skin/mesh';
 
 const add = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const lerp = (a: V, b: V, t: number): V => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -91,14 +95,6 @@ export const BONES = BONE_DEFS.length;
 export const B: Record<string, number> = Object.fromEntries(BONE_DEFS.map((d, i) => [d[0], i]));
 const id = (n: string): number => { const i = B[n]; if (i === undefined) throw new Error(n); return i; };
 
-const norm = (v: V): V => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-/** A plate given by its own x axis and its normal. */
-function plate(c: V, h: V, xa: V, za: V, bone: number, tag: Tag, k = 0.005, round = 0.006): Prim {
-  const z = norm(za), d = dot(xa, z), x = norm([xa[0] - z[0] * d, xa[1] - z[1] * d, xa[2] - z[2] * d]), y = cross(z, x);
-  return { a: c, ra: 0, rb: 0, k, bone, tag, c, br: Math.hypot(h[0], h[1], h[2]) + round, box: { h, m: [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]], round } };
-}
 interface Ray { o: V; d: V; bone: number; size: number }
 /**
  * Armour down the spine: chevrons (two arms meeting in a point that aims at the tail), each lapping over the next, as wide as
@@ -260,86 +256,8 @@ function prims(): Prim[] {
   return P;
 }
 
-/**
- * One part of the figure, ready to skin. Positions are in the model's bind pose; `info` is [open, horn, tip, dark] (the leather
- * tag puts 2 in x); each point hangs on up to four bones.
- */
-export interface SkinPart {
-  position: Float32Array; normal: Float32Array; info: Float32Array; uv: Float32Array | null; skinIndex: Uint8Array; skinWeight: Float32Array; index: Uint32Array;
-  /** body only: the first `solid` indices are everything but the crystal parts. */
-  solid?: number;
-}
-export interface DemonSkin { body: SkinPart; tail: SkinPart; tubes: SkinPart; web: SkinPart; cloth: SkinPart; blade: SkinPart; iron: SkinPart }
-
-/** Area-weighted point normals, step for step as three's `computeVertexNormals` (same float roundings). */
-function normalsOf(pos: Float32Array, idx: Uint32Array): Float32Array {
-  const n = new Float32Array(pos.length);
-  for (let t = 0; t < idx.length; t += 3) {
-    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
-    const cbx = pos[c] - pos[b], cby = pos[c + 1] - pos[b + 1], cbz = pos[c + 2] - pos[b + 2];
-    const abx = pos[a] - pos[b], aby = pos[a + 1] - pos[b + 1], abz = pos[a + 2] - pos[b + 2];
-    const x = cby * abz - cbz * aby, y = cbz * abx - cbx * abz, z = cbx * aby - cby * abx;
-    for (const v of [a, b, c]) { n[v] += x; n[v + 1] += y; n[v + 2] += z; }
-  }
-  for (let v = 0; v < n.length; v += 3) {
-    const l = Math.sqrt(n[v] * n[v] + n[v + 1] * n[v + 1] + n[v + 2] * n[v + 2]) || 1, k = 1 / l;
-    n[v] *= k; n[v + 1] *= k; n[v + 2] *= k;
-  }
-  return n;
-}
-function part(position: Float32Array, index: Uint32Array, info: Float32Array, si: ArrayLike<number>, skinWeight: Float32Array, uv: Float32Array | null, normal = normalsOf(position, index)): SkinPart {
-  return { position, normal, info, uv, skinIndex: Uint8Array.from(si), skinWeight, index };
-}
-
-type Wt = [number, number][];
-class Buf {
-  pos: number[] = []; idx: number[] = []; uv: number[] = []; info: number[] = []; si: number[] = []; sw: number[] = [];
-  get n() { return this.pos.length / 3; }
-  push(p: THREE.Vector3, u: number, v: number, tag: Tag, w: Wt) {
-    this.pos.push(p.x, p.y, p.z); this.uv.push(u, v); this.info.push(...tag);
-    const top = [...w].sort((a, b) => b[1] - a[1]).slice(0, 4), sum = top.reduce((s, e) => s + e[1], 0);
-    for (let c = 0; c < 4; c++) { this.si.push(top[c]?.[0] ?? 0); this.sw.push((top[c]?.[1] ?? 0) / sum); }
-  }
-  part(): SkinPart {
-    return part(new Float32Array(this.pos), new Uint32Array(this.idx), new Float32Array(this.info), this.si, new Float32Array(this.sw), new Float32Array(this.uv));
-  }
-}
-
-/** A curve through joints; each stretch between two joints follows one bone, blending into its neighbour near a joint. */
-function chain(pts: V[], bones: number[], last?: (f: number) => Wt) {
-  const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.5);
-  const n = pts.length - 1;
-  return {
-    n, curve,
-    at(u: number): { p: THREE.Vector3; w: Wt } {
-      const seg = Math.min(n - 1, Math.floor(u * n)), f = u * n - seg;
-      let w: Wt = [[bones[seg], 1]];
-      if (last && seg === n - 1) w = last(f);
-      else if (f < 0.3 && seg > 0) { const a = 0.5 * (1 - f / 0.3); w = [[bones[seg], 1 - a], [bones[seg - 1], a]]; }
-      else if (f > 0.7 && seg < n - 1 && !last) { const a = (0.5 * (f - 0.7)) / 0.3; w = [[bones[seg], 1 - a], [bones[seg + 1], a]]; }
-      return { p: curve.getPoint(u), w };
-    },
-  };
-}
-
-function tube(b: Buf, pts: V[], radii: number[], bones: number[], tag: (u: number) => Tag, rings = 8, radial = 10) {
-  const ch = chain(pts, bones), total = ch.n * rings, v0 = b.n;
-  const N = new THREE.Vector3(), Bn = new THREE.Vector3(), q = new THREE.Vector3();
-  for (let r = 0; r <= total; r++) {
-    const u = r / total, { p, w } = ch.at(u), T = ch.curve.getTangent(u);
-    const seg = Math.min(ch.n - 1, Math.floor(u * ch.n)), f = u * ch.n - seg, rad = radii[seg] + (radii[seg + 1] - radii[seg]) * f;
-    N.crossVectors(T, Math.abs(T.z) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1)).normalize(); Bn.crossVectors(T, N);
-    for (let j = 0; j < radial; j++) {
-      const a = (j / radial) * Math.PI * 2;
-      q.copy(p).addScaledVector(N, Math.cos(a) * rad).addScaledVector(Bn, Math.sin(a) * rad);
-      b.push(q, u, j / radial, tag(u), w);
-    }
-    if (r) for (let j = 0; j < radial; j++) {
-      const a = v0 + (r - 1) * radial + j, c = v0 + (r - 1) * radial + ((j + 1) % radial);
-      b.idx.push(a, c, a + radial, c, c + radial, a + radial);
-    }
-  }
-}
+/** The demon's parts (a type alias, not an interface: it must be assignable to the shared `Skin`, a record of parts). */
+export type DemonSkin = { body: SkinPart; tail: SkinPart; tubes: SkinPart; web: SkinPart; cloth: SkinPart; blade: SkinPart; iron: SkinPart };
 
 type Curve = { at(u: number): { p: THREE.Vector3; w: Wt } };
 function sheet(b: Buf, A: Curve, Bc: Curve, panel: number, scallop: number, bulge: number, NS = 40, NT = 44) {
@@ -400,22 +318,6 @@ export const BLADE: { readonly len: 1.9; readonly bend: 0.46; edge(u: number): V
 };
 const HAND_R: V = mx(-1, W);
 
-/** A three.js shape on one bone; `to` is where the bone's frame lies in the model; `tag` goes into every point's info.x. */
-interface Shape { g: THREE.BufferGeometry; m: THREE.Matrix4; bone: number; to: V; tag: number }
-/** Merges placed shapes into one part. */
-function placed(shapes: Shape[], keepUv: boolean): SkinPart {
-  const info: number[] = [];
-  const pos: number[] = [], nor: number[] = [], idx: number[] = [], uv: number[] = [], si: number[] = [], sw: number[] = [];
-  for (const { g, m, bone, to, tag } of shapes) {
-    g.applyMatrix4(new THREE.Matrix4().makeTranslation(to[0], to[1], to[2]).multiply(m));
-    const v0 = pos.length / 3, p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, ix = g.index;
-    for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); nor.push(n.getX(i), n.getY(i), n.getZ(i)); uv.push(u.getX(i), u.getY(i)); si.push(bone, 0, 0, 0); sw.push(1, 0, 0, 0); info.push(tag, 0, 0, 0); }
-    // the icosahedron has no index: its points are already triangle after triangle
-    for (let i = 0; i < (ix ? ix.count : p.count); i++) idx.push(v0 + (ix ? ix.getX(i) : i));
-  }
-  return part(new Float32Array(pos), Uint32Array.from(idx), new Float32Array(info), si, new Float32Array(sw), keepUv ? new Float32Array(uv) : null, new Float32Array(nor));
-}
-
 function bladeGeometry(): THREE.BufferGeometry {
   const N = 220, pos: number[] = [], uv: number[] = [], idx: number[] = [];
   for (let i = 0; i <= N; i++) {
@@ -430,9 +332,9 @@ function bladeGeometry(): THREE.BufferGeometry {
 }
 
 /** The iron's flat colour is info.x: 0 the leather grip, 1 the sword's iron (guard, horns, pommel), 2 the cuff and the chain. */
-function ironShapes(): Shape[] {
+function ironShapes(): PlacedShape[] {
   const hand = id('handR'), at = (x: number, y: number, z: number, rx = 0) => new THREE.Matrix4().multiplyMatrices(SWORD, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), new THREE.Vector3(1, 1, 1)));
-  const out: Shape[] = [
+  const out: PlacedShape[] = [
     { g: new THREE.CylinderGeometry(0.036, 0.042, 0.4, 10), m: at(0, 0, -0.06, Math.PI / 2), bone: hand, to: HAND_R, tag: 0 },
     { g: new THREE.BoxGeometry(0.07, 0.34, 0.05), m: at(0, -0.04, 0.14, 0.25), bone: hand, to: HAND_R, tag: 1 },
     { g: new THREE.ConeGeometry(0.035, 0.16, 6), m: at(0, 0.17, 0.2, 1.1), bone: hand, to: HAND_R, tag: 1 },

@@ -6,7 +6,7 @@ describe('barOf', () => {
   const names = new Map([[1, 'Ayla']]);
   const e = (kind: number, side: number, o: { flags?: number; hp?: number; extra?: number } = {}) => ({ kind, side, flags: o.flags ?? 0, hp: o.hp ?? 0.5, extra: o.extra ?? 0 });
   it('has none for shots, hazards, chests, barrels, bosses and the dead', () => {
-    for (const k of [KIND.Missile, KIND.FirePatch, KIND.Chest, KIND.Barrel, KIND.Dragon, KIND.Lich]) expect(barOf(e(k, SIDE.Hostile), names), `kind ${k}`).toBeNull();
+    for (const k of [KIND.Missile, KIND.FirePatch, KIND.Chest, KIND.Barrel, KIND.RedDragon, KIND.Lich]) expect(barOf(e(k, SIDE.Hostile), names), `kind ${k}`).toBeNull();
     expect(barOf(e(KIND.SkeletonWarrior, SIDE.Hostile, { flags: FLAG.DEAD }), names)).toBeNull();
     expect(barOf(e(KIND.SkeletonWarrior, SIDE.Hostile, { hp: 1 }), names)).toBeNull();
   });

@@ -34,7 +34,7 @@ const rows: Array<[string, Ev, number, boolean]> = [
   ['zap', { t: 'Zap', x: X, y: Y, x2: X + 48, y2: Y + 16 } as Ev, 0.18, true],
   ['died', { t: 'Died', id: 5, kind: KIND.OrcWarrior, x: X, y: Y } as Ev, 0.6, false],
   ['skeleton', { t: 'Died', id: 5, kind: KIND.SkeletonWarrior, x: X, y: Y } as Ev, 0.6, false],
-  ['boss', { t: 'Died', id: 5, kind: KIND.Dragon, x: X, y: Y } as Ev, 1, false],
+  ['boss', { t: 'Died', id: 5, kind: KIND.RedDragon, x: X, y: Y } as Ev, 1, false],
   ['ghost', { t: 'Died', id: 5, kind: KIND.Ghost, x: X, y: Y } as Ev, 1, false],
   ['raise0', { t: 'Raise', k: 0, x: X, y: Y } as Ev, 0.9, false],
   ['raise1', { t: 'Raise', k: 1, x: X, y: Y } as Ev, 0.9, false],

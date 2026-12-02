@@ -17,6 +17,7 @@ import { registerBursts } from './bursts';
 import { registerField } from './field';
 import { registerFigureFx } from './figureFx';
 import { registerDemonFx } from './demonFx';
+import { registerDragonFx } from './dragonFx';
 import { registerWaterFx } from './waterFx';
 import { registerLavaFx } from './lavaFx';
 import type { WaterCues } from '../water/water';
@@ -77,6 +78,7 @@ export class FxPass {
     registerBooms();
     registerFigureFx();
     registerDemonFx();
+    registerDragonFx();
     registerWaterFx();
     registerLavaFx();
     registerHazards();

@@ -5,6 +5,7 @@ import { KIND } from '../generated/defs';
 import { DEMON_FIGURE, ICE_DEMON_FIGURE } from './demon/figure';
 import type { FigureKit } from './models/kit';
 import { LICH_FIGURE } from './lich/figure';
+import { DRAGON_FIGURES } from './dragon/figure';
 
 export type V3 = [number, number, number];
 
@@ -62,24 +63,39 @@ export interface BuiltDrawn {
   temper?: 1 | -1;
   /** What the figure's own paint reads this frame (the demon: `PAINT_OF` in demon/figure.ts); the layer copies it into its uniforms. */
   paint?: Float32Array;
+  /**
+   * A large breather's breath (the dragon's: its body's size): the breath of `fx/figureFx.ts` has this number squared times the
+   * motes, each up to this much larger, in a jet that is white-hot at the mouth and begins there. Absent: the plain breath, as a card's.
+   */
+  breath?: number;
+  /** The air effects its body bears (`fx/demonFx.ts`: the demons' flames, embers and smoke, or mist, fog and snow, by `temper`; `fx/dragonFx.ts`: a dragon's smoke from `anchors.vents`, or the fog falling from its mouth). Absent: none. */
+  air?: 'demon' | 'dragon';
   /** Builder units the body hangs above its foot (flight). */
   lift?: number;
   /** Builder units, model frame. */
-  anchors: { hand: V3; gem?: V3; eyes?: V3; chest?: V3; mouth?: V3; /** Five points along the blade's edge, grip to tip. */ blade?: V3[]; eyeL?: V3; eyeR?: V3 };
+  anchors: { hand: V3; gem?: V3; eyes?: V3; chest?: V3; mouth?: V3; /** Five points along the blade's edge, grip to tip. */ blade?: V3[]; /** A dragon's nostrils (left, right) and the corners of its mouth (left, right): where its smoke leaves. */ vents?: V3[]; eyeL?: V3; eyeR?: V3; /** Where its shots leave it (the dragon's mouth): a shot of this figure is drawn flying out of this point. */ muzzle?: V3 };
   /**
    * `face`: the way the halo shines (a unit vector, model frame): it fades as that way turns from the camera (the demon's eyes).
    * `tall`: its height as a share of its width (default 1). `lift`: builder units it is moved toward the camera, past what
    * lies over its place (default 0.45, the lich's).
    */
   halos: ReadonlyArray<{ at: V3; r: number; rgb: V3; face?: V3; tall?: number; lift?: number }>;
-  /** `chest`, `mouth`: 0..1 levels of a warm light at that anchor. */
-  magic: { gem: number; flare: number; chest?: number; mouth?: number };
+  /** `chest`, `mouth`: 0..1 levels of a light at that anchor; `r` its reach in tiles (default 3), `rgb` its colour (default: warm or cold by `temper`). */
+  magic: { gem: number; flare: number; chest?: number; mouth?: number; r?: number; rgb?: Readonly<V3> };
 }
 
 export interface BuiltFigure {
   key: string; /** The painted picture the layer reads; null: the figure draws without one. */ picture: string | null; /** Game px per builder unit. */ unit: number; /** Game px. */ top: number; hem: number;
   /** The key whose outline frame it shares when its own would not fit the atlas (the ice demon's is the fire demon's); else its own. */
   outline?: string;
+  /** How much larger than the shared frame this figure's outline is drawn (default 1: the dragons of other sizes share the red one's). */
+  outlineScale?: number;
+  /**
+   * Its pose shows its death (it sinks and lies there): it is drawn while its entity is sent with `FLAG.DEAD`, and when it dies in a
+   * run (`Died`, then the entity is sent no more) its body stays, drawn dead from the pose it was in, for the rest of the run, in place
+   * of a skull (`Figures3d.event`). Absent: a dead one is not drawn and leaves the skull.
+   */
+  lies?: boolean;
   newMem(): unknown;
   draw(s: BuiltIn, dt: number, mem: unknown): BuiltDrawn;
   /** The rest pose's body without loose parts, for the lamp outline. */
@@ -89,10 +105,15 @@ export interface BuiltFigure {
 }
 
 /** The built figures by entity kind: the lich (#358) and the demons (#379, #442). */
-export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = { [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: ICE_DEMON_FIGURE };
+export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = {
+  [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: ICE_DEMON_FIGURE,
+  [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white,
+};
 export const builtOf = (kind: number): BuiltFigure | null => BUILT_OF_KIND[kind] ?? null;
-/** The built figure of a key (`BuiltFigure.key`). */
-export const builtWithKey = (key: string): BuiltFigure | null => Object.values(BUILT_OF_KIND).find((f) => f?.key === key) ?? null;
+/** Dev pages: entity ids drawn as another built figure than their kind's (the dragon page's gold dragon, which has no kind). Empty in a run. */
+export const BUILT_AS = new Map<number, BuiltFigure>();
+/** The built figure of a key (`BuiltFigure.key`); the gold dragon has no kind and is found here only. */
+export const builtWithKey = (key: string): BuiltFigure | null => [...Object.values(BUILT_OF_KIND), DRAGON_FIGURES.gold].find((f) => f?.key === key) ?? null;
 
 /** How bright a halo with a face is (the demon spike's `eyeGlows`): `toward` is its face against the way to the camera, 1 straight at it. */
 export const haloFade = (toward: number): number => Math.max(0, toward + 0.25) ** 0.7;

@@ -357,7 +357,7 @@ mod tests {
     #[test]
     fn the_count_mods_act_after_the_int_step_and_never_go_below_zero() {
         use AbilityMod::*;
-        let b = crate::sheet::Body { radius: 6.0 };
+        let b = crate::sheet::Body::of(6.0);
         let a = crate::sheet::resolve_ability(&def(RaiseDead), &Attributes::new(10, 10, 10, 22, 10, 10), &[], b).unwrap();
         assert_eq!((a.per_cast, a.alive), (3, 5));
         let m = apply_mods(a.clone(), &[PerCastAdd(1), AliveAdd(3)]);

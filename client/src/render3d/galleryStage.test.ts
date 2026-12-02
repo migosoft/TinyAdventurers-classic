@@ -78,9 +78,9 @@ describe('the gallery stage', () => {
   it('shows the dragon in its breath frame at state=breath', () => {
     const fg = make();
     fg.frame(galleryFrame(galleryEnts(0.3, 'breath'), 0.3, 0.016), cam());
-    const id = galleryEnts(0, 'breath').find((e) => e.kind === KIND.Dragon && inRange(e.id, ID.figure, nFig))!.id;
+    const id = galleryEnts(0, 'breath').find((e) => e.kind === KIND.RedDragon && inRange(e.id, ID.figure, nFig))!.id;
     expect(galleryEnts(0.3, 'breath').find((e) => e.id === id)!.anim).toBe(ANIM.Breath);
-    expect(fg.framePoint(id, FIGURES[KIND.Dragon].mouth)).not.toBeNull();
+    expect(fg.framePoint(id, FIGURES[KIND.RedDragon].mouth)).not.toBeNull();
   });
 
   it('cycles through the states every 1.2 s, and &state= pins one', () => {

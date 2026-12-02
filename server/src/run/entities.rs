@@ -140,6 +140,8 @@ pub struct Brain {
     pub path: Vec<Vec2>,
     /// Seconds until the path is made again.
     pub repath_t: f64,
+    /// The goal it arrived for, as near as its body fits (`ai::plan_step`).
+    pub arrived: Option<Vec2>,
     /// Where the foe was last seen, while it is out of sight.
     pub last_known: Option<Vec2>,
     /// The shot id of its next shot (`hero_brain::AI_SHOT_BASE` and up).
@@ -262,6 +264,8 @@ pub struct Ai {
     pub windup: Option<Windup>,
     pub path: Vec<Vec2>,
     pub repath_t: f64,
+    /// The goal it arrived for, as near as its body fits (`ai::plan_step`).
+    pub arrived: Option<Vec2>,
     pub search_t: f64,
     /// A minion ability winding up and the seconds left; it is cast whether or not a foe is still seen.
     pub cast: Option<(AbilityId, f64)>,
@@ -316,6 +320,7 @@ impl Ai {
             windup: None,
             path: Vec::new(),
             repath_t: 0.0,
+            arrived: None,
             search_t: 0.0,
             cast: None,
             wander_t: 2.0,
@@ -541,7 +546,7 @@ impl Monster {
 
     /// The height of its top above the ground, where an arcing shot passes over it (the dragon is lifted).
     pub fn shot_top(&self) -> f64 {
-        self.kind.body_height() + if self.airborne { DRAGON_LIFT } else { 0.0 }
+        self.kind.body_height() + if self.airborne { self.kind.flight_lift() } else { 0.0 }
     }
 
 }
@@ -558,8 +563,6 @@ pub fn hit_radius(body_r: f64) -> f64 {
 pub const SHOT_HEIGHT: f64 = 8.0;
 /// The pull on an arcing weapon shot (px/s²; #321).
 pub const GRAVITY: f64 = 320.0;
-/// How far a flying monster is drawn above the ground (px; the dragon's `lift` at 1.2x scale).
-pub const DRAGON_LIFT: f64 = 17.0;
 
 /// The flight of an arcing shot (#321): `flown` of `flight` seconds are over; it ends at `land`.
 pub struct Arc {

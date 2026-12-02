@@ -56,7 +56,13 @@ export interface DrawnFig {
   mouth?: V3;
   nostril?: V3;
   /** A built figure's points (the lich's staff gem, eyes and chest) and its levels (#358); world, tiles, the height stretched. `undefined` for every other figure. */
-  gem?: V3; eyes?: V3; chest?: V3; /** The demon's eyes, and five points along its blade's edge (grip to tip); its temper (1 hot, -1 cold). */ eyeL?: V3; eyeR?: V3; blade?: V3[]; temper?: 1 | -1; magic?: { gem: number; flare: number; chest?: number; mouth?: number };
+  gem?: V3; eyes?: V3; chest?: V3; /** The demon's eyes, and five points along its blade's edge (grip to tip); its temper (1 hot, -1 cold). */ eyeL?: V3; eyeR?: V3; blade?: V3[]; temper?: 1 | -1; magic?: { gem: number; flare: number; chest?: number; mouth?: number; r?: number; rgb?: V3 };
+  /** Where a built figure's shots leave it (`BuiltDrawn.anchors.muzzle`: the dragon's mouth); a shot of this figure is drawn from here (`fx/shots.ts` `launched`). */
+  muzzle?: V3;
+  /** A built figure's breath size (`BuiltDrawn.breath`) and the air effects it bears (`BuiltDrawn.air`); `undefined` for a card, a model and a lying body. */
+  breath?: number; air?: 'demon' | 'dragon';
+  /** Where a built dragon's smoke leaves its head (`BuiltDrawn.anchors.vents`: the nostrils left and right, then the mouth's corners); world, stretched. */
+  vents?: V3[];
   /** Facing, world rad: a model's drawn yaw, else the aim. */
   yaw: number;
   /** World y the swoosh lies at: the model's shoulder, the card's hand. */

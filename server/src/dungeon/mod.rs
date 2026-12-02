@@ -242,6 +242,22 @@ impl Map {
         let (x, y) = Map::tile_of(p);
         self.blocks(x, y, mover)
     }
+    /// Does a body of radius `r` stand at `p`: every tile its square (as `collision::move_box` moves it) overlaps
+    /// is one this mover may enter and none lies under a solid object (`blocked`)? Shared by the boss hall's
+    /// generator and the wide bodies' pathfinding.
+    pub fn body_stands(&self, p: Vec2, r: f64, mover: Mover, blocked: &std::collections::HashSet<(i32, i32)>) -> bool {
+        Map::square_on(p, r, |x, y| self.body_tile_free(x, y, mover, blocked))
+    }
+    /// A tile a body may cover: one this mover may enter, not under a solid object (`blocked`).
+    pub fn body_tile_free(&self, x: i32, y: i32, mover: Mover, blocked: &std::collections::HashSet<(i32, i32)>) -> bool {
+        !self.blocks(x, y, mover) && !blocked.contains(&(x, y))
+    }
+    /// `body_stands` with the tile test given (a search asks the same tiles many times and keeps the answers).
+    pub fn square_on(p: Vec2, r: f64, mut free: impl FnMut(i32, i32) -> bool) -> bool {
+        let (x0, x1) = (((p.x - r) / TILE).floor() as i32, ((p.x + r - 0.001) / TILE).floor() as i32);
+        let (y0, y1) = (((p.y - r) / TILE).floor() as i32, ((p.y + r - 0.001) / TILE).floor() as i32);
+        (y0..=y1).all(|y| (x0..=x1).all(|x| free(x, y)))
+    }
     /// Ground a hero can stand on without harm: floor, roads, open doors and shallow water.
     pub fn safe(&self, x: i32, y: i32) -> bool {
         let t = self.get(x, y);

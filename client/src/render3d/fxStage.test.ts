@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KIND } from '../generated/defs';
+import { ANIM, CONST, KIND } from '../generated/defs';
 import { r3dPage } from '../r3dFlag';
 import { CASTER_ID, FX_GROUPS, FX_ROWS, SLOTS, TARGET_ID, eventsBetween, parseFx, placeEnt, placeEvent, slotEnts, slotOrigin } from './fxStage';
 
@@ -38,6 +38,14 @@ describe('the ?r3d=fx page', () => {
     expect(ring.at(0).events.some((e) => e.ev.t === 'Boom' && e.ev.k === 10)).toBe(true);
     expect(ring.at(1).ents.filter((e) => e.kind === KIND.FrostOrb)).toHaveLength(16);
     for (const g of FX_GROUPS) expect(names(g).length, g).toBeLessThanOrEqual(SLOTS);
+  });
+
+  it('has the white dragon\'s rows (#377): its frost breath and its landing', () => {
+    const row = (n: string) => FX_ROWS.find((r) => r.group === 'bosses' && r.name === n)!;
+    const breath = row('white dragon frost breath').at(0.3 + CONST.WHITE_DRAGON_BREATH_WINDUP + 0.5).ents[0];
+    expect([breath.kind, breath.anim]).toEqual([KIND.WhiteDragon, ANIM.Breath]);
+    const land = row('white dragon landing').at(0.5).ents[0];
+    expect([land.kind, land.anim]).toEqual([KIND.WhiteDragon, ANIM.Land]);
   });
 
   it('puts the caster, the targets and the torches in a slot, and a scene\'s entity of the same id replaces the default', () => {

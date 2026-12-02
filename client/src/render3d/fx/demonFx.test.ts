@@ -22,7 +22,7 @@ const demon = (id: number, o: Partial<DrawnFig> = {}, x = 5, swing = 0): DrawnFi
   def: FIGURES[KIND.FireDemon], yaw: 0, swingY: 1, arc: 0, bite: -1, spectre: null, form: 1, rig: null, temper: 1,
   blade: [0, 0.25, 0.5, 0.75, 1].map((u): [number, number, number] => [x + 0.6 + 2.2 * u, (1.6 + 0.5 * u * u + swing * u) * ST, 5.4]),
   chest: [x + 0.25, 2.2 * ST, 5], mouth: [x + 0.45, 3 * ST, 5], nostril: [x + 0.45, 3 * ST, 5], eyeL: [x + 0.4, 3.1 * ST, 4.9], eyeR: [x + 0.4, 3.1 * ST, 5.1],
-  magic: { gem: 0, flare: 0, chest: 1, mouth: 0 }, ...o,
+  magic: { gem: 0, flare: 0, chest: 1, mouth: 0 }, air: 'demon', ...o,
 });
 
 const frameOf = (now: number, figs: DrawnFig[], o: { hidden?: number[]; detail?: number; floor?: (x: number, z: number) => number } = {}): FxFrame => ({
@@ -196,6 +196,19 @@ describe('the fire demon\'s effects', () => {
       run(new Effects3d(map), 0, 3, () => [card(3, temper)], {}, (out) => { drawn += out.tris.n + out.lit.n + out.glows.n; });
       expect(DEMON_STORES.has(3)).toBe(false);
       expect(drawn).toBe(0);
+    }
+  });
+
+  it('only a built figure that says so bears them (`air`): a dragon, built with a temper and lights, gets no store, standing or lying (#377)', () => {
+    // a built dragon as `Figures3d` lists it: temper, anchors and `magic`, no blade and no `air`; a lying body has no `magic` either
+    const dragon = (temper: 1 | -1, lying: boolean): DrawnFig => demon(4, { kind: temper === -1 ? KIND.WhiteDragon : KIND.RedDragon, def: FIGURES[temper === -1 ? KIND.WhiteDragon : KIND.RedDragon], temper, blade: undefined, air: undefined, ...(lying ? { magic: undefined } : {}) });
+    for (const temper of [-1, 1] as const) for (const lying of [false, true]) {
+      clearDemonFx();
+      let drawn = 0;
+      run(new Effects3d(map), 0, 3, () => [dragon(temper, lying)], {}, (out) => { drawn += out.tris.n + out.lit.n + out.glows.n + out.lights.length; });
+      expect(DEMON_STORES.has(4), `${temper} ${lying}`).toBe(false);
+      // (a standing one casts its chest's light, which is the figure effects' and not registered here: nothing at all is drawn)
+      expect(drawn, `${temper} ${lying}`).toBe(0);
     }
   });
 
