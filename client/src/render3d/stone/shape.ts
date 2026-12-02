@@ -218,11 +218,21 @@ export function wallY(s: Shape, w: Wall, p: readonly number[], c: readonly numbe
     t *= k * k * (3 - 2 * k);
   }
   const profile = FOOT_RISE * t + (1 - FOOT_RISE) * t ** STEEP;
-  // the slope starts at the height of the lower wall beside the nearest foot (0 beside open ground)
-  let m = 1, base = 0;
-  p.forEach((q, i) => { if (q < m || (q === m && w.base[i] < base)) { m = q; base = w.base[i]; } });
-  c.forEach((q, i) => { if (q < m || (q === m && w.dbase[i] < base)) { m = q; base = w.dbase[i]; } });
-  const rise = w.h - base;
+  // The slope starts on the lower wall beside its foot (0 beside open ground): on that wall's own surface at the nearest point of the
+  // shared edge, so the rock grows out of the lower wall without a gap. Between two feet it starts between them, by how near each is, so
+  // the face does not fold where the nearest foot changes sides (#455). On a foot itself it starts exactly there.
+  const cl = (v: number, lo: number): number => Math.min(lo + 1, Math.max(lo, v));
+  const sideBase = (i: number): number => (w.base[i] === 0 ? 0 : cellHeight(s, w.x + SIDE_STEP[i][0], w.z + SIDE_STEP[i][1], i < 2 ? cl(px, w.x) : w.x + (i === 2 ? 1 : 0), i < 2 ? w.z + (i === 0 ? 1 : 0) : cl(pz, w.z)));
+  const cornerBase = (k: number): number => (w.dbase[k] === 0 ? 0 : cellHeight(s, w.x + (k & 1 ? 1 : -1), w.z + (k & 2 ? 1 : -1), w.x + (k & 1), w.z + (k >> 1)));
+  let on = Infinity, sum = 0, weight = 0;
+  const foot = (q: number, base: () => number): void => {
+    if (q >= 1) return;
+    if (q <= 0) on = Math.min(on, base());
+    else { const k = (1 - q) / q; sum += k * base(); weight += k; }
+  };
+  p.forEach((q, i) => foot(q, () => sideBase(i)));
+  c.forEach((q, k) => foot(q, () => cornerBase(k)));
+  const base = on < Infinity ? on : weight > 0 ? sum / weight : 0, rise = w.h - base;
   // the foot in the lower tiles, a steep continuous face above
   const k = Math.min(1, Math.max(0, (t - (1 - UPRIGHT)) / UPRIGHT));
   return base + Math.min(rise, FOOT_TOP) * profile + Math.max(0, rise - FOOT_TOP) * k * k * (3 - 2 * k);

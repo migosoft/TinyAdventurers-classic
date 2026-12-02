@@ -112,6 +112,22 @@ describe('a tall rock wall beside a lower one', () => {
     const { m, f } = step(), none = noMarks();
     for (const z of [3.2, 5.5, 8.7]) for (let x = 5; x < 7; x += 0.01) expect(stoneHeight(f, m, none, x, z), `x ${x} z ${z}`).toBeGreaterThanOrEqual(2 - 1e-9);
   });
+  it('starts on the lower wall\'s own surface along their shared edge, down to the floor at the corner (#455)', () => {
+    const { m, f } = step(), none = noMarks();
+    let sloped = 0;
+    for (let z = 1; z <= 2; z += 0.01) {
+      const lowSide = stoneHeight(f, m, none, 6 + 1e-9, z), tallSide = stoneHeight(f, m, none, 6 - 1e-9, z);
+      expect(tallSide, `z ${z}`).toBeCloseTo(lowSide, 5);
+      if (lowSide > 0.01 && lowSide < 1.99) sloped++;
+    }
+    expect(sloped).toBeGreaterThan(5); // the edge crosses the lower wall's foot
+    expect(stoneHeight(f, m, none, 6 - 1e-9, 1 + 1e-9)).toBeCloseTo(0, 3);
+  });
+  it('has no fold where the nearest foot changes sides (#455)', () => {
+    const { m, f } = step(), none = noMarks();
+    // near the corner (6, 1) of the cell (5, 1), across the line where the north foot and the east foot are equally near
+    for (const d of [0.02, 0.04, 0.06]) expect(Math.abs(stoneHeight(f, m, none, 6 - d - 0.005, 1 + d) - stoneHeight(f, m, none, 6 - d, 1 + d + 0.005)), `d ${d}`).toBeLessThan(0.2);
+  });
 });
 
 describe('floorHeight', () => {
