@@ -6,7 +6,7 @@ import { LAID, ROCK, rockWall, stoneField } from './field';
 import { laid } from './laidMesh';
 import { noMarks, placeMarks } from './place';
 import { unplanned } from './plan';
-import { CLIFF, CLIFF_NEAR, FAR_LIMIT, FOOT_TOP, LATTICE, REACH_FAR_MAX, REACH_FAR_MIN, REACH_MAX, cliffAt, farReach, floorHeight, heightIn, isColumn, latticeOf, nearestOpen, openDist, shapeOf, stoneHeight, tallRock, wallOf } from './shape';
+import { CLIFF, CLIFF_NEAR, FAR_LIMIT, FOOT_TOP, LATTICE, REACH_FAR_MAX, REACH_FAR_MIN, REACH_MAX, cliffAt, farReach, floorHeight, heightIn, isColumn, keyOf, latticeOf, nearestOpen, openDist, shapeOf, stoneHeight, tallRock, tallRockBehind, wallOf } from './shape';
 import { CRYSTAL_TILES, STONE_HALL, STONE_SEED, STONE_SPAWN, stoneMap } from './stoneMap';
 import { PLATE_H, PLATE_W, PLATE_Y } from '../torch/torch';
 
@@ -358,5 +358,18 @@ describe('floorHeight', () => {
         expect(floorHeight(f, map, marks, x + nx * c.width * 1.5, z + nz * c.width * 1.5)).toBeGreaterThan(-0.1);
       }
     }
+  });
+});
+
+describe('a tall rock cell that wallOf leaves null (#509)', () => {
+  // shortcut: no real map makes every corner's lean 0 around one rock cell (the rock amount smooths a cell or more into masonry), so the null is forced into the shape's cache
+  it('stands as an upright block when it has a lower neighbour: its open edge is as tall as its middle', () => {
+    const m = slab(5, [0]), s = shapeIn(m);
+    s.walls.set(keyOf(s, 1, 1), null);
+    expect(tallRock(s, 1, 1)).toBe(true);
+    expect(wallOf(s, 1, 1)).toBeNull();
+    expect(tallRockBehind(s, 1, 1)).toBe(false);
+    expect(tallRockBehind(s, 2, 1)).toBe(true);
+    for (const [x, z] of [[1.5, 1.5], [1.001, 1.5], [1.5, 1.001], [1.999, 1.999]]) expect(heightIn(s, x, z), `${x},${z}`).toBe(12);
   });
 });

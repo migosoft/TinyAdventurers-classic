@@ -66,9 +66,11 @@ function wallCorner(e: RockEnv, w: Wall, px: number, y: number, pz: number, sout
 /** The rock's height for a normal: open ground counts as level, so a foot's normal leans halfway between floor and slope. */
 const solid = (e: RockEnv, x: number, z: number): number => (heightAt(e.s.map, Math.floor(x), Math.floor(z)) > 0 ? heightIn(e.s, x, z) : 0);
 /** `solid` for a normal over the lattice spacing: tall rock reads its cell's nearest lattice node, as `heightNear` does (the lattice's own points are exact). */
-const solidNear = (e: RockEnv, x: number, z: number): number => {
+const solidNear = (e: RockEnv, x: number, z: number): number => (tallRock(e.s, Math.floor(x), Math.floor(z)) ? nodeNear(e, x, z) : solid(e, x, z));
+/** The height at the lattice node of the cell of (x, z) nearest the point. */
+const nodeNear = (e: RockEnv, x: number, z: number): number => {
   const cx = Math.floor(x), cz = Math.floor(z);
-  return tallRock(e.s, cx, cz) ? latticeOf(e.s, cx, cz)[Math.round((z - cz) * LATTICE) * (LATTICE + 1) + Math.round((x - cx) * LATTICE)] : solid(e, x, z);
+  return latticeOf(e.s, cx, cz)[Math.round((z - cz) * LATTICE) * (LATTICE + 1) + Math.round((x - cx) * LATTICE)];
 };
 function normalAt(e: RockEnv, x: number, z: number, d = NORMAL_STEP): Vec3 {
   const h = d === NORMAL_STEP ? solid : solidNear;
@@ -86,9 +88,7 @@ const clamp01 =(v: number): number => Math.min(1, Math.max(0, v));
 /** The rock's height near a world point: the cell's nearest lattice node (tall rock), else its flat height (open ground 0, outside the map as `heightAt` has it). */
 function heightNear(e: RockEnv, x: number, z: number): number {
   const cx = Math.floor(x), cz = Math.floor(z);
-  if (!tallRock(e.s, cx, cz)) return heightAt(e.s.map, cx, cz);
-  const i = Math.round((x - cx) * LATTICE), j = Math.round((z - cz) * LATTICE);
-  return latticeOf(e.s, cx, cz)[j * (LATTICE + 1) + i];
+  return tallRock(e.s, cx, cz) ? nodeNear(e, x, z) : heightAt(e.s.map, cx, cz);
 }
 /**
  * 0..1: how much higher rock stands round the vertex (x, y, z) with normal y `ny`: per direction of eight the steepest climb at 0.5, 1 and 1.5 tiles, averaged and raised by `DARK_GAIN`;

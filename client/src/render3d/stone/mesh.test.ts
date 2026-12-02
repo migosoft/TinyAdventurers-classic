@@ -12,7 +12,7 @@ import { stoneField } from './field';
 import { buildStoneChunk, type StoneArrays } from './mesh';
 import { noMarks, placeMarks, type Marks } from './place';
 import { planSheets, slotZ } from './plan';
-import { floorHeight, latticeOf, openDist, shapeOf, tallRock, wallOf } from './shape';
+import { FOOT_TOP, floorHeight, latticeOf, openDist, shapeOf, tallRock, wallOf } from './shape';
 import { CRYSTAL_TILES, STONE_HALL, STONE_SEED, STONE_SPAWN, TORCH_TILES, stoneMap, zoneKinds } from './stoneMap';
 import { ROCK } from './field';
 import { withHall } from '../heights';
@@ -748,6 +748,10 @@ describe('the mesh of tall rock (#509)', () => {
     // the same point of the world carries the same shade whichever piece (cell, chunk) wrote it
     const at = new Map<string, number[]>();
     for (const a of chunks) for (const v of vertices(a)) { const k = rounded(v.p.map((c) => c / 1e2)); (at.get(k) ?? at.set(k, []).get(k)!).push(v.dark); }
+    const normals = new Map<string, number[][]>();
+    for (const a of chunks) for (const v of vertices(a)) if (v.kind !== KIND.top && v.p[1] > FOOT_TOP + 1e-6 && [[-1e-6, -1e-6], [1e-6, -1e-6], [-1e-6, 1e-6], [1e-6, 1e-6]].some(([dx, dz]) => tallRock(s, Math.floor(v.p[0] + dx), Math.floor(v.p[2] + dz)))) { const k = rounded(v.p.map((c) => c / 1e2)); (normals.get(k) ?? normals.set(k, []).get(k)!).push(v.n); }
+    const bent = [...normals].filter(([, ns]) => ns.some((n) => n.some((c, i) => Math.abs(c - ns[0][i]) > 1e-4)));
+    expect(bent.map(([k]) => k).slice(0, 5), `${bent.length} positions have two normals`).toEqual([]);
     const apart = [...at].filter(([, d]) => Math.max(...d) - Math.min(...d) > 1e-4); // the same point reached two ways differs by float noise (1e-5 at worst), never a seam
     expect(apart.map(([k, d]) => `${k} ${d}`).slice(0, 5), `${apart.length} positions disagree`).toEqual([]);
     const c = buildWorldChunk(map, false, 2, 0, { field: f, plan, marks }), a = buildStoneChunk(map, f, plan, marks, 2, 0);

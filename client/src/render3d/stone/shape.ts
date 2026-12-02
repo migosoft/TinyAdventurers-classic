@@ -73,7 +73,7 @@ export function cliffAt(seed: number, t: number, x: number, z: number, table: re
  */
 export const SEARCH = 4;
 export const REACH_FAR = 2.6, REACH_FAR_SWING = 0.5, REACH_FAR_MIN = 2, REACH_FAR_MAX = 3, FAR_LIMIT = 0.9;
-/** The wobble channel of the far reach (0, 1: rock amount, 2: the foot's reach, 4 to 15: the cliff; 16 to 33: task 2). */
+/** The wobble channel of the far reach (0, 1: rock amount, 2: the foot's reach, 4 to 15: the cliff's near profile, 16 to 27: the far cliff). */
 const FAR_CHANNEL = 3;
 /** The rock stands back from a big crystal: no slope within `NICHE_IN` tiles of its foot, the full one from `NICHE_OUT`. */
 const NICHE_IN = 0.16, NICHE_OUT = 0.5;
@@ -96,9 +96,9 @@ export interface Shape {
   lean: Map<number, number>; low: Map<number, number>; rough: Map<number, boolean>; walls: Map<number, Wall | null>; reach: Map<number, number>;
   /** The puddles, crevice pieces and big crystals that reach a cell. */
   puddles: Map<number, Puddle[]>; segs: Map<number, Seg[]>; niches: Map<number, Shard[]>;
-  /** Per cell, the open cells (x, z pairs) within `SEARCH + 1` cells of it: where `openDist` looks. Per corner, `thickAt`. */
+  /** Per cell, the open cells (x, z pairs) within `SEARCH + 1` cells of it: where `openDist` looks. Per corner, `thickAt` and `leanAt` (`farLean`). */
   opens: Map<number, number[]>; thick: Map<number, number>; farLean: Map<number, number>;
-  /** Per cell, `latticeOf`. */
+  /** Per cell, `latticeOf` and whether it is tall rock (`talls`). */
   lattice: Map<number, Float32Array>; talls: Map<number, boolean>;
 }
 /** A cell's or a corner's key; a ring of two beyond the map has keys of its own. */
@@ -162,7 +162,7 @@ function cellHeight(s: Shape, cx: number, cz: number, x: number, z: number): num
   const h = heightAt(s.map, cx, cz);
   if (h === 0) return floorIn(s, x, z);
   const w = wallOf(s, cx, cz);
-  if (!w) return h > FOOT_TOP && rockWall(s.f, s.map, cx, cz) ? tallH(s, h, null, x, z) : h;
+  if (!w) return tallRockBehind(s, cx, cz) ? tallH(s, h, null, x, z) : h;
   if (isColumn(w)) return columnY(s, w, x, z);
   if (h > FOOT_TOP) return tallH(s, h, w, x, z);
   const d = [w.z + 1 - z, z - w.z, w.x + 1 - x, x - w.x];
@@ -248,8 +248,15 @@ export function tallRock(s: Shape, x: number, z: number): boolean {
   if (x < 0 || z < 0 || x >= s.map.w || z >= s.map.h) return false;
   const k = keyOf(s, x, z);
   let v = s.talls.get(k); // kept per cell: `rockWall` reads the rock field, and the mesh and the heights ask for the same cells over and over
-  if (v === undefined) s.talls.set(k, v = rockWall(s.f, s.map, x, z) && heightAt(s.map, x, z) > FOOT_TOP);
+  if (v === undefined) s.talls.set(k, v = heightAt(s.map, x, z) > FOOT_TOP && rockWall(s.f, s.map, x, z));
   return v;
+}
+/** A tall rock cell with no lower cell beside it, not even at a corner: the cliff of the wall's far side leans back over it. Any other cell `wallOf` leaves null is an upright block. */
+export function tallRockBehind(s: Shape, x: number, z: number): boolean {
+  if (!tallRock(s, x, z)) return false;
+  const h = heightAt(s.map, x, z);
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (heightAt(s.map, x + dx, z + dz) < h) return false;
+  return true;
 }
 /** The open cells (x, z pairs) near the cell, listed once per cell. */
 function opensOf(s: Shape, cx: number, cz: number): number[] {
@@ -263,11 +270,11 @@ function opensOf(s: Shape, cx: number, cz: number): number[] {
   }
   return o;
 }
-/** The nearest open cell inside the map, and the point's straight distance (tiles) to its square; none within `SEARCH` tiles: null, `Infinity`. */
+/** The index (into the x, z pairs `o`) of the open cell nearest the point, -1 if `o` is empty. */
 function nearestIndex(o: readonly number[], x: number, z: number): number {
   let d = Infinity, at = -1;
   for (let i = 0; i < o.length; i += 2) {
-    const e = Math.hypot(Math.max(o[i] - x, 0, x - o[i] - 1), Math.max(o[i + 1] - z, 0, z - o[i + 1] - 1));
+    const e = openDistTo(o[i], o[i + 1], x, z);
     if (e < d) { d = e; at = i; }
   }
   return at;
@@ -276,7 +283,7 @@ function nearestIndex(o: readonly number[], x: number, z: number): number {
 export function openDist(s: Shape, x: number, z: number): number {
   const o = opensOf(s, Math.floor(x), Math.floor(z));
   let d = Infinity;
-  for (let i = 0; i < o.length; i += 2) d = Math.min(d, Math.hypot(Math.max(o[i] - x, 0, x - o[i] - 1), Math.max(o[i + 1] - z, 0, z - o[i + 1] - 1)));
+  for (let i = 0; i < o.length; i += 2) d = Math.min(d, openDistTo(o[i], o[i + 1], x, z));
   return d > SEARCH ? Infinity : d;
 }
 /** The straight distance from the point to the open cell (ox, oz)'s square. */

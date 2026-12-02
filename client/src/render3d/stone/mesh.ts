@@ -11,7 +11,7 @@ import { STONE_PX, type StoneField } from './field';
 import { NONE, faceOf, laid, laidFace, laidFloor, type Corner, type Out, type Vec3 } from './laidMesh';
 import { grateBars } from './ornamentMesh';
 import { rockBehind, rockColumn, rockFloor, rockSlope, type RockEnv } from './rockMesh';
-import { isColumn, latticeOf, roughCell, shapeOf, tallRock, wallOf } from './shape';
+import { isColumn, latticeOf, roughCell, shapeOf, tallRockBehind, wallOf } from './shape';
 import type { Marks } from './place';
 import { slotZ, type FaceSlot, type SheetPlan } from './plan';
 
@@ -133,7 +133,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
       continue;
     }
     // tall rock behind the wall line that leans back (no lower neighbour, so no faces)
-    if (tallRock(rock.s, x, z) && latticeOf(rock.s, x, z).some((v) => v < h - 1e-4)) { rockBehind(rock, x, z, out); continue; }
+    if (tallRockBehind(rock.s, x, z) && latticeOf(rock.s, x, z).some((v) => v < h - 1e-4)) { rockBehind(rock, x, z, out); continue; }
     quad([flatCorner(x, h, z), flatCorner(x + 1, h, z), flatCorner(x + 1, h, z + 1), flatCorner(x, h, z + 1)], [0, 1, 0], KIND.top);
     for (let s = 0; s < 4; s++) {
       const fs = faceOf(c, x, z, s);
