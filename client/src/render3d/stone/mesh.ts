@@ -25,6 +25,8 @@ export interface StoneArrays {
   faceB: Float32Array;
   /** vec2: the offset (tiles, xz) to the point where light and sight are read: a wall block that stands back reads at the cell's edge. */
   push: Float32Array;
+  /** The shade of the form (#509): 0..1 per vertex, 0 but on tall rock; the world mesh carries it in the uv's x. */
+  dark: Float32Array;
   /** Three vertex numbers per triangle, counter-clockwise seen from the normal. */
   index: Uint32Array;
   /** Vertices. The triangles of one flat piece (a block's top, a skirt, a quad) share theirs. */
@@ -43,7 +45,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
   // Typed arrays that double when full: plain arrays took most of a laid chunk's build time.
   let cap = 8192, count = 0, icap = 16384, icount = 0;
   let position = new Float32Array(cap * 3), normal = new Float32Array(cap * 3), kind = new Float32Array(cap), sheet = new Float32Array(cap * 3);
-  let faceA = new Float32Array(cap * 3), faceB = new Float32Array(cap * 3), push = new Float32Array(cap * 2), index = new Uint32Array(icap);
+  let faceA = new Float32Array(cap * 3), faceB = new Float32Array(cap * 3), push = new Float32Array(cap * 2), dark = new Float32Array(cap), index = new Uint32Array(icap);
   const more = (a: Float32Array): Float32Array<ArrayBuffer> => { const b = new Float32Array(a.length * 2); b.set(a); return b; };
 
   /** The ground texel of the world point (x, z) in this chunk's page. */
@@ -54,7 +56,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
     vert(v, n, k) {
       if (count === cap) {
         cap *= 2;
-        position = more(position); normal = more(normal); kind = more(kind); sheet = more(sheet); faceA = more(faceA); faceB = more(faceB); push = more(push);
+        position = more(position); normal = more(normal); kind = more(kind); sheet = more(sheet); faceA = more(faceA); faceB = more(faceB); push = more(push); dark = more(dark);
       }
       const at = count * 3;
       position[at] = v.p[0]; position[at + 1] = v.p[1]; position[at + 2] = v.p[2];
@@ -63,6 +65,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
       faceA[at] = v.a[0]; faceA[at + 1] = v.a[1]; faceA[at + 2] = v.a[2];
       faceB[at] = v.b[0]; faceB[at + 1] = v.b[1]; faceB[at + 2] = v.b[2];
       if (v.push) { push[count * 2] = v.push[0]; push[count * 2 + 1] = v.push[1]; }
+      if (v.dark) dark[count] = v.dark;
       kind[count] = k;
       return count++;
     },
@@ -146,7 +149,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
 
   return {
     position: position.slice(0, count * 3), normal: normal.slice(0, count * 3), kind: kind.slice(0, count),
-    sheet: sheet.slice(0, count * 3), faceA: faceA.slice(0, count * 3), faceB: faceB.slice(0, count * 3), push: push.slice(0, count * 2),
+    sheet: sheet.slice(0, count * 3), faceA: faceA.slice(0, count * 3), faceB: faceB.slice(0, count * 3), push: push.slice(0, count * 2), dark: dark.slice(0, count),
     index: index.slice(0, icount), count,
   };
 }

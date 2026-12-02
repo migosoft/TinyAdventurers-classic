@@ -70,6 +70,31 @@ function normalAt(e: RockEnv, x: number, z: number, d = NORMAL_STEP): Vec3 {
   return [-gx / l, 1 / l, -gz / l];
 }
 
+/** The shade of the form (#509): how far round a vertex the rock stands higher (tiles), the climb per tile that darkens fully, and how much a facing-up normal lightens it. */
+export const DARK_REACH = 1.5, DARK_FULL = 3, DARK_UP = 0.4;
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+/** The rock's height near a world point: the cell's nearest lattice node (tall rock), else its flat height (open ground 0, outside the map as `heightAt` has it). */
+function heightNear(e: RockEnv, x: number, z: number): number {
+  const cx = Math.floor(x), cz = Math.floor(z);
+  if (!tallRock(e.s, cx, cz)) return heightAt(e.s.map, cx, cz);
+  const i = Math.round((x - cx) * LATTICE), j = Math.round((z - cz) * LATTICE);
+  return latticeOf(e.s, cx, cz)[j * (LATTICE + 1) + i];
+}
+/**
+ * 0..1: how much higher rock stands round the vertex (x, y, z) with normal y `ny`: per direction of eight the steepest climb at 0.5, 1 and 1.5 tiles, averaged;
+ * less where the surface faces up; none at the floor, so the foot line is shared. It depends on the point and the heights round it only, so cells agree along an edge.
+ */
+function darkAt(e: RockEnv, x: number, y: number, z: number, ny: number): number {
+  let sum = 0;
+  for (let k = 0; k < 8; k++) {
+    const dx = Math.cos((k * Math.PI) / 4), dz = Math.sin((k * Math.PI) / 4);
+    let best = 0;
+    for (const d of [DARK_REACH / 3, (DARK_REACH * 2) / 3, DARK_REACH]) best = Math.max(best, clamp01((heightNear(e, x + dx * d, z + dz * d) - y) / d / DARK_FULL));
+    sum += best;
+  }
+  return (sum / 8) * (1 - DARK_UP * ny) * clamp01(y / FOOT_TOP);
+}
+
 /** An axis's stations: [0 the low side's slope, 1 between, 2 the high side's slope; the share of the slope's reach or of the stretch between]. */
 function stations(low: boolean, high: boolean, tall: boolean): [number, number][] {
   const rows = tall ? TALL_ROWS : SLOPE_ROWS;
@@ -218,7 +243,10 @@ function carryTexel(e: RockEnv, c: Carry, at: number, y: number): Vec3 {
 export function rockBehind(e: RockEnv, x: number, z: number, out: Out): void {
   const n = LATTICE + 1, L = latticeOf(e.s, x, z);
   const { a: ca, b: cb } = carried(e, x, z);
-  const vert = (px: number, y: number, pz: number): number => out.vert({ p: [px, y, pz], sheet: e.ground(px, pz), a: carryTexel(e, ca, px - x, y), b: carryTexel(e, cb, pz - z, y), push: pushOf(e, x, z, px, pz) }, normalAt(e, px, pz, 1 / LATTICE), KIND.face);
+  const vert = (px: number, y: number, pz: number): number => {
+    const nn = normalAt(e, px, pz, 1 / LATTICE);
+    return out.vert({ p: [px, y, pz], sheet: e.ground(px, pz), a: carryTexel(e, ca, px - x, y), b: carryTexel(e, cb, pz - z, y), push: pushOf(e, x, z, px, pz), dark: darkAt(e, px, y, pz, nn[1]) }, nn, KIND.face);
+  };
   const inner = (i: number, j: number): number => vert(x + i / LATTICE, L[j * n + i], z + j / LATTICE);
   const ids = Array.from({ length: n }, (_, j) => Array.from({ length: n }, (_, i) => (i > 0 && j > 0 && i < n - 1 && j < n - 1 ? inner(i, j) : -1)));
   for (let j = 1; j < n - 2; j++) for (let i = 1; i < n - 2; i++) { out.triUp(ids[j][i], ids[j][i + 1], ids[j + 1][i + 1]); out.triUp(ids[j][i], ids[j + 1][i + 1], ids[j + 1][i]); }
@@ -250,7 +278,9 @@ export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
         if (c.b[2] < 0) c.b = carryTexel(e, k.b, at[i][2] - w.z, at[i][1]);
       }
       // the floor rule keeps the fine-step normal, so no foot vertex of a tall cell changes kind; a tall vertex is lit by the fall over the mesh's own spacing
-      ids[i] = out.vert(c, tall ? normalAt(e, at[i][0], at[i][2], 1 / LATTICE) : n, at[i][1] === 0 && n[1] > FOOT_UP ? KIND.floor : KIND.face);
+      const nt = tall ? normalAt(e, at[i][0], at[i][2], 1 / LATTICE) : n;
+      if (tall) c.dark = darkAt(e, at[i][0], at[i][1], at[i][2], nt[1]);
+      ids[i] = out.vert(c, nt, at[i][1] === 0 && n[1] > FOOT_UP ? KIND.floor : KIND.face);
     }
     return ids[i];
   };

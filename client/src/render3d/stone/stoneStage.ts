@@ -100,7 +100,7 @@ export function createStoneStage(assets: Assets, p: R3dParams, search: string): 
       c.timer.renderStart();
       return c.view.draw(
         {
-          cam: closeCam(cam, c.zoom), plan: c.plan, dynamic, lights, ambient, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
+          cam: closeCam(cam, c.zoom), plan: c.plan, dynamic, lights, ambient, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, rockShade: c.params.rockshade, t: c.now,
           see: { openers: [{ id: 0, x: scene.player.x, z: scene.player.z, mid: 0.5, who: 'hero' }], look: seeLook(c.params) },
           lava: null, lavaVersion: 0, darkvision: null, casters: [],
           water: { ripples: wo.ripples, now: t, reflect: reflects(c.params) },

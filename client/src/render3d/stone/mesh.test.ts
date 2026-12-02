@@ -16,6 +16,7 @@ import { floorHeight, latticeOf, openDist, shapeOf, tallRock, wallOf } from './s
 import { CRYSTAL_TILES, STONE_HALL, STONE_SEED, STONE_SPAWN, TORCH_TILES, stoneMap, zoneKinds } from './stoneMap';
 import { ROCK } from './field';
 import { withHall } from '../heights';
+import { buildChunk as buildWorldChunk } from '../worldMesh';
 import { laid } from './laidMesh';
 import { unplanned } from './plan';
 
@@ -55,9 +56,9 @@ const build = (m: TileMap, cx = 0, cz = 0, marks: Marks = noMarks()): { a: Stone
   const plan = planSheets(m);
   return { a: buildStoneChunk(m, stoneField(m, null, SEED), plan, marks, cx, cz), plan };
 };
-type V = { p: number[]; n: number[]; sheet: number[]; A: number[]; B: number[]; kind: number; push: number[] };
+type V = { p: number[]; n: number[]; sheet: number[]; A: number[]; B: number[]; kind: number; push: number[]; dark: number };
 const vertex = (a: StoneArrays, i: number): V => ({
-  push: [a.push[i * 2], a.push[i * 2 + 1]],
+  push: [a.push[i * 2], a.push[i * 2 + 1]], dark: a.dark[i],
   p: [a.position[i * 3], a.position[i * 3 + 1], a.position[i * 3 + 2]], n: [a.normal[i * 3], a.normal[i * 3 + 1], a.normal[i * 3 + 2]],
   sheet: [a.sheet[i * 3], a.sheet[i * 3 + 1], a.sheet[i * 3 + 2]], A: [a.faceA[i * 3], a.faceA[i * 3 + 1], a.faceA[i * 3 + 2]], B: [a.faceB[i * 3], a.faceB[i * 3 + 1], a.faceB[i * 3 + 2]],
   kind: a.kind[i],
@@ -572,7 +573,7 @@ function makeHall() {
   const marks = placeMarks(map, f, { lights: CRYSTAL_TILES.map(([x, y], i) => ({ id: i + 1, kind: LIGHT_KIND.Crystal, x, y, wall: 1 })), spawn: STONE_SPAWN });
   const plan = planSheets(map), s = shapeOf(laid(map, f, unplanned(), marks, 0, 0, -1));
   const chunks = [1, 2, 3].flatMap((cx) => [0, 1].map((cz) => buildStoneChunk(map, f, plan, marks, cx, cz)));
-  return { map, s, chunks };
+  return { map, s, chunks, f, marks, plan };
 }
 const hallBand = () => (hall ??= makeHall());
 /** Task 0 measured this many triangles in the six chunks; the budget adds at most 60 000, and `TALL_HALL_TRIS` is what the finished mesh measures (66 340) plus 10 %. */
@@ -730,6 +731,23 @@ describe('the mesh of tall rock (#509)', () => {
     const tops = vertices(a).filter((v) => v.kind === KIND.top); // the skirts at the map's edge read no ground
     expect(tops.length).toBeGreaterThan(0);
     expect(tops.every((v) => v.sheet[2] === layer)).toBe(true);
+  });
+  it('darkens tall rock under its ledges and leaves every other vertex at 0; the world mesh carries it in the uv x (#509)', () => {
+    const { map, s, chunks, f, marks, plan } = hallBand();
+    let under = 0, crest = 0;
+    for (const a of chunks) for (const v of vertices(a)) {
+      expect(v.dark).toBeGreaterThanOrEqual(0);
+      expect(v.dark).toBeLessThanOrEqual(1);
+      const cells = [[-1e-6, -1e-6], [1e-6, -1e-6], [-1e-6, 1e-6], [1e-6, 1e-6]].map(([dx, dz]) => tallRock(s, Math.floor(v.p[0] + dx), Math.floor(v.p[2] + dz)));
+      if (!cells.some(Boolean)) { expect(v.dark).toBe(0); continue; }
+      if (v.dark > 0.3) under++;
+      if (v.dark < 0.05 && v.p[1] >= heightAt(map, Math.floor(v.p[0]), Math.floor(v.p[2])) - 1e-6) crest++;
+    }
+    expect(under).toBeGreaterThan(0);
+    expect(crest).toBeGreaterThan(0);
+    const c = buildWorldChunk(map, false, 2, 0, { field: f, plan, marks }), a = buildStoneChunk(map, f, plan, marks, 2, 0);
+    expect(c.world.count).toBe(a.count);
+    for (let i = 0; i < a.count; i++) { expect(c.world.uv[i * 2]).toBe(a.dark[i]); expect(c.world.uv[i * 2 + 1]).toBe(0); }
   });
   it('keeps the hall\'s chunks within their triangle budget', () => {
     const tris = hallBand().chunks.reduce((n, a) => n + a.index.length / 3, 0);

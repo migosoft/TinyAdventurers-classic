@@ -58,7 +58,7 @@ import { GroundTooLargeError, limitOr } from './groundError';
 import { AIR_ORDER, airMaterials } from './air/airNodes';
 import { airQuads, hazeQuads, newAirBuffers } from './air/airQuads';
 import type { AirParts } from './air/airParts';
-import { cardMaterial, fxLitMaterial, fxMaterial, glowMaterial, maskMaterial, shadowMaterial, SMOKE_ORDER, smokeMaterial, sunCasterMaterial, viewTowardUniform, worldMaterial } from './materials';
+import { ROCK_SHADE, cardMaterial, fxLitMaterial, fxMaterial, glowMaterial, maskMaterial, shadowMaterial, SMOKE_ORDER, smokeMaterial, sunCasterMaterial, viewTowardUniform, worldMaterial } from './materials';
 import type { SunFit, Vec3 } from './sun';
 import { sunCamera, sunDepthTexture } from './sunNodes';
 import { castingPlants, PLANT_FAR, PLANT_NEAR, TABLE_LEN, atlasLayout, faceTile, packTable, planTiles, tileRect, type PlantBound } from './plantShadow';
@@ -151,6 +151,8 @@ export interface FigureFrame { insts: readonly FigureInst[]; kit: FigureKit; /**
 export interface FrameInput {
   cam: Cam; plan: RenderPlan; dynamic: Dynamic; lights: Light[]; ambient: [number, number, number];
   shadows: boolean; smooth: boolean; t: number;
+  /** The tall rock's shade of the form (#509): absent is on; the stages that read `?rockshade=0` pass it. */
+  rockShade?: boolean;
   /** What opens the walls this frame (the seen openers) and how; none given = no openers (the mode still applies). */
   see?: { openers: readonly Opener[]; look: SeeLook };
   /** The followed hero's ground point (tiles), where the wall cut's line and floor are taken (#347); absent: `cam` (stages whose camera target is the player). */
@@ -1264,6 +1266,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
       toward.value.set(ray[0], ray[1], ray[2]);
       wm.smooth.value = f.smooth ? 1 : 0;
       dm.smooth.value = wm.smooth.value;
+      wm.rockShade.value = f.rockShade === false ? 0 : ROCK_SHADE;
       dm.time.value = f.t;
       water.time.value = f.water?.now ?? f.t;
       water.setRipples(f.water?.ripples ?? null);

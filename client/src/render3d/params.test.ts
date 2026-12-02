@@ -114,7 +114,7 @@ describe('toSearch', () => {
       see: 'off', seeR: 2, seeKeep: 0.5, seeEdge: 0.2,
       sight: false, mistHigh: 4, mistTop: 0.6, mistDrift: 0.5, mistDay: 0.2,
       hour: 18.5, hourRate: 0, wind: false, clouds: false, leaf: 25, plain: true, leafRate: 40, cover: false, gh: 1.5,
-      shafts: false, dust: false, smoke: false, embers: false, haze: false, drips: false, stir: false, draft: false, respawn: 3.5, refl: false, heat: false, bloom: false, brush: true,
+      shafts: false, dust: false, smoke: false, embers: false, haze: false, drips: false, stir: false, draft: false, respawn: 3.5, refl: false, rockshade: false, heat: false, bloom: false, brush: true,
       cut: false, stub: 0.5, cutEdge: 0.3,
     };
     expect(parseParams(toSearch(p, '?r3d'))).toEqual(p);
@@ -265,6 +265,12 @@ describe('toSearch', () => {
     expect(parseParams('?r3d&refl=bogus').refl).toBe(true);
     expect(toSearch({ ...DEFAULTS, refl: false }, '?r3d')).toBe('?r3d&refl=0');
     expect(toSearch(DEFAULTS, '?r3d&refl=0')).toBe('?r3d');
+  });
+
+  it('reads the rock shade switch (on by default, rockshade=0 turns it off, #509) and writes it back', () => {
+    expect(parseParams('?r3d').rockshade).toBe(true);
+    expect(parseParams('?r3d&rockshade=0').rockshade).toBe(false);
+    expect(toSearch({ ...DEFAULTS, rockshade: false }, '?r3d')).toBe('?r3d&rockshade=0');
   });
 });
 

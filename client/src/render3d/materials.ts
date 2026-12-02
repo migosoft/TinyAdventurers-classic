@@ -19,6 +19,8 @@ type N = any;
 /** 1 where `on` holds, else 0. Picks by `mix` with these weights keep both sides at the top level of the shader (a `select` between colours or texels can become an `if`). */
 export const weight = (on: N) => select(on, float(1), float(0));
 
+/** The most the shade of the form darkens the stone (#509), a first guess. */
+export const ROCK_SHADE = 0.55;
 const RIM = [0.4, 0.34, 0.33] as const;
 /** How much of a light a wall top takes although the light hangs below it (0 none, 1 all). */
 const TOP_WRAP = 0.5;
@@ -74,6 +76,8 @@ export interface WorldMaterial {
   material: MeshBasicNodeMaterial;
   /** 0 or 1: floors and the ground read the linear texture at a sharpened position. */
   smooth: { value: number };
+  /** How much the tall rock's shade of the form darkens the albedo, 0..1 (`ROCK_SHADE`; 0 with `?rockshade=0`). */
+  rockShade: { value: number };
   /** See-through uniforms: `mode` 0 off, 1 soft; `keep` 0..1; `target` and `ray` the camera target and the horizontal unit vector toward the camera (the mask's depth reference). */
   see: { mode: { value: number }; keep: { value: number }; target: { value: Vector3 }; ray: { value: Vector3 } };
   /** The wall cut's uniforms (#347; the torches share them): `on` 0 or 1, `floor`, `stub`, `line`, `ramp` in tiles, `edge` 0..1, `slope` = 1 / tan(pitch). */
@@ -264,7 +268,10 @@ export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex:
   // Mixed by weights (exactly 0 or 1), with `base` first: the sheet samples and their `fwidth` stay at the top level, outside any `if`.
   const coverW = weight(covered);
   const darkenW = weight(cover.on.greaterThan(0.5));
-  const albedo = mix(base, mix(grown.rgb, base.mul(kindLook(grown.id).darken), darkenW), coverW);
+  // The shade of the form (#509): a stone vertex's uv x is how dark its place in the cliff is; the ground kind's uv is px and counts for nothing here.
+  const rockShade = uniform(ROCK_SHADE);
+  const shade = float(1).sub(uv().x.mul(rockShade).mul(weight(kind.lessThan(2.5))));
+  const albedo = mix(base, mix(grown.rgb, base.mul(kindLook(grown.id).darken), darkenW), coverW).mul(shade);
   // Wrap: floor and ground 0.35, wall face 0.5, wall top TOP_WRAP. A top takes the point lights without the wall test (`open`):
   // the lights hang below it, and the test would cut ragged wedges into it. So the walls around a lit room show as a stone band,
   // also from behind, where no brick face points at the camera (#342).
@@ -300,6 +307,7 @@ export function worldMaterial(lighting: Lighting, groundStart: Texture, maskTex:
     },
     cut,
     smooth,
+    rockShade,
     setGround,
     setSheets,
   };
