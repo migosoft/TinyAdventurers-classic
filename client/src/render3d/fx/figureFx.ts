@@ -1,9 +1,10 @@
 // The effects tied to the figures of a frame in 3D (#308, design §6 "Figures"): the swoosh and the fangs (cards and models alike), the
-// channel's swirl, the release sparks, the lich's nova wind-up, the slam telegraph on the floor, the dragon's breath and bite, the stone
+// channel's swirl, the release sparks, the lich's nova wind-up, the slam telegraph on the floor, the breath (fed here, drawn by `breath.ts`) and the dragon's bite, the stone
 // gaze, the lich's drain and the mimic's wake and landing. The trigger, place and timing come from the figure's state. Each picture is a pure
 // function of the figure's `animT` (and the clock for pulses); the one-shot sparks are records, started once per action.
-import { ANIM, EFFECT, KIND, LIGHT_KIND } from '../../generated/defs';
+import { ANIM, CONST, EFFECT, KIND, LIGHT_KIND } from '../../generated/defs';
 import { addLight } from './booms';
+import { beamRadius, breathLight, drawBreaths, feedBreath, type BreathSource } from './breath';
 import { has } from '../../game/effectBits';
 import { GLOOM, gazePulse } from '../../game/fxLooks';
 import { MELEE_T } from '../../game/anim/pose';
@@ -149,42 +150,22 @@ function telegraph(out: FxOut, frame: FxFrame, f: DrawnFig): void {
   }
 }
 
-// ---- the dragon's breath ----
-const FIRE = [0xff7020, 0xffd040], FROST = [0x9ae0ff, 0xffffff];
-/** Fire pours from the mouth into the damage cone and falls to the floor; in the wind-up smoke seeps from the nostrils and embers glow at the mouth. A cold figure (`temper`) breathes frost, and its wind-up bears mist that sinks, and no embers. */
+// ---- the breath ----
+/** What a breathing figure hands `feedBreath` each frame (refilled; the record copies what it keeps). */
+const SRC: BreathSource = { id: 0, cold: false, mouth: [0, 0, 0], x: 0, z: 0, aim: 0, reach: 0, half: 0, radius: 0 };
+/** Past its wind-up the figure feeds the breath of `fx/breath.ts`; before it smoke seeps from the nostrils and embers glow at the mouth. A cold figure (`temper`) breathes frost, and its wind-up bears mist that sinks, and no embers. */
 function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
   const d = f.def;
   if (!d.mouth) return;
-  const ctx = frame.ctx, T = out.tris, windup = d.windups?.[ANIM.Breath] ?? 0, m = f.mouth, cold = f.temper === -1, cols = cold ? FROST : FIRE;
-  // A built figure's large breath (`DrawnFig.breath`, the dragon's): more and larger motes in a jet that is white-hot at the mouth and
-  // begins there (`BREATH`). A card, a model and a built figure without it (the demons) have the plain breath, unchanged.
-  const big = f.breath, size = big ?? 1;
+  const ctx = frame.ctx, T = out.tris, windup = d.windups?.[ANIM.Breath] ?? 0, m = f.mouth, cold = f.temper === -1;
+  // the built figure's size (the dragon's) scales the wind-up
+  const size = f.breath ?? 1;
   if (f.anim === ANIM.Breath && f.animT >= windup) {
     if (!m) return;
-    // (a breath `size` times as large fills `size` squared times the room)
-    const t0 = f.animT - windup, n = Math.max(4, Math.round(40 * ctx.detail * size * size)), R = (d.breath?.reach ?? 115) / TILE;
-    // The large breath's cone begins where the mouth is: no mote flies back to a point behind a mouth that is far ahead of the body.
-    const near = big ? Math.max(0.35 * R, Math.min(0.9 * R, (m[0] - f.x) * Math.cos(f.aim) + (m[2] - f.z) * Math.sin(f.aim))) : 0;
-    for (let i = 0; i < n; i++) {
-      // each mote is born at its own moment within its first life (the breath builds up from the mouth), then repeats
-      const sd = f.id * 977 + i, life = 0.45 + hash3(sd, 0, 1) * 0.25, t = t0 - hash3(sd, 0, 2) * life;
-      if (t < 0) continue;
-      const cyc = Math.floor(t / life), ph = t / life - cyc;
-      const spread = (hash3(sd, cyc, 3) * 2 - 1) * 0.38, far = hash3(sd, cyc, 4), reach = big ? near + far * (R - near) : (0.35 + far * 0.65) * (d.breath?.reach ?? 115) / TILE;
-      const gx = f.x + Math.cos(f.aim + spread) * reach, gz = f.z + Math.sin(f.aim + spread) * reach;
-      const y = m[1] + (0.05 - m[1]) * ph * ph;
-      rgbIn(cols[hash3(sd, cyc, 5) < 0.5 ? 0 : 1], c0);
-      let s = PX * (1.5 + hash3(sd, cyc, 6) * 2), go = ph;
-      if (big) {
-        // a jet: it leaves the mouth fast and slows; white-hot (or white with cold) at the mouth, cooling to the breath's own colours
-        // and, a fire, on to red; the motes swell as the jet opens
-        go = 1 - (1 - ph) ** BREATH.jet;
-        const young = (1 - ph) * (1 - ph), hot = BREATH.hot * young, cool = cold ? 0 : BREATH.cool * ph * ph, over = 1 + BREATH.over * young;
-        c0[0] = (c0[0] + (1 - c0[0]) * hot) * over; c0[1] = (c0[1] + (1 - c0[1]) * hot - c0[1] * cool) * over; c0[2] = (c0[2] + (1 - c0[2]) * hot * (cold ? 1 : 0.5) - c0[2] * cool) * over;
-        s *= big * (BREATH.swell[0] + (BREATH.swell[1] - BREATH.swell[0]) * ph);
-      }
-      dot(T, ctx.ax, m[0] + (gx - m[0]) * go, y, m[2] + (gz - m[2]) * go, s, c0[0], c0[1], c0[2], 1 - ph * ph * ph);
-    }
+    SRC.id = f.id; SRC.cold = cold; SRC.mouth = m; SRC.x = f.x; SRC.z = f.z; SRC.aim = f.aim;
+    SRC.reach = (d.breath?.reach ?? CONST.DEMON_BREATH_RANGE) / TILE; SRC.half = CONST.BREATH_HALF_ARC;
+    SRC.radius = beamRadius(f.top, stretchOf(ctx), cold, d.breath?.size);
+    feedBreath(SRC, ctx.now, f.animT - windup);
     return;
   }
   if (!isWindup(f.anim) && f.anim !== ANIM.Breath) return;
@@ -207,12 +188,6 @@ function breath(out: FxOut, frame: FxFrame, f: DrawnFig): void {
     }
   }
 }
-/**
- * The look of a breath with a size, tuned by eye: `hot` how white a mote is at the mouth and `over` how far above full white it is there
- * (it blooms, the view's bloom; none at quality Fast), `cool` how far a fire's mote has gone to red at its end, `jet` how much faster
- * it leaves the mouth than it arrives, `swell` its size at the mouth and at its end (times the size).
- */
-const BREATH = { hot: 0.7, over: 0.8, cool: 0.6, jet: 1.6, swell: [0.5, 0.85] } as const;
 
 // ---- the stone gaze ----
 const GAZE_GREY: MV3 = [0xb0 / 255, 0xb0 / 255, 0xb0 / 255], GAZE_CORE: MV3 = [1, 1, 1];
@@ -303,7 +278,7 @@ function dust(o: FxOut, f: FxFrame, r: FxRec, age: number, spec: BurstSpec, y: n
 
 // ---- a built figure's lights ----
 /** The glow of a built figure's gem (and of its skull's flare) as small magic lights; only a figure with `magic` (the lich today) has them. */
-function builtLights(out: FxOut, f: DrawnFig, st: number, now: number): void {
+function builtLights(out: FxOut, f: DrawnFig, st: number, now: number, burns: boolean): void {
   const m = f.magic;
   if (!m) return;
   // the anchors are at the stretched height; lights work in true space (as the halo's does)
@@ -323,7 +298,8 @@ function builtLights(out: FxOut, f: DrawnFig, st: number, now: number): void {
     const k = 0.5 * m.chest * f.alpha;
     addLight(out, 'lc' + f.id, f.chest[0], f.foot + (f.chest[1] - f.foot) / st, f.chest[2], r, own[0] * k, own[1] * k, own[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
-  if (f.mouth && m.mouth) {
+  // while a breath burns its light is the main one: the mouth's leaves its place
+  if (f.mouth && m.mouth && !burns) {
     const k = 0.8 * m.mouth * f.alpha;
     addLight(out, 'lm' + f.id, f.mouth[0], f.foot + (f.mouth[1] - f.foot) / st, f.mouth[2], r, own[0] * k, own[1] * k, own[2] * k, kind, FX_FIGURE_LIGHT_CAP);
   }
@@ -348,7 +324,9 @@ export function drawFigureFx(out: FxOut, frame: FxFrame, fx: Effects3d): void {
     const f = frame.figs[i];
     if (frame.hidden.has(f.id) || f.alpha < 0.05) continue;
     // a frozen figure's gem still shines; a petrified one's does not
-    if (f.magic && !has(f.effects, EFFECT.Petrified)) builtLights(out, f, st, now);
+    // a breath lingers after its breather froze or turned to stone, and a card dragon has no `magic`: its light is given first
+    const burns = breathLight(out, frame, f.id);
+    if (f.magic && !has(f.effects, EFFECT.Petrified)) builtLights(out, f, st, now, burns);
     if (still(f)) continue;
     swoosh(T, f);
     if (f.bite >= 0 && f.mouth) fangTris(T, f.mouth, ctx.cam, f.bite);
@@ -365,6 +343,7 @@ export function drawFigureFx(out: FxOut, frame: FxFrame, fx: Effects3d): void {
 /** Registers the figure effects (the frame drawer and the drawers of the Spark and mimic records). */
 export function registerFigureFx(): void {
   registerFrameFx(drawFigureFx);
+  registerFrameFx(drawBreaths);
   registerFrameFx(halo);
   registerFx(FX_KIND.Spark, (o, f, r, a) => { drawSpark(o, f, r, a); });
   registerFx(FX_KIND.MimicWake, (o, f, r, a) => {
