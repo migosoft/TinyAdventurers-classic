@@ -23,7 +23,8 @@ import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient } from './light';
 import { assignSkips,CASTER_CAP, footprint, lightView, viewTop, selectCasters, selectLights, staticCands, type Cand } from './lights';
 import { seenOpeners } from './openers';
 import type { R3dParams } from './params';
-import { blooms } from './params';
+import { blooms, shimmers } from './params';
+import { figureHeat, type FigureHeat } from './fx/demonFx';
 import { seeLook } from './seeThrough';
 import { SIGHT_OFF } from './sightNodes';
 import { createStageKit } from './stageKit';
@@ -444,7 +445,7 @@ export function createFxStage(assets: Assets, p: R3dParams, search: string, host
   const homeAt = Number.isInteger(atSlot) && atSlot >= 0 && atSlot <= BAY ? slotOrigin(atSlot) : null;
   const homeX = homeAt ? homeAt.x + 7.5 : 7.5, homeZ = homeAt ? homeAt.z + 7.6 : 7.6;
   const cam = { x: homeX, z: homeZ, pitch: (p.pitch * Math.PI) / 180, yaw: (p.yaw * Math.PI) / 180 };
-  const pass = new FxPass(NONE);
+  const pass = new FxPass(NONE), heats: FigureHeat[] = [];
   const shotMagic = new Map<number, number>();
   let fx = new Effects3d(map);
   let group = opts.group;
@@ -566,6 +567,7 @@ export function createFxStage(assets: Assets, p: R3dParams, search: string, host
           see: { openers: seenOpeners(fo.openers, ALL_VISIBLE, new Set()), look: seeLook(c.params) },
           lava: null, lavaVersion: 0, darkvision: null, casters, sight: SIGHT_OFF, models: { insts: fo.models, built: fo.built, kit }, fx: { tris: pass.blend, lit: pass.lit }, field: { age: fx.fieldAge(t), t },
           wallLights: { off: (i) => field.lights.get(i)?.on === false, now: t },
+          ...(shimmers(c.params) ? { figureHeat: figureHeat(fo.figs, NONE, heats, t) } : {}),
         },
         c.timer,
       );

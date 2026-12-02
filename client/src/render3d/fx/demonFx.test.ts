@@ -5,6 +5,7 @@ import { TileMap } from '../../sim/map';
 import { newGlowBuf } from '../cards';
 import { newFxBuf } from '../models/fx';
 import { shown } from '../film';
+import { clearBreaths, feedBreath } from './breath';
 import { DEMON_FX, DEMON_STORES, clearDemonFx, figureHeat, registerDemonFx } from './demonFx';
 import { Effects3d, clearFxRegistry, type FxFrame } from './effects3d';
 import { newSmokeBuf } from './smoke';
@@ -291,7 +292,7 @@ describe('the fire demon\'s effects', () => {
   });
 
   it('heat for a fire demon that is neither stone nor ice nor hidden, none for a cold one', () => {
-    const list = (figs: DrawnFig[], hidden: number[] = []): unknown[] => figureHeat(figs, new Set(hidden), []);
+    const list = (figs: DrawnFig[], hidden: number[] = []): unknown[] => figureHeat(figs, new Set(hidden), [], 0);
     const one = list([demon(1)]) as { x: number; y: number; z: number; r: number; h: number }[];
     expect(one).toHaveLength(1);
     expect([one[0].x, one[0].y, one[0].z]).toEqual([5, 0, 5]);
@@ -303,5 +304,15 @@ describe('the fire demon\'s effects', () => {
     expect(list([demon(1)], [1])).toHaveLength(0);
     expect(list([demon(1, { alpha: 0.02 })])).toHaveLength(0);
     expect(list([demon(1), demon(2, {}, 9)])).toHaveLength(2);
+  });
+
+  it('a fire breath adds two columns to the heat, none once it has stopped', () => {
+    clearBreaths();
+    const heat = (now: number): number => figureHeat([demon(1)], new Set(), [], now).length;
+    expect(heat(0.5)).toBe(1);
+    feedBreath({ id: 7, cold: false, mouth: [0, 2, 0], x: 0, z: 0, aim: 0, reach: 7, half: 0.38, radius: 0.1 }, 0.5, 0.5);
+    expect(heat(0.5)).toBe(3);
+    expect(heat(5)).toBe(1);
+    clearBreaths();
   });
 });
