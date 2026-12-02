@@ -99,7 +99,7 @@ export interface Shape {
   /** Per cell, the open cells (x, z pairs) within `SEARCH + 1` cells of it: where `openDist` looks. Per corner, `thickAt`. */
   opens: Map<number, number[]>; thick: Map<number, number>; farLean: Map<number, number>;
   /** Per cell, `latticeOf`. */
-  lattice: Map<number, Float32Array>;
+  lattice: Map<number, Float32Array>; talls: Map<number, boolean>;
 }
 /** A cell's or a corner's key; a ring of two beyond the map has keys of its own. */
 export const keyOf = (s: Shape, x: number, z: number): number => (z + 2) * (s.map.w + 4) + x + 2;
@@ -107,7 +107,7 @@ export const keyOf = (s: Shape, x: number, z: number): number => (z + 2) * (s.ma
 const reachKey = (s: Shape, X2: number, Z2: number): number => (Z2 + 4) * (s.map.w * 2 + 8) + X2 + 4;
 
 export function shapeOf(c: Laid): Shape {
-  const s: Shape = { f: c.f, map: c.map, marks: c.marks, laid: c, lean: new Map(), low: new Map(), rough: new Map(), walls: new Map(), reach: new Map(), puddles: new Map(), segs: new Map(), niches: new Map(), opens: new Map(), thick: new Map(), farLean: new Map(), lattice: new Map() };
+  const s: Shape = { f: c.f, map: c.map, marks: c.marks, laid: c, lean: new Map(), low: new Map(), rough: new Map(), walls: new Map(), reach: new Map(), puddles: new Map(), segs: new Map(), niches: new Map(), opens: new Map(), thick: new Map(), farLean: new Map(), lattice: new Map(), talls: new Map() };
   const add = <T>(m: Map<number, T[]>, x: number, z: number, v: T): void => {
     const k = keyOf(s, Math.floor(x), Math.floor(z)), list = m.get(k);
     if (!list) m.set(k, [v]);
@@ -244,7 +244,13 @@ function cornerLean(s: Shape, X: number, Z: number): number {
   return v;
 }
 /** A rock wall cell taller than `FOOT_TOP`. */
-export const tallRock = (s: Shape, x: number, z: number): boolean => rockWall(s.f, s.map, x, z) && heightAt(s.map, x, z) > FOOT_TOP;
+export function tallRock(s: Shape, x: number, z: number): boolean {
+  if (x < 0 || z < 0 || x >= s.map.w || z >= s.map.h) return false;
+  const k = keyOf(s, x, z);
+  let v = s.talls.get(k); // kept per cell: `rockWall` reads the rock field, and the mesh and the heights ask for the same cells over and over
+  if (v === undefined) s.talls.set(k, v = rockWall(s.f, s.map, x, z) && heightAt(s.map, x, z) > FOOT_TOP);
+  return v;
+}
 /** The open cells (x, z pairs) near the cell, listed once per cell. */
 function opensOf(s: Shape, cx: number, cz: number): number[] {
   const k = keyOf(s, cx, cz);
@@ -273,9 +279,11 @@ export function openDist(s: Shape, x: number, z: number): number {
   for (let i = 0; i < o.length; i += 2) d = Math.min(d, Math.hypot(Math.max(o[i] - x, 0, x - o[i] - 1), Math.max(o[i + 1] - z, 0, z - o[i + 1] - 1)));
   return d > SEARCH ? Infinity : d;
 }
+/** The straight distance from the point to the open cell (ox, oz)'s square. */
+export const openDistTo = (ox: number, oz: number, x: number, z: number): number => Math.hypot(Math.max(ox - x, 0, x - ox - 1), Math.max(oz - z, 0, z - oz - 1));
 export function nearestOpen(s: Shape, x: number, z: number): [number, number] | null {
   const o = opensOf(s, Math.floor(x), Math.floor(z)), i = nearestIndex(o, x, z);
-  return i >= 0 && openDist(s, x, z) < Infinity ? [o[i], o[i + 1]] : null;
+  return i >= 0 && openDistTo(o[i], o[i + 1], x, z) <= SEARCH ? [o[i], o[i + 1]] : null;
 }
 
 /** `L` at a corner: 0 at masonry (`cornerLean` 0), growing to 1 in 3 tiles from it, so rock never dips behind a laid face. */

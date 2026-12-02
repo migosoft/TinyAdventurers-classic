@@ -7,7 +7,7 @@ import { FACE_W } from './format';
 import { KIND, SIDE_STEP } from './grid';
 import { NONE, type Corner, type Out, type Vec3 } from './laidMesh';
 import { slotZ, type Face, type SheetPlan } from './plan';
-import { BASIN_GRID, COLUMN, FOOT_TOP, LATTICE, along, columnBase, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, isColumn, keyOf, latticeOf, nearestOpen, openDist, SEARCH, sideReach, tallCorner, tallRock, tallY, wallOf, wallY, type Seg, type Shape, type Wall } from './shape';
+import { BASIN_GRID, COLUMN, FOOT_TOP, LATTICE, along, columnBase, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, isColumn, keyOf, latticeOf, nearestOpen, openDistTo, SEARCH, sideReach, tallCorner, tallRock, tallY, wallOf, wallY, type Seg, type Shape, type Wall } from './shape';
 /** The vertex places of a wall cell's slope grid, `nx` by `nz`, row by row. */
 interface Grid { at: Vec3[]; nx: number; nz: number }
 /** What the rock is meshed with: the level's shape, the sheets' plan, the chunk's ground texel of a world point and the grids made so far (per cell). */
@@ -33,7 +33,7 @@ const COLUMN_SIDES = 16;
 /** The offset from a point of the wall cell (x, z) to the point `PUSH_IN` inside the nearest lower cell beside it; tall rock reads in the nearest open cell within `SEARCH`. */
 function pushOf(e: RockEnv, x: number, z: number, px: number, pz: number): [number, number] {
   const open = tallRock(e.s, x, z) ? nearestOpen(e.s, px, pz) : null;
-  let best = open ? openDist(e.s, px, pz) ** 2 : Infinity, cx = open ? open[0] : x, cz = open ? open[1] : z;
+  let best = open ? openDistTo(open[0], open[1], px, pz) ** 2 : Infinity, cx = open ? open[0] : x, cz = open ? open[1] : z;
   if (!open) for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
     if (heightAt(e.s.map, x + dx, z + dz) >= heightAt(e.s.map, x, z)) continue;
     const d = Math.max(x + dx - px, 0, px - x - dx - 1) ** 2 + Math.max(z + dz - pz, 0, pz - z - dz - 1) ** 2;
@@ -65,8 +65,14 @@ function wallCorner(e: RockEnv, w: Wall, px: number, y: number, pz: number, sout
 
 /** The rock's height for a normal: open ground counts as level, so a foot's normal leans halfway between floor and slope. */
 const solid = (e: RockEnv, x: number, z: number): number => (heightAt(e.s.map, Math.floor(x), Math.floor(z)) > 0 ? heightIn(e.s, x, z) : 0);
+/** `solid` for a normal over the lattice spacing: tall rock reads its cell's nearest lattice node, as `heightNear` does (the lattice's own points are exact). */
+const solidNear = (e: RockEnv, x: number, z: number): number => {
+  const cx = Math.floor(x), cz = Math.floor(z);
+  return tallRock(e.s, cx, cz) ? latticeOf(e.s, cx, cz)[Math.round((z - cz) * LATTICE) * (LATTICE + 1) + Math.round((x - cx) * LATTICE)] : solid(e, x, z);
+};
 function normalAt(e: RockEnv, x: number, z: number, d = NORMAL_STEP): Vec3 {
-  const gx = (solid(e, x + d, z) - solid(e, x - d, z)) / (2 * d), gz = (solid(e, x, z + d) - solid(e, x, z - d)) / (2 * d), l = Math.hypot(gx, 1, gz);
+  const h = d === NORMAL_STEP ? solid : solidNear;
+  const gx = (h(e, x + d, z) - h(e, x - d, z)) / (2 * d), gz = (h(e, x, z + d) - h(e, x, z - d)) / (2 * d), l = Math.hypot(gx, 1, gz);
   return [-gx / l, 1 / l, -gz / l];
 }
 
@@ -75,7 +81,8 @@ function normalAt(e: RockEnv, x: number, z: number, d = NORMAL_STEP): Vec3 {
  * eight directions' mean (the foot of a straight face has three of them: 0.375), and how much a face that stands upright darkens by itself.
  */
 export const DARK_REACH = 1.5, DARK_FULL = 2, DARK_GAIN = 1.5, DARK_SIDE = 0.35;
-const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
+const DARK_DIRS = Array.from({ length: 8 }, (_, k) => [Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]), DARK_STEPS = [DARK_REACH / 3, (DARK_REACH * 2) / 3, DARK_REACH];
+const clamp01 =(v: number): number => Math.min(1, Math.max(0, v));
 /** The rock's height near a world point: the cell's nearest lattice node (tall rock), else its flat height (open ground 0, outside the map as `heightAt` has it). */
 function heightNear(e: RockEnv, x: number, z: number): number {
   const cx = Math.floor(x), cz = Math.floor(z);
@@ -89,10 +96,9 @@ function heightNear(e: RockEnv, x: number, z: number): number {
  */
 function darkAt(e: RockEnv, x: number, y: number, z: number, ny: number): number {
   let sum = 0;
-  for (let k = 0; k < 8; k++) {
-    const dx = Math.cos((k * Math.PI) / 4), dz = Math.sin((k * Math.PI) / 4);
+  for (const [dx, dz] of DARK_DIRS) {
     let best = 0;
-    for (const d of [DARK_REACH / 3, (DARK_REACH * 2) / 3, DARK_REACH]) best = Math.max(best, clamp01((heightNear(e, x + dx * d, z + dz * d) - y) / d / DARK_FULL));
+    for (const d of DARK_STEPS) best = Math.max(best, clamp01((heightNear(e, x + dx * d, z + dz * d) - y) / d / DARK_FULL));
     sum += best;
   }
   return clamp01((sum / 8) * DARK_GAIN + DARK_SIDE * (1 - ny)) * clamp01((y - FOOT_TOP) / FOOT_TOP);
@@ -271,7 +277,6 @@ export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
   /** A vertex is made when a triangle with an area first needs it: rows that fall together make none. */
   const id = (i: number): number => {
     if (ids[i] === undefined) {
-      const n = normalAt(e, at[i][0], at[i][2]);
       // where a slope leaves the floor its vertices are floor (lit as the floor is), so the kinds change inside the slope's first row, along the wobbling reach, not on the cell's edge
       const c = wallCorner(e, w, at[i][0], at[i][1], at[i][2], at[i][2] >= w.z + 0.5, at[i][0] >= w.x + 0.5);
       // a tall wall's plane with no face of its own carries the paint of the cell behind it, so the paint does not jump along their edge
@@ -281,9 +286,9 @@ export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
         if (c.b[2] < 0) c.b = carryTexel(e, k.b, at[i][2] - w.z, at[i][1]);
       }
       // the floor rule keeps the fine-step normal, so no foot vertex of a tall cell changes kind; a tall vertex is lit by the fall over the mesh's own spacing
-      const nt = tall ? normalAt(e, at[i][0], at[i][2], 1 / LATTICE) : n;
+      const n = !tall || at[i][1] === 0 ? normalAt(e, at[i][0], at[i][2]) : null, nt = tall ? normalAt(e, at[i][0], at[i][2], 1 / LATTICE) : n!;
       if (tall) c.dark = darkAt(e, at[i][0], at[i][1], at[i][2], nt[1]);
-      ids[i] = out.vert(c, nt, at[i][1] === 0 && n[1] > FOOT_UP ? KIND.floor : KIND.face);
+      ids[i] = out.vert(c, nt, at[i][1] === 0 && n![1] > FOOT_UP ? KIND.floor : KIND.face);
     }
     return ids[i];
   };
