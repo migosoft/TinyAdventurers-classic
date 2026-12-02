@@ -158,6 +158,30 @@ describe('placeGear', () => {
     }
   });
 
+  it('keeps the bow out of the cape: every point of it stays off the cape\'s bone lines and, beside the cape, outside them', () => {
+    // The cape's cloth follows its 12 bones: each column's pivots, carried by their own bones, and its hem (row 3's cloth end) are the
+    // lines the cloth hangs about. This proves the bow's middle line keeps 0.08 off those lines and lies further from the body's axis
+    // than they do; it does not measure the cloth itself (its folds, or how it sags between two columns).
+    const hem = (c: number): V => { const p = bindOf(`cape${c}3`); return [p[0], p[1] - 0.24, p[2]]; };
+    for (const key of ['bow', 'longbow'] as const) {
+      const { bones, joints } = stand({ ...DEF, ranged: key }), W = BOW[key];
+      const lines = [0, 1, 2].map((c) => [...[0, 1, 2, 3].map((r) => carried(bones, B[`cape${c}${r}`], bindOf(`cape${c}${r}`))), carried(bones, B[`cape${c}3`], hem(c))]);
+      const axis = joint(joints, 'hips'), away = (p: V) => Math.hypot(p[0] - axis[0], p[2] - axis[2]);
+      const ends = [carried(bones, SLOT.bowUp, W.tipUp), carried(bones, SLOT.bowUp, W.hingeUp), carried(bones, SLOT.bowGrip, [0, 0, 0]), carried(bones, SLOT.bowLow, W.hingeLow), carried(bones, SLOT.bowLow, W.tipLow)];
+      for (let i = 0; i < ends.length - 1; i++) for (let t = 0; t <= 1; t += 0.125) {
+        const a = ends[i], b = ends[i + 1], p: V = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        let near = 1e9, nearAway = 0;
+        for (const line of lines) for (let k = 0; k < line.length - 1; k++) for (let s = 0; s <= 1; s += 0.1) {
+          const q: V = [line[k][0] + (line[k + 1][0] - line[k][0]) * s, line[k][1] + (line[k + 1][1] - line[k][1]) * s, line[k][2] + (line[k + 1][2] - line[k][2]) * s], d = dist(p, q);
+          if (d < near) { near = d; nearAway = away(q); }
+        }
+        expect(near).toBeGreaterThan(0.08);
+        // behind the hand the bow runs beside the cape: there it is the outer one
+        if (p[2] < ends[2][2] - 0.1) expect(away(p)).toBeGreaterThan(nearAway + 0.03);
+      }
+    }
+  });
+
   it('carries the string\'s nock by the grip: on the bow\'s nock point at rest, back by the bow\'s draw at full draw', () => {
     for (const key of ['bow', 'longbow'] as const) {
       const W = BOW[key], rest = stand({ ...DEF, ranged: key }), full = stand({ ...DEF, ranged: key, draw: 1 }), over = stand({ ...DEF, ranged: key, draw: 3 });
@@ -185,11 +209,19 @@ describe('placeGear', () => {
       // left of the hips' middle, at the belt, beside the left hip joint
       expect(pa[0] - a.joints[B.hips * 3]).toBeGreaterThan(0.1);
       expect(dist(pa, joint(a.joints, 'thighL'))).toBeLessThan(0.2);
-      // the blade's point hangs down and back, over the ground
-      const tip = carried(a.bones, SLOT.sheath, [0, blade === 'rapier' ? 0.976 : 0.367, 0]);
+      // the sheath's far end hangs down and back as a worn blade does: well over the ground, behind the hip, clear of the left leg
+      const tip = carried(a.bones, SLOT.sheath, [0, blade === 'rapier' ? 0.976 : 0.367, 0]), hip = joint(a.joints, 'thighL'), kn = joint(a.joints, 'shinL'), ankle = joint(a.joints, 'footL');
       expect(tip[1]).toBeLessThan(pa[1] - 0.25);
-      expect(tip[1]).toBeGreaterThan(0.05);
-      expect(tip[2]).toBeLessThan(pa[2]);
+      expect(tip[1]).toBeGreaterThan(0.25);
+      expect(tip[2]).toBeLessThan(hip[2] - (blade === 'rapier' ? 0.3 : 0.02));
+      expect(Math.min(fromStretch(tip, hip, kn), fromStretch(tip, kn, ankle))).toBeGreaterThan(0.15);
+      // the Rapier's ends between the knee and the middle of the calf, 35 to 50 degrees off the vertical
+      if (blade === 'rapier') {
+        expect(tip[1]).toBeLessThan(kn[1] + 0.05);
+        const slant = Math.acos((pa[1] - tip[1]) / dist(pa, tip)) * DEG;
+        expect(slant).toBeGreaterThan(35);
+        expect(slant).toBeLessThan(50);
+      }
     }
   });
 
