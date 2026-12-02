@@ -11,7 +11,7 @@ import type { Puddle } from '../stone/place';
 import { DROP, RIPPLE_CAP, RIPPLE_LIFE, Ripples, mouthRings, puddleDrops } from './ripples';
 
 /** Seconds between the rings of a wader, its speed (tiles/s) above which it rings, the strengths of the ripples and the rates (per second) of the cues. */
-export const WADE = { every: 0.3, speed: 0.3, ring: 1, enter: 1.6, drip: 0.55, plunge: 1.6, plunges: 3, stir: 0.6, stirRate: 8, bubbleRate: 12, sprayRate: 30 } as const;
+export const WADE = { every: 0.3, speed: 0.3, ring: 1, enter: 1.6, drip: 0.55, plunge: 1.6, plunges: 3, stir: 0.6, stirRate: 8, bubbleRate: 6, sprayRate: 30 } as const;
 /**
  * A figure's feet in a puddle (#401): small rings (`DROP.scale`) of these strengths as it steps in and every `step` tiles it walks there
  * (by distance, not time: a puddle is crossed in a fraction of a second), within this share of the puddle's radius (the rim of a basin
@@ -21,13 +21,20 @@ export const PUDDLE_STIR = { enter: 1.5, ring: 1, step: 0.3, within: 0.85, foot:
 /** How far (tiles) the ripples of a drowning scatter around the spot: the plunge, the stirring. */
 const PLUNGE_SCATTER = 0.15, STIR_SCATTER = 0.2;
 
-/** Bubbles per second above a breathing creature in the drowning state (#448): while its head is above water, and from `HEAD_UNDER` on (the main sign of where it is). */
-export const SWIM_BUBBLES = { above: 2, under: 2, ring: 0.5, scatter: 0.12 } as const;
+/**
+ * The bubbles of a breathing creature in the drowning state (#448, #452): how many a second while its head is above water (`above`) and
+ * from `HEAD_UNDER` on (`under`, the main sign of where it is); the strength and scatter (tiles) of the ripple it stirs with each.
+ * A bubble starts at `mouth` of the figure's height above its foot, but at least `deep` tiles under the water's level (so the bubbles
+ * of a chin-deep swimmer rise through water too); a sinking barrel's start `barrel` tiles under it.
+ */
+export const SWIM_BUBBLES = { above: 1, under: 2, ring: 0.5, scatter: 0.12, mouth: 0.5, deep: 0.35, barrel: 0.5 } as const;
 
 export interface WaterSpot { id: number; x: number; z: number }
-/** A creature in the drowning state (`FigureOut.swims`). */
-export interface Swimmer extends WaterSpot { t: number; under: boolean; breathless: boolean }
-export interface WaterCues { enters: WaterSpot[]; plunges: WaterSpot[]; spray: WaterSpot[]; bubbles: WaterSpot[] }
+/** A bubble let go at (x, z): `y` is the world height (tiles) it starts to rise from, below the water's level. */
+export interface BubbleSpot extends WaterSpot { y: number }
+/** A creature in the drowning state (`FigureOut.swims`). `y`: the world height (tiles) of its mouth; absent: just under the surface. */
+export interface Swimmer extends WaterSpot { t: number; under: boolean; breathless: boolean; y?: number }
+export interface WaterCues { enters: WaterSpot[]; plunges: WaterSpot[]; spray: WaterSpot[]; bubbles: BubbleSpot[] }
 export interface WaterIn {
   dt: number;
   now: number;
@@ -52,13 +59,14 @@ interface Drown { id: number; x: number; z: number; left: number; stir: number; 
 
 /** A list of cues that reuses its spot objects from frame to frame. */
 class Spots {
-  readonly list: WaterSpot[] = [];
-  private readonly pool: WaterSpot[] = [];
+  readonly list: BubbleSpot[] = [];
+  private readonly pool: BubbleSpot[] = [];
   clear(): void { this.list.length = 0; }
-  push(id: number, x: number, z: number): void {
+  /** `y`: a bubble's start height; the other cues leave it 0. */
+  push(id: number, x: number, z: number, y = 0): void {
     const n = this.list.length;
-    const s = this.pool[n] ?? (this.pool[n] = { id: 0, x: 0, z: 0 });
-    s.id = id; s.x = x; s.z = z;
+    const s = this.pool[n] ?? (this.pool[n] = { id: 0, x: 0, z: 0, y: 0 });
+    s.id = id; s.x = x; s.z = z; s.y = y;
     this.list.push(s);
   }
 }
@@ -165,7 +173,7 @@ export class Water3d {
     }
     if (this.states.size > 0) for (const [id, s] of this.states) if (s.seen !== frame) this.states.delete(id);
 
-    // A breathing creature in the drowning state bubbles at the surface above its head, every frame at its place, faster once the head is under.
+    // A breathing creature in the drowning state lets bubbles go at its mouth, every frame at its place, more once the head is under.
     const swims = i.swims;
     if (swims) {
       for (let k = 0; k < swims.length; k++) {
@@ -175,8 +183,8 @@ export class Water3d {
         const n = Math.floor(s.bubble);
         s.bubble -= n;
         for (let c = 0; c < n; c++) {
-          this.bubbles.push(w.id, w.x, w.z);
-          this.ring(w.x, w.z, now, SWIM_BUBBLES.ring, SWIM_BUBBLES.scatter); // where the cluster surfaces
+          this.bubbles.push(w.id, w.x, w.z, Math.min(w.y ?? 0, WATER_LEVEL - SWIM_BUBBLES.deep));
+          this.ring(w.x, w.z, now, SWIM_BUBBLES.ring, SWIM_BUBBLES.scatter); // the creature stirs the surface as it lets one go
         }
       }
     }
@@ -192,7 +200,7 @@ export class Water3d {
       d.stir -= ns; d.bubble -= nb;
       if (!hidden.has(d.id)) {
         for (let c = 0; c < ns; c++) this.ring(d.x, d.z, now, WADE.stir, STIR_SCATTER);
-        for (let c = 0; c < nb; c++) this.bubbles.push(d.id, d.x, d.z);
+        for (let c = 0; c < nb; c++) this.bubbles.push(d.id, d.x, d.z, WATER_LEVEL - SWIM_BUBBLES.barrel);
       }
       if (d.left > 0) this.drowns[w++] = d;
     }

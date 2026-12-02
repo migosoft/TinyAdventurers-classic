@@ -15,7 +15,7 @@ import { BURST_MAX, castMode, newChannel, newRune, WINK, type RuneRec } from './
 import { drawShots, type Launch } from './shots';
 import { ANIM } from '../../generated/defs';
 import { FrameShots } from './frameShots';
-import { FX_CAST_CAP, FX_KIND_CAP, type DrawnFig, type FxCtx, type FxOut, type MimicCue, type StuckShot } from './types';
+import { FX_BUBBLE_CAP, FX_CAST_CAP, FX_KIND_CAP, type DrawnFig, type FxCtx, type FxOut, type MimicCue, type StuckShot } from './types';
 
 /** Every kind of record. Boom is split by its `k`. */
 export const FX_KIND = {
@@ -51,12 +51,14 @@ export const FX_KIND = {
   RimDust: 23,
   /** The droplets where a figure enters the water (a=0) or drowns (a=1) (follows the figure's id; the sight hides them with it). */
   WaterSplash: 24,
-  /** One droplet of a dash's spray (a=0) or one bubble of a drowning (a=1) (follows the figure's id). */
+  /** One droplet of a dash's spray (follows the figure's id). */
   WaterDrop: 25,
   /** The sparks where a figure enters lava (a=0, follows the figure's id) or where a bubble pops (a=1, id -1). */
   LavaBurst: 26,
   /** One spark of a dash across lava (follows the figure's id). */
   LavaSpray: 27,
+  /** One bubble of a drowning (#452; a=the depth in tiles it rises from; follows the figure's id): it rises, floats on the water as a dome and pops. */
+  Bubble: 28,
 } as const;
 export type FxKind = (typeof FX_KIND)[keyof typeof FX_KIND];
 
@@ -87,9 +89,10 @@ export const FX_LIFE: Readonly<Record<FxKind, number>> = {
   [FX_KIND.ShadeVeil]: 1,
   [FX_KIND.RimDust]: 0.6,
   [FX_KIND.WaterSplash]: 0.45,
-  [FX_KIND.WaterDrop]: 0.9, // a bubble's longest life (waterFx.ts BUBBLE); a spray droplet ends sooner by its own life
+  [FX_KIND.WaterDrop]: 0.3,
   [FX_KIND.LavaBurst]: 1.2,
   [FX_KIND.LavaSpray]: 0.3,
+  [FX_KIND.Bubble]: 2.9, // the longest rise, float and pop (waterFx.ts `bubbleLife`; its test holds the two together)
 };
 
 /** One effect in progress. `a` to `d` are the kind's numbers (see `Effects3d.event`). */
@@ -246,7 +249,7 @@ export class Effects3d {
         }
         if (at >= 0) this.recs.splice(at, 1);
       }
-    } else if (count >= FX_KIND_CAP) {
+    } else if (count >= (kind === FX_KIND.Bubble ? FX_BUBBLE_CAP : FX_KIND_CAP)) {
       const at = this.recs.findIndex((r) => r.kind === kind);
       this.recs.splice(at, 1);
     }

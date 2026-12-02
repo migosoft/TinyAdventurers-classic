@@ -39,6 +39,7 @@ import { barrelYaw, chestPoseIn, mimicPoseIn, poseObject, REST_OBJECT, SOUTH, tu
 import { HIT_SECS, LIE_SINK, copyPose, newPose3dMemory, poseFigure, restPose, sideReach, type Pose3d, type Pose3dMemory } from './models/pose3d';
 import { modelKeyOf, objectModelOf, outlineFrame } from './models/table';
 import { variationOf } from './models/variation';
+import { SWIM_BUBBLES } from './water/water';
 import type { FrameRects } from './worldMesh';
 
 const TILE = 16;
@@ -156,7 +157,7 @@ export interface FigureOut {
   /** The drownings that began this frame (a figure, or a barrel's anim 3) the hero can see, where it went under, in tiles. Ids in `dark` are left out, as in `falls`. */
   sinks: Array<{ id: number; x: number; z: number }>;
   /** The creatures in the drowning state (#448) the hero can see, where they are (tiles), the snapshot's seconds in the water, and whether they are breathless (no bubbles). Ids in `dark` are left out. */
-  swims: Array<{ id: number; x: number; z: number; t: number; under: boolean; breathless: boolean }>;
+  swims: Array<{ id: number; x: number; z: number; t: number; under: boolean; breathless: boolean; /** The mouth's world height (tiles): where its bubbles start (#452). */ y: number }>;
   /** The shots stuck where they landed (#321), for the effects (`fx/frameShots.ts` draws them). The objects live as long as the shot is stuck. */
   stuck: StuckShot[];
 }
@@ -814,7 +815,7 @@ export class Figures3d {
     const swim = own ? ((f.own.waterT ?? 0) > 0 ? f.own.waterT! : null) : drownOf(e.drown ?? 0)?.t ?? null;
     const foot = this.foot(e.id, s.x / TILE, s.y / TILE, f.dt, f.now, { mode: o.mode, start: o.start, height, swim });
     this.reportDescent(e.id, foot);
-    if (swim !== null && o.mode !== MOVE_MODE.Float && !foot.d && !this.dark.has(e.id)) this.swims.push({ id: e.id, x: foot.x, z: foot.z, t: swim, under: foot.under === true, breathless: drownOf(e.drown ?? 0)?.breathless ?? false });
+    if (swim !== null && o.mode !== MOVE_MODE.Float && !foot.d && !this.dark.has(e.id)) this.swims.push({ id: e.id, x: foot.x, z: foot.z, t: swim, under: foot.under === true, breathless: drownOf(e.drown ?? 0)?.breathless ?? false, y: foot.y + height * SWIM_BUBBLES.mouth });
     // The followed hero's foot is snapped relative to the snapped camera, so it does not wobble by an art px while the camera eases (#349).
     const cam = this.cam;
     if (cam && e.id === f.you && !foot.d) { const g = snapFollowed(cam.pitch, cam.yaw, cam.x, cam.z, foot.x, foot.z); foot.x = g.x; foot.z = g.z; }
