@@ -93,6 +93,8 @@ export interface BuiltFigure {
    * of a skull (`Figures3d.event`). Absent: a dead one is not drawn and leaves the skull.
    */
   lies?: boolean;
+  /** Its blows sweep the floor (a four-legged figure's paw and tail): the melee swoosh lies on the floor, not at the hand's height (#483). */
+  floorSwing?: boolean;
   newMem(): unknown;
   draw(s: BuiltIn, dt: number, mem: unknown): BuiltDrawn;
   /** The rest pose's body without loose parts, for the lamp outline. */

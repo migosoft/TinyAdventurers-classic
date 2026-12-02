@@ -134,6 +134,8 @@ export interface Pose {
   tint: Tint;
   /** The tint chosen without the hurt flash (the same as `tint` outside a flash frame). */
   tintUnhurt: Tint;
+  /** The tint is the wind-up's telegraph flash (a figure that shows its wind-up by its pose drops it). */
+  telegraph: boolean;
   weaponTint: number | null;
   grey: boolean;
   silhouette: boolean;
@@ -186,6 +188,7 @@ function hidden(d: FigureDef, m: PoseMemory): Pose {
     lie: null,
     tint: { mode: 'none' },
     tintUnhurt: { mode: 'none' },
+    telegraph: false,
     weaponTint: null,
     grey: false,
     silhouette: false,
@@ -261,12 +264,13 @@ export function figurePose(d: FigureDef, s: PoseInput, dt: number, m: PoseMemory
 
   // The ambush wind-up of a silhouette figure (the Shade): a flat dark shape, no eyes, fainter than the real thing.
   const silhouette = !!d.silhouette && s.anim === ANIM.Ambush;
-  let tint: Tint;
+  let tint: Tint, telegraph = false;
   // The hurt flash (every other 1/30 s for a figure without a hit frame) wins over the rest; `tintUnhurt` is what is chosen without it.
   const flash = hurt && !d.hit && Math.floor(m.clock * 30) % 2 === 0;
   if (silhouette) tint = { mode: 'fill', rgb: SILHOUETTE_FILL };
   else if (!stone && !iced && (isWindup(s.anim) || s.anim === ANIM.Slam || own?.windup)) {
     // Telegraph: flashing red (the lich: pale purple gloom) and a shiver before the blow lands.
+    telegraph = fall <= 0 && drown <= 0;
     tint = { mode: 'mul', rgb: Math.floor(m.clock * 16) % 2 ? (d.slam?.gloom ? 0xc890ff : 0xff8080) : (d.tint ?? 0xffffff) };
     if (!flash) {
       bx = Math.floor(m.clock * 40) % 2 ? 1 : -1;
@@ -393,6 +397,7 @@ export function figurePose(d: FigureDef, s: PoseInput, dt: number, m: PoseMemory
     lie,
     tint: dim ? dimmed(tint) : tint,
     tintUnhurt: dim ? dimmed(tintUnhurt) : tintUnhurt,
+    telegraph,
     weaponTint: dim ? (weaponTint === null ? FALLEN_DIM : weaponTint) : weaponTint,
     grey: stone,
     silhouette,

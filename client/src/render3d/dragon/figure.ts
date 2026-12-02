@@ -126,6 +126,8 @@ export function dragonFigure(kind: DragonKind): BuiltFigure {
     ...(kind === 'red' ? {} : { outline: 'dragon', outlineScale: unit / unitOf('red') }),
     // the model's own standing head height, not the server's hit height (the bar, the status marks and the muzzle hang on it)
     unit, top, hem: hit.r, lies: true,
+    // its paw and its tail sweep the floor: the swoosh lies there, under the body, where the blow lands
+    floorSwing: true,
     newMem: newMem(kind), draw: drawOf(kind), rest: restOf(kind),
     // starts loading this kind's skin (once) and says when it is there
     ready: () => dragonSkin(kind) !== null,

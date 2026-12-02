@@ -1347,6 +1347,13 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect(b.reach).toBeGreaterThan(2.5);
     });
 
+    it('a built dragon wears no red flash in the wind-up its attack anim starts with (#483)', () => {
+      setDragonSkin('white', buildDragonSkin(LOOKS.white, 0.3));
+      // 0.07 s into the telegraph is its red phase (see "the two frame times" below)
+      const out = make().frame(frame([dragon(KIND.WhiteDragon, 22, { anim: ANIM.Bite })], { dt: 0.07 }), cam(), look({ kit, ...all }));
+      expect(out.built[0].tint).toEqual([1, 1, 1]);
+    });
+
     it('the built dragon stands on the floor at the exported size, with the oval on the floor and its anchors listed', () => {
       setDragonSkin('red', buildDragonSkin(LOOKS.red, 0.3));
       const fg = make(), out = built([dragon(KIND.RedDragon, 21)], fg), b = out.built[0], lf = out.figs[0];

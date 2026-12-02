@@ -50,6 +50,8 @@ const BITE_SECS = 0.3;
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 /** The ground shadow: an ellipse 0.45 as deep as it is wide, 0.45 strong at the centre. */
 const SHADOW_DEPTH = 0.45;
+/** A floor swoosh (`BuiltFigure.floorSwing`) lies this many tiles above the floor. */
+const SWOOSH_FLOOR = 0.05;
 /** A built figure's halo is lifted toward the camera by this many builder units (the approved spike's offset, lichSpike.ts:585). */
 const HALO_LIFT = 0.45;
 /** No variation: a model without `varies`. */
@@ -283,8 +285,8 @@ function modelTint(pose: Pose, s: ViewState): [number, number, number] {
   const chosen = pose.tint.mode === 'fill' && pose.tintUnhurt.mode === 'mul' ? pose.tintUnhurt : pose.tint;
   let rgb = chosen.mode === 'mul' ? chosen.rgb : 0xffffff;
   const fx = s.effects ?? 0, iced = has(fx, EFFECT.Frozen);
-  // The red flash is only shown by `figurePose` when the figure is neither stone nor ice (pose.ts), so only then is there something to undo.
-  if ((isWindup(s.anim) || s.anim === ANIM.Slam) && !s.fall && !s.drown && !has(fx, EFFECT.Petrified) && !iced) rgb = 0xffffff;
+  // The red flash, whatever it telegraphs: a wind-up anim, a slam, or the wind-up at the start of an attack anim (the dragons', #483).
+  if (pose.telegraph) rgb = 0xffffff;
   const t = rgbOf(rgb);
   if (iced) { const f = rgbOf(FROZEN_TINT); t[0] *= f[0]; t[1] *= f[1]; t[2] *= f[2]; }
   return t;
@@ -1174,7 +1176,7 @@ export class Figures3d {
     const up = top + (dr.lift ?? 0) * b.unit * sc;   // the flier's body hangs above its foot
     if (!lying) this.anchors.set(e.id, { x, z, y, height: up, tag: up + 3, head: up, cx: 0, alpha: pose.alpha, tagShown: !foot.d && !foot.under && !this.states.sinking(e.id), descending: !!foot.d || !!foot.under || this.states.sinking(e.id), effects: s.effects ?? 0 });
     const hand = dr.anchors.hand;
-    const lf = this.listFig(out, cam, e, s, d, x, z, yb, top, pose.alpha * k, true, dr.yaw, builtPoint(hand, x, z, yb, dr.yaw, scale, stretch, this.haloAt)[1], -1, dashing);
+    const lf = this.listFig(out, cam, e, s, d, x, z, yb, top, pose.alpha * k, true, dr.yaw, b.floorSwing ? y + SWOOSH_FLOOR : builtPoint(hand, x, z, yb, dr.yaw, scale, stretch, this.haloAt)[1], -1, dashing);
     builtPoint(hand, x, z, yb, dr.yaw, scale, stretch, lf.hand as MV3);
     const slot = this.figUsed - 1;
     if (dr.anchors.gem) lf.gem = builtPoint(dr.anchors.gem, x, z, yb, dr.yaw, scale, stretch, (this.gemPool[slot] ??= [0, 0, 0]));
