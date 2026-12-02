@@ -15,6 +15,13 @@ describe('r3dPage liquids', () => {
   });
 });
 
+describe('r3dPage ranger', () => {
+  it('names the Ranger page', () => {
+    expect(r3dPage('?r3d=ranger')).toBe('ranger');
+    expect(isR3dDemo('?r3d=ranger')).toBe(true);
+  });
+});
+
 describe('r3dFlag', () => {
   it('isR3dDemo is true for a named dev page', () => {
     expect(isR3dDemo('?r3d=demo')).toBe(true);

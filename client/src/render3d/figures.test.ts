@@ -11,6 +11,11 @@ import { BUILT_OF_KIND, builtPoint } from './built';
 import { DEMON, DEMON_FIGURE } from './demon/figure';
 import { buildDemonSkin } from './demon/body';
 import { setDemonSkin } from './demon/skinFile';
+import { buildRangerSkin } from './ranger/body';
+import { RANGER_FIGURE } from './ranger/figure';
+import { setRangerSkin } from './ranger/skinFile';
+import { buildGearSkin } from './gear/shapes';
+import { setGearSkin } from './gear/skinFile';
 import { BONES as BONES_DRAGON, buildDragonSkin } from './dragon/body';
 import { DRAGON_FIGURES } from './dragon/figure';
 import { LOOKS } from './dragon/look';
@@ -1184,6 +1189,36 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       const stretch = 1 / Math.cos(Math.PI / 4), b = at0.built[0];
       expect(builtPoint([dx / b.scale, 0, 0], foot.x, foot.z, 0, 0, b.scale, stretch, [0, 0, 0])[0]).toBeCloseTo(g0[0], 6);
       expect(g0[1] - foot.foot).toBeGreaterThan(0);
+    });
+  });
+
+  describe('the Ranger as a built figure (#486)', () => {
+    const built = (fg = make()) => fg.frame(frame([ranger()]), cam(), look({ kit, ...all }));
+    afterAll(() => { setRangerSkin(null); setGearSkin(null); });
+
+    it('a Ranger is the card or model it was until both skin files are loaded; without models it is never built', () => {
+      expect(BUILT_OF_KIND[KIND.ElvenRanger]).toBe(RANGER_FIGURE);
+      const rangerSkin = buildRangerSkin(0.2), gearSkin = buildGearSkin();
+      setRangerSkin(null); setGearSkin(null);
+      vi.stubGlobal('fetch', () => new Promise(() => {}));
+      try {
+        const plain = built();
+        expect(plain.built).toEqual([]);
+        setRangerSkin(rangerSkin);
+        expect(built()).toEqual(plain);
+        setRangerSkin(null); setGearSkin(gearSkin);
+        expect(built()).toEqual(plain);
+        setRangerSkin(rangerSkin);
+        const out = built();
+        expect(out.built.length).toBe(1);
+        expect(out.built[0]).toMatchObject({ key: 'ranger', owner: 10 });
+        expect(out.built[0].show).toBeGreaterThan(0);
+        expect(out.models).toEqual([]);
+        // a stage that chose no models draws the cards even with both files loaded: a run changes nothing
+        const cards = make().frame(frame([ranger()]), cam(), look());
+        expect(cards.built).toEqual([]);
+        expect(owned(cards.cards, 10) + owned(cards.ghosts, 10)).toBeGreaterThan(0);
+      } finally { vi.unstubAllGlobals(); setRangerSkin(null); setGearSkin(null); }
     });
   });
 

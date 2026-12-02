@@ -1,0 +1,83 @@
+// The stage of the ?r3d=ranger page (#486): the built Elven Ranger on the game's own code, no server. The boss hall of the demon's page
+// (`createHallStage`: the torches on the pillars, the knight on WASD, the frame loop and the pinned replay) with a deep pool and a chasm, and the
+// Ranger an entity of `KIND.ElvenRanger` whose state is what a run would send (`rangerAct`, rangerScript.ts). It looks at the knight, or at `&face=`.
+// Query: `&act=` (rangerScript.ts; only `stand` is built so far, another falls back to it), `&at=<s>` (pins the act's clock), `&face=<deg>` (a
+// fixed aim), `&t=<s>` (pins the page's clock), `&zoom=`, `&light=work|game`, `&slow=<n>`, `&px=&pz=` (the Ranger's place, tiles),
+// `&ranged=bow|longbow|none` and `&melee=rapier|knife` (the weapons the dev page forces, `RANGER_DEV`), `&four=1` (four Rangers side by side,
+// each a quarter turn on), `&outline=1` (the hull on every Ranger drawn). Readouts: `window.__r3d.built` and `window.__r3d.rangerMs`.
+// `&at=` without `&t=` pins the page at 3 s.
+import { KIND, SIDE } from '../generated/defs';
+import { TERRAIN } from '../game/terrain-layers';
+import { builtOf } from './built';
+import { RANGER_DEV } from './ranger/figure';
+import { BUILT_ACTS, RANGER_ACTS, actPeriod, playable, rangerAct, rangerDev, type RangerAct } from './rangerScript';
+import type { EntState } from '../game/world';
+import { fxEnt } from './fxStage';
+import type { Host, Stage } from './host';
+import { BOSS_ID, createHallStage, HALL_CENTRE, HALL_H, HALL_W, hallMap, queryNum, WALL, type HallPool } from './lichStage';
+import { hallhParam, wallhParam, withHall, withHeight } from './heights';
+import type { R3dParams } from './params';
+import type { Assets } from './view';
+
+/** The deep pool east of the Ranger and the chasm west of it (map tiles, both ends included): where the water and fall acts will go. */
+const POOLS: HallPool[] = [
+  { x0: 19, x1: 22, z0: 10, z1: 13, tile: TERRAIN.Deep },
+  { x0: 7, x1: 10, z0: 12, z1: 15, tile: TERRAIN.Chasm },
+];
+/** The facing of a Ranger when nothing fixes it, rad; `&four=1`: the gap between Rangers (tiles) and the ids of the ones after the first. */
+const FACE = (30 * Math.PI) / 180, GAP = 1.2, FOUR_ID = 4;
+const RANGED = ['bow', 'longbow', 'none'] as const, MELEE = ['rapier', 'knife'] as const;
+
+export const rangerMap = (): ReturnType<typeof hallMap> => hallMap(POOLS);
+
+export interface RangerOpts {
+  act: RangerAct; at: number | null; pinned: number | null; face: number | null; px: number | null; pz: number | null; slow: number;
+  /** undefined: not forced; null: no ranged weapon. */
+  ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined; four: boolean; outline: boolean;
+}
+
+export function parseRanger(search: string): RangerOpts {
+  const q = new URLSearchParams(search);
+  const num = (k: string): number | null => queryNum(q, k);
+  const act = q.get('act') as RangerAct, face = num('face'), slow = num('slow'), ranged = q.get('ranged') as (typeof RANGED)[number], melee = q.get('melee') as (typeof MELEE)[number];
+  return {
+    act: RANGER_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'), face: face === null ? null : (face * Math.PI) / 180,
+    px: num('px'), pz: num('pz'), slow: slow !== null && slow > 0 ? slow : 1,
+    ranged: !RANGED.includes(ranged) ? undefined : ranged === 'none' ? null : ranged, melee: MELEE.includes(melee) ? melee : undefined,
+    four: q.get('four') === '1', outline: q.get('outline') === '1',
+  };
+}
+
+export function createRangerStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setPageButtons' | 'syncPageButtons' | 'params' | 'setParams'>): Stage {
+  const opts = parseRanger(search);
+  RANGER_DEV.ranged = opts.ranged; RANGER_DEV.melee = opts.melee; RANGER_DEV.outline = opts.outline;
+  const ranger = { x: opts.px ?? HALL_CENTRE.x, z: opts.pz ?? HALL_CENTRE.z, aim: opts.face ?? FACE };
+  const state = { act: playable(opts.act), origin: 0 };
+  // `&at=` without `&t=` pins the page too (at 3 s).
+  const pin = opts.pinned ?? (opts.at !== null ? 3 : null);
+  /** Seconds of the act's loop at page time `t`: `&at=` pins it to the pinned time's end, else it runs from the act's start. */
+  const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
+  const weapon = <K extends 'ranged' | 'melee'>(name: string, key: K, value: (typeof RANGER_DEV)[K]) => ({ name, pressed: () => RANGER_DEV[key] === value, press: () => { RANGER_DEV[key] = value; } });
+
+  return createHallStage(assets, p, withHall(withHeight(rangerMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
+    name: 'ranger', ready: builtOf(KIND.ElvenRanger)!.ready, at: ranger, pin, slow: opts.slow,
+    buttons: () => [
+      ...BUILT_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; } })),
+      weapon('Bow', 'ranged', 'bow'), weapon('Longbow', 'ranged', 'longbow'), weapon('No bow', 'ranged', null),
+      weapon('Rapier', 'melee', 'rapier'), weapon('Knife', 'melee', 'knife'),
+      { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },
+    ],
+    sim(_dt, t, knight): void {
+      // it looks at the knight unless the page fixes its aim
+      ranger.aim = (opts.face ?? Math.atan2(knight.z - ranger.z, knight.x - ranger.x)) + rangerDev(state.act, actClock(t)).turn;
+    },
+    ents(t) {
+      const act = rangerAct(state.act, actClock(t));
+      const one = (id: number, dx: number, aim: number): EntState => fxEnt(id, KIND.ElvenRanger, ranger.x + dx, ranger.z, { side: SIDE.Hostile, aim, ...act });
+      // a figure's record, paint and lights are kept per entity id: the Rangers after the first get ids of their own (the knight is 2)
+      const ents = opts.four ? [0, 1, 2, 3].map((i) => one(i === 0 ? BOSS_ID : FOUR_ID + i, (i - 1.5) * GAP, ranger.aim + (i * Math.PI) / 2)) : [one(BOSS_ID, 0, ranger.aim)];
+      return { ents, drain: null };
+    },
+    label: (clock) => `ranger (#486): ${state.act}; act ${actClock(clock).toFixed(2)} of ${actPeriod(state.act).toFixed(2)} s; t ${clock.toFixed(2)} s; WASD moves the knight`,
+  }, host);
+}

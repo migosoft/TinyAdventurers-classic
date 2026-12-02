@@ -9,6 +9,7 @@ import type { LoadingScreen } from '../ui/loading';
 import { createCoveStage } from './coveStage';
 import { createDemoStage } from './demoStage';
 import { createDemonStage } from './demonStage';
+import { createRangerStage } from './rangerStage';
 import { createDragonStage } from './dragonStage';
 import { createFxStage } from './fxStage';
 import { createGalleryStage } from './galleryStage';
@@ -103,6 +104,12 @@ export async function bootLich(el: HTMLElement, search: string): Promise<void> {
 export async function bootDemon(el: HTMLElement, search: string): Promise<void> {
   const p = parseParams(search);
   await startHost(el, search, 'demo', (assets, host) => createDemonStage(assets, p, search, host));
+}
+
+/** `?r3d=ranger` (#486): the built Elven Ranger in a boss hall with a deep pool and a chasm, no server needed. */
+export async function bootRanger(el: HTMLElement, search: string): Promise<void> {
+  const p = parseParams(search);
+  await startHost(el, search, 'demo', (assets, host) => createRangerStage(assets, p, search, host));
 }
 
 /** `?r3d=dragon` (#377): the built dragons (red, white, gold) in a boss hall with a knight for size, no server needed. */
