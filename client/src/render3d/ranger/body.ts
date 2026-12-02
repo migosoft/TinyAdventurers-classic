@@ -25,7 +25,7 @@ export { GEAR_SLOTS };
 
 /** Slender: narrow shoulders and hips, long legs (the hip joints at 53 % of the height). */
 export const RANGER_PROPS: Proportions = { crown: 1.8, hip: 1, hipWidth: 0.17, spine: 0.17, chest: 0.22, neck: 0.09, head: 0.2,
-  shoulderWidth: 0.36, upperArm: 0.29, foreArm: 0.25, hand: 0.17, thigh: 0.46, shin: 0.43, ankle: 0.07, foot: 0.25 };
+  shoulderWidth: 0.36, upperArm: 0.29, foreArm: 0.25, hand: 0.2, thigh: 0.46, shin: 0.43, ankle: 0.07, foot: 0.25 };
 const P = RANGER_PROPS;
 const DEG = Math.PI / 180;
 
@@ -33,7 +33,7 @@ const DEG = Math.PI / 180;
 export const RANGER_BUILD = {
   /** info.x is the material tag times this: the skin file keeps 0 to 2, the tags go to 3. */ tag: 0.5,
   /** The game's skin fineness, and each run of the mesher as a share of it: fine where the detail is (face, fingers), coarse on the smooth limbs. */
-  cell: 0.012, cells: { body: 4 / 3, head: 0.5, fingers: 0.5, hair: 1, cloth: 0.8, torso: 1, arms: 1, boots: 1 },
+  cell: 0.012, cells: { body: 4 / 3, head: 0.5, fingers: 0.5, hair: 1.25, cloth: 0.8, torso: 1, arms: 1, boots: 1 },
   /** How far a shape's bone pulls on the skin beside it. */ reach: 0.06,
   /** The tunic: its shoulder line, its hem (just over the knee), the belt's middle, where its skirt hangs from. */ tunicTop: 1.5, hem: 0.56, waist: 1.035,
   /** The skirt's side slits: from this share of its length down, opening to this angle (rad) at the hem. */ slitFrom: 0.42, slit: 0.1,
@@ -160,16 +160,27 @@ function legPrims(): Prim[] {
 /** One arm's shapes, lean and muscled: shoulder cap, biceps to the front, triceps behind, the elbow, the forearm's belly below it. */
 function armPrims(side: 'L' | 'R', s: number): Prim[] {
   const m = (v: V) => mx(s, v), ua = B[`upperArm${side}`], fa = B[`foreArm${side}`], el = P.upperArm, SKIN = T(0);
-  return [ball(m(armAt(0.018, 0.01)), [0.053, 0.055, 0.05], ua, SKIN, 0.04), cone(m(armAt(0)), m(armAt(el)), 0.043, 0.033, ua, SKIN, 0.04),
-    cone(m(armAt(0.09, 0, 0.014)), m(armAt(0.2, 0, 0.011)), 0.031, 0.026, ua, SKIN, 0.03), cone(m(armAt(0.07, 0.006, -0.014)), m(armAt(0.21, 0.002, -0.011)), 0.028, 0.024, ua, SKIN, 0.03),
-    cone(m(armAt(el)), m(armAt(ARM)), 0.034, 0.025, fa, SKIN, 0.04), cone(m(armAt(el + 0.03, 0.007, 0.004)), m(armAt(el + 0.12, 0.003, 0.002)), 0.031, 0.026, fa, SKIN, 0.03),
-    ball(m(armAt(el, 0.004, -0.012)), [0.03, 0.03, 0.03], fa, SKIN, 0.03)];
+  return [
+    // the deltoid: a cap from the shoulder's top that runs to a point half way down the upper arm's outside
+    cone(m(armAt(-0.012, 0.012)), m(armAt(0.06, 0.016)), 0.049, 0.04, ua, SKIN, 0.05), cone(m(armAt(0.06, 0.016)), m(armAt(0.15, 0.008)), 0.036, 0.02, ua, SKIN, 0.04),
+    // the upper arm, slim at the elbow, with the biceps' swell in front and the triceps' behind
+    cone(m(armAt(0)), m(armAt(el)), 0.038, 0.029, ua, SKIN, 0.04),
+    cone(m(armAt(0.085, -0.004, 0.017)), m(armAt(0.165, -0.004, 0.019)), 0.03, 0.031, ua, SKIN, 0.035), cone(m(armAt(0.165, -0.004, 0.019)), m(armAt(0.245, 0, 0.01)), 0.031, 0.018, ua, SKIN, 0.035),
+    cone(m(armAt(0.07, 0.008, -0.017)), m(armAt(0.16, 0.006, -0.019)), 0.027, 0.029, ua, SKIN, 0.035), cone(m(armAt(0.16, 0.006, -0.019)), m(armAt(0.25, 0.002, -0.01)), 0.029, 0.019, ua, SKIN, 0.035),
+    // the elbow's point, then the forearm: full below the elbow, tapering to the wrist
+    ball(m(armAt(el, 0.006, -0.014)), [0.026, 0.026, 0.026], fa, SKIN, 0.03),
+    cone(m(armAt(el)), m(armAt(ARM)), 0.03, 0.024, fa, SKIN, 0.04),
+    cone(m(armAt(el + 0.02, 0.005, 0.006)), m(armAt(el + 0.06, 0.004, 0.004)), 0.029, 0.031, fa, SKIN, 0.035), cone(m(armAt(el + 0.06, 0.004, 0.004)), m(armAt(el + 0.2, 0, 0)), 0.031, 0.023, fa, SKIN, 0.035)];
 }
 
 function bodyPrims(): Prim[] {
   const ps = legPrims();
   for (const [side, s] of [['L', 1], ['R', -1]] as const) {
     ps.push(...armPrims(side, s));
+    // the shoulder on the chest: its top, the chest muscle's strand to the arm in front, the shoulder blade's behind, so the arm flows out of the trunk
+    const C = B.chest, sh = armAt(0);
+    ps.push(ball([s * (sh[0] - 0.035), sh[1] - 0.005, -0.006], [0.05, 0.045, 0.05], C, T(0), 0.05),
+      cone([s * 0.1, 1.4, 0.05], mx(s, armAt(0.05, -0.012, 0.022)), 0.04, 0.03, C, T(0), 0.05), cone([s * 0.1, 1.4, -0.06], mx(s, armAt(0.05, -0.008, -0.024)), 0.04, 0.03, C, T(0), 0.05));
     // the knee and the shin down into the boot
     ps.push(ball([s * HW, KNEE_Y, 0.014], [0.046, 0.05, 0.046], B[`shin${side}`], T(1), 0.03), cone([s * HW, KNEE_Y, 0], [s * HW, 0.34, 0], 0.047, 0.04, B[`shin${side}`], T(1), 0.04));
   }
@@ -179,13 +190,13 @@ function bodyPrims(): Prim[] {
 /** One hand's fingers and thumb, out of the fingerless glove: four fingers side by side on the finger-curl bone, relaxed (a little bent to the palm). */
 function fingerPrims(side: 'L' | 'R', s: number): Prim[] {
   const m = (v: V) => mx(s, v), hand = B[`hand${side}`], fing = B[`fingers${side}`], kn = ARM + HUMAN.knuckle * P.hand, SKIN = T(0), ps: Prim[] = [];
-  [[0.026, 0.084], [0.009, 0.093], [-0.008, 0.086], [-0.024, 0.068]].forEach(([z, len]) => {
-    ps.push(cone(m(armAt(kn - 0.03, -0.002, z * 0.9)), m(armAt(kn, -0.003, z)), 0.0105, 0.01, hand, SKIN, 0.004),
-      cone(m(armAt(kn, -0.003, z)), m(armAt(kn + len * 0.55, -0.01, z)), 0.01, 0.009, fing, SKIN, 0.004),
-      cone(m(armAt(kn + len * 0.55, -0.01, z)), m(armAt(kn + len, -0.024, z * 0.96)), 0.009, 0.0075, fing, SKIN, 0.004));
+  [[0.032, 0.098], [0.011, 0.108], [-0.01, 0.1], [-0.03, 0.08]].forEach(([z, len]) => {
+    ps.push(cone(m(armAt(kn - 0.035, -0.002, z * 0.9)), m(armAt(kn, -0.003, z)), 0.0135, 0.013, hand, SKIN, 0.006),
+      cone(m(armAt(kn, -0.003, z)), m(armAt(kn + len * 0.55, -0.011, z)), 0.013, 0.0115, fing, SKIN, 0.006),
+      cone(m(armAt(kn + len * 0.55, -0.011, z)), m(armAt(kn + len, -0.027, z * 0.96)), 0.0115, 0.0095, fing, SKIN, 0.006));
   });
-  ps.push(cone(m(armAt(ARM + 0.03, -0.006, 0.034)), m(armAt(ARM + 0.065, -0.012, 0.052)), 0.0125, 0.011, hand, SKIN, 0.004),
-    cone(m(armAt(ARM + 0.065, -0.012, 0.052)), m(armAt(ARM + 0.098, -0.022, 0.058)), 0.011, 0.0085, hand, SKIN, 0.004));
+  ps.push(cone(m(armAt(ARM + 0.035, -0.007, 0.04)), m(armAt(ARM + 0.078, -0.014, 0.063)), 0.016, 0.014, hand, SKIN, 0.006),
+    cone(m(armAt(ARM + 0.078, -0.014, 0.063)), m(armAt(ARM + 0.118, -0.026, 0.07)), 0.014, 0.011, hand, SKIN, 0.006));
   return ps;
 }
 
@@ -202,51 +213,56 @@ function leaf(o: V, a: V, w0: V, pts: [number, number][], rim: number, mid: numb
   }, o, far + mid + 0.01, bone, tag, k);
 }
 
-const EAR: [number, number][] = [[-0.008, -0.004], [0.004, -0.024], [0.034, -0.03], [0.078, -0.02], [0.152, 0.006], [0.08, 0.02], [0.03, 0.024], [0.002, 0.014]];
+/** An ear's rims: how far along it, how far each rim lies off its middle line, the rim's radius. */
+const EAR: [along: number, half: number, r: number][] = [[-0.004, 0.01, 0.012], [0.03, 0.016, 0.0115], [0.075, 0.0115, 0.0095], [0.118, 0.005, 0.0075], [0.152, 0, 0.0045]];
 function headPrims(): Prim[] {
   const H = B.head, S = T(0), ps: Prim[] = [
-    // the skull and a narrow face tapering to a pointed chin
-    ball([0, 1.705, -0.012], [0.074, 0.092, 0.092], H, S, 0.03), cone([0, 1.676, 0.03], [0, 1.6, 0.05], 0.059, 0.031, H, S, 0.025),
-    ball([0, 1.579, 0.066], [0.016, 0.015, 0.015], H, S, 0.015),
+    // an egg of a skull, the face's round mass in front of it, narrowing in a V to a pointed chin
+    ball([0, 1.712, -0.016], [0.069, 0.088, 0.09], H, S, 0.04), ball([0, 1.672, 0.024], [0.056, 0.068, 0.064], H, S, 0.04),
+    cone([0, 1.645, 0.036], [0, 1.592, 0.058], 0.044, 0.02, H, S, 0.035), ball([0, 1.58, 0.066], [0.013, 0.013, 0.013], H, S, 0.02),
     // the neck, down into the cowl
     cone([0, 1.6, -0.012], [0, 1.52, -0.016], 0.043, 0.046, B.neck, S, 0.04), cone([0, 1.53, -0.016], [0, 1.44, -0.014], 0.046, 0.05, B.chest, S, 0.04),
     cone([0, 1.585, 0.022], [0, 1.535, 0.02], 0.014, 0.012, B.neck, S, 0.02),
-    // a long straight nose, the lips
-    cone([0, 1.704, 0.087], [0, 1.654, 0.107], 0.008, 0.0095, H, S, 0.01), ball([0, 1.65, 0.104], [0.011, 0.009, 0.011], H, S, 0.008),
-    ball([0, 1.6225, 0.08], [0.018, 0.006, 0.008], H, S, 0.008), ball([0, 1.609, 0.0785], [0.014, 0.0065, 0.008], H, S, 0.008),
+    // a straight narrow nose with a bridge, one soft mound for the lips
+    cone([0, 1.704, 0.083], [0, 1.656, 0.103], 0.0075, 0.008, H, S, 0.014), ball([0, 1.653, 0.101], [0.0095, 0.008, 0.0095], H, S, 0.01),
+    ball([0, 1.617, 0.074], [0.018, 0.011, 0.011], H, S, 0.02),
   ];
   for (const s of [1, -1]) {
-    // the jaw's edge from its corner to the chin, a high cheekbone, a slanted brow, the nose's wing
-    ps.push(cone([s * 0.046, 1.63, -0.002], [s * 0.012, 1.581, 0.058], 0.015, 0.012, H, S, 0.03),
-      ball([s * 0.047, 1.664, 0.056], [0.019, 0.012, 0.017], H, S, 0.014),
-      cone([s * 0.004, 1.704, 0.086], [s * 0.05, 1.717, 0.062], 0.0125, 0.0105, H, S, 0.01),
-      ball([s * 0.0095, 1.648, 0.097], [0.007, 0.006, 0.007], H, S, 0.006));
-    // long ears, swept back and up, standing off the head
-    ps.push(leaf([s * 0.068, 1.662, -0.006], norm([s * 0.4, 0.78, -0.48]), [s * 0.35, 0.25, 1], EAR, 0.006, 0.009, H, S, 0.012));
-    // the eye's hollow under the brow, the cheek's hollow under the cheekbone
-    ps.push(cut(ball([s * FACE.eyeL[0], 1.686, 0.093], [0.0185, 0.0105, 0.015], H, S, 0.008)), cut(ball([s * 0.047, 1.628, 0.084], [0.014, 0.02, 0.012], H, S, 0.03)));
+    // the jaw's line from its corner, turning under to the chin; a high cheekbone; the brow's ridge, rising outward
+    ps.push(cone([s * 0.043, 1.634, 0], [s * 0.01, 1.584, 0.056], 0.013, 0.011, H, S, 0.035),
+      ball([s * 0.041, 1.667, 0.058], [0.016, 0.01, 0.014], H, S, 0.025),
+      cone([s * 0.003, 1.704, 0.08], [s * 0.04, 1.711, 0.066], 0.009, 0.008, H, S, 0.018));
+    // long ears: smooth blades swept back, up and a little outward; each is two round rims that run together to the point, the hollow between them the ear's cup
+    const o: V = [s * 0.064, 1.664, -0.008], a = norm([s * 0.4, 0.78, -0.48]), d = a[0] * s * 0.35 + a[1] * 0.25 + a[2], w = norm([s * 0.35 - a[0] * d, 0.25 - a[1] * d, 1 - a[2] * d]);
+    const at = (t: number, across: number): V => [o[0] + a[0] * t + w[0] * across, o[1] + a[1] * t + w[1] * across, o[2] + a[2] * t + w[2] * across];
+    EAR.forEach(([t, half, r], i) => {
+      if (!i) return;
+      const [t0, h0, r0] = EAR[i - 1];
+      // a thinner web between the rims closes the blade
+      ps.push(cone(at(t0, h0), at(t, half), r0, r, H, S, 0.006), cone(at(t0, -h0), at(t, -half), r0, r, H, S, 0.006), cone(at(t0, 0), at(t, 0), r0 * 0.62, r * 0.62, H, S, 0.006));
+    });
+    // the eye's socket under the brow: a smooth shallow hollow
+    ps.push(cut(ball([s * FACE.eyeL[0], 1.687, 0.094], [0.017, 0.0105, 0.015], H, S, 0.016)));
   }
-  // the mouth's line
-  ps.push(cut(cone([-0.015, FACE.mouth[1], 0.0885], [0.015, FACE.mouth[1], 0.0885], 0.003, 0.003, H, S, 0.003)));
+  // the mouth: a small soft line
+  ps.push(cut(cone([-0.012, FACE.mouth[1], 0.088], [0.012, FACE.mouth[1], 0.088], 0.0025, 0.0025, H, S, 0.005)));
   return ps;
 }
 
-/** Blond hair swept back from the forehead: a cap with combed ridges, then loose locks down the back past the shoulders, on the three hair bones. */
+/** Blond hair swept back from the forehead: one rounded mass over the skull, fullest behind the crown, then three soft locks down the back past the shoulders, on the three hair bones. Strands are the paint's. */
 function hairPrims(): Prim[] {
-  const H = B.head, ps: Prim[] = [ball([0, 1.708, -0.022], [0.084, 0.098, 0.098], H, T(0), 0.02)];
-  // combed ridges from the hairline over the crown to the nape, every second one a little higher
-  [-0.066, -0.034, 0, 0.034, 0.066].forEach((x, i) => {
-    const q = 1 - (x * x) / 0.0082, up = i % 2 ? 0.006 : 0, r = 0.02;
-    const pts: V[] = [[x * 0.8, 1.704 + 0.06 * q + up, 0.06 * q], [x, 1.71 + 0.092 * q + up, -0.01], [x * 1.05, 1.7 + 0.064 * q + up, -0.088 - 0.016 * q], [x, 1.63, -0.104]];
-    for (let j = 0; j < 3; j++) ps.push(cone(pts[j], pts[j + 1], r, r, H, T(0), 0.006));
-  });
-  // the fall: five locks of different lengths, every second one lying a little further out
-  [[-0.072, 1.41, 0.022], [-0.036, 1.35, 0.025], [0, 1.3, 0.027], [0.036, 1.335, 0.025], [0.072, 1.4, 0.022]].forEach(([x, end, r], i) => {
-    const side = Math.abs(x) / 0.07, back = i % 2 ? 0.008 : 0;
-    const pts: V[] = [[x * 0.9, 1.66, -0.092], [x, 1.62, -0.108 - back], [x * 1.05, 1.53, -0.14 + 0.01 * side - back], [x * 1.08, 1.44, -0.158 + 0.012 * side - back], [x * 1.04 + (i % 2 ? 0.008 : -0.006), end, -0.162 - back]];
-    const bones = [H, B.hair0, B.hair1, B.hair2], rad = [r, r * 1.05, r, r * 0.8, 0.005];
-    for (let j = 0; j < 4; j++) ps.push(cone(pts[j], pts[j + 1], rad[j], rad[j + 1], bones[j], T(0), 0.006));
-  });
+  const H = B.head, HAIR = T(0), ps: Prim[] = [
+    ball([0, 1.714, -0.024], [0.08, 0.096, 0.097], H, HAIR, 0.04), ball([0, 1.735, -0.04], [0.07, 0.082, 0.085], H, HAIR, 0.04),
+    // the sweep from the hairline back over the crown, and the hair gathered at the nape
+    cone([0, 1.772, 0.046], [0, 1.806, -0.03], 0.028, 0.034, H, HAIR, 0.04), ball([0, 1.655, -0.082], [0.07, 0.05, 0.036], H, HAIR, 0.04),
+  ];
+  // the fall: the middle lock the longest, the side ones a little shorter and further forward
+  for (const [x, end, r] of [[-0.052, 1.37, 0.034], [0, 1.3, 0.038], [0.054, 1.345, 0.034]]) {
+    const side = Math.abs(x) / 0.05;
+    const pts: V[] = [[x * 0.9, 1.66, -0.086], [x, 1.62, -0.108], [x * 1.05, 1.53, -0.146 + 0.012 * side], [x * 1.1, 1.44, -0.166 + 0.014 * side], [x * 1.05, end, -0.166 + 0.01 * side]];
+    const bones = [H, B.hair0, B.hair1, B.hair2], rad = [r, r * 1.04, r, r * 0.82, 0.008];
+    for (let j = 0; j < 4; j++) ps.push(cone(pts[j], pts[j + 1], rad[j], rad[j + 1], bones[j], HAIR, 0.024));
+  }
   return ps;
 }
 
@@ -317,11 +333,11 @@ function torsoPrims(): Prim[] {
 /** One arm's bracer, flaring to the elbow with a pointed guard on the outside reaching over the elbow, and the fingerless glove. */
 function bracerPrims(side: 'L' | 'R', s: number): Prim[] {
   const m = (v: V) => mx(s, v), fa = B[`foreArm${side}`], hand = B[`hand${side}`], el = P.upperArm;
-  return [cone(m(armAt(el + 0.075)), m(armAt(ARM - 0.014)), 0.048, 0.037, fa, T(1, 1), 0.006),
+  return [cone(m(armAt(el + 0.072)), m(armAt(ARM - 0.014)), 0.05, 0.037, fa, T(1, 1), 0.006),
     guard(plate(m(armAt(el + 0.085, 0.045)), [0.074, 0.032, 0.008], mx(s, ARM_WAY), mx(s, ARM_OUT), fa, T(1, 1), 0.006, 0.005)),
-    cone(m(armAt(ARM - 0.02)), m(armAt(ARM + 0.02)), 0.031, 0.03, hand, T(1), 0.012),
-    plate(m(armAt(ARM + 0.04)), [0.04, 0.035, 0.0125], mx(s, ARM_WAY), mx(s, ARM_OUT), hand, T(1), 0.012, 0.008),
-    cone(m(armAt(ARM + 0.015, -0.004, 0.026)), m(armAt(ARM + 0.045, -0.008, 0.042)), 0.016, 0.015, hand, T(1), 0.008)];
+    cone(m(armAt(ARM - 0.02)), m(armAt(ARM + 0.02)), 0.032, 0.032, hand, T(1), 0.012),
+    plate(m(armAt(ARM + 0.047)), [0.047, 0.042, 0.016], mx(s, ARM_WAY), mx(s, ARM_OUT), hand, T(1), 0.012, 0.009),
+    cone(m(armAt(ARM + 0.018, -0.005, 0.03)), m(armAt(ARM + 0.054, -0.01, 0.05)), 0.02, 0.019, hand, T(1), 0.008)];
 }
 
 /** The boots: foot, pointed toe, shaft with a calf, and the folded top, higher in front, standing off the shaft. */
@@ -329,8 +345,13 @@ function bootPrims(): Prim[] {
   const BOOT = T(3), ps: Prim[] = [];
   for (const [side, s] of [['L', 1], ['R', -1]] as const) {
     const x = s * HW, shin = B[`shin${side}`], foot = B[`foot${side}`];
-    ps.push(cone([x, 0.04, -0.028], [x, 0.033, 0.1], 0.038, 0.034, foot, BOOT, 0.02), cone([x, 0.078, -0.004], [x, 0.042, 0.092], 0.037, 0.028, foot, BOOT, 0.03),
-      cone([x, 0.031, 0.104], [x, 0.022, 0.168], 0.031, 0.019, B[`toe${side}`], BOOT, 0.02),
+    const toe = B[`toe${side}`];
+    // the sole: a flat tread wider than the upper, so its line shows all round; a low heel block under the heel
+    ps.push(slab([x, 0.009, 0.022], [0.033, 0.009, 0.086], [0, 0, 0], foot, BOOT, 0.004, 0.004), slab([x, 0.009, 0.14], [0.026, 0.009, 0.036], [0, 0, 0], toe, BOOT, 0.004, 0.004),
+      slab([x, 0.012, -0.04], [0.032, 0.012, 0.026], [0, 0, 0], foot, BOOT, 0.004, 0.004));
+    // the upper: a heel cup, the instep sloping from the ankle down to the toes, a toe that tapers and lifts a little
+    ps.push(cone([x, 0.052, -0.03], [x, 0.046, 0.03], 0.033, 0.032, foot, BOOT, 0.016), cone([x, 0.092, 0], [x, 0.04, 0.1], 0.036, 0.022, foot, BOOT, 0.03),
+      cone([x, 0.04, 0.03], [x, 0.036, 0.105], 0.031, 0.027, foot, BOOT, 0.016), cone([x, 0.036, 0.105], [x, 0.034, 0.168], 0.027, 0.014, toe, BOOT, 0.016),
       cone([x, 0.085, -0.008], [x, 0.43, 0], 0.04, 0.053, shin, BOOT, 0.03), cone([x, 0.36, -0.02], [x, 0.2, -0.012], 0.046, 0.035, shin, BOOT, 0.03));
     ps.push(shape((px, py, pz) => {
       const top = 0.455 + 0.22 * pz, r = Math.hypot(px - x, pz);
