@@ -5,7 +5,7 @@ import { CIRCLE_STONES, RUNE_RING, coursesOf, floorBlockAt, wallBlockAt } from '
 import { LAID, ROCK, stoneField } from './field';
 import { FACE_W, FLAG, FLAT_A, PAGE, decodeRelief } from './format';
 import { paintFace, paintGroundRows } from './paint';
-import { CRACK, MEAN_TOLERANCE, OLD_FLOOR, RUNES, touchesDip } from './paintLaid';
+import { CRACK, MEAN_TOLERANCE, OLD_FLOOR, RUNES, touchesDip, wallDamp } from './paintLaid';
 import { VEIN } from './paintRock';
 import { noMarks, placeMarks } from './place';
 import { faceRows, planSheets, type Face } from './plan';
@@ -352,6 +352,13 @@ describe('faces measured from their own top (#454)', () => {
     for (const kind of [LAID, ROCK]) for (const face of [{ x: 5, z: 5, side: 0 as const }, { x: 5, z: 5, side: 1 as const }, { x: 5, z: 5, side: 3 as const }]) {
       expect(same(paint(mapOf(false), kind, face), paint(mapOf(true), kind, face)), `kind ${kind} side ${face.side}`).toBe(true);
     }
+  });
+
+  it('moss climbs 2 tiles above the floor on a wall of any height (#455)', () => {
+    for (const v of [0, 16, 40, 64]) expect(wallDamp(v, 64)).toBeCloseTo((v / 64) ** 2, 12); // a 2-tile wall as before
+    expect(wallDamp(384, 384)).toBe(1);
+    expect(wallDamp(352, 384)).toBeCloseTo(0.25, 12);
+    for (const v of [0, 100, 320]) expect(wallDamp(v, 384)).toBe(0);
   });
 
   it('a tall face keeps its frieze at its own top', () => {
