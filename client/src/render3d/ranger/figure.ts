@@ -1,0 +1,70 @@
+// The Elven Ranger as a built figure (#486): glues the stance, the human skeleton and the gear into `BuiltFigure.draw`. The body is a static
+// skin loaded from a file (skinFile.ts) and the gear another (gear/skinFile.ts); a frame only places the bones (`standStance`, `placeHuman`,
+// `placeGear`) and hands the matrices to the layer, which skins on the GPU. One memory per Ranger, so a frame allocates nothing.
+// Only `built.ts` imports this file (and the dev page's stage, after `built.ts`, for `RANGER_DEV`). Its imports of `../built` are lazy (the registry there imports this file).
+import { newBuiltBuf, type BuiltBuf, type BuiltDrawn, type BuiltFigure, type BuiltIn, type V3 } from '../built';
+import { gearSkin } from '../gear/skinFile';
+import { BOW } from '../gear/shapes';
+import { bladeGear, rangedGear } from '../gear/table';
+import { newHumanPose, placeHuman, type HumanPose } from '../human/skeleton';
+import { onBone } from '../skin/bones';
+import { restBuf } from '../skin/rest';
+import { B, BONES, FACE, GEAR_BASE, RIG, buildRangerSkin } from './body';
+import { PAINT_OF } from './paint';
+import { placeGear, standStance } from './pose';
+import { rangerSkin } from './skinFile';
+
+/** `unit`: game px per builder unit (the crown is 18 px); `top`, `hem`: game px; `outline`: game px the dev page's hull stands out. */
+export const RANGER = { unit: 18 / RIG.p.crown, top: 18, hem: 6, outline: 0.5 } as const;
+/** What the dev page forces until `BuiltIn` carries the weapons: the ranged weapon (null: none), the blade, and the hull (`&outline=1`). Undefined: the default loadout (bow and Rapier). */
+export const RANGER_DEV: { outline: boolean; ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined } = { outline: false, ranged: undefined, melee: undefined };
+const LOADOUT = { ranged: rangedGear('weapon_bow', 'weapon_duel_sword'), blade: bladeGear('weapon_duel_sword') };
+
+const at = (name: string): V3 => { const a = RIG.bs.at, i = B[name] * 3; return [a[i], a[i + 1], a[i + 2]]; };
+const v3 = (): V3 => [0, 0, 0];
+// bind points the anchors ride on (builder frame): the right hand (the blade's), the chest, the middle of the eyes
+const HAND = at('handR'), CHEST = at('chest'), EYES: V3 = [0, FACE.eyeL[1], FACE.eyeL[2]];
+
+/** What one Ranger keeps between frames: its pose, bone matrices and what `draw` hands back (`paint`: `PAINT_OF`). */
+interface RangerMem { pose: HumanPose; bones: Float32Array; drawn: BuiltDrawn; t: number }
+
+function newMem(): RangerMem {
+  const bones = new Float32Array(BONES * 16);
+  const drawn: BuiltDrawn = {
+    body: newBuiltBuf(0, 0), glow: null, levels: [0, 0, 0, 0], yaw: 0, bones, paint: Float32Array.of(0, 1, 0, 0), show: 0,
+    anchors: { hand: v3(), eyes: v3(), chest: v3(), muzzle: v3() }, halos: [], magic: { gem: 0, flare: 0 },
+  };
+  return { pose: newHumanPose(), bones, drawn, t: 0 };
+}
+
+function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
+  const m = memory as RangerMem, d = m.drawn, a = d.anchors, b = m.bones;
+  const ranged = RANGER_DEV.ranged === undefined ? LOADOUT.ranged : RANGER_DEV.ranged, blade = RANGER_DEV.melee ?? LOADOUT.blade;
+  // shortcut: only the standing stance for now; the walk, the blows and the rest come with their tasks
+  standStance(m.pose, ranged !== null);
+  placeHuman(RIG, m.pose, b);
+  d.show = placeGear(RIG, b, { ranged, blade, draw: 0, inHand: false });
+  onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
+  onBone(b, GEAR_BASE, BOW[ranged ?? 'bow'].rest, a.muzzle!);
+  m.t += dt;
+  d.paint![PAINT_OF.clock] = m.t;
+  d.yaw = s.aim;
+  return d;
+}
+
+let rested: BuiltBuf | null = null;
+/** The coarse skin (cell 0.05) of the body, head, hair, clothes and leather (no cape), skinned on the CPU by the standing stance, once: the lamp outline's shape. */
+function rest(): BuiltBuf {
+  if (rested) return rested;
+  const skin = buildRangerSkin(0.05), mem = newMem();
+  standStance(mem.pose, true);
+  placeHuman(RIG, mem.pose, mem.bones);
+  return (rested = restBuf([skin.body, skin.head, skin.hair, skin.cloth, skin.leather], mem.bones));
+}
+
+export const RANGER_FIGURE: BuiltFigure = {
+  key: 'ranger', picture: null, unit: RANGER.unit, top: RANGER.top, hem: RANGER.hem,
+  newMem, draw, rest,
+  // starts loading both skin files (once each) and says when both are there
+  ready: () => { const body = rangerSkin(), gear = gearSkin(); return body !== null && gear !== null; },
+};

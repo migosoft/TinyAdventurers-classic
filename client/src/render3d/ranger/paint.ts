@@ -138,8 +138,6 @@ export const RANGER_PAINT = {
    * (under the bloom's threshold).
    */
   shimmer: { colour: [0.45, 1, 0.55], peak: 0.22, rest: 0.2, gain: 1, speed: 1.1, sharp: 5, cap: 0.9 },
-  /** The outline hull of `&outline=1`: game px it stands out. */
-  hull: 0.45,
 } as const;
 const R = RANGER_PAINT, BUILD = RANGER_BUILD, P = RANGER_PROPS;
 const TAU = 2 * Math.PI;

@@ -29,6 +29,8 @@ export interface SkinLayerConfig<M extends SkinMats> {
   meshes(mats: M, geoms: BufferGeometry[], add: (g: BufferGeometry, mat: MeshBasicNodeMaterial, order: number) => Mesh): Mesh[];
   /** `BuiltInst.paint` into the owner's own uniforms. */
   paint?(mats: M, paint: Float32Array): void;
+  /** Which of the owner's meshes show, from `BuiltInst.show`; called each frame after they are made visible, only for an instance that has `show`. */
+  shown?(meshes: Mesh[], show: number): void;
 }
 
 interface Res<M> {
@@ -100,6 +102,7 @@ export class SkinLayer<M extends SkinMats> implements BuiltLayer {
       const src = i.bones;
       for (let b = 0; b < bones; b++) { const e = r.mats4[b].elements; for (let k = 0; k < 16; k++) e[k] = src[b * 16 + k]; }
       for (const m of r.meshes) m.visible = true;
+      if (i.show !== undefined) this.o.shown?.(r.meshes, i.show);
       drawn++;
     }
     for (const [owner, r] of this.owners) {

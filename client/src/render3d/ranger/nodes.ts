@@ -45,7 +45,7 @@ export interface RangerMats extends SkinMats {
 /** The owner's material of a part of the skin: body and head share the skin's. */
 export const materialOf = (m: RangerMats, part: (typeof SKIN_PARTS)[number]): MeshBasicNodeMaterial => (part === 'body' || part === 'head' ? m.skin : m[part]);
 
-export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: FigureShared; outline?: boolean }): RangerMats {
+export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: FigureShared; /** Game px the outline hull stands out (`RANGER.outline`); absent or 0: no hull. */ outline?: number }): RangerMats {
   const { lighting, sight } = o, S = RANGER_PAINT.shimmer;
   const root = uniform(new Vector4()), scale = uniform(1), tint = uniform(new Vector4(1, 1, 1, 0)), seen = uniform(new Vector4(1, 0, 0, -1)), flags = uniform(new Vector4()), levels = uniform(new Vector4());
   const life = uniform(new Vector4(0, 1, 0, 0));
@@ -100,7 +100,7 @@ export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: F
     const mat = new MeshBasicNodeMaterial();
     mat.side = BackSide;
     const sk = skinned(bones);
-    const p = vertexOf(o.shared, un, mat, true, { P: sk.P.add(normalize(sk.N).mul(RANGER_PAINT.hull / UNIT)), N: sk.N });
+    const p = vertexOf(o.shared, un, mat, true, { P: sk.P.add(normalize(sk.N).mul(o.outline! / UNIT)), N: sk.N });
     mat.colorNode = vec4(sight.apply(vec3(...rgbOf(RANGER_PAINT.colour.hull)), p.P, seenXY), select(keepOf(p, sight, { bySight: true }), float(1), float(0)));
     mat.alphaTest = 0.5;
     return mat;

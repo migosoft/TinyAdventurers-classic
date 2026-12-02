@@ -6,6 +6,7 @@ import { DEMON_FIGURE, ICE_DEMON_FIGURE } from './demon/figure';
 import type { FigureKit } from './models/kit';
 import { LICH_FIGURE } from './lich/figure';
 import { DRAGON_FIGURES } from './dragon/figure';
+import { RANGER_FIGURE } from './ranger/figure';
 
 export type V3 = [number, number, number];
 
@@ -48,6 +49,8 @@ export interface BuiltInst {
   temper?: 1 | -1;
   /** `BuiltDrawn.paint`: what the builder's own paint reads this frame. */
   paint?: Float32Array;
+  /** `BuiltDrawn.show`. */
+  show?: number;
   sight: { hard: number; soft: number }; reach: number;
 }
 
@@ -63,6 +66,8 @@ export interface BuiltDrawn {
   temper?: 1 | -1;
   /** What the figure's own paint reads this frame (the demon: `PAINT_OF` in demon/figure.ts); the layer copies it into its uniforms. */
   paint?: Float32Array;
+  /** A bit per mesh group of the layer that draws it (the Ranger's gear parts); absent: all. */
+  show?: number;
   /** A large breather's size (the dragon's: its body's size): its wind-up smoke and its air effects (`fx/dragonFx.ts`) scale by it. Absent: unscaled. */
   breath?: number;
   /** The air effects its body bears (`fx/demonFx.ts`: the demons' flames, embers and smoke, or mist, fog and snow, by `temper`; `fx/dragonFx.ts`: a dragon's smoke from `anchors.vents`, or the fog falling from its mouth). Absent: none. */
@@ -103,10 +108,10 @@ export interface BuiltFigure {
   ready(kit: FigureKit): boolean;
 }
 
-/** The built figures by entity kind: the lich (#358) and the demons (#379, #442). */
+/** The built figures by entity kind: the lich (#358), the demons (#379, #442), the dragons (#377) and the Ranger (#486; a run draws cards, #355). */
 export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = {
   [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: ICE_DEMON_FIGURE,
-  [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white,
+  [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white, [KIND.ElvenRanger]: RANGER_FIGURE,
 };
 export const builtOf = (kind: number): BuiltFigure | null => BUILT_OF_KIND[kind] ?? null;
 /** Dev pages: entity ids drawn as another built figure than their kind's (the dragon page's gold dragon, which has no kind). Empty in a run. */

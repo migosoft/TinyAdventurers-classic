@@ -13,7 +13,7 @@ import { BONES, GEAR_BASE, SKIN_PARTS, buildRangerSkin } from './body';
 import { PAINT_OF, RANGER_PAINT, materialOf, rangerMaterials } from './nodes';
 import { rgbOf } from './paint';
 
-function make(outline = false) {
+function make(outline = 0) {
   const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
   return rangerMaterials({ lighting, sight: makeSight(), shared: makeFigureShared(), outline });
 }
@@ -90,7 +90,7 @@ describe('the Ranger\'s materials', () => {
   });
 
   it('the outline hull shows its inside and is freed with the set', () => {
-    const m = make(true);
+    const m = make(0.5);
     expect(m.hull!.side).toBe(BackSide);
     let freed = 0;
     m.hull!.addEventListener('dispose', () => freed++);
@@ -109,7 +109,7 @@ describe('the Ranger\'s materials', () => {
   for (const [name, B] of [['GLSL', GLSLNodeBuilder], ['WGSL', WGSLNodeBuilder]] as [string, Builder][]) {
     describe(name, () => {
       const skin = buildRangerSkin(0.05);
-      const m = make(true);
+      const m = make(0.5);
       const built = [...SKIN_PARTS.map((k) => ({ k: k as string, g: geometryOf(skin[k]), mat: materialOf(m, k) })), { k: 'gear', g: gearGeometry(buildGearSkin(0.05).bow, GEAR_BASE), mat: m.gear }]
         .map(({ k, g, mat }) => ({ k, f: fragment(B, mat, { compare: true, geometry: g }), v: vertex(B, mat, { compare: true, geometry: g }), tex: fragmentTextures(B, mat, { compare: true, geometry: g }) }));
 
