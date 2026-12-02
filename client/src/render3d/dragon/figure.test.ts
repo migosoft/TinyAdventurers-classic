@@ -5,6 +5,7 @@ import { BONES } from './body';
 import { DRAGON_FIGURES, GOLD_SIZE, PAINT_OF, standing } from './figure';
 import { LOOKS } from './look';
 import { PALETTE } from './paintSkin';
+import { DRAGON_POSE } from './pose';
 import { DRAGON, defsFor, placeOf } from './skeleton';
 
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
@@ -91,7 +92,8 @@ describe('the dragon figures', () => {
     // the figure's own clock runs; at rest the belly's embers and the eyes glow, the mouth does not; the wings lie folded
     expect(w[O.clock]).toBeCloseTo(0.516, 6);
     expect(w[O.belly]).toBeGreaterThan(0.1); expect(w[O.eyes]).toBe(1); expect(w[O.mouth]).toBe(0);
-    expect(w[O.foldL]).toBeCloseTo(1, 3); expect(w[O.foldR]).toBeCloseTo(1, 3);
+    // (at rest the wings are held `relax` of the way open)
+    expect(w[O.foldL]).toBeCloseTo(1 - DRAGON_POSE.relax, 3); expect(w[O.foldR]).toBeCloseTo(1 - DRAGON_POSE.relax, 3);
     // a breath's channel: the mouth glows
     const b = f.newMem(), db = f.draw(idle({ anim: ANIM.Breath, animT: CONST.DRAGON_BREATH_WINDUP + 0.3 }), 0.016, b);
     expect(db.paint![O.mouth]).toBeGreaterThan(0.5);

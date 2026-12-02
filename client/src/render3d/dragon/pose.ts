@@ -89,6 +89,8 @@ export const DRAGON_POSE = {
   maxDt: 0.1, step: 1 / 120,
   face: { rate: 3, max: 1.43, min: 0.5, ease: 12, lag: 0.3, soft: 0.1, edge: 0.24, fast: 4, easeFast: 40 },
   follow: 9,
+  // (`relax`: how far open the wings are held at rest, 0 folded tight .. 1 spread. The user, 2026-12-02: folded, they were pulled in too much; 0 before.)
+  relax: 0.12,
   stance: { low: -0.22, wide: 1.0, ahead: [0.05, 0.05], toeOut: [0.22, 0.12], pitch: 0, spine: [0.02, 0.03, -0.03, -0.04] },
   neck: [0.33, 0.2, -0.2, -0.09, -0.08, -0.08, -0.03, -0.04], head: 0.14,
   tail: { curve: [0.1, 0.9, 0.3], rates: [30, 11], damping: 0.62, drive: 1.6, floor: [1, 8, 2.4], stir: [0.05, 6, 0.5], max: 0.6 },
@@ -802,7 +804,8 @@ export function dragonPose(s: BuiltIn, dt: number, m: DragonMem): DragonPose {
   // ---------------------------------------------------------------- the wings: folded, lifted by the breath, sinking on a footfall
   const raise = P.breath.wings * br0 - W.wings * dip(w2, 2 * (G.swing + W.late) + 0.12) * g;
   m.wl.raise = raise + K.raiseL; m.wr.raise = raise + K.raiseR;
-  m.wl.fold = 1 - clamp(K.openL, 0, 1); m.wr.fold = 1 - clamp(K.openR, 0, 1);
+  // (at rest they are not folded tight: `relax` of the way open, the arm lifted off the flank and the elbow let out)
+  m.wl.fold = 1 - clamp(P.relax + K.openL, 0, 1); m.wr.fold = 1 - clamp(P.relax + K.openR, 0, 1);
   wingStep(m.sl, m.wl, jump ? 1 : dt); wingStep(m.sr, m.wr, jump ? 1 : dt);
   // in the air the beat's places lie over the springs': opening, the arm leads and the tips come last; folding away, the tips close first
   const ww = FS.wing, wa = S(0, 0.76, ww), wh = S(0.12, 0.88, ww), wt = S(0.24, 1, ww);

@@ -4,7 +4,7 @@ import type { BuiltIn } from '../built';
 import { onBone } from '../skin/bones';
 import { B, BONES, BONE_DEFS, NECK_N, buildDragonSkin, hardOf, restPoints } from './body';
 import { LOOKS, type DragonKind } from './look';
-import { DRAGON_FLIGHT, dragonPose, dragonTimes, newDragonMem, type DragonPose } from './pose';
+import { DRAGON_FLIGHT, DRAGON_POSE, dragonPose, dragonTimes, newDragonMem, type DragonPose } from './pose';
 import { dragonBones, placeDragon } from './skeleton';
 import { BEAT } from './wing';
 
@@ -237,7 +237,7 @@ describe('the dragon\'s flight', () => {
     expect(d.pose.lift, kind).toBe(0); expect(d.pose.fly, kind).toBe(0);
     // the beat has run out at the top of a stroke: the next take-off's one stroke starts there
     expect(d.pose.beat, kind).toBe(0);
-    for (const w of d.pose.wings) for (const part of [w.arm, w.hand, w.tips]) expect(part.fold, kind).toBeGreaterThan(0.98);
+    for (const w of d.pose.wings) for (const part of [w.arm, w.hand, w.tips]) expect(part.fold, kind).toBeGreaterThan(0.98 - DRAGON_POSE.relax);
   }));
 
   it('landing: the wings are held up and back, and the tail comes down after the feet', () => each((kind) => {
