@@ -126,6 +126,8 @@ const LEG = {
   blade: [3.6, 15.2, 2.9], upperF: [7.2, 10.8, 4.8], lowerF: [2.8, 6.8, 8.3], wrist: [6.2, 3.1, 6.9], footF: [7.0, 2.0, 6.9], toesF: [8.4, 1.6, 7.0],
   thigh: [-7.6, 10.6, 3.9], shin: [-3.2, 5.9, 7.6], ankle: [-9.2, 4.6, 6.7], footH: [-6.8, 1.9, 6.8], toesH: [-5.4, 1.7, 6.9],
 } satisfies Record<string, Px>;
+/** A wavy horn (`look.horns.wave` 1): px its line swings up and down, the waves along it, how much calmer it is at the point (the user's reference, 2026-12-02). */
+const HORN_WAVE = { high: 0.62, waves: 2.4, calm: 0.45 } as const;
 /** How thick the legs' joints (elbow, wrist, knee, ankle) are against the look spike's: 1 was too thick (the user, 2026-12-02). */
 const JOINT = 0.72;
 const FORE = ['blade', 'upperF', 'lowerF', 'wrist', 'footF', 'toesF'] as const, HIND = ['thigh', 'shin', 'ankle', 'footH', 'toesH'] as const;
@@ -452,12 +454,14 @@ export function hardOf(look: DragonLook): Hard[] {
   const headAlong = r.sOf[J_SKULL] / r.total;
   for (const sg of [1, -1]) {
     // horns: a long pair sweeping back and up, shorter ones from the cheeks, a third pair for a kind that has one; a jaw spike, a nose horn
-    const horn = (name: string, ctl: number[][], f: number) => {
-      const q = spline(ctl.map((c) => [ctl[0][0] + (c[0] - ctl[0][0]) * f, ctl[0][1] + (c[1] - ctl[0][1]) * f, ctl[0][2] + (c[2] - ctl[0][2]) * f, c[3]]), 3);
+    // (`wave`: the horn's line swings up and down as it runs back, less toward the point: the red dragon's wavy main horns)
+    const horn = (name: string, ctl: number[][], f: number, wave = 0) => {
+      const q = spline(ctl.map((c) => [ctl[0][0] + (c[0] - ctl[0][0]) * f, ctl[0][1] + (c[1] - ctl[0][1]) * f, ctl[0][2] + (c[2] - ctl[0][2]) * f, c[3]]), wave ? 9 : 3);
+      if (wave) q.forEach((c, i) => { const t = i / (q.length - 1); c[1] += wave * HORN_WAVE.high * f * Math.sin(2 * Math.PI * HORN_WAVE.waves * t) * (1 - HORN_WAVE.calm * t); });
       push('horn', name, 'skull', q.map((c) => H(c[0], c[1], sg * c[2])), q.map((c) => [c[3] * U, c[3] * U] as [number, number]), [1, 0, 0], headAlong);
     };
     const hn = look.horns;
-    if (hn.main) horn('main', [[0.9, 2.2, 1.5, 0.85], [-2.6, 3.5, 2.5, 0.7], [-6.2, 5.3, 3.1, 0.42], [-9.2, 7.4, 2.9, 0.05]], hn.main);
+    if (hn.main) horn('main', [[0.9, 2.2, 1.5, 0.85], [-2.6, 3.5, 2.5, 0.7], [-6.2, 5.3, 3.1, 0.42], [-9.2, 7.4, 2.9, 0.05]], hn.main, hn.wave);
     if (hn.cheek) {
       horn('cheek', [[0.4, 0.3, 2.2, 0.6], [-2.4, 0.5, 3.3, 0.42], [-5.0, 1.5, 3.7, 0.04]], hn.cheek);
       horn('cheek2', [[-0.6, 1.7, 1.9, 0.5], [-3.0, 2.2, 3.0, 0.3], [-5.2, 3.2, 3.5, 0.04]], hn.cheek);
