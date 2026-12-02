@@ -59,7 +59,7 @@ export function createDemonStage(assets: Assets, p: R3dParams, search: string, h
   /** Seconds of the act's loop at page time `t`: `&at=` pins it to the pinned time's end, else it runs from the act's start. */
   const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
 
-  return createHallStage(assets, p, withHall(withHeight(demonMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
+  return createHallStage(assets, p, withHall(withHeight(demonMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), search, {
     // both kinds share one skin, so one `ready`
     name: 'demon', ready: builtOf(KIND.FireDemon)!.ready, at: demon, pin, slow: opts.slow,
     buttons: (now) => [

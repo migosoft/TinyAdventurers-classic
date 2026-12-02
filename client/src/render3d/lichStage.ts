@@ -46,12 +46,14 @@ import { seeLook } from './seeThrough';
 import { SIGHT_OFF } from './sightNodes';
 import { createStageKit, modelsReadouter } from './stageKit';
 import type { Assets, WorldInput } from './view';
-import { stoneField } from './stone/field';
+import { ROCK, stoneField } from './stone/field';
 import { makeStoneRun } from './stone/stoneRun';
 import { Water3d } from './water/water';
 
 /** The hall (tiles), the wall around it, and the lich's and the knight's speed (tiles/s) and the pause of the glide at a corner (s). */
-export const HALL_W = 26, HALL_H = 20, WALL = 2;
+export const HALL_W = 26, HALL_H = 20, WALL = 5;
+/** The pools are authored for a wall of 2 tiles; they move with the hall by this many tiles. */
+const SHIFT = WALL - 2;
 /** The hall's middle (tiles). */
 export const HALL_CENTRE = { x: WALL + HALL_W / 2, z: WALL + HALL_H / 2 } as const;
 const SPEED = 2.2, PAUSE = 1.8, KNIGHT_SPEED = 3.2;
@@ -82,7 +84,7 @@ type FxName = (typeof FX_NAMES)[number];
 export function hallMap(pools: readonly HallPool[]): ReturnType<typeof parseMap> {
   const rows = [...Array(HALL_H + 2 * WALL).keys()].map((z) => (z < WALL || z >= HALL_H + WALL ? '#'.repeat(HALL_W + 2 * WALL) : '#'.repeat(WALL) + '.'.repeat(HALL_W) + '#'.repeat(WALL)));
   const map = parseMap(rows);
-  for (const p of pools) for (let z = p.z0; z <= p.z1; z++) for (let x = p.x0; x <= p.x1; x++) map.set(x, z, p.tile);
+  for (const p of pools) for (let z = p.z0; z <= p.z1; z++) for (let x = p.x0; x <= p.x1; x++) map.set(x + SHIFT, z + SHIFT, p.tile);
   for (const [dx, dz] of PILLARS) map.set(HALL_CENTRE.x + dx, HALL_CENTRE.z + dz, TILE_ID.Wall);
   return map;
 }
@@ -140,8 +142,10 @@ export interface HallBoss {
  * Readouts: `window.__r3d.built` and `window.__r3d.<name>Ms` (the mean of `Figures3d.frame` in ms: seeded with the first sample after 30
  * frames of warm-up, exponential afterwards).
  */
-export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<typeof parseMap>, boss: HallBoss, host?: Pick<Host, 'setPageButtons'>): Stage {
-  const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map) };
+export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<typeof parseMap>, search: string, boss: HallBoss, host?: Pick<Host, 'setPageButtons'>): Stage {
+  // `&stone=rock`: every wall cell is natural rock (the 12-tile cliff, #509), as on the stone page
+  const rock = new URLSearchParams(search).get('stone') === 'rock';
+  const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map, rock ? new Uint8Array(map.w * map.h).fill(ROCK) : null) };
   const stoneRun = makeStoneRun(world, { x: map.w / 2, z: map.h / 2 });
   const figures = new Figures3d({ ...galleryInit(), map }, assets.frames, atlasBounds(assets.image, assets.frames));
   const kit = createStageKit(assets);
@@ -266,7 +270,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
       c.timer.renderStart();
       return c.view.draw(
         {
-          cam: closeCam(cam, c.zoom), plan: c.plan, dynamic, lights, ambient, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
+          cam: closeCam(cam, c.zoom), plan: c.plan, dynamic, lights, ambient, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, rockShade: c.params.rockshade, t: c.now,
           see: { openers: seenOpeners(fo.openers, ALL_VISIBLE, new Set()), look: seeLook(c.params) },
           lava: lava && game ? lava.texels : null, lavaVersion: 0, darkvision: null, casters, sight: SIGHT_OFF,
           ...(lo ? { lavaPool: { bubbles: lo.bubbles, stirs: lo.stirs, now: clock, heat: shimmers(c.params) } } : {}),
@@ -321,7 +325,7 @@ export function createLichStage(assets: Assets, p: R3dParams, search: string, ho
   /** Seconds of the act's loop at page time `t`: `&at=` pins it to the pinned time's end (the replay passes the release), else it runs from the act's start. */
   const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
 
-  return createHallStage(assets, p, withHall(withHeight(lichMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
+  return createHallStage(assets, p, withHall(withHeight(lichMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), search, {
     name: 'lich', ready: builtOf(KIND.Lich)!.ready, at: lich, pin,
     buttons: (now) => [
       ...LICH_ACTS.filter((a) => a !== 'glide').map((a) => ({ name: NAMES[a], pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),

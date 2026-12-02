@@ -27,10 +27,10 @@ const T = '&t=3';
 const shots = [];
 for (const [act, a, b] of STRIPS) for (let i = 0; i < 6; i++) shots.push({ name: `${act}-${i}`, q: `&act=${act}&at=${at(a, b, 6, i)}${T}` });
 for (let i = 0; i < 12; i++) shots.push({ name: `fly-${String(i).padStart(2, '0')}`, q: `&act=fly&at=${at(0.2, 8.3, 12, i)}${T}` });
-// The knight stands 1.6 tiles east and 2.4 south of the hall's middle (15, 12): put the demon 3 tiles behind him on each facing so its head is straight.
+// The knight stands 1.6 tiles east and 2.4 south of the hall's middle (18, 15): put the demon 3 tiles behind him on each facing so its head is straight.
 for (const deg of [0, 90, 180, 270]) {
   const r = (deg * Math.PI) / 180;
-  shots.push({ name: `side-${deg}`, q: `&face=${deg}&px=${(16.6 - 3 * Math.cos(r)).toFixed(2)}&pz=${(14.4 - 3 * Math.sin(r)).toFixed(2)}${T}` });
+  shots.push({ name: `side-${deg}`, q: `&face=${deg}&px=${(19.6 - 3 * Math.cos(r)).toFixed(2)}&pz=${(17.4 - 3 * Math.sin(r)).toFixed(2)}${T}` });
 }
 for (const fx of ['frozen', 'chilled', 'stone']) shots.push({ name: `fx-${fx}`, q: `&fx=${fx}${T}` });
 for (const f of [0, 0.5, 1]) shots.push({ name: `fold-${f}`, q: `&fold=${f}${T}` });
@@ -44,9 +44,9 @@ shots.push({ name: 'blade-fx', q: `&zoom=8${T}`, zoom: '8' });
 shots.push({ name: 'blade-fx-blow', q: `&act=scimitar&at=1.0${T}` });
 shots.push({ name: 'front-zoom8', q: `&zoom=8&face=90${T}`, zoom: '8' });
 shots.push({ name: 'back-zoom8', q: `&zoom=8&face=270${T}`, zoom: '8' });
-// The lava pool is tiles x 19..22, z 10..13 of the hall's map.
-shots.push({ name: 'wading', q: `&px=19.3&pz=11.5${T}` });
-shots.push({ name: 'wading-zoom8', q: `&px=19.3&pz=11.5&zoom=8&face=90${T}`, zoom: '8' });
+// The lava pool is tiles x 22..25, z 13..16 of the hall's map.
+shots.push({ name: 'wading', q: `&px=22.3&pz=14.5${T}` });
+shots.push({ name: 'wading-zoom8', q: `&px=22.3&pz=14.5&zoom=8&face=90${T}`, zoom: '8' });
 
 const b = await launch(mode);
 // GPU=1 launches one start line for both modes: the page's own `backend` parameter then picks WebGL2 (webgl) or WebGPU (auto).
