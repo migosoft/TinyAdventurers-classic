@@ -17,7 +17,8 @@ import { vertexOf, type LichUniforms } from '../lich/nodes';
 import type { SkinMats } from '../skin/layer';
 import { bumped, shown, skinned } from '../skin/nodes';
 import { BONES, RANGER_PROPS, type SKIN_PARTS } from './body';
-import { RANGER_PAINT, paintCape, paintCloth, paintGear, paintHair, paintLeather, paintSkin, rgbOf, type RangerPainted } from './paint';
+import { paintGear } from '../gear/paint';
+import { RANGER_PAINT, paintCape, paintCloth, paintHair, paintLeather, paintSkin, rgbOf, type RangerPainted } from './paint';
 
 export { PAINT_OF, RANGER_PAINT } from './paint';
 
@@ -33,7 +34,7 @@ type Part = 'skin' | 'cloth' | 'leather' | 'cape' | 'hair' | 'gear';
 export interface RangerMats extends SkinMats {
   /** body and head. */
   skin: MeshBasicNodeMaterial; cloth: MeshBasicNodeMaterial; leather: MeshBasicNodeMaterial; cape: MeshBasicNodeMaterial; hair: MeshBasicNodeMaterial;
-  /** The gear's stand-in (one plain colour) until gear/ brings its paint. */
+  /** Every gear part, with the shared gear's own paint (../gear/paint.ts). */
   gear: MeshBasicNodeMaterial;
   /** The outline hull (`outline`): the skin's back faces pushed out along the normal, dark and unlit. Null without it. */
   hull: MeshBasicNodeMaterial | null;
@@ -64,7 +65,7 @@ export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: F
       // how wide a pixel is on the resting skin (builder units): what the paint fades its fine patterns by
       const px: N = max(length(dFdx(rest)), length(dFdy(rest))).toVar('rangerPx');
       const s: RangerPainted = part === 'skin' ? paintSkin(rest, info, px) : part === 'hair' ? paintHair(rest, info, px) : part === 'cloth' ? paintCloth(rest, info, uv(), px, life)
-        : part === 'leather' ? paintLeather(rest, info, px, life) : part === 'cape' ? paintCape(info, uv(), px, life) : paintGear();
+        : part === 'leather' ? paintLeather(rest, info, px, life) : part === 'cape' ? paintCape(info, uv(), px, life) : paintGear(info, uv(), px);
       // the relief's height in the world's measure, and its steps to the next pixel
       const h: N = s.h ? s.h.mul(scale).toVar('rangerRelief') : null;
       const Nn: N = (h ? bumped(side, p.P, dFdx(h).toVar(), dFdy(h).toVar()) : side).toVar('rangerNormal');

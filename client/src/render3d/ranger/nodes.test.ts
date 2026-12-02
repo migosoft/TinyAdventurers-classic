@@ -7,7 +7,9 @@ import { makeSight } from '../sightNodes';
 import { fragment, fragmentTextures, readsInBranches, vertex, type Builder } from '../shaderCode.testutil';
 import { makeFigureShared } from '../models/nodes';
 import { geometryOf } from '../skin/layer';
-import { BONES, SKIN_PARTS, buildRangerSkin } from './body';
+import { buildGearSkin } from '../gear/shapes';
+import { gearGeometry } from '../gear/skinFile';
+import { BONES, GEAR_BASE, SKIN_PARTS, buildRangerSkin } from './body';
 import { PAINT_OF, RANGER_PAINT, materialOf, rangerMaterials } from './nodes';
 import { rgbOf } from './paint';
 
@@ -108,7 +110,7 @@ describe('the Ranger\'s materials', () => {
     describe(name, () => {
       const skin = buildRangerSkin(0.05);
       const m = make(true);
-      const built = [...SKIN_PARTS.map((k) => ({ k: k as string, g: geometryOf(skin[k]), mat: materialOf(m, k) })), { k: 'gear', g: geometryOf(skin.leather), mat: m.gear }]
+      const built = [...SKIN_PARTS.map((k) => ({ k: k as string, g: geometryOf(skin[k]), mat: materialOf(m, k) })), { k: 'gear', g: gearGeometry(buildGearSkin(0.05).bow, GEAR_BASE), mat: m.gear }]
         .map(({ k, g, mat }) => ({ k, f: fragment(B, mat, { compare: true, geometry: g }), v: vertex(B, mat, { compare: true, geometry: g }), tex: fragmentTextures(B, mat, { compare: true, geometry: g }) }));
 
       it('every material builds; the bones are a uniform buffer', () => {
@@ -125,8 +127,8 @@ describe('the Ranger\'s materials', () => {
         expect(hull.f).not.toMatch(/lightAmbient|rangerVine|demonFbm/);
       });
 
-      it('no picture is read: the paint binds no texture the plain gear does not', () => {
-        const plain = built.find((b) => b.k === 'gear')!.tex;
+      it('no picture is read: every part binds the same textures (the light\'s), the hair with the least paint among them', () => {
+        const plain = built.find((b) => b.k === 'hair')!.tex;
         expect(plain.length).toBeGreaterThan(0);
         for (const { k, tex } of built) expect(tex.filter((t) => !plain.includes(t)), k).toEqual([]);
       });
@@ -138,10 +140,10 @@ describe('the Ranger\'s materials', () => {
           // the lighting's own lava read under its `darkOnly` switch is the only read the heuristic reports
           expect(inBranch.length, k).toBeLessThanOrEqual(1);
           // the pixel's width on the resting skin is taken once, for every painted part
-          expect(f.split('\n').filter((l) => /^\s*rangerPx = /.test(l)).length, k).toBe(k === 'gear' ? 0 : 1);
+          expect(f.split('\n').filter((l) => /^\s*rangerPx = /.test(l)).length, k).toBe(1);
         }
-        // the relief: hair, cloth, leather and cape; the skin and the gear are smooth
-        for (const { k, f } of built) expect(/rangerRelief/.test(f), k).toBe(!['body', 'head', 'gear'].includes(k));
+        // the relief: hair, cloth, leather, cape and gear; the skin is smooth
+        for (const { k, f } of built) expect(/rangerRelief/.test(f), k).toBe(!['body', 'head'].includes(k));
       });
 
       it('the paint is cheap: at most one fbm, no cells, the vine written once', () => {
@@ -149,6 +151,8 @@ describe('the Ranger\'s materials', () => {
           expect(calls(f, 'demonFbm'), k).toBeLessThanOrEqual(1);
           expect(f, k).not.toMatch(/demonVoro/);
           expect(calls(f, 'rangerVine'), k).toBe(SHIMMER.includes(k) ? 1 : 0);
+          // the gear has the shared gear's own paint, with its own vine
+          expect(calls(f, 'gearVine'), k).toBe(k === 'gear' ? 1 : 0);
           expect(f.length, k).toBeLessThan(120000);
         }
         expect(calls(built.find((b) => b.k === 'hair')!.f, 'demonFbm')).toBe(0);

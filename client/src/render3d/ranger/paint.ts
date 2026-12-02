@@ -29,7 +29,7 @@ export const RANGER_PAINT = {
     tunic: 0x5f8f3e, cowl: 0x25472a, trim: 0xb9d48a, lace: 0xd8c9a0, eyelet: 0x22180f, leaf: 0xa8cf6a, leafVein: 0x4f7a36,
     jerkin: 0x7a4f2c, bracer: 0x86572f, belt: 0x4a2c18, boot: 0x5a3a22, sole: 0x24170e, thread: 0xcdb98c, vine: 0x9cc474,
     cape: 0x3d6a3a, capeLining: 0x26362a,
-    gear: 0x6b5236, hull: 0x14100c,
+    hull: 0x14100c,
   },
   /** The least the vine's relative luminance lies above every leather's (the pattern reads without hue). */
   vineGap: 0.25,
@@ -388,9 +388,4 @@ export function paintCape(info: N, st: N, px: N, life: N): RangerPainted {
   const m: N = vn.x.mul(step(K.line[1], edge)).mul(step(edge, K.inner[0])).mul(outer).toVar();
   const trim: N = max(m, max(band(K.line), band(K.inner).mul(K.innerShow)).mul(outer));
   return { albedo: mix(c, col('trim').mul(one(vn.y.mul(R.vine.ribDark).mul(m))), trim), h: twill.mul(K.twillDepth).add(m.mul(R.vine.depth)), emit: shimmer(m, s.mul(R.zones.runPer), life) };
-}
-
-/** The gear's stand-in until its own paint (gear/): one plain colour. */
-export function paintGear(): RangerPainted {
-  return { albedo: col('gear') };
 }
