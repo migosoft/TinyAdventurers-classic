@@ -42,8 +42,16 @@ export const GEAR_BUILD = {
   /** The game's fineness; a coarser `cell` gives fewer rings along a sweep. */ cell: 0.006,
   /** The string: each half's length in its own frame, its radius (bolder than real, so it survives at game size), the serving's radius and half length. */
   stringHalf: 0.5, stringR: 0.007, servingR: 0.0088, serving: 0.06,
-  /** The arrow: from the nock to the head's point, the shaft's radius, the fletching's place along it and its height. */
-  arrow: { length: 0.78, r: 0.0072, fletch: [0.035, 0.165], vane: 0.03 },
+  /** The length over which the serving runs out into the bare string. */ servingEnd: 0.012,
+  /** How many points go round a section: a bow, the quiver, a turned part (hilt, handle, sheath), a thin rod (string, shaft, guard). */
+  round: { bow: 14, quiver: 20, turned: 12, rod: 8 },
+  /** How far a material stands out of the wood beside it: the bow's horn, the longbow's, a grip's wrap. */
+  proud: { horn: 0.0008, longHorn: 0.0006, wrap: 0.0015 },
+  /**
+   * The arrow: from the nock to the head's point, the shaft's radius, the fletching's place along it and its height, a vane's half
+   * thickness, how deep its quill sits in the shaft (a share of the radius), the head's length with its socket.
+   */
+  arrow: { length: 0.78, r: 0.0072, fletch: [0.035, 0.165], vane: 0.03, vaneHalf: 0.0013, quill: 0.6, head: 0.085 },
   /** A limb's working stretch (shares of its length from the riser to the nock): where its skin goes over from `bowGrip` to its own bone. */
   limb: [0, 1],
   /** The carving on the bow's limbs: between these heights (it fades in and out over `fade`). */
@@ -53,7 +61,7 @@ export const GEAR_BUILD = {
   /** The blades: where the sheath's mouth is, where the blade ends (so its length is `tip` less `from`). */
   rapier: { mouth: 0.078, from: 0.07, tip: 0.925 }, knife: { mouth: 0.066, from: 0.064, tip: 0.346 },
 } as const;
-const BUILD = GEAR_BUILD;
+const BUILD = GEAR_BUILD, N = BUILD.round;
 
 /**
  * A bow's working points in its own frame: where the string ends on the two limbs, the arrow rest (where a nocked arrow crosses the
@@ -218,7 +226,7 @@ function bow(b: Buf, key: 'bow' | 'longbow', rows: BowRow[], runs: [number, numb
   const [c0, c1] = BUILD.carve, cf = BUILD.carveFade;
   for (const [from, to, mat, out] of runs) {
     const part = fine.slice(from * k, to * k + 1);
-    sweep(b, part.map(([y, z, wa, wb, e, ca]) => ({ c: [0, y, z], sec: oval(14, wa + out, wb + out, e, ca) })), X, {
+    sweep(b, part.map(([y, z, wa, wb, e, ca]) => ({ c: [0, y, z], sec: oval(N.bow, wa + out, wb + out, e, ca) })), X, {
       mat, bone: (i) => bone(part[i][0]), u: (_a, bb) => bb,
       // the carving runs along the limbs' two edge faces
       aux: carved && mat === M.wood ? (_a, _b, i) => smooth(c0, c0 + cf, Math.abs(part[i][0])) * (1 - smooth(c1 - cf, c1, Math.abs(part[i][0]))) : 0,
@@ -229,8 +237,8 @@ function bow(b: Buf, key: 'bow' | 'longbow', rows: BowRow[], runs: [number, numb
 /** The string: two straight halves from the nock joint, the serving (a thread wrapped round it) about the joint. */
 function string(b: Buf): void {
   const H = BUILD.stringHalf, r = BUILD.stringR, rs = BUILD.servingR, s = BUILD.serving;
-  const rows = [[-H, r], [-s - 0.012, r], [-s, rs], [0, rs], [s, rs], [s + 0.012, r], [H, r]];
-  sweep(b, rows.map(([y, w]) => ({ c: [0, y, 0], sec: oval(8, w, w) })), X, {
+  const e = BUILD.servingEnd, rows = [[-H, r], [-s - e, r], [-s, rs], [0, rs], [s, rs], [s + e, r], [H, r]];
+  sweep(b, rows.map(([y, w]) => ({ c: [0, y, 0], sec: oval(N.rod,w, w) })), X, {
     mat: M.string, bone: (i) => (rows[i][0] < 0 ? [[SLOT.stringLow, 1]] : rows[i][0] > 0 ? [[SLOT.stringUp, 1]] : [[SLOT.stringUp, 0.5], [SLOT.stringLow, 0.5]]),
     aux: (_a, _b, i) => (Math.abs(rows[i][0]) <= s ? 1 : 0),
   });
@@ -248,12 +256,12 @@ const HERE = placeAt([0, 0, 0], [0, 0, 1]);
 
 /** An arrow from its nock at the origin along +z, as far as `to` (the whole arrow has its head; a shorter one is cut off there); `k`: how fine its vanes' outline is. */
 function arrow(b: Buf, bone: number, k: number, to: number = BUILD.arrow.length, at: Place = HERE): void {
-  const A = BUILD.arrow, whole = to >= A.length, end = whole ? A.length - 0.085 : to;
-  const along = (rows: number[][]): Ring[] => rows.map(([z, wa, wb = wa]) => ({ c: at.p([0, 0, z]), sec: oval(8, wa, wb) }));
+  const A = BUILD.arrow, whole = to >= A.length, end = whole ? A.length - A.head : to;
+  const along = (rows: number[][]): Ring[] => rows.map(([z, wa, wb = wa]) => ({ c: at.p([0, 0, z]), sec: oval(N.rod,wa, wb) }));
   sweep(b, along([[-0.003, 0.005], [0, 0.0078], [0.009, 0.008], [0.016, 0.0073]]), at.d(Y), { mat: M.horn, bone });
   sweep(b, along([[0.014, A.r], [end, A.r]]), at.d(Y), { mat: M.shaft, bone });
   // three vanes: tall behind, running out to the front
-  const [f0, f1] = A.fletch, vane = fineRows([[0, 0.12], [0.06, 0.7], [0.18, 1], [0.45, 0.93], [0.75, 0.62], [0.93, 0.26], [1, 0.05]], k), r0 = A.r * 0.6, th = 0.0013;
+  const [f0, f1] = A.fletch, vane = fineRows([[0, 0.12], [0.06, 0.7], [0.18, 1], [0.45, 0.93], [0.75, 0.62], [0.93, 0.26], [1, 0.05]], k), r0 = A.r * A.quill, th = A.vaneHalf;
   for (let k = 0; k < 3; k++) {
     const turn = TAU * (0.25 + k / 3), out: V = [Math.cos(turn), Math.sin(turn), 0];
     sweep(b, vane.map(([f, h]) => ({ c: at.p([0, 0, f0 + (f1 - f0) * f]), sec: hard([[r0, -th], [r0 + A.vane * h, -th], [r0 + A.vane * h, th], [r0, th]]) })), at.d(out), {
@@ -271,7 +279,7 @@ function arrow(b: Buf, bone: number, k: number, to: number = BUILD.arrow.length,
 
 /** The quiver: a leather tube, flat on the wearer's side, with a rolled rim, a tooled panel down its outer face and five fletched arrow ends. */
 function quiver(b: Buf, k: number): void {
-  const Q = BUILD.quiver, top = Q.mouth, bone = SLOT.quiver, m = 20;
+  const Q = BUILD.quiver, top = Q.mouth, bone = SLOT.quiver, m = N.quiver;
   const body = fineRows([[top - Q.length, 0.006, 0.005], [top - Q.length + 0.006, 0.024, 0.017], [top - Q.length + 0.03, 0.036, 0.026], [top - Q.length + 0.07, 0.041, 0.03],
     [top - 0.3, 0.045, 0.034], [top - 0.1, 0.052, 0.039], [top - 0.008, 0.055, 0.041]], k);
   // its middle lies as far behind z = 0 as it is thick there (b runs to -z)
@@ -297,15 +305,15 @@ function quiver(b: Buf, k: number): void {
 /** The Rapier: a slim blade of diamond section, a swept guard (quillons, a knuckle bow, a ring each side), a wrapped grip, a pommel. */
 function rapier(b: Buf, k: number): void {
   const R = BUILD.rapier, bone = SLOT.blade;
-  sweep(b, upY(fineRows([[-0.104, 0.003, 0.003], [-0.099, 0.012, 0.012], [-0.085, 0.0205, 0.0205], [-0.07, 0.021, 0.021], [-0.058, 0.0155, 0.0155], [-0.052, 0.0125, 0.0125]], Math.min(k, 2)), 12), X, { mat: M.brass, bone });
-  sweep(b, upY(fineRows([[-0.055, 0.0135, 0.0135], [-0.02, 0.0155, 0.0155], [0.02, 0.0155, 0.0155], [0.052, 0.0135, 0.0135]], Math.min(k, 3)), 12), X, { mat: M.wrap, bone });
-  sweep(b, upY([[0.05, 0.0125, 0.0135], [0.056, 0.014, 0.02], [0.068, 0.014, 0.02], [0.074, 0.011, 0.016]], 12, 3), X, { mat: M.brass, bone });
+  sweep(b, upY(fineRows([[-0.104, 0.003, 0.003], [-0.099, 0.012, 0.012], [-0.085, 0.0205, 0.0205], [-0.07, 0.021, 0.021], [-0.058, 0.0155, 0.0155], [-0.052, 0.0125, 0.0125]], Math.min(k, 2)), N.turned), X, { mat: M.brass, bone });
+  sweep(b, upY(fineRows([[-0.055, 0.0135, 0.0135], [-0.02, 0.0155, 0.0155], [0.02, 0.0155, 0.0155], [0.052, 0.0135, 0.0135]], Math.min(k, 3)), N.turned), X, { mat: M.wrap, bone });
+  sweep(b, upY([[0.05, 0.0125, 0.0135], [0.056, 0.014, 0.02], [0.068, 0.014, 0.02], [0.074, 0.011, 0.016]], N.turned, 3), X, { mat: M.brass, bone });
   // the rear quillon with its finial, through the cross, forward and down into the knuckle bow, back to the pommel
   sweep(b, rod(fineRows([[0, 0.1, -0.1, 0.002], [0, 0.097, -0.1, 0.0075], [0, 0.09, -0.099, 0.0085], [0, 0.083, -0.095, 0.007], [0, 0.07, -0.082, 0.0058], [0, 0.062, -0.045, 0.0062], [0, 0.062, 0, 0.007],
-    [0, 0.062, 0.045, 0.0062], [0, 0.048, 0.078, 0.0058], [0, 0, 0.09, 0.0056], [0, -0.045, 0.076, 0.0056], [0, -0.075, 0.042, 0.0058], [0, -0.084, 0.018, 0.006], [0, -0.084, 0.006, 0.005]], k), 8), X, { mat: M.brass, bone });
+    [0, 0.062, 0.045, 0.0062], [0, 0.048, 0.078, 0.0058], [0, 0, 0.09, 0.0056], [0, -0.045, 0.076, 0.0056], [0, -0.075, 0.042, 0.0058], [0, -0.084, 0.018, 0.006], [0, -0.084, 0.006, 0.005]], k), N.rod), X, { mat: M.brass, bone });
   // a guard ring each side of the blade's root, from the quillons out and round to the quillons
   for (const s of [1, -1]) {
-    sweep(b, rod(fineRows([[0, 0.062, -0.034, 0.005], [s * 0.024, 0.076, -0.032, 0.0048], [s * 0.038, 0.1, 0, 0.0048], [s * 0.024, 0.076, 0.032, 0.0048], [0, 0.062, 0.034, 0.005]], k), 8), Y, { mat: M.brass, bone });
+    sweep(b, rod(fineRows([[0, 0.062, -0.034, 0.005], [s * 0.024, 0.076, -0.032, 0.0048], [s * 0.038, 0.1, 0, 0.0048], [s * 0.024, 0.076, 0.032, 0.0048], [0, 0.062, 0.034, 0.005]], k), N.rod), Y, { mat: M.brass, bone });
   }
   // the blade: a ridge down each flat, tapering to the point
   const blade = [[R.from - 0.004, 0.0062, 0.016], [0.2, 0.0057, 0.0148], [0.5, 0.0047, 0.012], [0.8, 0.0037, 0.009], [0.88, 0.003, 0.0066], [0.912, 0.002, 0.0032], [R.tip, 0.0003, 0.0003]];
@@ -316,25 +324,25 @@ function rapier(b: Buf, k: number): void {
 
 /** A leather sheath round a blade from rows [y, wa, wb, z]: the body, sewn along one edge (`rear`: the -z one), a row of stitches on each face beside it. */
 function sheathBody(b: Buf, rows: number[][], e: number, rear: boolean): void {
-  const m = 12, edge = rear ? m / 4 : (3 * m) / 4;
+  const m = N.turned, edge = rear ? m / 4 : (3 * m) / 4;
   sweep(b, rows.map(([y, wa, wb, z = 0]) => ({ c: [0, y, z], sec: oval(m, wa, wb, e) })), X, { mat: M.leather, bone: SLOT.sheath, u: (_a, bb) => bb, aux: (_a, _b, _i, j) => (Math.abs(j - edge) === 1 ? 0.5 : 0) });
 }
 
 function rapierSheath(b: Buf): void {
   const y0 = BUILD.rapier.mouth, bone = SLOT.sheath, e = 2.6;
-  sweep(b, upY([[y0, 0.0135, 0.0225], [y0 + 0.004, 0.0145, 0.0235], [y0 + 0.034, 0.0145, 0.0235], [y0 + 0.038, 0.0125, 0.0215]], 12, e), X, { mat: M.brass, bone });
+  sweep(b, upY([[y0, 0.0135, 0.0225], [y0 + 0.004, 0.0145, 0.0235], [y0 + 0.034, 0.0145, 0.0235], [y0 + 0.038, 0.0125, 0.0215]], N.turned, e), X, { mat: M.brass, bone });
   sheathBody(b, [[y0 + 0.036, 0.012, 0.021], [0.3, 0.0115, 0.0195], [0.6, 0.0105, 0.016], [0.86, 0.0095, 0.012], [0.9, 0.009, 0.011]], e, true);
   // the band it hangs by
-  sweep(b, upY([[0.15, 0.0135, 0.0225], [0.154, 0.0142, 0.0232], [0.196, 0.014, 0.0228], [0.2, 0.0132, 0.022]], 12, e), X, { mat: M.band, bone });
+  sweep(b, upY([[0.15, 0.0135, 0.0225], [0.154, 0.0142, 0.0232], [0.196, 0.014, 0.0228], [0.2, 0.0132, 0.022]], N.turned, e), X, { mat: M.band, bone });
   // the chape with its small finial
-  sweep(b, upY([[0.888, 0.0105, 0.0125], [0.9, 0.0108, 0.0128], [0.94, 0.008, 0.008], [0.952, 0.0055, 0.0055], [0.958, 0.0075, 0.0075], [0.968, 0.0075, 0.0075], [0.976, 0.003, 0.003]], 12, 2.2), X, { mat: M.brass, bone });
+  sweep(b, upY([[0.888, 0.0105, 0.0125], [0.9, 0.0108, 0.0128], [0.94, 0.008, 0.008], [0.952, 0.0055, 0.0055], [0.958, 0.0075, 0.0075], [0.968, 0.0075, 0.0075], [0.976, 0.003, 0.003]], N.turned, 2.2), X, { mat: M.brass, bone });
 }
 
 /** The Knife: a short hunting knife, a straight back clipped to the point, a bellied edge, a wooden handle between a brass bolster and a butt cap. */
 function knife(b: Buf, k: number): void {
   const K = BUILD.knife, bone = SLOT.blade;
   // the bolster reaches a little past the edge: a small finger guard
-  const turned = (rows: number[][], e: number): Ring[] => rows.map(([y, wa, wb, z = 0]) => ({ c: [0, y, 0], sec: oval(12, wa, wb, e, 0, -z) }));
+  const turned = (rows: number[][], e: number): Ring[] => rows.map(([y, wa, wb, z = 0]) => ({ c: [0, y, 0], sec: oval(N.turned, wa, wb, e, 0, -z) }));
   sweep(b, turned([[-0.074, 0.004, 0.006], [-0.07, 0.0115, 0.0155], [-0.06, 0.013, 0.0175], [-0.057, 0.0125, 0.017]], 2.2), X, { mat: M.brass, bone });
   sweep(b, turned(fineRows([[-0.058, 0.012, 0.0165], [-0.03, 0.013, 0.018], [0, 0.0122, 0.0162], [0.03, 0.0125, 0.017], [0.05, 0.012, 0.0165]], Math.min(k, 3)), 2.2), X, { mat: M.wood, bone, u: (_a, bb) => bb });
   sweep(b, turned([[0.048, 0.0135, 0.019, 0], [0.052, 0.0145, 0.024, 0.004], [0.062, 0.0145, 0.024, 0.004], [0.066, 0.012, 0.018, 0.001]], 2.6), X, { mat: M.brass, bone });
@@ -348,7 +356,7 @@ function knife(b: Buf, k: number): void {
 
 function knifeSheath(b: Buf): void {
   const y0 = BUILD.knife.mouth, bone = SLOT.sheath;
-  sweep(b, upY([[y0, 0.013, 0.025, 0.005], [y0 + 0.004, 0.0136, 0.0258, 0.005], [y0 + 0.032, 0.0136, 0.0258, 0.005], [y0 + 0.036, 0.0125, 0.0245, 0.005]], 12, 2.6), X, { mat: M.band, bone });
+  sweep(b, upY([[y0, 0.013, 0.025, 0.005], [y0 + 0.004, 0.0136, 0.0258, 0.005], [y0 + 0.032, 0.0136, 0.0258, 0.005], [y0 + 0.036, 0.0125, 0.0245, 0.005]], N.turned, 2.6), X, { mat: M.band, bone });
   sheathBody(b, [[y0 + 0.034, 0.012, 0.024, 0.005], [0.2, 0.0112, 0.0232, 0.005], [0.27, 0.0102, 0.02, 0.0045], [0.31, 0.0092, 0.015, 0.002], [0.345, 0.008, 0.009, -0.002], [0.362, 0.005, 0.005, -0.003], [0.367, 0.0015, 0.0015, -0.003]], 2.6, false);
 }
 
@@ -358,11 +366,12 @@ function knifeSheath(b: Buf): void {
  */
 export function buildGearSkin(cell: number = BUILD.cell): GearSkin {
   const k = (n: number) => Math.max(1, Math.round((n * BUILD.cell) / cell));
+  const PR = BUILD.proud;
   const made = (f: (b: Buf) => void): SkinPart => { const b = new Buf(); f(b); return b.part(); };
   // row numbers: the ear from the end to where the horn starts, the limb to the grip's wrap, the wrap, the upper limb, the upper ear
   return {
-    bow: made((b) => bow(b, 'bow', RECURVE, [[0, 4, M.horn, 0.0008], [4, 10, M.wood, 0], [10, 13, M.wrap, 0.0015], [13, 21, M.wood, 0], [21, 25, M.horn, 0.0008]], k(4), true)),
-    longbow: made((b) => bow(b, 'longbow', LONGBOW, [[0, 3, M.horn, 0.0006], [3, 9, M.yew, 0], [9, 11, M.wrap, 0.0015], [11, 17, M.yew, 0], [17, 20, M.horn, 0.0006]], k(4), false)),
+    bow: made((b) => bow(b, 'bow', RECURVE, [[0, 4, M.horn, PR.horn], [4, 10, M.wood, 0], [10, 13, M.wrap, PR.wrap], [13, 21, M.wood, 0], [21, 25, M.horn, PR.horn]], k(4), true)),
+    longbow: made((b) => bow(b, 'longbow', LONGBOW, [[0, 3, M.horn, PR.longHorn], [3, 9, M.yew, 0], [9, 11, M.wrap, PR.wrap], [11, 17, M.yew, 0], [17, 20, M.horn, PR.longHorn]], k(4), false)),
     string: made(string),
     arrow: made((b) => arrow(b, SLOT.arrow, k(3))),
     quiver: made((b) => quiver(b, k(3))),

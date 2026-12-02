@@ -8,8 +8,8 @@
 //
 // Every colour is the one the view shows in full light (sRGB, as hex); every number of the look is in `RANGER_PAINT`. Neighbouring
 // materials differ in brightness, not only in hue, and the vines are brighter than every leather by `RANGER_PAINT.vineGap`.
-import { abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, mix, pow, sign, sin, smoothstep, sqrt, step, vec2, vec3 } from 'three/tsl';
-import { fbm, fn, sstep, vnoise } from '../skin/nodes';
+import { abs, atan, clamp, dot, exp, float, fract, length, max, min, mix, pow, sign, sin, smoothstep, sqrt, step, vec2, vec3 } from 'three/tsl';
+import { fbm, one, rgbOf, seen, sq, sstep, under, vineOf, vnoise } from '../skin/nodes';
 import { ARM_OUT, ARM_WAY, FACE, RANGER_BUILD, RANGER_PROPS, SHOULDER } from './body';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -144,18 +144,11 @@ export const RANGER_PAINT = {
 const R = RANGER_PAINT, BUILD = RANGER_BUILD, P = RANGER_PROPS;
 const TAU = 2 * Math.PI;
 
-/** A hex colour as three floats. */
-export const rgbOf = (hex: number): [number, number, number] => [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+export { rgbOf };
 const col = (k: keyof typeof R.colour): N => vec3(...rgbOf(R.colour[k]));
 const v3 = (a: V): N => vec3(a[0], a[1], a[2]);
-const sq = (x: N): N => x.mul(x);
-const one = (x: N): N => float(1).sub(x);
 /** exp(-|(q - c) / r|^2): how much a point lies in a soft ball. */
 const ball = (q: N, c: V, r: V): N => { const d: N = q.sub(v3(c)).div(v3(r)); return exp(dot(d, d).negate()); };
-/** 1 where `d` is under `w`, 0 over it, the edge one pixel wide. */
-const under = (d: N, w: N | number, px: N): N => one(smoothstep(px.mul(-0.5), px.mul(0.5).add(1e-5), d.sub(w)));
-/** How much of a pattern of the wavelength `lam` a pixel still shows. */
-const seen = (lam: number, px: N): N => one(smoothstep(lam * 0.3, lam * 0.8, px));
 /** Folds as body.ts lays them: sine waves of (count, phase, share) over the angle `x`; above 0 on a ridge. */
 const waves = (ws: readonly (readonly number[])[], x: N): N => ws.reduce((s: N, [n, ph, share]) => s.add(sin(x.mul(n).add(ph)).mul(share)), float(0));
 /** The paint in a crease. */
@@ -176,22 +169,8 @@ function shimmer(mask: N, run: N, life: N): N {
   return v3(S.colour).mul(mask.mul(mix(S.rest, 1, pulse)).mul(S.peak).mul(clamp(life.y, 0, 1)).mul(clamp(life.z, 0, 1).add(1)));
 }
 
-/**
- * A vine along a band: `ph` the phase along it (a bend every pi), `c` the place across it, `amp` how far it swings, `lam` a full
- * swing's length. x: how much of stem or leaf the point is, y: of a leaf's midrib.
- */
-const vine = fn('rangerVine', 'vec2', [['ph', 'float'], ['c', 'float'], ['amp', 'float'], ['lam', 'float'], ['px', 'float']], ([ph, c, amp, lam, px]) => {
-  const W = R.vine, s: N = sin(ph).toVar(), slope: N = amp.mul(TAU).div(lam).mul(cos(ph));
-  const stem: N = under(abs(c.sub(amp.mul(s))).div(sqrt(sq(slope).add(1))), W.stem, px);
-  // a leaf in every bend, on the bend's inner side, leaning along the vine
-  const k: N = ph.div(Math.PI).sub(0.5).toVar(), along: N = k.sub(floor(k.add(0.5))).mul(lam).mul(0.5).toVar();
-  const across: N = c.mul(sign(s)).add(amp.mul(W.leafIn)).toVar();
-  const ct = Math.cos(W.tilt), st = Math.sin(W.tilt);
-  const la: N = along.mul(ct).add(across.mul(st)).toVar(), lb: N = abs(across.mul(ct).sub(along.mul(st))).toVar();
-  const half: N = lam.mul(W.leafLen).toVar(), wide: N = max(one(sq(la.div(half))), 0).mul(amp).mul(W.leafWide);
-  const leaf: N = under(lb, wide, px).mul(step(abs(la), half)).toVar();
-  return vec2(max(stem, leaf), under(lb, W.rib, px).mul(leaf));
-});
+/** The Ranger's vine (`vineOf` of ../skin/nodes with `RANGER_PAINT.vine`): x how much of stem or leaf the point is, y of a leaf's midrib. */
+const vine = vineOf('rangerVine', R.vine);
 
 // ---------------------------------------------------------------- flesh, the face, the trousers
 /** The body's and the head's paint: flesh with shaded hollows, the face (eyes, brows, mouth), the trousers. */

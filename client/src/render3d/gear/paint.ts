@@ -8,8 +8,8 @@
 //
 // Every colour is the one the view shows in full light (sRGB, as hex), as the holders' paint has them, so gear and holder match under
 // one light. Neighbouring materials differ in brightness, not only in hue (paint.test.ts).
-import { abs, cos, floor, fract, max, mix, sign, sin, smoothstep, sqrt, step, vec2, vec3, float } from 'three/tsl';
-import { fbm, fn, vnoise } from '../skin/nodes';
+import { fract, max, mix, sin, smoothstep, step, vec3 } from 'three/tsl';
+import { fbm, one, rgbOf, seen, vineOf, vnoise } from '../skin/nodes';
 import { GEAR_BUILD, GEAR_MAT } from './shapes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -43,39 +43,23 @@ export const GEAR_PAINT = {
   steel: { ridge: 0.1, flat: [0.12, 0.5], edge: [0.8, 0.93], ridgeLight: 0.7, shade: 0.75 },
   /** A feather: the barbs' pitch and slope, how much they show, where the quill's shade ends (a share of the vane's height). */
   feather: { barb: 0.0045, slope: 1.4, show: 0.06, quill: 0.3 },
+  /** How the paint reads `info.y` and `info.w` (shapes.ts): from where the string is serving, a surface is carved or tooled, the seam's band about a half (in from, in to, out from, out to), the dark inside. */
+  marks: { serving: [0.3, 0.7], vine: [0.6, 0.9], seam: [0.36, 0.44, 0.56, 0.64], inside: [0.2, 0.8] },
+  /** How much of a wet holder's darkening a material takes: wood, cord, leather and feathers all of it, steel, brass and horn none. */
+  wet: { wood: 1, yew: 1, wrap: 1, band: 1, horn: 0, string: 1, steel: 0, leather: 1, feather: 1, brass: 0, shaft: 1 },
 } as const;
-const G = GEAR_PAINT, MATS = Object.keys(GEAR_MAT) as Mat[];
+/** The materials in the order of their numbers: `by` steps through them. */
+const G = GEAR_PAINT, MK = G.marks, MATS =(Object.keys(GEAR_MAT) as Mat[]).sort((a, b) => GEAR_MAT[a] - GEAR_MAT[b]);
 const TAU = 2 * Math.PI;
 
-/** A hex colour as three floats. */
-export const rgbOf = (hex: number): [number, number, number] => [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+export { rgbOf };
 const col = (k: keyof typeof G.colour): N => vec3(...rgbOf(G.colour[k]));
-const sq = (x: N): N => x.mul(x);
-const one = (x: N): N => float(1).sub(x);
-/** 1 where `d` is under `w`, 0 over it, the edge one pixel wide. */
-const under = (d: N, w: N | number, px: N): N => one(smoothstep(px.mul(-0.5), px.mul(0.5).add(1e-5), d.sub(w)));
-/** How much of a pattern of the wavelength `lam` a pixel still shows. */
-const seen = (lam: number, px: N): N => one(smoothstep(lam * 0.3, lam * 0.8, px));
 
-/** What the gear's paint hands to a holder's material: the colour in full light and the relief's height (builder units). */
-export interface GearPainted { albedo: N; h: N }
+/** What the gear's paint hands to a holder's material: the colour in full light, the relief's height (builder units), how much of a wet holder's darkening the point takes (0 to 1; absent: all of it). */
+export interface GearPainted { albedo: N; h: N; wet?: N }
 
-/**
- * A vine along a band: `ph` the phase along it (a bend every pi), `c` the place across it, `amp` how far it swings, `lam` a full
- * swing's length. x: how much of stem or leaf the point is, y: of a leaf's midrib.
- */
-const vine = fn('gearVine', 'vec2', [['ph', 'float'], ['c', 'float'], ['amp', 'float'], ['lam', 'float'], ['px', 'float']], ([ph, c, amp, lam, px]) => {
-  const W = G.vine, s: N = sin(ph).toVar(), slope: N = amp.mul(TAU).div(lam).mul(cos(ph));
-  const stem: N = under(abs(c.sub(amp.mul(s))).div(sqrt(sq(slope).add(1))), W.stem, px);
-  // a leaf in every bend, on the bend's inner side, leaning along the vine
-  const k: N = ph.div(Math.PI).sub(0.5).toVar(), along: N = k.sub(floor(k.add(0.5))).mul(lam).mul(0.5).toVar();
-  const across: N = c.mul(sign(s)).add(amp.mul(W.leafIn)).toVar();
-  const ct = Math.cos(W.tilt), st = Math.sin(W.tilt);
-  const la: N = along.mul(ct).add(across.mul(st)).toVar(), lb: N = abs(across.mul(ct).sub(along.mul(st))).toVar();
-  const half: N = lam.mul(W.leafLen).toVar(), wide: N = max(one(sq(la.div(half))), 0).mul(amp).mul(W.leafWide);
-  const leaf: N = under(lb, wide, px).mul(step(abs(la), half)).toVar();
-  return vec2(max(stem, leaf), under(lb, W.rib, px).mul(leaf));
-});
+/** The gear's vine (`vineOf` of ../skin/nodes with `GEAR_PAINT.vine`): x how much of stem or leaf the point is, y of a leaf's midrib. */
+const vine = vineOf('gearVine', G.vine);
 
 /** The gear's paint. `info` and `st` (the uv: across, along) as shapes.ts gives them; `px`: a pixel's width in builder units. */
 export function paintGear(info: N, st: N, px: N): GearPainted {
@@ -98,7 +82,7 @@ export function paintGear(info: N, st: N, px: N): GearPainted {
   alb = alb.mul(wind.mul(K.dark).add(1));
   // the string: its twist; the serving's darker thread
   const twist: N = sin(v.add(u.mul(G.twist[1])).mul(TAU / G.twist[0])).mul(seen(G.twist[0], px));
-  alb = mix(alb, mix(alb, col('serving'), smoothstep(0.3, 0.7, aux)).mul(twist.mul(G.twist[2]).add(1)), cord);
+  alb = mix(alb, mix(alb, col('serving'), smoothstep(MK.serving[0], MK.serving[1], aux)).mul(twist.mul(G.twist[2]).add(1)), cord);
 
   // steel across the blade: a lit ridge, a shaded flat, the bright ground edge
   const S = G.steel, flat: N = smoothstep(S.flat[0], S.flat[1], aux).mul(one(smoothstep(S.edge[0], S.edge[1], aux)));
@@ -111,17 +95,17 @@ export function paintGear(info: N, st: N, px: N): GearPainted {
   alb = mix(alb, mix(col('quill'), alb, smoothstep(0, F.quill, aux)).mul(barb.mul(F.show).add(1)), feather);
 
   // the vine: carved into the bow's limbs, tooled on a leather panel; lighter than its ground
-  const on: N = smoothstep(0.6, 0.9, aux).mul(max(wood, leather)).toVar();
+  const on: N = smoothstep(MK.vine[0], MK.vine[1], aux).mul(max(wood, leather)).toVar();
   const amp: N = mix(G.carved.amp, G.tooled.amp, leather), lam: N = mix(G.carved.lam, G.tooled.lam, leather).toVar();
   const vn: N = vine(v.mul(TAU).div(lam), u, amp, lam, px).toVar(), m: N = vn.x.mul(on).toVar();
   alb = mix(alb, mix(col('carve'), col('tool'), leather).mul(one(vn.y.mul(G.vine.ribDark))), m);
   // the seam: a row of light stitches where the leather's mark passes a half
-  const seam: N = smoothstep(0.36, 0.44, aux).mul(one(smoothstep(0.56, 0.64, aux))).mul(leather);
+  const seam: N = smoothstep(MK.seam[0], MK.seam[1], aux).mul(one(smoothstep(MK.seam[2], MK.seam[3], aux))).mul(leather);
   alb = mix(alb, col('stitch'), seam.mul(step(fract(u.add(v).div(G.stitch)), G.thread)).mul(seen(G.stitch, px)));
 
   // a dark inside (the quiver's mouth)
-  alb = mix(col('inside'), alb, smoothstep(0.2, 0.8, info.w));
+  alb = mix(col('inside'), alb, smoothstep(MK.inside[0], MK.inside[1], info.w));
   // the relief: the leather's grain, the windings, the vine cut into wood and raised on leather
   const h: N = g.mul(G.grainDepth).mul(seen(1 / G.grain, px)).add(wind.mul(K.depth)).add(m.mul(G.vine.depth).mul(leather.mul(2).sub(1)));
-  return { albedo: alb, h };
+  return { albedo: alb, h, wet: by((k) => G.wet[k]) };
 }

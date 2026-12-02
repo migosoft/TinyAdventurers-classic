@@ -18,6 +18,12 @@ describe('the gear\'s paint table', () => {
     for (const k of Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]) { expect(C[k], k).toBeGreaterThan(0); expect(GEAR_PAINT.streaks[k], k).toBeGreaterThanOrEqual(0); }
   });
 
+  it('a wet holder darkens wood, cord, leather and feathers, not steel, brass or horn', () => {
+    const dry = (Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]).filter((k) => GEAR_PAINT.wet[k] === 0);
+    expect(dry.sort()).toEqual(['brass', 'horn', 'steel']);
+    for (const k of Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]) expect([0, 1], k).toContain(GEAR_PAINT.wet[k]);
+  });
+
   it('neighbouring materials differ in brightness, not only in hue', () => {
     const apart = (a: keyof typeof C, b: keyof typeof C, by: number) => expect(Math.max(luminance(C[a]), luminance(C[b])) / Math.min(luminance(C[a]), luminance(C[b])), `${a} against ${b}`).toBeGreaterThanOrEqual(by);
     // the bows: wood against the grip's wrap, the horn tips, the pale string
