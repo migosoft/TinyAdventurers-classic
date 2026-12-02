@@ -83,7 +83,7 @@ export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: F
         // what the shimmer adds to the colour shown there, held under the cap: it never reaches the bloom
         const under: N = pow(max(painted.mul(lit.rgb), vec3(0)), vec3(2.2)).toVar();
         const add: N = max(shown(under.add(emit)).sub(shown(under)), vec3(0)).toVar();
-        const room: N = clamp(float(S.cap).sub(dot(finished, vec3(...BLOOM_LUM))).div(max(dot(add, vec3(...BLOOM_LUM)), 1e-4)), 0, 1);
+        const room: N = clamp(float(S.cap).sub(dot(finished, vec3(...BLOOM_LUM))).div(max(dot(add, vec3(...BLOOM_LUM)), 1e-4)), 0, 1).toVar('rangerRoom');
         colour = finished.add(add.mul(room));
       }
       // one invalid pixel (a NaN) is smeared by the bloom into a big black box: never let one out (a NaN compares false)
