@@ -7,7 +7,7 @@ import { FIGURE_ORDER } from '../models/nodes';
 import { SkinLayer, geometryOf } from '../skin/layer';
 import { gearGeometry, gearSkin } from '../gear/skinFile';
 import { GEAR_BIT, GEAR_PARTS } from '../gear/table';
-import { BONES, GEAR_BASE, type RangerSkin } from './body';
+import { BONES, GEAR_BASE, HOOD_BIT, type RangerSkin } from './body';
 import { HULL_FIRST, materialOf, type RangerMats } from './nodes';
 import { SKIN_PARTS, rangerSkin } from './skinFile';
 
@@ -35,7 +35,13 @@ export class RangerLayer extends SkinLayer<RangerMats> {
       },
       paint: (mats, p) => { mats.pose.life.value.fromArray(p, 0); },
       shown: (meshes, show) => {
-        const n = SKIN_PARTS.length, all = n + GEAR_PARTS.length, hulls = meshes.length > all;
+        const n = SKIN_PARTS.length, all = n + GEAR_PARTS.length, hulls = meshes.length > all, up = (show & HOOD_BIT) !== 0;
+        // the hood worn up: its own part and the hair without the locks, in place of the hair
+        SKIN_PARTS.forEach((part, k) => {
+          if (part !== 'hair' && part !== 'hairUp' && part !== 'hood') return;
+          meshes[k].visible = (part === 'hair') !== up;
+          if (hulls) meshes[all + k].visible = meshes[k].visible;
+        });
         for (let k = 0; k < GEAR_PARTS.length; k++) {
           const on = (show & GEAR_BIT[GEAR_PARTS[k]]) !== 0;
           meshes[n + k].visible = on;

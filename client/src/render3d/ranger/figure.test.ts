@@ -7,7 +7,7 @@ import { GEAR_BIT } from '../gear/table';
 import type { FigureKit } from '../models/kit';
 import { onBone } from '../skin/bones';
 import type { V3 } from '../built';
-import { B, BONES, FACE, GEAR_BASE, RIG, buildRangerSkin } from './body';
+import { B, BONES, FACE, GEAR_BASE, HOOD_BIT, RIG, buildRangerSkin } from './body';
 import { RANGER, RANGER_DEV, RANGER_FIGURE } from './figure';
 import { PAINT_OF } from './paint';
 import { PALM_L } from './pose';
@@ -15,7 +15,7 @@ import { setRangerSkin } from './skinFile';
 
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
 const kit = { picture: () => { throw new Error('no picture is read'); } } as unknown as FigureKit;
-const reset = (): void => { RANGER_DEV.ranged = undefined; RANGER_DEV.melee = undefined; RANGER_DEV.outline = false; };
+const reset = (): void => { RANGER_DEV.ranged = undefined; RANGER_DEV.melee = undefined; RANGER_DEV.outline = false; RANGER_DEV.hood = false; };
 beforeEach(reset);
 afterEach(() => { reset(); setRangerSkin(null); setGearSkin(null); });
 
@@ -62,6 +62,9 @@ describe('the Ranger figure', () => {
     const want = GEAR_BIT.bow | GEAR_BIT.string | GEAR_BIT.quiver | GEAR_BIT.rapier | GEAR_BIT.rapierSheath;
     expect(d.show).toBe(want);
     expect(d.show! & (GEAR_BIT.longbow | GEAR_BIT.knife | GEAR_BIT.knifeSheath | GEAR_BIT.arrow)).toBe(0);
+    // the hood is down until the dev page puts it up
+    RANGER_DEV.hood = true;
+    expect(RANGER_FIGURE.draw(idle(), 0.016, RANGER_FIGURE.newMem()).show).toBe(want | HOOD_BIT);
   });
 
   it('the dev page\'s weapons decide the gear: the longbow, the Knife, and no bow at all', () => {

@@ -7,7 +7,7 @@ import { newBuiltBuf, type BuiltInst } from '../built';
 import { buildGearSkin } from '../gear/shapes';
 import { setGearSkin } from '../gear/skinFile';
 import { GEAR_BIT, GEAR_PARTS } from '../gear/table';
-import { BONES, buildRangerSkin } from './body';
+import { BONES, HOOD_BIT, buildRangerSkin } from './body';
 import { RangerLayer, SKIN_PARTS } from './layer';
 import { HULL_FIRST, rangerMaterials, type RangerMats } from './nodes';
 import { setRangerSkin } from './skinFile';
@@ -33,12 +33,12 @@ const slotOf = (id: number): number => id + 10;
 const layerOf = (scene: Scene, outline = 0, mats: RangerMats[] = []): RangerLayer => new RangerLayer(scene, () => { const m = make(outline); mats.push(m); return m; });
 
 describe('RangerLayer', () => {
-  it('makes the six body meshes and the nine gear meshes an owner, in the figure order, with the owner\'s own materials and no hull', () => {
+  it('makes the eight body meshes and the nine gear meshes an owner, in the figure order, with the owner\'s own materials and no hull', () => {
     const scene = new Scene(), mats: RangerMats[] = [], layer = layerOf(scene, 0, mats);
     layer.frame([inst(1)], slotOf);
     const ms = meshes(scene);
     expect(ms.length).toBe(N + G);
-    expect(new Set(ms.slice(0, N).map((m) => m.material)).size).toBe(5);   // body and head share the skin's
+    expect(new Set(ms.slice(0, N).map((m) => m.material)).size).toBe(6);   // body and head share the skin's, both hairs the hair's
     expect(ms.slice(N).every((m) => m.material === mats[0].gear)).toBe(true);
     expect(new Set(ms.map((m) => m.geometry)).size).toBe(N + G);
     for (const m of ms) { expect(m.frustumCulled).toBe(false); expect(m.renderOrder).toBe(FIGURE_ORDER); expect(m.visible).toBe(true); }
@@ -62,7 +62,12 @@ describe('RangerLayer', () => {
     const visible = (): string[] => GEAR_PARTS.filter((_, k) => meshes(scene)[N + k].visible);
     layer.frame([inst(1, { show: GEAR_BIT.bow | GEAR_BIT.string | GEAR_BIT.quiver | GEAR_BIT.rapier | GEAR_BIT.rapierSheath })], slotOf);
     expect(visible()).toEqual(['bow', 'string', 'quiver', 'rapier', 'rapierSheath']);
-    expect(meshes(scene).slice(0, N).every((m) => m.visible)).toBe(true);
+    // the hood is down unless the mask has its bit: then it and the hair without locks stand in for the hair
+    const body = (): string[] => SKIN_PARTS.filter((_, k) => meshes(scene)[k].visible);
+    expect(body()).toEqual(['body', 'head', 'hair', 'cloth', 'leather', 'cape']);
+    layer.frame([inst(1, { show: GEAR_BIT.bow | HOOD_BIT })], slotOf);
+    expect(body()).toEqual(['body', 'head', 'cloth', 'leather', 'cape', 'hairUp', 'hood']);
+    expect(visible()).toEqual(['bow']);
     layer.frame([inst(1, { show: GEAR_BIT.longbow })], slotOf);
     expect(visible()).toEqual(['longbow']);
     layer.frame([inst(1)], slotOf);
@@ -75,7 +80,7 @@ describe('RangerLayer', () => {
     layer.frame([inst(1, { show: GEAR_BIT.bow })], slotOf);
     const ms = meshes(scene), bow = GEAR_PARTS.indexOf('bow');
     expect(ms.slice(N, N + G).map((m) => m.visible)).toEqual(GEAR_PARTS.map((_, k) => k === bow));
-    expect(ms.slice(N + G, N + G + N).every((m) => m.visible)).toBe(true);
+    expect(ms.slice(N + G, N + G + N).map((m) => m.visible)).toEqual(SKIN_PARTS.map((k) => k !== 'hairUp' && k !== 'hood'));
     expect(ms.slice(N + G + N).map((m) => m.visible)).toEqual(GEAR_PARTS.map((_, k) => k === bow));
     layer.dispose();
   });

@@ -10,15 +10,15 @@ import { bladeGear, rangedGear } from '../gear/table';
 import { newHumanPose, placeHuman, type HumanPose } from '../human/skeleton';
 import { onBone } from '../skin/bones';
 import { restBuf } from '../skin/rest';
-import { B, BONES, FACE, GEAR_BASE, RANGER_TOP, RANGER_UNIT, RIG, buildRangerSkin } from './body';
+import { B, BONES, FACE, GEAR_BASE, HOOD_BIT, RANGER_TOP, RANGER_UNIT, RIG, buildRangerSkin } from './body';
 import { PAINT_OF } from './paint';
 import { PALM_L, placeGear, standStance } from './pose';
 import { rangerSkin } from './skinFile';
 
 /** `unit`: game px per builder unit (the crown is 18 px); `top`, `hem`: game px; `outline`: game px the dev page's hull stands out. */
 export const RANGER = { unit: RANGER_UNIT, top: RANGER_TOP, hem: 6, outline: 0.5 } as const;
-/** What the dev page forces until `BuiltIn` carries the weapons: the ranged weapon (null: none), the blade, and the hull (`&outline=1`). Undefined: the default loadout (bow and Rapier). */
-export const RANGER_DEV: { outline: boolean; ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined } = { outline: false, ranged: undefined, melee: undefined };
+/** What the dev page forces until `BuiltIn` carries the weapons: the ranged weapon (null: none), the blade, the hull (`&outline=1`) and the hood worn up (`&hood=1`, a variant to judge). Undefined: the default loadout (bow and Rapier). */
+export const RANGER_DEV: { outline: boolean; hood: boolean; ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined } = { outline: false, hood: false, ranged: undefined, melee: undefined };
 const LOADOUT = { ranged: rangedGear('weapon_bow', 'weapon_duel_sword'), blade: bladeGear('weapon_duel_sword') };
 const DRAWN: { ranged: 'bow' | 'longbow' | null; blade: 'rapier' | 'knife' } = { ranged: LOADOUT.ranged, blade: LOADOUT.blade };
 /** The weapons a Ranger is drawn with now: what the dev page forces, else the default loadout (the object is reused). */
@@ -52,7 +52,7 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   standStance(m.pose, ranged !== null);
   placeHuman(RIG, m.pose, b);
   m.gear.ranged = ranged; m.gear.blade = blade;
-  d.show = placeGear(RIG, b, m.gear);
+  d.show = placeGear(RIG, b, m.gear) | (RANGER_DEV.hood ? HOOD_BIT : 0);
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
   // the muzzle is the bow's arrow rest; with no ranged weapon the bow's slots are not placed, so it is the left palm point on the hand (the shoot task decides what it is then)
   if (ranged) onBone(b, GEAR_BASE, BOW[ranged].rest, a.muzzle!); else onBone(b, B.handL, PALM_L, a.muzzle!);

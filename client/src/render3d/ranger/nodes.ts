@@ -18,7 +18,7 @@ import type { SkinMats } from '../skin/layer';
 import { bumped, shown, skinned } from '../skin/nodes';
 import { BONES, RANGER_UNIT as UNIT, type SKIN_PARTS } from './body';
 import { paintGear } from '../gear/paint';
-import { RANGER_PAINT, paintCape, paintCloth, paintHair, paintLeather, paintSkin, rgbOf, type RangerPainted } from './paint';
+import { RANGER_PAINT, paintCape, paintCloth, paintHair, paintHood, paintLeather, paintSkin, rgbOf, type RangerPainted } from './paint';
 
 export { PAINT_OF, RANGER_PAINT } from './paint';
 
@@ -35,11 +35,11 @@ const LUM = [0.299, 0.587, 0.114] as const;
  */
 export const HULL_FIRST = FIGURE_ORDER - 0.5;
 
-type Part = 'skin'| 'cloth' | 'leather' | 'cape' | 'hair' | 'gear';
+type Part = 'skin'| 'cloth' | 'leather' | 'cape' | 'hood' | 'hair' | 'gear';
 
 export interface RangerMats extends SkinMats {
   /** body and head. */
-  skin: MeshBasicNodeMaterial; cloth: MeshBasicNodeMaterial; leather: MeshBasicNodeMaterial; cape: MeshBasicNodeMaterial; hair: MeshBasicNodeMaterial;
+  skin: MeshBasicNodeMaterial; cloth: MeshBasicNodeMaterial; leather: MeshBasicNodeMaterial; cape: MeshBasicNodeMaterial; hood: MeshBasicNodeMaterial; hair: MeshBasicNodeMaterial;
   /** Every gear part, with the shared gear's own paint (../gear/paint.ts). */
   gear: MeshBasicNodeMaterial;
   /** The outline hull (`outline`): the skin's back faces pushed out along the normal, dark and unlit. Null without it. */
@@ -49,7 +49,7 @@ export interface RangerMats extends SkinMats {
 }
 
 /** The owner's material of a part of the skin: body and head share the skin's. */
-export const materialOf = (m: RangerMats, part: (typeof SKIN_PARTS)[number]): MeshBasicNodeMaterial => (part === 'body' || part === 'head' ? m.skin : m[part]);
+export const materialOf = (m: RangerMats, part: (typeof SKIN_PARTS)[number]): MeshBasicNodeMaterial => (part === 'body' || part === 'head' ? m.skin : part === 'hairUp' ? m.hair : m[part]);
 
 /** `o.outline`: game px the outline hull stands out (`RANGER.outline`); absent or 0: no hull. */
 export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: FigureShared; outline?: number }): RangerMats {
@@ -72,7 +72,7 @@ export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: F
       // how wide a pixel is on the resting skin (builder units): what the paint fades its fine patterns by
       const px: N = max(length(dFdx(rest)), length(dFdy(rest))).toVar('rangerPx');
       const s: RangerPainted = part === 'skin' ? paintSkin(rest, info, px) : part === 'hair' ? paintHair(rest, info, px) : part === 'cloth' ? paintCloth(rest, info, uv(), px, life)
-        : part === 'leather' ? paintLeather(rest, info, px, life) : part === 'cape' ? paintCape(info, uv(), px, life) : paintGear(info, uv(), px);
+        : part === 'leather' ? paintLeather(rest, info, px, life) : part === 'cape' ? paintCape(info, uv(), px, life) : part === 'hood' ? paintHood(info, uv(), px, life) : paintGear(info, uv(), px);
       // the relief's height in the world's measure, and its steps to the next pixel
       const h: N = s.h ? s.h.mul(scale).toVar('rangerRelief') : null;
       const Nn: N = (h ? bumped(side, p.P, dFdx(h).toVar(), dFdy(h).toVar()) : side).toVar('rangerNormal');
@@ -115,10 +115,10 @@ export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: F
     return mat;
   };
 
-  const skin = make('skin'), cloth = make('cloth'), leather = make('leather'), cape = make('cape'), hair = make('hair'), gear = make('gear');
+  const skin = make('skin'), cloth = make('cloth'), leather = make('leather'), cape = make('cape'), hood = make('hood'), hair = make('hair'), gear = make('gear');
   const hull = o.outline ? hullOf() : null;
   return {
-    skin, cloth, leather, cape, hair, gear, hull, bones, pose: { life }, u: { root, scale, tint, seen, flags, levels } as LichUniforms,
-    dispose: () => { for (const m of [skin, cloth, leather, cape, hair, gear, hull]) m?.dispose(); },
+    skin, cloth, leather, cape, hood, hair, gear, hull, bones, pose: { life }, u: { root, scale, tint, seen, flags, levels } as LichUniforms,
+    dispose: () => { for (const m of [skin, cloth, leather, cape, hood, hair, gear, hull]) m?.dispose(); },
   };
 }

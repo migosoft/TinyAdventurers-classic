@@ -21,9 +21,22 @@ describe('the Ranger skin', () => {
     expect(Array.from(RIG.bs.at.slice(B.cape00 * 3, B.cape00 * 3 + 3))).toEqual(Array.from(RIG.bs.at.slice(B.upperArmL * 3, B.upperArmL * 3 + 3)));
   });
 
-  it('has the six parts in order', () => {
+  it('has the six parts in order, then the two of the hood worn up', () => {
     expect(Object.keys(s)).toEqual([...SKIN_PARTS]);
-    expect(SKIN_PARTS).toEqual(['body', 'head', 'hair', 'cloth', 'leather', 'cape']);
+    expect(SKIN_PARTS).toEqual(['body', 'head', 'hair', 'cloth', 'leather', 'cape', 'hairUp', 'hood']);
+  });
+
+  it('the hood covers the hair without its locks, and carries the ornament band only along its rim', () => {
+    const top = (k: 'hairUp' | 'hood' | 'hair'): number => { let hi = -1e9; for (let v = 0; v < points(k); v++) hi = Math.max(hi, s[k].position[v * 3 + 1]); return hi; };
+    const low = (k: 'hairUp' | 'hair'): number => { let lo = 1e9; for (let v = 0; v < points(k); v++) lo = Math.min(lo, s[k].position[v * 3 + 1]); return lo; };
+    expect(top('hood')).toBeGreaterThan(top('hairUp'));
+    expect(low('hairUp')).toBeGreaterThan(low('hair') + 0.2);
+    const h = s.hood, band = RANGER_BUILD.hood.band;
+    for (let v = 0; v < points('hood'); v++) {
+      const off = h.uv![v * 2 + 1], orn = h.info[v * 4 + 1];
+      expect(off).toBeGreaterThanOrEqual(0);
+      if (off <= band[0]) expect(orn).toBe(1); else if (off >= band[1]) expect(orn).toBe(0);
+    }
   });
 
   it('every point hangs on body or own bones, never a gear slot, with weights that add to 1', () => {
@@ -84,9 +97,9 @@ describe('the Ranger skin', () => {
     expect(low / nl).toBeGreaterThan(0.6);
   });
 
-  it('gives the cloth and the cape a uv and no other part', () => {
-    for (const k of SKIN_PARTS) expect(s[k].uv === null, k).toBe(k !== 'cloth' && k !== 'cape');
-    for (const k of ['cloth', 'cape'] as const) {
+  it('gives the cloth, the cape and the hood a uv and no other part', () => {
+    for (const k of SKIN_PARTS) expect(s[k].uv === null, k).toBe(k !== 'cloth' && k !== 'cape' && k !== 'hood');
+    for (const k of ['cloth', 'cape', 'hood'] as const) {
       expect(s[k].uv!.length).toBe(points(k) * 2);
       for (const x of s[k].uv!) { expect(x).toBeGreaterThanOrEqual(-0.2); expect(x).toBeLessThanOrEqual(1.2); }
     }

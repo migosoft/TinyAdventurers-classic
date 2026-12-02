@@ -38,7 +38,7 @@ beforeAll(() => { setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin
 afterAll(() => { setRangerSkin(null); setGearSkin(null); });
 
 const made: Stage[] = [];
-afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; Object.assign(RANGER_DEV, { ranged: undefined, melee: undefined, outline: false }); });
+afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; Object.assign(RANGER_DEV, { ranged: undefined, melee: undefined, outline: false, hood: false }); });
 
 function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: number, dt?: number) => FrameInput[]; wait: (until: () => boolean) => Promise<void> } {
   (window as unknown as { __r3d: object }).__r3d = {};
@@ -74,8 +74,8 @@ describe('the ?r3d=ranger stage', () => {
   });
 
   it('reads the query', () => {
-    expect(parseRanger('?r3d=ranger')).toMatchObject({ act: 'stand', at: null, pinned: null, face: null, slow: 1, ranged: undefined, melee: undefined, four: false, outline: false });
-    expect(parseRanger('?act=stand&at=1.3&t=2&px=5&pz=6&face=90&slow=4&ranged=longbow&melee=knife&four=1&outline=1')).toMatchObject({ at: 1.3, pinned: 2, px: 5, pz: 6, slow: 4, ranged: 'longbow', melee: 'knife', four: true, outline: true });
+    expect(parseRanger('?r3d=ranger')).toMatchObject({ act: 'stand', at: null, pinned: null, face: null, slow: 1, ranged: undefined, melee: undefined, four: false, outline: false, hood: false });
+    expect(parseRanger('?act=stand&at=1.3&t=2&px=5&pz=6&face=90&slow=4&ranged=longbow&melee=knife&four=1&outline=1&hood=1')).toMatchObject({ at: 1.3, pinned: 2, px: 5, pz: 6, slow: 4, ranged: 'longbow', melee: 'knife', four: true, outline: true, hood: true });
     expect(parseRanger('?ranged=none').ranged).toBeNull();
     expect(parseRanger('?face=90').face).toBeCloseTo(Math.PI / 2, 9);
     expect(parseRanger('?act=bogus&slow=0&ranged=sling&melee=axe')).toMatchObject({ act: 'stand', slow: 1, ranged: undefined, melee: undefined });
@@ -149,7 +149,7 @@ describe('the ?r3d=ranger stage', () => {
 
   it('shows a button for each built act, the weapons and the work light, and nothing for an act not built yet', () => {
     const r = make('?r3d=ranger&act=walk');
-    expect(r.buttons.map((b) => b.name)).toEqual([...BUILT_ACTS, 'Bow', 'Longbow', 'No bow', 'Rapier', 'Knife', 'Work light']);
+    expect(r.buttons.map((b) => b.name)).toEqual([...BUILT_ACTS, 'Bow', 'Longbow', 'No bow', 'Rapier', 'Knife', 'Hood', 'Work light']);
     // an act that is not built plays as `stand`
     expect(r.buttons.find((b) => b.name === 'stand')!.pressed!()).toBe(true);
   });

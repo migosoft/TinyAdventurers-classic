@@ -72,6 +72,18 @@ export const RANGER_BUILD = {
   buckle: [0.038, 0.032, 0.007],
   /** The boot cuff's top: its height at z 0 and its rise per z. */
   cuff: [0.455, 0.22],
+  /**
+   * The hood, worn up (the variant the show mask's `HOOD_BIT` turns on): a sheet laid on a guide, which is a ball round the head and
+   * its hair (centre, half axes), a funnel from it down to the cowl (from, to, the two radii; `k` blends them) and the cowl's mantle
+   * `lie` off. Its arches run from the rim round the face back to the neckline, each cast from `eye` inside the guide: their ends go
+   * round the mantle (`seam` down it) from the angle `from` to `to`, their tops from `peak` (rad above the front) over the crown down
+   * to the mantle's back. `cells`: across x back; `chest`: between which heights its points pass from the head's bone to the chest's;
+   * `band`: between which distances from the rim the ornament band ends.
+   */
+  hood: {
+    ball: [[0, 1.72, -0.02], [0.1, 0.14, 0.135]] as [V, V], funnel: [[0, 1.68, -0.03], [0, 1.56, -0.012]] as [V, V], funnelR: [0.108, 0.082], k: 0.05,
+    eye: [0, 1.64, -0.03] as V, seam: 0.12, lie: 0.012, from: 40 * DEG, to: 115 * DEG, peak: 64 * DEG, cells: [40, 40], chest: [1.68, 1.56], band: [0.035, 0.06],
+  },
 } as const;
 const BUILD = RANGER_BUILD;
 
@@ -113,7 +125,9 @@ export const B: Record<string, number> = RIG.B;
 /** The first gear slot's bone. */
 export const GEAR_BASE = BONES - GEAR_SLOTS.length;
 
-export const SKIN_PARTS = ['body', 'head', 'hair', 'cloth', 'leather', 'cape'] as const;
+export const SKIN_PARTS = ['body', 'head', 'hair', 'cloth', 'leather', 'cape', 'hairUp', 'hood'] as const;
+/** The show mask's bit (above the gear's) for the hood worn up: `hairUp` and `hood` are drawn in place of `hair`. */
+export const HOOD_BIT = 1 << 30;
 /** The Ranger's parts (a type alias: it must be assignable to the shared `Skin`, a record of parts). */
 export type RangerSkin = Record<(typeof SKIN_PARTS)[number], SkinPart>;
 
@@ -288,15 +302,15 @@ function headPrims(): Prim[] {
 
 /** The forelock's line from its root at the hairline to its tip, with the strand's radius at each point; the forehead's skin lies near z 0.07 below it. */
 const FORELOCK: [V, number][] = [[[0.004, 1.776, 0.058], 0.013], [[0.014, 1.777, 0.086], 0.012], [[0.022, 1.762, 0.104], 0.011], [[0.022, 1.742, 0.108], 0.009], [[0.015, 1.726, 0.103], 0.007]];
-/** Blond hair swept back from the forehead: one rounded mass over the skull, fullest behind the crown, then three soft locks down the back past the shoulders, on the three hair bones. Strands are the paint's. */
-function hairPrims(): Prim[] {
+/** Blond hair swept back from the forehead: one rounded mass over the skull, fullest behind the crown, then three soft locks down the back past the shoulders, on the three hair bones. Strands are the paint's. `fall`: with the locks down the back (under the hood there are none). */
+function hairPrims(fall = true): Prim[] {
   const H = B.head, HAIR = T(0), ps: Prim[] = [
     ball([0, 1.714, -0.024], [0.08, 0.096, 0.097], H, HAIR, 0.04), ball([0, 1.735, -0.04], [0.07, 0.082, 0.085], H, HAIR, 0.04),
     // the sweep from the hairline back over the crown, and the hair gathered at the nape
     cone([0, 1.772, 0.046], [0, 1.806, -0.03], 0.028, 0.034, H, HAIR, 0.04), ball([0, 1.655, -0.082], [0.07, 0.05, 0.036], H, HAIR, 0.04),
   ];
   // the fall: the middle lock the longest, the side ones a little shorter and further forward
-  for (const [x, end, r] of [[-0.052, 1.37, 0.034], [0, 1.3, 0.038], [0.054, 1.345, 0.034]]) {
+  for (const [x, end, r] of fall ? [[-0.052, 1.37, 0.034], [0, 1.3, 0.038], [0.054, 1.345, 0.034]] : []) {
     const side = Math.abs(x) / 0.05;
     const pts: V[] = [[x * 0.9, 1.66, -0.086], [x, 1.62, -0.108], [x * 1.05, 1.53, -0.146 + 0.012 * side], [x * 1.1, 1.44, -0.166 + 0.014 * side], [x * 1.05, end, -0.166 + 0.01 * side]];
     const bones = [H, B.hair0, B.hair1, B.hair2], rad = [r, r * 1.04, r, r * 0.82, 0.008];
@@ -534,6 +548,48 @@ function cape(b: Buf): void {
   }, (u, v, outer) => [0, 1 - smooth(0.035, 0.06, Math.min(u * wide, (1 - u) * wide, (1 - v) * capeLen(a0 + (a1 - a0) * u))), v, outer ? 1 : 0], BUILD.cloth);
 }
 
+const HOOD_GUIDE: Prim[] = [ball(BUILD.hood.ball[0], BUILD.hood.ball[1], 0, T(0), BUILD.hood.k), cone(BUILD.hood.funnel[0], BUILD.hood.funnel[1], BUILD.hood.funnelR[0], BUILD.hood.funnelR[1], 0, T(0), BUILD.hood.k)];
+/**
+ * The hood, worn up: from its rim round the face (v 0, the only free edge) over the crown and down the back of the head to its seam on
+ * the cowl's mantle. u runs from the left end of an arch to the right. A point's uv is in builder units: (along the rim, from the rim),
+ * what the paint lays the cape's trim and vine by.
+ */
+function hood(b: Buf): void {
+  const H = BUILD.hood, [nu, nv] = H.cells, E = H.eye;
+  const guide: Dist = (x, y, z) => Math.min(field(HOOD_GUIDE, x, y, z), mantle(x, y, z) - H.lie);
+  /** Where the ray from the eye point leaves the guide. */
+  const cast = (d: V): V => {
+    let lo = 0, hi = 0.004;
+    while (hi < 0.5 && guide(E[0] + d[0] * hi, E[1] + d[1] * hi, E[2] + d[2] * hi) < 0) { lo = hi; hi += 0.004; }
+    for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (guide(E[0] + d[0] * m, E[1] + d[1] * m, E[2] + d[2] * m) < 0) lo = m; else hi = m; }
+    return [E[0] + d[0] * lo, E[1] + d[1] * lo, E[2] + d[2] * lo];
+  };
+  const toward = (p: V): V => norm([p[0] - E[0], p[1] - E[1], p[2] - E[2]]);
+  const back = toward(mantleAt(Math.PI, H.seam, H.lie)), end = Math.atan2(back[1], back[2]) + 2 * Math.PI;
+  const grid: V[][] = [];
+  for (let j = 0; j <= nv; j++) {
+    const v = j / nv, al = H.peak + (end - H.peak) * v, e = toward(mantleAt(H.from + (H.to - H.from) * v, H.seam, H.lie));
+    // the arch: the circle on the unit ball through its two ends and its top
+    const ty = Math.sin(al), tz = Math.cos(al), ly = ty - e[1], lz = tz - e[2], f = (e[1] * ly + e[2] * lz) / (ly * ly + lz * lz), cy = e[1] - f * ly, cz = e[2] - f * lz;
+    const rho = Math.hypot(ty - cy, tz - cz), by = (ty - cy) / rho, bz = (tz - cz) / rho, wide = Math.atan2(e[0], (e[1] - cy) * by + (e[2] - cz) * bz);
+    grid.push(Array.from({ length: nu + 1 }, (_, i) => { const a = wide * (1 - (2 * i) / nu), c = rho * Math.cos(a); return cast([rho * Math.sin(a), cy + c * by, cz + c * bz]); }));
+  }
+  const gap = (p: V, q: V) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  // along the rim, and from the rim along each line back
+  const run = [0], off: number[][] = [grid[0].map(() => 0)];
+  for (let i = 1; i <= nu; i++) run.push(run[i - 1] + gap(grid[0][i], grid[0][i - 1]));
+  for (let j = 1; j <= nv; j++) off.push(grid[j].map((p, i) => off[j - 1][i] + gap(p, grid[j - 1][i])));
+  const v0 = b.n;
+  shell(b, nu, nv, (u, v) => {
+    const p = grid[Math.round(v * nv)][Math.round(u * nu)], low = smooth(H.chest[0], H.chest[1], p[1]);
+    return { p, w: ([[B.head, 1 - low], [B.chest, low]] as Wt).filter((e) => e[1] > 0) };
+  }, (u, v, outer) => [0, 1 - smooth(H.band[0], H.band[1], off[Math.round(v * nv)][Math.round(u * nu)]), v, outer ? 1 : 0], BUILD.cloth);
+  for (let k = v0; k < b.n; k++) {
+    const i = Math.round(b.uv[k * 2] * nu), j = Math.round(b.uv[k * 2 + 1] * nv);
+    b.uv[k * 2] = run[i]; b.uv[k * 2 + 1] = off[j][i];
+  }
+}
+
 /**
  * `cell`: the reference fineness (the game's is 0.012; tests 0.05); each run of the mesher takes its share of it from
  * `RANGER_BUILD.cells` (the head and the fingers half of it, the limbs 4/3).
@@ -552,11 +608,12 @@ export function buildRangerSkin(cell: number = BUILD.cell): RangerSkin {
   // lies 0.016 deep in the cloth goes, so a turned or bowed neck shows no hole
   const head = uncovered(meshed(headPrims(), [[-0.17, 1.36, -0.14], [0.17, 1.84, 0.14]], cell * c.head, 0.04, () => 0), (x, y, z) => Math.min(hairD(x, y, z) + 0.002, clothD(x, y, z) + 0.01), 0.006);
   const hair = meshed(hairP, [[-0.14, 1.26, -0.24], [0.14, 1.84, 0.15]], cell * c.hair, 0.05, alongHair);
-  const sk = new Buf(), cp = new Buf();
-  skirt(sk); cape(cp);
+  const hairUp = meshed(hairPrims(false), [[-0.14, 1.58, -0.16], [0.14, 1.84, 0.15]], cell * c.hair, 0.05, alongHair);
+  const sk = new Buf(), cp = new Buf(), hd = new Buf();
+  skirt(sk); cape(cp); hood(hd);
   // the tunic's chest shows only in the jerkin's opening
   const cloth = join([uncovered(meshed(clothP, [[-0.26, 1.12, -0.2], [0.26, 1.64, 0.2]], cell * c.cloth, reach, alongCloth, clothUv), leatherD, 0.005), sk.part()]);
   const torso = uncovered(meshed(torsoP, [[-0.26, 0.9, -0.2], [0.26, 1.56, 0.2]], cell * c.torso, reach, alongBody), clothD, 0.006);
   const leather = join([torso, ...bracerP.map((ps) => meshed(ps, boxOf(ps), cell * c.arms, reach, alongBody)), meshed(bootP, [[-0.2, -0.03, -0.12], [0.2, 0.52, 0.24]], cell * c.boots, reach, alongBody)]);
-  return { body, head, hair, cloth, leather, cape: cp.part() };
+  return { body, head, hair, cloth, leather, cape: cp.part(), hairUp, hood: hd.part() };
 }

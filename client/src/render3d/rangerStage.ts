@@ -4,7 +4,7 @@
 // Query: `&act=` (rangerScript.ts; only `stand` is built so far, another falls back to it), `&at=<s>` (pins the act's clock), `&face=<deg>` (a
 // fixed aim), `&t=<s>` (pins the page's clock), `&zoom=`, `&light=work|game`, `&slow=<n>`, `&px=&pz=` (the Ranger's place, tiles),
 // `&ranged=bow|longbow|none` and `&melee=rapier|knife` (the weapons the dev page forces, `RANGER_DEV`), `&four=1` (four Rangers side by side,
-// each a quarter turn on), `&outline=1` (the hull on every Ranger drawn). Readouts: `window.__r3d.built` and `window.__r3d.rangerMs`.
+// each a quarter turn on), `&outline=1` (the hull on every Ranger drawn), `&hood=1` (the hood worn up, a variant). Readouts: `window.__r3d.built` and `window.__r3d.rangerMs`.
 // `&at=` without `&t=` pins the page at 3 s.
 import { KIND, SIDE } from '../generated/defs';
 import { TERRAIN } from '../game/terrain-layers';
@@ -33,7 +33,7 @@ export const rangerMap = (): ReturnType<typeof hallMap> => hallMap(POOLS);
 export interface RangerOpts {
   act: RangerAct; at: number | null; pinned: number | null; face: number | null; px: number | null; pz: number | null; slow: number;
   /** undefined: not forced; null: no ranged weapon. */
-  ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined; four: boolean; outline: boolean;
+  ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined; four: boolean; outline: boolean; hood: boolean;
 }
 
 export function parseRanger(search: string): RangerOpts {
@@ -44,13 +44,13 @@ export function parseRanger(search: string): RangerOpts {
     act: RANGER_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'), face: face === null ? null : (face * Math.PI) / 180,
     px: num('px'), pz: num('pz'), slow: slow !== null && slow > 0 ? slow : 1,
     ranged: !RANGED.includes(ranged) ? undefined : ranged === 'none' ? null : ranged, melee: MELEE.includes(melee) ? melee : undefined,
-    four: q.get('four') === '1', outline: q.get('outline') === '1',
+    four: q.get('four') === '1', outline: q.get('outline') === '1', hood: q.get('hood') === '1',
   };
 }
 
 export function createRangerStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setPageButtons' | 'syncPageButtons' | 'params' | 'setParams'>): Stage {
   const opts = parseRanger(search);
-  RANGER_DEV.ranged = opts.ranged; RANGER_DEV.melee = opts.melee; RANGER_DEV.outline = opts.outline;
+  RANGER_DEV.ranged = opts.ranged; RANGER_DEV.melee = opts.melee; RANGER_DEV.outline = opts.outline; RANGER_DEV.hood = opts.hood;
   const ranger = { x: opts.px ?? HALL_CENTRE.x, z: opts.pz ?? HALL_CENTRE.z, aim: opts.face ?? FACE };
   const state = { act: playable(opts.act), origin: 0 };
   // `&at=` without `&t=` pins the page too (at 3 s).
@@ -67,6 +67,7 @@ export function createRangerStage(assets: Assets, p: R3dParams, search: string, 
       ...BUILT_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),
       weapon('Bow', 'ranged', 'bow'), weapon('Longbow', 'ranged', 'longbow'), weapon('No bow', 'ranged', null),
       weapon('Rapier', 'melee', 'rapier'), weapon('Knife', 'melee', 'knife'),
+      { name: 'Hood', pressed: () => RANGER_DEV.hood, press: () => { RANGER_DEV.hood = !RANGER_DEV.hood; } },
       { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },
     ],
     sim(_dt, t, knight): void {

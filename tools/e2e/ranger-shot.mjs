@@ -27,6 +27,9 @@ for (const deg of [0, 90, 180, 270]) shots.push({ name: `game-${deg}`, q: `&face
 shots.push({ name: 'work-light', q: `&face=90&light=work${T}`, zoom: '16' });
 shots.push({ name: 'outline', q: `&face=90&outline=1${T}`, zoom: '16' });
 shots.push({ name: 'outline-game', q: `&face=90&outline=1${T}` });
+// the hood worn up (a variant): the four sides close, and at game size
+for (const deg of [0, 90, 180, 270]) shots.push({ name: `hood-${deg}`, q: `&face=${deg}&hood=1${T}`, zoom: '48' });
+shots.push({ name: 'hood-game', q: `&face=90&hood=1${T}` });
 // the weapons the page forces
 for (const [name, w] of [['longbow', 'ranged=longbow'], ['nobow', 'ranged=none'], ['knife', 'melee=knife'], ['longbow-knife', 'ranged=longbow&melee=knife'], ['nobow-knife', 'ranged=none&melee=knife']]) {
   shots.push({ name: `gear-${name}-front`, q: `&face=90&${w}${T}`, zoom: '16' });

@@ -18,9 +18,9 @@ function make(outline = 0) {
   return rangerMaterials({ lighting, sight: makeSight(), shared: makeFigureShared(), outline });
 }
 
-const MATS = ['skin', 'cloth', 'leather', 'cape', 'hair', 'gear'] as const;
+const MATS = ['skin', 'cloth', 'leather', 'cape', 'hood', 'hair', 'gear'] as const;
 /** The parts whose ornaments shimmer. */
-const SHIMMER = ['cloth', 'leather', 'cape'];
+const SHIMMER = ['cloth', 'leather', 'cape', 'hood'];
 const DERIVATIVE = /\b(fwidth|dFdx|dFdy|dpdx|dpdy)\s*\(/;
 /** The 14 lines of shader code that end with the line matching `last`. */
 function before(code: string, last: RegExp): string {
@@ -82,10 +82,10 @@ describe('the Ranger\'s materials', () => {
       expect(m[k].depthWrite).toBe(true);
       expect(m[k].alphaTest).toBe(0.5);
     }
-    expect(new Set(MATS.map((k) => m[k])).size).toBe(6);
+    expect(new Set(MATS.map((k) => m[k])).size).toBe(7);
     expect(m.hull).toBeNull();
     expect(m.bones.array.length).toBe(BONES);
-    expect(SKIN_PARTS.map((k) => MATS.find((n) => m[n] === materialOf(m, k)))).toEqual(['skin', 'skin', 'hair', 'cloth', 'leather', 'cape']);
+    expect(SKIN_PARTS.map((k) => MATS.find((n) => m[n] === materialOf(m, k)))).toEqual(['skin', 'skin', 'hair', 'cloth', 'leather', 'cape', 'hair', 'hood']);
     m.dispose();
   });
 

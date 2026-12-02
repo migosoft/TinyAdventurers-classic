@@ -359,10 +359,21 @@ export function paintCape(info: N, st: N, px: N, life: N): RangerPainted {
   c = c.mul(fold.mul(K.fold).add(1)).mul(twill.mul(K.twillShow).add(1)).mul(one(smoothstep(K.hemFrom, 1, v).mul(K.hemDark)));
   // along the free edges (front, hem, back): a light line, the vine, a thin inner line
   const side: N = min(x, one(u).mul(BUILD.cape.edge)).toVar(), hem: N = one(v).mul(len).toVar(), edge: N = min(side, hem).toVar();
-  const s: N = mix(y, x, step(hem, side)).toVar();
+  return capeTrim(c, edge, mix(y, x, step(hem, side)).toVar(), outer, twill, px, life);
+}
+/** The cape's trim on the outer face: `edge` off a free edge and `s` along it (builder units), over the cloth's colour `c`. */
+function capeTrim(c: N, edge: N, s: N, outer: N, twill: N, px: N, life: N): RangerPainted {
+  const K = R.cape;
   const vn: N = vine(s.mul(TAU / K.lam), edge.sub(K.vineAt), float(K.amp), float(K.lam), px).toVar();
   const band = (r: V): N => under(abs(edge.sub((r[0] + r[1]) / 2)), (r[1] - r[0]) / 2, px);
   const m: N = vn.x.mul(step(K.line[1], edge)).mul(step(edge, K.inner[0])).mul(outer).toVar();
   const trim: N = max(m, max(band(K.line), band(K.inner).mul(K.innerShow)).mul(outer));
   return { albedo: mix(c, col('trim').mul(one(vn.y.mul(R.vine.ribDark).mul(m))), trim), h: twill.mul(K.twillDepth).add(m.mul(R.vine.depth)), emit: shimmer(m, s.mul(R.zones.runPer), life) };
+}
+/** The hood's paint (`st`, builder units: x along its rim, y from the rim back; `info.w` 1 on the outer face): the cape's wool, and the cape's trim and vine along the rim. */
+export function paintHood(info: N, st: N, px: N, life: N): RangerPainted {
+  const K = R.cape, x: N = st.x.toVar(), y: N = st.y.toVar(), outer: N = step(0.5, info.w).toVar();
+  const twill: N = sin(x.add(y).mul(TAU / K.twill)).mul(seen(K.twill, px)).toVar();
+  const c: N = mix(col('capeLining'), col('cape'), outer).mul(fbm(vec3(x, y, 5).mul(K.cloud)).sub(0.5).mul(K.mottle).add(1)).mul(twill.mul(K.twillShow).add(1));
+  return capeTrim(c, y, x, outer, twill, px, life);
 }
