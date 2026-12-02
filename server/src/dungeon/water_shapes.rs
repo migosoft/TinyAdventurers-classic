@@ -3,6 +3,7 @@
 use super::Tile;
 use rand::RngExt;
 use rand_chacha::ChaCha8Rng;
+use std::ops::Range;
 
 /// One ellipse of a pond's shape: centre and radii in tiles.
 #[derive(Clone, Debug)]
@@ -60,25 +61,82 @@ fn plain(blobs: &[Blob], x: f64, y: f64) -> f64 {
 /// and all 8 neighbours are water, else `ShallowWater`: the wobble shapes the shore only, so a blob whose smaller
 /// radius is below `DEEP_IN` is always all shallow. One piece is only tested for blobs of radius 3 and more.
 pub fn blob_tiles(blobs: &[Blob], wobble_seed: u32) -> Vec<(i32, i32, Tile)> {
-    let val = |x: i32, y: i32| inside(blobs, wobble_seed, x as f64 + 0.5, y as f64 + 0.5);
     let margin = |b: &Blob| (WOBBLE_AMP * b.rx.max(b.ry) / b.rx.min(b.ry)).ceil() as i32 + 1;
     let min_x = blobs.iter().map(|b| (b.cx - b.rx).floor() as i32 - margin(b)).min().unwrap_or(0);
     let max_x = blobs.iter().map(|b| (b.cx + b.rx).ceil() as i32 + margin(b)).max().unwrap_or(0);
     let min_y = blobs.iter().map(|b| (b.cy - b.ry).floor() as i32 - margin(b)).min().unwrap_or(0);
     let max_y = blobs.iter().map(|b| (b.cy + b.ry).ceil() as i32 + margin(b)).max().unwrap_or(0);
+    shape_tiles(min_x..max_x + 1, min_y..max_y + 1, |x, y| inside(blobs, wobble_seed, x, y), |x, y| plain(blobs, x, y))
+}
+
+/// The tiles of any shape: `inside` is the wobbled value (water where > 0), `plain` the same without the wobble.
+/// `DeepWater` where `plain >= DEEP_IN` and all 8 neighbours are water, else `ShallowWater`. One deep rule for pond and river.
+pub fn shape_tiles(xs: Range<i32>, ys: Range<i32>, inside: impl Fn(f64, f64) -> f64, plain: impl Fn(f64, f64) -> f64) -> Vec<(i32, i32, Tile)> {
+    let val = |x: i32, y: i32| inside(x as f64 + 0.5, y as f64 + 0.5);
     let mut out = Vec::new();
-    for y in min_y..=max_y {
-        for x in min_x..=max_x {
+    for y in ys {
+        for x in xs.clone() {
             if val(x, y) <= 0.0 {
                 continue;
             }
             let ringed = (-1..=1).all(|dy| (-1..=1).all(|dx| val(x + dx, y + dy) > 0.0));
-            let deep = plain(blobs, x as f64 + 0.5, y as f64 + 0.5) >= DEEP_IN && ringed;
+            let deep = plain(x as f64 + 0.5, y as f64 + 0.5) >= DEEP_IN && ringed;
             let tile = if deep { Tile::DeepWater } else { Tile::ShallowWater };
             out.push((x, y, tile));
         }
     }
     out
+}
+
+/// A river's centre line and half width, one entry per map row (tiles). `flow` 1 = south (+y), -1 = north.
+/// The server builds the tables from sines once; the client gets only the tables, so everything below uses `+ - * / sqrt floor abs min max`.
+#[derive(Clone, Debug)]
+pub struct RiverLine {
+    pub line: Vec<f64>,
+    pub half: Vec<f64>,
+    pub flow: i8,
+}
+
+/// `table` at height `y`: linear between row middles (`y - 0.5`), clamped at both ends.
+fn table_at(table: &[f64], y: f64) -> f64 {
+    let p = (y - 0.5).max(0.0).min((table.len() - 1) as f64);
+    let i = p.floor();
+    let k = i as usize;
+    let next = (k + 1).min(table.len() - 1);
+    table[k] + (table[next] - table[k]) * (p - i)
+}
+
+pub fn line_at(r: &RiverLine, y: f64) -> f64 {
+    table_at(&r.line, y)
+}
+
+pub fn half_at(r: &RiverLine, y: f64) -> f64 {
+    table_at(&r.half, y)
+}
+
+/// Tiles inside the river's banks at (x, y), without the wobble: `half_at - |x - line_at|`.
+pub fn river_plain(r: &RiverLine, x: f64, y: f64) -> f64 {
+    half_at(r, y) - (x - line_at(r, y)).abs()
+}
+
+pub fn river_inside(r: &RiverLine, seed: u32, x: f64, y: f64) -> f64 {
+    river_plain(r, x, y) + wobble(seed, x, y)
+}
+
+pub const CURRENT_SPEED: f64 = 32.0; // px/s; balancing
+
+/// The river's push at (x, y) in tiles, px/s: zero unless the tile is deep water inside the river's span.
+/// Direction is the line's slope (a central difference over the rows around, one-sided at the first and last row) as (d, 1), times `flow`.
+pub fn current_at(r: &RiverLine, tile: u8, x: f64, y: f64) -> (f64, f64) {
+    if tile != Tile::DeepWater as u8 || (x - line_at(r, y)).abs() > half_at(r, y) {
+        return (0.0, 0.0);
+    }
+    let last = r.line.len() - 1;
+    let row = (y.floor().max(0.0) as usize).min(last);
+    let (lo, hi) = (row.saturating_sub(1), (row + 1).min(last));
+    let d = if hi > lo { (r.line[hi] - r.line[lo]) / (hi - lo) as f64 } else { 0.0 };
+    let k = r.flow as f64 * CURRENT_SPEED / (d * d + 1.0).sqrt();
+    (d * k, k)
 }
 
 /// A gently winding polyline from `from` to `to` (tile coordinates), a point about every 3 tiles, sideways swing at most 1.5 tiles.
@@ -238,6 +296,87 @@ mod tests {
             let off = ((p.0 - from.0) * dy - (p.1 - from.1) * dx).abs() / len;
             assert!(off <= 1.5 + 1e-9, "{off}");
         }
+    }
+
+    #[test]
+    fn blob_tiles_is_unchanged() {
+        // (tile count, deep count, FNV-1a of every (x, y, tile) in order), pinned before `blob_tiles` called `shape_tiles`
+        let sets: [(Vec<Blob>, u32); 3] = [
+            (vec![blob(20.0, 20.0, 6.0, 4.0)], 9),
+            (vec![blob(30.0, 30.0, 9.0, 7.0), blob(36.0, 32.0, 6.0, 6.0)], 3),
+            (vec![blob(10.0, 10.0, 1.5, 1.5), blob(14.0, 12.0, 4.0, 3.0), blob(12.0, 16.0, 5.0, 5.0)], 77),
+        ];
+        let pins = [(74usize, 4usize, 2575325431234445811u64), (239, 90, 363717051696267798), (103, 12, 3396546662618667882)];
+        for (i, (blobs, seed)) in sets.iter().enumerate() {
+            let tiles = blob_tiles(blobs, *seed);
+            let mut h = 0xcbf2_9ce4_8422_2325u64;
+            for &(x, y, t) in &tiles {
+                for b in [x as u32, y as u32, t as u32] {
+                    h = (h ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+            let deep = tiles.iter().filter(|t| t.2 == Tile::DeepWater).count();
+            assert_eq!((tiles.len(), deep, h), pins[i], "set {i}");
+        }
+    }
+
+    fn river(line: Vec<f64>, half: f64, flow: i8) -> RiverLine {
+        RiverLine { half: vec![half; line.len()], line, flow }
+    }
+
+    #[test]
+    fn line_at_hits_the_table_at_row_middles() {
+        let r = RiverLine { line: vec![10.0, 12.0, 20.0], half: vec![5.0, 6.0, 8.0], flow: 1 };
+        for i in 0..3 {
+            assert_eq!(line_at(&r, i as f64 + 0.5), r.line[i]);
+            assert_eq!(half_at(&r, i as f64 + 0.5), r.half[i]);
+        }
+        assert_eq!(line_at(&r, 1.0), 11.0); // halfway between rows 0 and 1
+        assert_eq!(half_at(&r, 2.0), 7.0);
+        assert_eq!((line_at(&r, 0.0), line_at(&r, -9.0)), (10.0, 10.0)); // clamped at the ends
+        assert_eq!((line_at(&r, 3.0), line_at(&r, 99.0)), (20.0, 20.0));
+    }
+
+    #[test]
+    fn a_straight_river_is_water_within_its_half_width() {
+        let r = river(vec![30.0; 40], 7.0, 1);
+        let tiles = shape_tiles(0..60, 0..40, |x, y| river_inside(&r, 5, x, y), |x, y| river_plain(&r, x, y));
+        let kind: std::collections::HashMap<(i32, i32), Tile> = tiles.iter().map(|t| ((t.0, t.1), t.2)).collect();
+        for y in 0..40 {
+            for x in 0..60 {
+                let d = (x as f64 + 0.5 - 30.0).abs();
+                if d < 7.0 - 0.6 {
+                    assert!(kind.contains_key(&(x, y)), "({x}, {y}) should be water");
+                }
+                if d > 7.0 + 0.6 {
+                    assert!(!kind.contains_key(&(x, y)), "({x}, {y}) should be land");
+                }
+            }
+        }
+        let deep = (0..60).filter(|&x| kind.get(&(x, 20)) == Some(&Tile::DeepWater)).count();
+        assert_eq!(deep, 8); // a 14-wide river has an 8-wide channel
+    }
+
+    #[test]
+    fn the_current_follows_the_line() {
+        let deep = Tile::DeepWater as u8;
+        let straight = river(vec![30.0; 40], 7.0, 1);
+        assert_eq!(current_at(&straight, deep, 30.0, 10.5), (0.0, CURRENT_SPEED));
+        assert_eq!(current_at(&river(vec![30.0; 40], 7.0, -1), deep, 30.0, 10.5), (0.0, -CURRENT_SPEED));
+        let slanted = river((0..40).map(|i| 20.0 + 0.1 * i as f64).collect(), 7.0, -1);
+        for y in [0.2, 10.5, 39.9] {
+            let (cx, cy) = current_at(&slanted, deep, 22.0, y);
+            assert!((cx.hypot(cy) - CURRENT_SPEED).abs() < 1e-9, "{y}");
+            assert!((cx / cy - 0.1).abs() < 1e-9 && cy < 0.0, "{y}"); // direction (d, 1) times flow
+        }
+    }
+
+    #[test]
+    fn no_current_outside_deep_water_or_outside_the_span() {
+        let r = river(vec![30.0; 40], 7.0, 1);
+        assert_eq!(current_at(&r, Tile::ShallowWater as u8, 30.0, 10.5), (0.0, 0.0));
+        assert_eq!(current_at(&r, Tile::Floor as u8, 30.0, 10.5), (0.0, 0.0));
+        assert_eq!(current_at(&r, Tile::DeepWater as u8, 38.0, 10.5), (0.0, 0.0)); // a pond's deep water beside the river
     }
 
     #[test]

@@ -135,11 +135,13 @@ pub struct Map {
     pub rev: u32,
     /// The height of every cell's wall in sixteenths of a tile (#450): 0 = no wall. Set once at the level's build; the simulation never reads it.
     pub wall_top: Vec<u8>,
+    /// The woodland's river (#361): the line and the flow of its current. `None` on every other map.
+    pub river: Option<water_shapes::RiverLine>,
 }
 
 impl Map {
     pub fn new(w: i32, h: i32) -> Self {
-        Map { w, h, tiles: vec![Tile::Void as u8; (w * h) as usize], rev: 0, wall_top: vec![0; (w * h) as usize] }
+        Map { w, h, tiles: vec![Tile::Void as u8; (w * h) as usize], rev: 0, wall_top: vec![0; (w * h) as usize], river: None }
     }
     /// Wall and Void cells get the level's wall height, every other cell 0.
     pub fn fill_wall_tops(&mut self, top: u8) {

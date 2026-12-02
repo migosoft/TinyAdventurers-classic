@@ -100,7 +100,7 @@ pub fn lost(run: &mut Run, mi: usize, leader: Vec2, e: &Escort, dt: f64) -> bool
         c.reach_t = COMPANION_REACH_EVERY;
         let map = &run.layout.map;
         // A leader on lava or over a chasm cannot be reached on foot, and no spot beside them is safe.
-        lost |= !map.blocks_at(leader, Mover::Enemy) && !(walk_line(map, pos, leader, Mover::Enemy) || ai::astar(map, pos, leader, 2500, Mover::Enemy).is_some());
+        lost |= !map.blocks_at(leader, Mover::Enemy) && !(walk_line(map, pos, leader, Mover::Enemy) || ai::astar(map, pos, leader, ai::PATH_NODES, Mover::Enemy).is_some());
     }
     lost
 }

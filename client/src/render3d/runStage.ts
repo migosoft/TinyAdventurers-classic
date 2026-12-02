@@ -13,7 +13,7 @@ import { loadState } from './loadProgress';
 import { COVER_BUDGET_MS, coverJob, coverSources, type CoverJob } from './cover/coverJob';
 import { tilesSeed } from './cover/moss';
 import { roadEdge, setRoadEdge } from '../game/woodland/road';
-import { pondField, pondViewMap, setPondField } from './pond/pondField';
+import { joinFields, pondField, riverField, setPondField, waterViewMap } from './pond/pondField';
 import { stoneField } from './stone/field';
 import { paintDone } from './stone/paint';
 import { makeStoneRun } from './stone/stoneRun';
@@ -119,15 +119,19 @@ export function createRunStage(
   const { session } = run;
   // The overlay canvas is the stage's, not the view's: it survives a lost device's rebuild (which replaces the 3D canvas).
   const overlay = new Overlay3d(el);
-  // A woodland's pond (#360): the view draws a copy of the map (a bridge's tiles are water) with the pond's field; the simulation keeps session.map.
-  const pond = info.woodland?.pond ?? null;
+  // A woodland's water (#360, #361): the view draws a copy of the map (a bridge's tiles are water) with the pond's and the river's fields
+  // joined; the simulation keeps session.map.
+  const pond = info.woodland?.pond ?? null, river = info.woodland?.river ?? null;
   // shortcut: the view copy ignores Tile events (session.ts applies them to the rules map only); mirror them into the view map
   // if a woodland level ever changes tiles
-  const viewMap = pond ? pondViewMap(session.map, pond) : session.map;
-  if (pond) setPondField(viewMap, pondField(session.map, pond, viewMap));
+  const viewMap = info.woodland && (pond || river) ? waterViewMap(session.map, info.woodland) : session.map;
+  if (viewMap !== session.map) {
+    const own = pond ? pondField(session.map, pond, viewMap) : null;
+    setPondField(viewMap, joinFields([...(own ? [own] : []), ...(river ? [riverField(river, viewMap)] : [])], river ? own : undefined));
+  }
   // The road is drawn along the generator's centre line, not by its tiles (#430).
   // A run without the line (an older server) keeps the tile paint.
-  if (info.woodland?.road?.length) setRoadEdge(viewMap, roadEdge(info.woodland.road, pond?.bridges ?? [], info.woodland.seed));
+  if (info.woodland?.road?.length) setRoadEdge(viewMap, roadEdge(info.woodland.road, [...(pond?.bridges ?? []), ...(river ? [river.bridge] : [])], info.woodland.seed));
   const runView = new RunView3d({ ...session.viewInit(), map: viewMap }, assets.frames, atlasBounds(assets.image, assets.frames), overlay);
   session.setView(runView);
   const spawn = { x: info.spawn_x / TILE, z: info.spawn_y / TILE };

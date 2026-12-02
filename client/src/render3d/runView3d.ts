@@ -48,8 +48,8 @@ import type { BushelSpot } from './cover/source';
 import { Forest, TREE_BUDGET_MS } from './trees/forest';
 import { treeSpecOf } from './trees/spec';
 import { Critters3d } from './critters3d';
-import { pondFieldOf } from './pond/pondField';
-import { PondLife, plantFeet } from './pond/pondLife';
+import { pondFieldOf, pondOf } from './pond/pondField';
+import { PondLife, plantFeet, riverLife, stepLives } from './pond/pondLife';
 import { Fireflies } from './fireflies';
 import { Cove3d } from './cove3d';
 import type { FrameInput, SunFrame, View } from './view';
@@ -177,6 +177,10 @@ export class RunView3d implements RunView {
   private critters: Critters3d | null = null;
   /** The life at a woodland's pond (#360): lily pads, reeds, frogs, dragonflies. Null on a level without a pond. Only for the look, per client. */
   pondLife: PondLife | null = null;
+  /** The life in a river's shallows (#361); null: the level has no river. `lives`: both, those there are. */
+  riverLife: PondLife | null = null;
+  private lives: PondLife[] = [];
+  private readonly lifeRings: number[] = [];
   /** The figures that scare its frogs this frame: the drawn ones the viewer sees (reused every frame). */
   private readonly frogScares: { x: number; z: number }[] = [];
   private fireflies: Fireflies | null = null;
@@ -224,8 +228,10 @@ export class RunView3d implements RunView {
       // The trees are grown by `step` a few per frame; the forest outlives a lost device (the view re-reads every chunk).
       this.forest = new Forest(wl.plants.map(treeSpecOf), init.map, wl.palette);
       this.critters = new Critters3d(init.map, wl.seed);
-      const pond = pondFieldOf(init.map);
+      const pond = pondOf(pondFieldOf(init.map));
       if (pond) this.pondLife = new PondLife(pond, pond.seed, plantFeet(wl.plants));
+      this.riverLife = riverLife(pondFieldOf(init.map), plantFeet(wl.plants));
+      this.lives = [this.pondLife, this.riverLife].filter((l): l is PondLife => l !== null);
       this.fireflies = new Fireflies(wl.seed);
     }
     if (init.info.cove) {
@@ -458,14 +464,14 @@ export class RunView3d implements RunView {
       // Bees and butterflies by day, fireflies at night, where the viewer sees (the mask of the last frame: one frame behind is not seen).
       const seenMask = c.params.sight ? this.mask : null;
       this.critters.push(fo.cards, this.frames, cam, c.now, skyNow.day, seenMask, fp, ground);
-      if (this.pondLife) {
+      if (this.lives.length > 0) {
         // Any drawn figure the viewer sees scares a frog: not one the server marks dark or the picture hid (the last frame's hidden ids,
         // one frame behind like the mask), or a leaping frog would betray it. The frogs' rings go to the water's step below.
         const scares = this.frogScares;
         scares.length = 0;
         for (const g of fo.figs) if (!this.hidden.has(g.id) && !f.dark.has(g.id)) scares.push(g);
-        this.waterStepIn.rings = this.pondLife.step(dt, scares, seenMask);
-        this.pondLife.push(fo, this.frames, cam, c.now, { day: skyNow.day, wind: c.params.wind, mask: seenMask, view: fp, oval, ground });
+        this.waterStepIn.rings = stepLives(this.lives, dt, scares, seenMask, this.lifeRings);
+        for (const l of this.lives) l.push(fo, this.frames, cam, c.now, { day: skyNow.day, wind: c.params.wind, mask: seenMask, view: fp, oval, ground });
       }
       this.fireflies.step(c.dt, cam);
       this.fireflies.push(fo.glows, cam, skyNow.night, seenMask);

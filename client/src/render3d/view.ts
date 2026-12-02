@@ -89,7 +89,7 @@ import { crystalMaterial } from './stone/crystalNodes';
 import { buildTorchChunk, torchChunkOf } from './torch/torch';
 import { FLAME_ORDER, FLAME_REACH, flameMaterial, holderMaterial } from './torch/torchNodes';
 import { BRIDGE_ATTRS, bridgesOf } from './bridge/bridge';
-import { bridgeCasterMaterial, bridgeMaterial } from './bridge/bridgeNodes';
+import { bridgeCasterMaterial, bridgeMaterial, stoneBridgeMaterial } from './bridge/bridgeNodes';
 import { makeSheets, type Sheets } from './stone/sheets';
 import type { StoneJobResult } from './stone/stoneJob';
 import { stoneField } from './stone/field';
@@ -97,6 +97,7 @@ import { GRATE_DEPTH } from './stone/laidMesh';
 import { buildDipChunk, dipClassChanged, type DipChunk } from './dips/dipMesh';
 import { dipMaterial } from './dips/dipNodes';
 import { BED_RES, LAVA_LEVEL, WATER_LEVEL, pondFieldOf } from './dips/shape';
+import { riverLook } from './pond/riverLook';
 import { FIELD_STRIDE, refreshWaterField, waterField } from './water/waterField';
 import { buildWaterChunk } from './water/waterMesh';
 import { ceilingMaterial, waterMaterial, type WaterSky } from './water/waterNodes';
@@ -469,7 +470,8 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   uploadField(0, wField.h - 1);
   // Cards, flames and glows are pushed toward the camera along the view ray (the demo's depth bias); set each frame. The water reads it as its view vector.
   const toward = viewTowardUniform();
-  const water = waterMaterial(lighting, sight, fieldTex, map, toward, { daylight: world.painted, pond: pondFieldOf(map) });
+  const waters = pondFieldOf(map);
+  const water = waterMaterial(lighting, sight, fieldTex, map, toward, { daylight: world.painted, pond: waters && { mouths: waters.mouths, river: riverLook(waters) } });
   // The copy of the opaque scene the water sees through, and the mirror picture: resized in place (the water's nodes keep the texture objects).
   const makeSceneCopy = (half: boolean): RenderTarget => {
     const t = new RenderTarget(1, 1, { depthBuffer: false, magFilter: NearestFilter, minFilter: NearestFilter, generateMipmaps: false, ...(half ? { type: HalfFloatType } : {}) });
@@ -807,18 +809,21 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   const trees = new TreeLayer(scene, hasSun ? sunScene : null, castScene, (palette, shared) => treeMaterials({ lighting, sight, see: wm.see, mask: mask.texture, palette, shared, hasSun, cover, brush, cast: !!castScene }));
   // The pond's wooden bridges (#360): one static mesh a deck in the opaque scene (layer 0, so the water's mirror shows it), and the
   // same geometry in the sun's pass. A map without a pond's field builds nothing, not even the materials.
-  const bridges = bridgesOf(pondFieldOf(map)).map((a) => {
+  // The river's stone bridge (#361) is one of them, with its own paint.
+  const bridgeArrays = bridgesOf(pondFieldOf(map));
+  const bridges = bridgeArrays.map((a) => {
     const g = new BufferGeometry();
     for (const [name, size] of BRIDGE_ATTRS) g.setAttribute(name, new BufferAttribute(a[name], size));
     g.setIndex(new BufferAttribute(a.index, 1));
     g.computeBoundingSphere();
     return g;
   });
-  const bridgeMats = bridges.length ? [bridgeMaterial(lighting, sight), bridgeCasterMaterial()] : [];
-  for (const g of bridges) {
-    const m = new Mesh(g, bridgeMats[0]);
-    scene.add(m);
-    if (hasSun) sunScene.add(new Mesh(g, bridgeMats[1]));
+  const woodMat = bridgeArrays.some((a) => !a.stone) ? bridgeMaterial(lighting, sight) : null;
+  const stoneMat = bridgeArrays.some((a) => a.stone) ? stoneBridgeMaterial(lighting, sight) : null;
+  const bridgeMats = [woodMat, stoneMat, bridges.length ? bridgeCasterMaterial() : null].filter((m) => m !== null);
+  for (const [i, g] of bridges.entries()) {
+    scene.add(new Mesh(g, (bridgeArrays[i].stone ? stoneMat : woodMat)!));
+    if (hasSun) sunScene.add(new Mesh(g, bridgeMats[bridgeMats.length - 1]));
   }
   // The 3D figures (#338): the shared stone and sky pictures are made when the first model is drawn.
   let figureTex: ReturnType<typeof figureLooks> | null = null;

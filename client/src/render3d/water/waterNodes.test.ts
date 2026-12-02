@@ -9,7 +9,9 @@ import { fragment, loops, readsInBranches, vertex, type Builder } from '../shade
 import { OUTLINE_EDGE, WATER_LEVEL } from '../dips/shape';
 import { FISH_AWAY, FISH_CAP, FISH_STRIDE } from '../pond/fish';
 import { PUDDLE_LEVEL } from '../stone/shape';
-import { CURRENT, DAY, FISH_LOOK, PUDDLE_GATE, STIR, ceilingMaterial, waterMaterial, type WaterMaterial } from './waterNodes';
+import { CONST } from '../../generated/defs';
+import { TILE } from '../../sim/map';
+import { CURRENT, DAY, FISH_LOOK, PUDDLE_GATE, RIVER, STIR, WAKE, ceilingMaterial, waterMaterial, type WaterMaterial } from './waterNodes';
 
 const lighting = () => makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture());
 const water = (): WaterMaterial => waterMaterial(lighting(), makeSight(), new Texture(), { w: 4, h: 3 }, viewTowardUniform());
@@ -219,6 +221,53 @@ describe('the water and ceiling materials', () => {
         // one buffer more than the daylight water: the fish
         expect(n(pond())).toBe(n(build(sunny(), true)) + 1);
         expect(n(pond())).toBeLessThanOrEqual(12);
+      });
+
+      describe('with a river (#361)', () => {
+        const LOOK = {
+          line: [2, 2.1, 2.2], half: [1.5, 1.5, 1.4], flow: 1,
+          wakes: [{ x: 2, z: 1, dx: 0, dz: 1, len: 4, width: 0.5, widen: 0.1, edge: 1 as const, bow: { x: 2, z: 0.2 } }, { x: 3, z: 2, dx: 0, dz: 1, len: 5, width: 0.5, widen: 0.2, edge: 0 as const }],
+        };
+        const river = (look: typeof LOOK | null = LOOK): WaterMaterial => waterMaterial(sunny(), makeSight(), new Texture(), { w: 4, h: 3 }, viewTowardUniform(), { daylight: true, pond: { mouths: MOUTHS, river: look } });
+
+        for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
+          it(`${B.name}: builds without a TSL error and reads nothing in a branch`, () => {
+            const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            try {
+              for (const m of [river(), river({ ...LOOK, wakes: [] })]) {
+                const code = fragment(B, m.material);
+                expect(readsInBranches(code)).toEqual([]);
+                expect(code).not.toContain('43758');
+              }
+              expect(err).not.toHaveBeenCalled();
+              expect(warn).not.toHaveBeenCalled();
+            } finally {
+              err.mockRestore();
+              warn.mockRestore();
+            }
+          });
+
+          it(`${B.name}: only a river's water has the river's streaks and wakes; a pond without one keeps its shader`, () => {
+            const marks = [`${RIVER.streak.across}`, `${RIVER.weave.along}`, `${WAKE.edge.gain}`];
+            const with_ = fragment(B, river().material), without = fragment(B, pond().material);
+            for (const k of marks) { expect(with_, k).toContain(k); expect(without, k).not.toContain(k); }
+            expect(fragment(B, river(null).material)).toBe(without);
+            // the brook's look stays in the shader: brooks run beside a river
+            expect(with_).toContain(`${CURRENT.streak.freq}`);
+          });
+        }
+
+        it('the pattern runs at the speed the rules carry a swimmer', () => {
+          expect(RIVER.speed).toBe(CONST.CURRENT_SPEED / TILE);
+          expect(RIVER.speed).toBe(2);
+        });
+
+        it('stays within the uniform buffers of a WebGPU fragment stage: one more, the tables', () => {
+          const n = (m: WaterMaterial): number => (fragment(WGSLNodeBuilder, m.material).match(/var<uniform>/g) ?? []).length;
+          expect(n(river())).toBe(n(pond()) + 1);
+          expect(n(river())).toBeLessThanOrEqual(12);
+        });
       });
 
       it('takes the fish and clears them', () => {

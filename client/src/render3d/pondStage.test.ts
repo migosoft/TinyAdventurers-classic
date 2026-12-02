@@ -24,7 +24,7 @@ const assets = { image: {} as HTMLImageElement, frames };
 
 function setup(search: string) {
   const p = parseParams(search);
-  const host = { setDaylight: vi.fn(), setSky: vi.fn() };
+  const host = { setDaylight: vi.fn(), setSky: vi.fn(), setPageButtons: vi.fn() };
   const stage = createPondStage(assets, p, search, host);
   let f: FrameInput | null = null;
   const view = { draw: (i: FrameInput) => ((f = i), 0), maxTexture: 512, setGround: vi.fn(), setCover: vi.fn() };
@@ -75,6 +75,73 @@ describe('the ?r3d=pond stage (#360)', () => {
     }
   }, 60_000);
 
+  it('the river\'s starts stand where they say (#361)', () => {
+    for (const i of [4, 5]) {
+      const rules = rulesOf(i), river = demo[i].woodland!.river!, [bx, bz, bw, bh] = river.bridge.rect;
+      const start = (at: string) => setup(`?r3d=pond&pond=${i}&at=${at}`).stage.knight;
+      const dry = (k: { x: number; z: number }): void => {
+        expect(rules.blocks(Math.floor(k.x), Math.floor(k.z), 'hero')).toBe(false);
+        expect(isWater(rules.get(Math.floor(k.x), Math.floor(k.z)))).toBe(false);
+      };
+      // the bridge: its middle and its two ends, on the deck's Road tiles
+      for (const [at, x] of [['stonebridge', bx + bw / 2], ['stonebridge:w', bx + 0.5], ['stonebridge:e', bx + bw - 0.5]] as const) {
+        expect(start(at)).toMatchObject({ x, z: bz + bh / 2 });
+        expect(rules.get(Math.floor(x), Math.floor(bz + bh / 2))).toBe(TILE_ID.Road);
+      }
+      // the bank: dry ground within 5 tiles of the river's water, off the bridge
+      const bank = start('river');
+      dry(bank);
+      expect(Math.abs(bank.z - (bz + bh / 2))).toBeGreaterThan(4);
+      expect(Math.abs(bank.x - river.line[Math.floor(bank.z)]) - river.half[Math.floor(bank.z)]).toBeLessThan(5);
+      // the brook's mouth in the river (a river without a brook: the bank)
+      const mouth = start('rivermouth');
+      dry(mouth);
+      const brook = demo[i].woodland!.pond.streams.find((s) => s.river);
+      if (brook) { const [ex, ez] = brook.points[brook.points.length - 1]; expect(Math.hypot(mouth.x - ex / 16, mouth.z - ez / 16)).toBeLessThan(5); }
+      else expect(mouth).toMatchObject({ x: bank.x, z: bank.z });
+    }
+    expect(demo[5].woodland!.pond.streams.some((s) => s.river)).toBe(true);
+  }, 120_000);
+
+  it('the knight dropped into the channel drifts with the current to the bridge and rests there (#361)', () => {
+    const { stage, host, run } = setup('?r3d=pond&pond=4&at=stonebridge');
+    const river = demo[4].woodland!.river!, [, bz, , bh] = river.bridge.rect, rules = rulesOf(4);
+    expect(host.setPageButtons).toHaveBeenCalled();
+    expect(stage.key!({ code: 'Digit1' } as KeyboardEvent)).toBe(true);
+    const z0 = stage.knight.z;
+    expect(rules.get(Math.floor(stage.knight.x), Math.floor(z0))).toBe(TILE_ID.DeepWater);
+    run(20, 0.05); // one second: 2 tiles downstream
+    expect((stage.knight.z - z0) * river.flow).toBeCloseTo(CONST.CURRENT_SPEED / 16, 1);
+    run(400, 0.05);
+    // held at the parapet's row (or, at a gap, carried to the deck's edge): never past the bridge
+    const edge = river.flow > 0 ? bz : bz + bh;
+    expect((edge - stage.knight.z) * river.flow).toBeGreaterThan(-0.2);
+    expect((edge - stage.knight.z) * river.flow).toBeLessThan(1.1);
+    // a pond without a river has no such key
+    expect(setup('?r3d=pond&pond=0').stage.key!({ code: 'Digit1' } as KeyboardEvent)).toBe(false);
+  }, 60_000);
+
+  it('a river has its own life and fish beside the pond\'s; `see=rfrog`, `rreed` and `rfish` hold the camera on them (#361)', () => {
+    expect(setup('?r3d=pond&pond=0').stage.scene.riverLife).toBeNull();
+    const { stage, run } = setup('?r3d=pond&pond=4&at=river');
+    const banks = stage.scene.riverLife!, river = demo[4].woodland!.river!;
+    expect(banks.clumps.length).toBeGreaterThan(stage.scene.life.clumps.length);
+    // the frame carries both lives' cards and both waters' fish
+    const f = run(2, 0.016), fish = f.water!.fish!;
+    const inRiver = (x: number, z: number): boolean => Math.abs(x - river.line[Math.floor(z)]) < river.half[Math.floor(z)];
+    let pond = 0, channel = 0;
+    for (let k = 0; k < fish.length; k += 4) if (fish[k] > 0) { if (inRiver(fish[k], fish[k + 1])) channel++; else pond++; }
+    expect(pond).toBeGreaterThan(0);
+    expect(channel).toBeGreaterThan(0);
+    for (const [see, at] of [['rfrog:0', { x: banks.frogs[0].hx, z: banks.frogs[0].hz }], ['rreed:1', banks.clumps[1]]] as const) {
+      const cam = setup(`?r3d=pond&pond=4&see=${see}`).run(1, 0.016).cam;
+      expect(cam.x).toBeCloseTo(at.x, 5);
+      expect(cam.z).toBeCloseTo(at.z, 5);
+    }
+    const cam = setup('?r3d=pond&pond=4&see=rfish:2').run(1, 0.016).cam;
+    expect(inRiver(cam.x, cam.z)).toBe(true);
+  }, 60_000);
+
   it('gives the water the hour\'s sky, and `&dry=1` leaves the surface out', () => {
     const wet = setup('?r3d=pond&pond=0&hour=13');
     expect(wet.stage.world.dry).toBe(false);
@@ -102,12 +169,35 @@ describe('the ?r3d=pond stage (#360)', () => {
     expect(live(setup('?r3d=pond&pond=0&t=3').run(3, 0.016))).toBe(0);
   }, 60_000);
 
-  it('walks the knight on the rules map: it moves, and never into deep water', () => {
+  // Deep water has not blocked a hero since #448 (`TileMap.blocks`); the old "never into deep water" only held while level 0's start lay
+  // north of its pond. Since #474 the start is south of it and W walks him through the pond.
+  it('walks the knight: W moves him', () => {
     const { stage, run } = setup('?r3d=pond&pond=0');
-    const rules = rulesOf(0);
     const z0 = stage.knight.z;
-    for (let i = 0; i < 200; i++) { run(1, 0.1, ['KeyW']); expect(rules.get(Math.floor(stage.knight.x), Math.floor(stage.knight.z))).not.toBe(TILE_ID.DeepWater); }
+    run(200, 0.1, ['KeyW']);
     expect(stage.knight.z).not.toBeCloseTo(z0, 1);
+  });
+
+  it('the jetty\'s starts stand where they say, and he walks off its tip into the water (#474)', () => {
+    for (const [i, key] of [[0, 'KeyW'], [6, 'KeyD']] as const) { // level 0's jetty runs north, level 6's east
+      const rules = rulesOf(i), start = (at: string) => setup(`?r3d=pond&pond=${i}&at=${at}`);
+      const tile = (k: { x: number; z: number }): number => rules.get(Math.floor(k.x), Math.floor(k.z));
+      const deck = start('jetty').stage.scene.field.decks.find((d) => d.wet)!;
+      const on = (k: { x: number; z: number }): boolean => k.x >= deck.x0 && k.x <= deck.x1 && k.z >= deck.z0 && k.z <= deck.z1;
+      // on the bank beside the shore end: dry, off the jetty, within 2 tiles of it
+      const bank = start('jetty').stage.knight;
+      expect(isWater(tile(bank)) || on(bank)).toBe(false);
+      expect(Math.hypot(Math.max(deck.x0 - bank.x, 0, bank.x - deck.x1), Math.max(deck.z0 - bank.z, 0, bank.z - deck.z1))).toBeLessThan(2);
+      for (const at of ['jetty:on', 'jetty:tip']) { const k = start(at).stage.knight; expect(on(k), at).toBe(true); expect(tile(k), at).toBe(TILE_ID.Floor); }
+      expect(isWater(tile(start('jetty:swim').stage.knight))).toBe(true);
+      // from the tip's tile straight on: over the edge into the water, with the planks under his feet until then
+      const { stage, run } = start('jetty:tip');
+      expect(stage.scene.field.deckAt(stage.knight.x, stage.knight.z)).not.toBeNull();
+      run(10, 0.05, [key]);
+      expect(on(stage.knight)).toBe(false);
+      expect(isWater(tile(stage.knight))).toBe(true);
+      expect(stage.scene.field.deckAt(stage.knight.x, stage.knight.z)).toBeNull();
+    }
   });
 
   it('a step in shallow water is WADE_SPEED times a step on dry ground', () => {
