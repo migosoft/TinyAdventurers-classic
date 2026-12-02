@@ -144,14 +144,14 @@ describe('the ?r3d=ranger stage', () => {
     expect(RANGER_DEV.ranged).toBeNull();
     r.buttons.find((b) => b.name === 'Rapier')!.press();
     expect(RANGER_DEV.melee).toBe('rapier');
-    expect(r.buttons.find((b) => b.name === 'No bow')!.pressed()).toBe(true);
+    expect(r.buttons.find((b) => b.name === 'No bow')!.pressed!()).toBe(true);
   });
 
   it('shows a button for each built act, the weapons and the work light, and nothing for an act not built yet', () => {
     const r = make('?r3d=ranger&act=walk');
     expect(r.buttons.map((b) => b.name)).toEqual([...BUILT_ACTS, 'Bow', 'Longbow', 'No bow', 'Rapier', 'Knife', 'Work light']);
     // an act that is not built plays as `stand`
-    expect(r.buttons.find((b) => b.name === 'stand')!.pressed()).toBe(true);
+    expect(r.buttons.find((b) => b.name === 'stand')!.pressed!()).toBe(true);
   });
 
   it('&ranged=none gives a Ranger without a bow', async () => {
