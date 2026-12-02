@@ -62,7 +62,7 @@ function facet(seed: number, x: number, z: number, size: number, c: number): num
 export function cliffAt(seed: number, t: number, x: number, z: number, table: readonly (readonly number[])[] = CLIFF_NEAR, channel = 4): number {
   let sum = 0, total = 0;
   for (let i = 0; i < table.length; i++) {
-    const [mid, slow, hard, width, share, size] = table[i], c = channel + i * 3;
+    const r = table[i], mid = r[0], slow = r[1], hard = r[2], width = r[3], share = r[4], size = r[5], c = channel + i * 3;
     const at = Math.min(1 - width, Math.max(0.06, mid + slow * wobble(seed, x, z, c) + hard * facet(seed, x, z, size, c + 1)));
     const a = share * (1 + 0.6 * wobble(seed, x + 40, z + 40, c + 2)), k = Math.min(1, Math.max(0, (t - at) / width));
     sum += a * k * k * (3 - 2 * k); total += a;
@@ -402,14 +402,17 @@ function tallH(s: Shape, h: number, w: Wall | null, x: number, z: number, p?: re
     }
     for (let k = 0; k < 4; k++) {
       S.co[k] = S.cw[k] = 1;
-      if (!w.diag[k]) continue;
-      const near = w.dbase[k] === 0, q = c ? c[k] : along(cornerGap(w, k, x, z), (near ? w.reach : w.reachTall)[cornerKnot(k)]);
+      // an open diagonal neighbour is a corner of the open term even where a lower wall lies beside it (`diag` leaves that out), unless an open side already slopes there
+      const near = w.dbase[k] === 0;
+      if (!(w.diag[k] || (near && w.base[k & 1 ? 2 : 3] !== 0 && w.base[k & 2 ? 0 : 1] !== 0))) continue;
+      const q = c ? c[k] : along(cornerGap(w, k, x, z), (near ? w.reach : w.reachTall)[cornerKnot(k)]);
       if (near) { S.co[k] = q; openAny = true; } else { S.cw[k] = q; wallAny = true; }
     }
     if (openAny) t = slopeT(s, w, S.po, S.co, x, z);
     if (wallAny) wall = wallY(s, w, S.pw, S.cw, x, z);
   }
-  const open = FOOT_TOP * profileOf(t) + (h - FOOT_TOP) * cliffAt(s.f.seed, along(openDist(s, x, z), farReach(s, x, z)), x, z, CLIFF, 16);
+  // the cliff never climbs ahead of the foot: with no far reach it climbs over the foot's own reach, against masonry or a torch it stays upright
+  const open = FOOT_TOP * profileOf(t) + (h - FOOT_TOP) * cliffAt(s.f.seed, Math.min(along(openDist(s, x, z), farReach(s, x, z)), t), x, z, CLIFF, 16);
   scratchAt--;
   return Math.min(open, wall);
 }
