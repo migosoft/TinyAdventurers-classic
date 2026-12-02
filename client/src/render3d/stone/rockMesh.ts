@@ -204,6 +204,13 @@ function carried(e: RockEnv, x: number, z: number): { a: Carry; b: Carry } {
   return both;
 }
 
+/** The wall texel of a carried face at height y; `at` the vertex's share along the plane's axis in its own cell. */
+function carryTexel(e: RockEnv, c: Carry, at: number, y: number): Vec3 {
+  if (!c) return NONE;
+  const slot = e.plan.slotOf(c.face);
+  return [slot.u + (c.mirror ? 1 - at : at) * FACE_W, slot.v + Math.min(slot.h, Math.max(0, (heightAt(e.s.map, c.face.x, c.face.z) - y) * STONE_PX)), slotZ(slot)];
+}
+
 /**
  * A tall rock cell that no wall shapes but that leans back (`latticeOf` has a value below its top): the lattice's inner points as quads, and round them
  * four strips to the cell's edge, each between the inner row and the edge's own points (`edgeStations`), so it meets a neighbouring wall's border or another such cell without a crack.
@@ -211,13 +218,7 @@ function carried(e: RockEnv, x: number, z: number): { a: Carry; b: Carry } {
 export function rockBehind(e: RockEnv, x: number, z: number, out: Out): void {
   const n = LATTICE + 1, L = latticeOf(e.s, x, z);
   const { a: ca, b: cb } = carried(e, x, z);
-  /** The wall texel of a carried face at height y; `at` the vertex's share along the plane's axis in its own cell. */
-  const texel = (c: Carry, at: number, y: number): Vec3 => {
-    if (!c) return NONE;
-    const slot = e.plan.slotOf(c.face);
-    return [slot.u + (c.mirror ? 1 - at : at) * FACE_W, slot.v + Math.min(slot.h, Math.max(0, (heightAt(e.s.map, c.face.x, c.face.z) - y) * STONE_PX)), slotZ(slot)];
-  };
-  const vert = (px: number, y: number, pz: number): number => out.vert({ p: [px, y, pz], sheet: e.ground(px, pz), a: texel(ca, px - x, y), b: texel(cb, pz - z, y), push: pushOf(e, x, z, px, pz) }, normalAt(e, px, pz), KIND.face);
+  const vert = (px: number, y: number, pz: number): number => out.vert({ p: [px, y, pz], sheet: e.ground(px, pz), a: carryTexel(e, ca, px - x, y), b: carryTexel(e, cb, pz - z, y), push: pushOf(e, x, z, px, pz) }, normalAt(e, px, pz), KIND.face);
   const inner = (i: number, j: number): number => vert(x + i / LATTICE, L[j * n + i], z + j / LATTICE);
   const ids = Array.from({ length: n }, (_, j) => Array.from({ length: n }, (_, i) => (i > 0 && j > 0 && i < n - 1 && j < n - 1 ? inner(i, j) : -1)));
   for (let j = 1; j < n - 2; j++) for (let i = 1; i < n - 2; i++) { out.tri(ids[j][i], ids[j][i + 1], ids[j + 1][i + 1]); out.tri(ids[j][i], ids[j + 1][i + 1], ids[j + 1][i]); }
@@ -235,13 +236,20 @@ export function rockBehind(e: RockEnv, x: number, z: number, out: Out): void {
  * A rock wall cell beside open ground, meshed from `slopePoints`.
  */
 export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
-  const grid = slopePoints(e, w), { nx: n, nz } = grid, at = grid.at.slice(), ids: number[] = [];
+  const grid = slopePoints(e, w), { nx: n, nz } = grid, at = grid.at.slice(), ids: number[] = [], tall = tallRock(e.s, w.x, w.z);
   /** A vertex is made when a triangle with an area first needs it: rows that fall together make none. */
   const id = (i: number): number => {
     if (ids[i] === undefined) {
       const n = normalAt(e, at[i][0], at[i][2]);
       // where a slope leaves the floor its vertices are floor (lit as the floor is), so the kinds change inside the slope's first row, along the wobbling reach, not on the cell's edge
-      ids[i] = out.vert(wallCorner(e, w, at[i][0], at[i][1], at[i][2], at[i][2] >= w.z + 0.5, at[i][0] >= w.x + 0.5), n, at[i][1] === 0 && n[1] > FOOT_UP ? KIND.floor : KIND.face);
+      const c = wallCorner(e, w, at[i][0], at[i][1], at[i][2], at[i][2] >= w.z + 0.5, at[i][0] >= w.x + 0.5);
+      // a tall wall's plane with no face of its own carries the paint of the cell behind it, so the paint does not jump along their edge
+      if (tall) {
+        const k = carried(e, w.x, w.z);
+        if (c.a[2] < 0) c.a = carryTexel(e, k.a, at[i][0] - w.x, at[i][1]);
+        if (c.b[2] < 0) c.b = carryTexel(e, k.b, at[i][2] - w.z, at[i][1]);
+      }
+      ids[i] = out.vert(c, n, at[i][1] === 0 && n[1] > FOOT_UP ? KIND.floor : KIND.face);
     }
     return ids[i];
   };
