@@ -371,7 +371,8 @@ function drawBreath(out: FxOut, ctx: FxCtx, b: Breath, det: number): void {
     inCone(b, hash3(sd, 1, 0), C.far[0] + C.far[1] * hash3(sd, 2, 0), q0);
     const e = easeOut(ph), x = lerp(H.lx, q0[0], e), z = lerp(H.lz, q0[2], e);
     const r = G.rc * (C.r[0] + C.r[1] * easeOut(ph * C.r[2])) * (C.rVar[0] + C.rVar[1] * hash3(sd, 3, 0));
-    cloudBall(T, ball, R, x, gy + r * tall * C.y + ph * G.rc * C.rise[K], z, r, tall, now, sd % 97, C.heat[K] - ph * C.cool[K], smooth(C.tear, 1, ph), C.alpha[K]);
+    // the burst's balls are the coarse ball at every quality: with the fine one the breath is over its triangle budget while the burst lives
+    cloudBall(T, i < nc ? ball : BALL1, R, x, gy + r * tall * C.y + ph * G.rc * C.rise[K], z, r, tall, now, sd % 97, C.heat[K] - ph * C.cool[K], smooth(C.tear, 1, ph), C.alpha[K]);
     // a soft glow under each ball joins the lumps into one cloud
     ramp(R, C.glow.heat[K] - ph * C.glow.cool[K], cc);
     puff(T, ax, x, gy + r * tall * C.glow.y, z, r * C.glow.r, cc, C.glow.alpha[K] * Math.min(1, ph * C.glow.fadeIn) * (1 - ph), C.glow.sides);
