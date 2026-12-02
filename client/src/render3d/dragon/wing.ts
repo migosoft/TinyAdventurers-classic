@@ -54,11 +54,14 @@ export function wingStep(w: WingState, target: WingTarget, dt: number): void {
  * - `fold`: how far each part closes on the up stroke (the wing is drawn in to slip up through the air, and spread to press it down).
  * - `sweep`: rad the wing goes forward on the way down and back on the way up; `twist`: rad the leading edge dips on the way down and
  *   lifts on the way up (the trailing edge is left behind by the air); `out`: how much more of sweep and twist the parts further out take.
+ * (The user, 2026-12-02: the flap was stiff and the wing drew in too far before the up stroke. Since then the outer parts trail the arm
+ * by half as much again and swing further (`lag` was [0, 0.07, 0.15], `amp` [0.3, 0.44, 0.6]), the wing closes less than half as far on
+ * the way up (`fold` was [0.2, 0.45, 0.55]) and twists a little more (`twist` was [0.05, 0.12]).)
  */
 export const BEAT = {
-  rate: 0.85, down: 0.45, lag: [0, 0.07, 0.15],
-  mid: [0.06, 0.04, 0.0], amp: [0.3, 0.44, 0.6], fold: [0.2, 0.45, 0.55],
-  sweep: 0.2, twist: [0.05, 0.12], out: [0.6, 1, 1.5],
+  rate: 0.85, down: 0.45, lag: [0, 0.1, 0.21],
+  mid: [0.06, 0.04, 0.0], amp: [0.3, 0.48, 0.72], fold: [0.06, 0.16, 0.24],
+  sweep: 0.2, twist: [0.07, 0.17], out: [0.6, 1, 1.5],
 } as const;
 
 const PARTS = ['arm', 'hand', 'tips'] as const;
