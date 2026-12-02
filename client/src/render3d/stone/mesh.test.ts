@@ -745,6 +745,11 @@ describe('the mesh of tall rock (#509)', () => {
     }
     expect(under).toBeGreaterThan(0);
     expect(crest).toBeGreaterThan(0);
+    // the same point of the world carries the same shade whichever piece (cell, chunk) wrote it
+    const at = new Map<string, number[]>();
+    for (const a of chunks) for (const v of vertices(a)) { const k = rounded(v.p.map((c) => c / 1e2)); (at.get(k) ?? at.set(k, []).get(k)!).push(v.dark); }
+    const apart = [...at].filter(([, d]) => Math.max(...d) - Math.min(...d) > 1e-4); // the same point reached two ways differs by float noise (1e-5 at worst), never a seam
+    expect(apart.map(([k, d]) => `${k} ${d}`).slice(0, 5), `${apart.length} positions disagree`).toEqual([]);
     const c = buildWorldChunk(map, false, 2, 0, { field: f, plan, marks }), a = buildStoneChunk(map, f, plan, marks, 2, 0);
     expect(c.world.count).toBe(a.count);
     for (let i = 0; i < a.count; i++) { expect(c.world.uv[i * 2]).toBe(a.dark[i]); expect(c.world.uv[i * 2 + 1]).toBe(0); }

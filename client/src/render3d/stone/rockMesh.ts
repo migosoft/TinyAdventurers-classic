@@ -82,7 +82,7 @@ function heightNear(e: RockEnv, x: number, z: number): number {
 }
 /**
  * 0..1: how much higher rock stands round the vertex (x, y, z) with normal y `ny`: per direction of eight the steepest climb at 0.5, 1 and 1.5 tiles, averaged;
- * less where the surface faces up; none at the floor, so the foot line is shared. It depends on the point and the heights round it only, so cells agree along an edge.
+ * less where the surface faces up; none on the foot's 2 tiles (the 2-tile wall's own), full from 2 tiles above it. It depends on the point and the heights round it only, so cells agree along an edge.
  */
 function darkAt(e: RockEnv, x: number, y: number, z: number, ny: number): number {
   let sum = 0;
@@ -92,7 +92,7 @@ function darkAt(e: RockEnv, x: number, y: number, z: number, ny: number): number
     for (const d of [DARK_REACH / 3, (DARK_REACH * 2) / 3, DARK_REACH]) best = Math.max(best, clamp01((heightNear(e, x + dx * d, z + dz * d) - y) / d / DARK_FULL));
     sum += best;
   }
-  return (sum / 8) * (1 - DARK_UP * ny) * clamp01(y / FOOT_TOP);
+  return (sum / 8) * (1 - DARK_UP * ny) * clamp01((y - FOOT_TOP) / FOOT_TOP);
 }
 
 /** An axis's stations: [0 the low side's slope, 1 between, 2 the high side's slope; the share of the slope's reach or of the stretch between]. */
