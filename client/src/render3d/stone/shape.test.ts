@@ -4,7 +4,7 @@ import { TileMap } from '../../sim/map';
 import { heightAt, withHeight } from '../heights';
 import { ROCK, stoneField } from './field';
 import { noMarks, placeMarks } from './place';
-import { REACH, REACH_MAX, floorHeight, stoneHeight, type RockLean } from './shape';
+import { REACH_MAX, cliffAt, floorHeight, stoneHeight } from './shape';
 import { CRYSTAL_TILES, STONE_SEED, STONE_SPAWN, stoneMap } from './stoneMap';
 import { PLATE_H, PLATE_W, PLATE_Y } from '../torch/torch';
 
@@ -79,38 +79,67 @@ describe('stoneHeight', () => {
   });
 });
 
-describe('rock lean', () => {
-  const tall = (h: number, lean: RockLean) => {
+describe('a rock wall taller than 2 tiles', () => {
+  const tall = (h: number) => {
     const m = withHeight(cave(), h);
-    return { m, f: stoneField(m, new Uint8Array(m.w * m.h).fill(ROCK), 7, lean) };
+    return { m, f: rock(m) };
   };
-  it('the two leans agree on a 2-tile wall and reach the top on a 4-tile wall', () => {
-    const none = noMarks();
-    for (const z of [3.5, 5.5]) {
-      const a = tall(2, 'spread'), b = tall(2, 'foot');
-      for (const d of [0.02, 0.1, 0.3, 0.6]) expect(stoneHeight(b.f, b.m, none, 2 - d, z)).toBeCloseTo(stoneHeight(a.f, a.m, none, 2 - d, z), 9);
-      const s = tall(4, 'spread'), t = tall(4, 'foot');
-      expect(stoneHeight(s.f, s.m, none, 1, z)).toBe(4);
-      expect(stoneHeight(t.f, t.m, none, 1, z)).toBe(4);
-      // a quarter of the reach in
-      const x = 2 - REACH * 0.25;
-      expect(stoneHeight(t.f, t.m, none, x, z)).toBeLessThanOrEqual(2.05);
-      expect(stoneHeight(s.f, s.m, none, x, z)).toBeGreaterThan(stoneHeight(t.f, t.m, none, x, z));
+  it('only climbs into the wall and reaches its own top', () => {
+    const none = noMarks(), high = tall(12);
+    // the cave's west wall (the cells x 1, floor from x 2 on), along it
+    for (let z = 2.05; z < 8; z += 0.1) {
+      expect(stoneHeight(high.f, high.m, none, 1, z)).toBe(12);
+      let last = 0;
+      for (const d of [0.02, 0.05, 0.1, 0.2, 0.3, 0.6, 0.9]) {
+        const b = stoneHeight(high.f, high.m, none, 2 - d, z);
+        expect(b).toBeGreaterThanOrEqual(last - 1e-9); // straight into the wall it only climbs
+        expect(b).toBeLessThanOrEqual(12);
+        last = b;
+      }
     }
+  });
+  it('climbs its cliff in steps that wander along the wall (#455)', () => {
+    const at: number[] = [];
+    for (let z = 0; z < 40; z += 0.25) {
+      expect(cliffAt(7, 0, 3, z)).toBe(0);
+      expect(cliffAt(7, 1, 3, z)).toBeCloseTo(1, 12);
+      let last = 0;
+      for (let t = 0; t <= 1; t += 0.05) { const c = cliffAt(7, t, 3, z); expect(c).toBeGreaterThanOrEqual(last - 1e-12); last = c; }
+      at.push(cliffAt(7, 0.6, 3, z));
+    }
+    // at one depth the rock is here at its foot and there near its top: bulges and dips
+    expect(Math.min(...at)).toBeLessThan(0.25);
+    expect(Math.max(...at)).toBeGreaterThan(0.5);
   });
 });
 
-describe('rock lean at a step between wall heights', () => {
+describe('a tall rock wall beside a lower one', () => {
   // solid rock, floor along the west and north edge; the cells x 1..5 are 12 tiles tall, x 6.. are 2 tiles
-  const step = (lean: RockLean) => {
+  const step = () => {
     const t = new Uint8Array(16 * 12).fill(TILE_ID.Wall), tops = new Uint8Array(16 * 12);
     for (let z = 0; z < 12; z++) for (let x = 0; x < 16; x++) { if (x === 0 || z === 0) t[z * 16 + x] = TILE_ID.Floor; else tops[z * 16 + x] = x <= 5 ? CONST.HALL_WALL_TOP : 32; }
     const m = new TileMap(16, 12, t, tops);
-    return { m, f: stoneField(m, new Uint8Array(m.w * m.h).fill(ROCK), 7, lean) };
+    return { m, f: rock(m) };
   };
-  for (const lean of ['spread', 'foot'] as RockLean[]) it(`the tall cell never dips below the lower wall's height at their shared edge (${lean})`, () => {
-    const { m, f } = step(lean), none = noMarks();
+  it('never dips below the lower wall\'s top where that wall is level', () => {
+    const { m, f } = step(), none = noMarks();
     for (const z of [3.2, 5.5, 8.7]) for (let x = 5; x < 7; x += 0.01) expect(stoneHeight(f, m, none, x, z), `x ${x} z ${z}`).toBeGreaterThanOrEqual(2 - 1e-9);
+  });
+  it('starts on the lower wall\'s own surface along their shared edge, down to the floor at the corner (#455)', () => {
+    const { m, f } = step(), none = noMarks();
+    let sloped = 0;
+    for (let z = 1; z <= 2; z += 0.01) {
+      const lowSide = stoneHeight(f, m, none, 6 + 1e-9, z), tallSide = stoneHeight(f, m, none, 6 - 1e-9, z);
+      expect(tallSide, `z ${z}`).toBeCloseTo(lowSide, 5);
+      if (lowSide > 0.01 && lowSide < 1.99) sloped++;
+    }
+    expect(sloped).toBeGreaterThan(5); // the edge crosses the lower wall's foot
+    expect(stoneHeight(f, m, none, 6 - 1e-9, 1 + 1e-9)).toBeCloseTo(0, 3);
+  });
+  it('has no fold where the nearest foot changes sides (#455)', () => {
+    const { m, f } = step(), none = noMarks();
+    // near the corner (6, 1) of the cell (5, 1), across the line where the north foot and the east foot are equally near
+    for (const d of [0.02, 0.04, 0.06]) expect(Math.abs(stoneHeight(f, m, none, 6 - d - 0.005, 1 + d) - stoneHeight(f, m, none, 6 - d, 1 + d + 0.005)), `d ${d}`).toBeLessThan(0.2);
   });
 });
 

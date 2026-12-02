@@ -53,9 +53,13 @@ const CRACK_LEN = 0.35, CRACK_LEN_SPAN = 0.3, CRACK_TURN = 1;
 const GRAIN_DARK = 0.05, GRAIN_LIGHT = 0.03, STREAK = 0.035;
 /** The slope of a carving's wall (frieze, rune). */
 const CARVE = 0.5;
-/** Moss in a damp patch: the share of groove px it fills and of the px beside a groove it creeps onto; on a wall both times the square of the height below the top. */
+/** Moss in a damp patch: the share of groove px it fills and of the px beside a groove it creeps onto; on a wall both times `wallDamp`. */
 const MOSS_GROOVE = 0.8;
 export const MOSS_CREEP = 0.3;
+/** Moss climbs a wall this far above the floor (px: 2 tiles), however tall the wall is (#455). */
+const MOSS_TOP = 64;
+/** How damp a wall px is where the floor at its foot is damp, 0..1: `v` px below the top of a wall `col` px tall; full at the floor, none from `MOSS_TOP` up. */
+export const wallDamp = (v: number, col: number): number => Math.max(0, 1 - (col - v) / MOSS_TOP) ** 2;
 /** The rim round a dip: the outline's mask from which the edge stones lie (the outline itself is `OUTLINE_EDGE`), and a stone's length (px). */
 const RIM_FROM = 0.2, RIM_LEN = 11;
 /** A rune's cell (px); a glyph is 5 by 6 cells, so 15 by 18 px in the rune ring's 25. The share of a cell beside a cut one that is the cut's wall. */
@@ -323,7 +327,7 @@ export const planeSeed = (seed: number, face: Face): number => seed ^ Math.imul(
 export function laidFacePx(f: StoneField, map: TileMap, face: Face, dampCol: readonly boolean[], u: number, v: number, out: Uint8Array, at: number): boolean {
   const pu = (face.side < 2 ? face.x : face.z) * STONE_PX + u, b = wallBlockAt(f, map, face, pu, v);
   if (!b) return false;
-  const dl = pu - b.u0, dt = v - b.v0, damp = dampCol[u] ? (v / columnPx(map, face)) ** 2 : 0, seed = planeSeed(f.seed, face);
+  const dl = pu - b.u0, dt = v - b.v0, damp = dampCol[u] ? wallDamp(v, columnPx(map, face)) : 0, seed = planeSeed(f.seed, face);
   if (dl === 0 || dt === 0) groove(out, at, seed, pu, v, MORTAR, damp);
   else if (b.frieze && cut(FRIEZE, dl, dt - 2)) {
     // the carving: its walls fall into the cut from every side that is not cut, its ground is two tones darker

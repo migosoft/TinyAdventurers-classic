@@ -53,23 +53,30 @@ const TOP_COURSES = [0, 10, 21, 29, 41, 52, 64];
 const LOWER_COURSES = [10, 11, 8, 12, 11, 12];
 const FRIEZE_COURSE = 2;
 const MIN_COURSE = 8;
+/** A wall at least this tall (px: 6 tiles) is a hall's (#455): its lowest 64 px are the courses of an ordinary wall, frieze and all, so the 2-tile walls' lines run on round the hall at their height. */
+const HALL_PX = 192;
 const coursesMade = new Map<number, readonly number[]>();
 /**
  * The courses of a wall `facePx` px tall: their edges in px down from the top. The top 64 px are always the same (a face shorter than that is
- * cut at its height); below, `LOWER_COURSES` repeat, and a last course shorter than `MIN_COURSE` joins the one above.
+ * cut at its height); below, `LOWER_COURSES` repeat, and a last course shorter than `MIN_COURSE` joins the one above. From `HALL_PX` on the
+ * lowest 64 px are the top's courses again.
  */
 export function coursesOf(facePx: number): readonly number[] {
   const made = coursesMade.get(facePx);
   if (made) return made;
   const e = TOP_COURSES.filter((v) => v < facePx);
   if (facePx > 64) {
-    for (let i = 0; e[e.length - 1] + LOWER_COURSES[i % LOWER_COURSES.length] < facePx; i++) e.push(e[e.length - 1] + LOWER_COURSES[i % LOWER_COURSES.length]);
-    if (facePx - e[e.length - 1] < MIN_COURSE && e.length > TOP_COURSES.length) e.pop();
+    const end = facePx >= HALL_PX ? facePx - 64 : facePx;
+    for (let i = 0; e[e.length - 1] + LOWER_COURSES[i % LOWER_COURSES.length] < end; i++) e.push(e[e.length - 1] + LOWER_COURSES[i % LOWER_COURSES.length]);
+    if (end - e[e.length - 1] < MIN_COURSE && e.length > TOP_COURSES.length) e.pop();
+    if (end < facePx) for (const v of TOP_COURSES.slice(0, -1)) e.push(end + v);
   }
   e.push(facePx);
   coursesMade.set(facePx, e);
   return e;
 }
+/** The frieze courses of a wall `facePx` px tall: the top's, and a hall wall's second one in its lowest 64 px (-1: none). */
+const footFrieze = (facePx: number, courses: readonly number[]): number => (facePx >= HALL_PX ? courses.indexOf(facePx - 64) + FRIEZE_COURSE : -1);
 /** A frieze block's width (px): all alike, so the carving repeats. */
 const FRIEZE_W = 16;
 /** A wall course's upright joints: one per this many px, shifted by up to the jitter; odd courses start half a step on. A joint is left out with the share `WALL_DROP`. */
@@ -305,7 +312,7 @@ export function wallBlockAt(f: StoneField, map: TileMap, face: Face, pu: number,
   let course = 0;
   while (course < courses.length - 2 && pv >= courses[course + 1]) course++;
   // the first 8 courses keep the ids of a 2-tile wall; the rows of the lower ones start above them (`row` also seeds the joints, and its parity staggers the courses)
-  const row = course < 8 ? plane * 8 + course : 32768 + plane * 64 + course, frieze = course === FRIEZE_COURSE;
+  const row = course < 8 ? plane * 8 + course : 32768 + plane * 64 + course, frieze = course === FRIEZE_COURSE || course === footFrieze(col, courses);
   let k = Math.floor(pu / FRIEZE_W), u0 = k * FRIEZE_W, u1 = u0 + FRIEZE_W;
   if (!frieze) {
     k = Math.floor(pu / WALL_U) + 1;
