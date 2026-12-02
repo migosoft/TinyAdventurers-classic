@@ -6,7 +6,7 @@
 // Every colour and count comes from `PALETTE[kind]`; the code has no branch by kind. Its own file (with the pose's uniforms) because
 // the paint files build their shader functions when they load, before nodes.ts has.
 import { Vector2, type Vector4 } from 'three/webgpu';
-import { Loop, If, abs, clamp, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, min, mix, normalize, pow, select, sign, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
+import { Loop, If, abs, clamp, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, min, mix, normalize, pow, select, sign, sin, smoothstep, sqrt, step, uniform, vec2, vec3 } from 'three/tsl';
 import { fn, hash1, hash3, vnoise, type Painted } from '../skin/nodes';
 import { BELLY_PERIOD, BELLY_SWEEP } from './body';
 import type { DragonKind } from './look';
@@ -253,6 +253,12 @@ export function paintBody(p: N, nr: N, info: N, st: N, pose: PoseUniforms, pal: 
 
 /** What a horn's colour is multiplied by at its root and at its point. */
 export const HORN = { root: 1.9, tip: 0.42 } as const;
+/**
+ * A horn's surface: `rings` growth rings root to point; `smooth`: where along it they fade out (worn smooth toward the point);
+ * `high`: the relief of a ring and of the fibres (units); `crest`: how much paler a ring's worn crest is; `streak`: how far the
+ * pigment's streaks along the horn lie apart in brightness.
+ */
+export const HORN_SURFACE = { rings: 17, smooth: [0.3, 0.9], high: [0.012, 0.004], crest: 0.22, streak: 0.3 } as const;
 /** The hard parts' paint: `info` [kind (`HARD_TAG`), 1, tip, along]. Thorns are dark at the root; horns are light there and dark at the point. */
 export function paintHard(info: N, st: N, pal: Palette): Painted {
   const tag: N = info.x, tip: N = info.z;
@@ -261,10 +267,19 @@ export function paintHard(info: N, st: N, pal: Palette): Painted {
   const thorn: N = mix(mix(v3(pal.thornRoot), v3(pal.thorn), smoothstep(0, 0.3, tip)), v3(pal.thornTip), smoothstep(0.5, 1, tip)).mul(grain);
   // a horn: growth rings; light at the root and dark at the point (the user, 2026-12-02; before it was dark at the root and paler
   // toward the point: x0.55 at the root, x1.9 at the point)
-  const horn: N = min(v3(pal.horn).mul(mix(HORN.root, HORN.tip, smoothstep(0.03, 0.85, tip))), vec3(0.97)).mul(sin(tip.mul(70)).mul(0.1).add(0.95)).mul(grain);
+  // Its surface is a real horn's (the user, 2026-12-02; before: even rings and a few streaks, both paint only). Growth rings stand
+  // out of it, unevenly spaced, crowded and rough at the root and worn smooth toward the point; fibres run its length. The rings and
+  // the fibres are relief (the light shows them); the pigment is streaks along the horn, and the rings' worn crests a little paler.
+  const isHorn: N = step(1 / 6, tag).mul(step(tag, 0.5));
+  const rough: N = one(smoothstep(HORN_SURFACE.smooth[0], HORN_SURFACE.smooth[1], tip)).toVar();
+  const ring: N = pow(sin(tip.mul(HORN_SURFACE.rings * 2 * Math.PI).add(vnoise(vec3(tip.mul(11), st.y.mul(3), 5.3)).mul(4))).mul(0.5).add(0.5), 2.2).toVar();
+  const fibre: N = vnoise(vec3(st.y.mul(34), tip.mul(2.2), 8.1)).toVar();
+  const streak: N = vnoise(vec3(st.y.mul(8), tip.mul(3.5), 1.9)).sub(0.5).mul(HORN_SURFACE.streak).add(1);
+  const horn: N = min(v3(pal.horn).mul(mix(HORN.root, HORN.tip, smoothstep(0.03, 0.85, tip))), vec3(0.97)).mul(streak).mul(fibre.mul(0.14).add(0.93)).mul(ring.mul(rough).mul(HORN_SURFACE.crest).add(1));
+  const hornH: N = ring.mul(rough).mul(HORN_SURFACE.high[0]).add(fibre.mul(HORN_SURFACE.high[1])).mul(isHorn).toVar();
   const claw: N = v3(pal.claw).mul(mix(1, 2.2, smoothstep(0.4, 1, tip)));
   const tooth: N = v3(pal.tooth).mul(mix(0.72, 1, smoothstep(0, 0.45, tip)));
   const albedo: N = select(tag.lessThan(1 / 6), thorn, select(tag.lessThan(0.5), horn, select(tag.lessThan(5 / 6), claw, tooth)));
   // horn, thorn and claw shine; teeth are matt
-  return { albedo, emit: vec3(0), ...(pal.sheen > 0 ? { sheen: select(tag.lessThan(5 / 6), float(1), float(0)) } : {}) };
+  return { albedo, emit: vec3(0), hx: dFdx(hornH), hy: dFdy(hornH), ...(pal.sheen > 0 ? { sheen: select(tag.lessThan(5 / 6), float(1), float(0)) } : {}) };
 }
