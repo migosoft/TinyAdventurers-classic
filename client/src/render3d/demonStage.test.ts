@@ -70,7 +70,8 @@ describe('the ?r3d=demon stage', () => {
   });
 
   it('reads the query', () => {
-    expect(parseDemon('?r3d=demon')).toMatchObject({ act: 'stand', at: null, pinned: null, face: null, fx: null, slow: 1, demon: true });
+    expect(parseDemon('?r3d=demon')).toMatchObject({ act: 'stand', at: null, pinned: null, face: null, fx: null, slow: 1, demon: true, bturn: 0 });
+    expect(parseDemon('?act=breath&bturn=2').bturn).toBe(2);
     expect(parseDemon('?act=stand&at=1.3&t=2&fx=stone&px=5&pz=6&demon=0&face=90&slow=4')).toMatchObject({ act: 'stand', at: 1.3, pinned: 2, fx: 'stone', px: 5, pz: 6, demon: false, slow: 4 });
     expect(parseDemon('?face=90').face).toBeCloseTo(Math.PI / 2, 9);
     expect(parseDemon('?act=bogus&fx=immune&slow=0')).toMatchObject({ act: 'stand', fx: null, slow: 1 });
