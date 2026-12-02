@@ -15,7 +15,7 @@ export { CHUNK, KIND, chunkGrid, chunksOfTile };
 export type FrameRects = Record<string, { x: number; y: number; w: number; h: number }>;
 
 /**
- * Per vertex: position (tiles), uv (the woodland ground's image px; zero on stone vertices), normal, kind, the
+ * Per vertex: position (tiles), uv (the woodland ground's image px; on stone vertices x is the tall rock's shade of the form, y 0), normal, kind, the
  * stone attributes (`sheet`, `faceA`, `faceB` as 3 values each, `push` as 2: see `stone/mesh.ts`; the woodland ground has layer -1) and an index.
  * `index`: three vertex numbers per triangle; `count`: vertices. The stone's flat pieces share theirs; the woodland's ground has 6 per quad.
  */
@@ -106,7 +106,8 @@ export function buildChunk(m: TileMap, painted: boolean, cx: number, cz: number,
     cx, cz,
     world: {
       position: cat(position, s.position, 3, []),
-      uv: cat(uv, new Float32Array(s.count * 2), 2, []),
+      // a stone vertex's uv x is its shade of the form (#509), y 0: the ground's px read stays the ground kind's
+      uv: cat(uv, Float32Array.from({ length: s.count * 2 }, (_, i) => (i & 1 ? 0 : s.dark[i >> 1])), 2, []),
       normal: cat(normal, s.normal, 3, []),
       kind: cat(kind, s.kind, 1, []),
       sheet: cat([], s.sheet, 3, NONE3),

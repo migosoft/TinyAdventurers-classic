@@ -1,7 +1,7 @@
 // Which chunk and which wall face owns which part of the stone sheets (#380). Pure: no three.
 // The ground sheet has one page (layer) per chunk that shows ground. The wall sheet is cut into slots of FACE_W by the face's stretch (`faceRows`) px, one per wall face
 // (a wall cell and a side that borders a lower cell); a chunk owns whole wall pages, one slot height per page (16 by `floor(PAGE / h)` slots), so a chunk's faces never share a page with another's.
-import { TILE_ID } from '../../generated/defs';
+import { CONST, TILE_ID } from '../../generated/defs';
 import type { TileMap } from '../../sim/map';
 import { heightAt } from '../heights';
 import { FACE_W, PAGE, SLOT_H_SCALE } from './format';
@@ -35,12 +35,13 @@ export const columnPx = (map: TileMap, f: Face): number => heightAt(map, f.x, f.
 export const slotsPerPage = (faceHeight: number): number => (PAGE / FACE_W) * Math.floor(PAGE / faceHeight);
 const ACROSS = PAGE / FACE_W;
 
-/** Whether the chunk shows ground: any open cell (height 0) or a Wall cell (its top reads the ground sheet). A chunk of only Void does not. */
+/** Whether the chunk shows ground: any open cell (height 0), a Wall cell (its top reads the ground sheet) or a cell above the wall top (a lifted hall band). A chunk of only ordinary Void does not. */
 export function groundNeeded(map: TileMap, cx: number, cz: number): boolean {
   const x1 = Math.min(map.w, (cx + 1) * CHUNK), z1 = Math.min(map.h, (cz + 1) * CHUNK);
   for (let z = cz * CHUNK; z < z1; z++) for (let x = cx * CHUNK; x < x1; x++) {
     const t = map.get(x, z);
-    if (t === TILE_ID.Wall || heightAt(map, x, z) === 0) return true;
+    // shortcut: also laid halls' Void bands get a page (the plan has no stone field); narrow it to rock when the layer count of task 9 says so
+    if (t === TILE_ID.Wall || heightAt(map, x, z) === 0 || heightAt(map, x, z) > CONST.WALL_TOP / 16) return true;
   }
   return false;
 }

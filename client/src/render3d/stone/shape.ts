@@ -37,31 +37,44 @@ const TALL_REACH = 0.8;
  * Each row: the middle of the step's place (a share of the reach), how far it wanders slowly and in facets, the step's width (narrow: a
  * hard edge), its share of the rise (taken 0.4 to 1.6 times, by a slow noise) and the size of its facets (tiles).
  */
-const CLIFF: readonly (readonly number[])[] = [
+export const CLIFF_NEAR: readonly (readonly number[])[] = [
   [0.4, 0.3, 0.14, 0.05, 0.22, 0.9],
   [0.56, 0.28, 0.14, 0.12, 0.3, 1.4],
   [0.72, 0.22, 0.12, 0.04, 0.26, 0.7],
   [0.87, 0.1, 0.07, 0.08, 0.22, 1.1],
 ];
-/** The first noise channel of the cliff's steps (three each). */
-const CLIFF_CHANNEL = 4;
+/** The far cliff (#509): the same, laid out for the long reach `farReach` gives, over the distance from open ground: three faces with ledges of about a tile between them, the middle one wandering widely, and a last row that is one wide ramp, so no ledge lies dead level. Its noise channels are 16 to 27. */
+export const CLIFF: readonly (readonly number[])[] = [
+  [0.07, 0.04, 0.03, 0.05, 0.28, 1.2],
+  [0.46, 0.20, 0.14, 0.07, 0.40, 2.2],
+  [0.84, 0.08, 0.07, 0.06, 0.32, 1.6],
+  [0.1, 0, 0, 0.9, 0.12, 1],
+];
 /** Value noise in [-1, 1] without smoothing, on a turned grid of `size` tiles: flat facets with creases between them. */
 function facet(seed: number, x: number, z: number, size: number, c: number): number {
   const gx = (x * 0.8 + z * 0.6) / size, gz = (z * 0.8 - x * 0.6) / size, x0 = Math.floor(gx), z0 = Math.floor(gz);
   const v = (i: number, j: number): number => hash(seed, x0 + i, z0 + j, c) * 2 - 1;
   return mix2(v(0, 0), v(1, 0), v(0, 1), v(1, 1), gx - x0, gz - z0);
 }
-/** How much of the rise above the foot a point has climbed, 0..1, `t` of the way up the slope's reach. */
-export function cliffAt(seed: number, t: number, x: number, z: number): number {
+/** How much of the rise above the foot a point has climbed, 0..1, `t` of the way up the slope's reach (1 and beyond: all of it), by the steps of `table` whose noise channels start at `channel` (three each). */
+export function cliffAt(seed: number, t: number, x: number, z: number, table: readonly (readonly number[])[] = CLIFF_NEAR, channel = 4): number {
   let sum = 0, total = 0;
-  CLIFF.forEach(([mid, slow, hard, width, share, size], i) => {
-    const c = CLIFF_CHANNEL + i * 3;
+  for (let i = 0; i < table.length; i++) {
+    const r = table[i], mid = r[0], slow = r[1], hard = r[2], width = r[3], share = r[4], size = r[5], c = channel + i * 3;
     const at = Math.min(1 - width, Math.max(0.06, mid + slow * wobble(seed, x, z, c) + hard * facet(seed, x, z, size, c + 1)));
     const a = share * (1 + 0.6 * wobble(seed, x + 40, z + 40, c + 2)), k = Math.min(1, Math.max(0, (t - at) / width));
     sum += a * k * k * (3 - 2 * k); total += a;
-  });
+  }
   return sum / total;
 }
+/**
+ * The far reach of tall rock (#509): how far from open ground a tall wall's cliff climbs, as `farReach` works it out. `SEARCH`: how far (cells) open
+ * ground is looked for. The reach swings between `REACH_FAR_MIN` and `REACH_FAR_MAX` about `REACH_FAR` and never takes more than `FAR_LIMIT` of the wall's thickness.
+ */
+export const SEARCH = 4;
+export const REACH_FAR = 2.6, REACH_FAR_SWING = 0.5, REACH_FAR_MIN = 2, REACH_FAR_MAX = 3, FAR_LIMIT = 0.9;
+/** The wobble channel of the far reach (0, 1: rock amount, 2: the foot's reach, 4 to 15: the cliff's near profile, 16 to 27: the far cliff). */
+const FAR_CHANNEL = 3;
 /** The rock stands back from a big crystal: no slope within `NICHE_IN` tiles of its foot, the full one from `NICHE_OUT`. */
 const NICHE_IN = 0.16, NICHE_OUT = 0.5;
 /** A rock floor's corners lie up to this far below 0 (tiles), a puddle's basin this deep at its middle. */
@@ -83,6 +96,10 @@ export interface Shape {
   lean: Map<number, number>; low: Map<number, number>; rough: Map<number, boolean>; walls: Map<number, Wall | null>; reach: Map<number, number>;
   /** The puddles, crevice pieces and big crystals that reach a cell. */
   puddles: Map<number, Puddle[]>; segs: Map<number, Seg[]>; niches: Map<number, Shard[]>;
+  /** Per cell, the open cells (x, z pairs) within `SEARCH + 1` cells of it: where `openDist` looks. Per corner, `thickAt` and `leanAt` (`farLean`). */
+  opens: Map<number, number[]>; thick: Map<number, number>; farLean: Map<number, number>;
+  /** Per cell, `latticeOf` and whether it is tall rock (`talls`). */
+  lattice: Map<number, Float32Array>; talls: Map<number, boolean>;
 }
 /** A cell's or a corner's key; a ring of two beyond the map has keys of its own. */
 export const keyOf = (s: Shape, x: number, z: number): number => (z + 2) * (s.map.w + 4) + x + 2;
@@ -90,7 +107,7 @@ export const keyOf = (s: Shape, x: number, z: number): number => (z + 2) * (s.ma
 const reachKey = (s: Shape, X2: number, Z2: number): number => (Z2 + 4) * (s.map.w * 2 + 8) + X2 + 4;
 
 export function shapeOf(c: Laid): Shape {
-  const s: Shape = { f: c.f, map: c.map, marks: c.marks, laid: c, lean: new Map(), low: new Map(), rough: new Map(), walls: new Map(), reach: new Map(), puddles: new Map(), segs: new Map(), niches: new Map() };
+  const s: Shape = { f: c.f, map: c.map, marks: c.marks, laid: c, lean: new Map(), low: new Map(), rough: new Map(), walls: new Map(), reach: new Map(), puddles: new Map(), segs: new Map(), niches: new Map(), opens: new Map(), thick: new Map(), farLean: new Map(), lattice: new Map(), talls: new Map() };
   const add = <T>(m: Map<number, T[]>, x: number, z: number, v: T): void => {
     const k = keyOf(s, Math.floor(x), Math.floor(z)), list = m.get(k);
     if (!list) m.set(k, [v]);
@@ -145,8 +162,9 @@ function cellHeight(s: Shape, cx: number, cz: number, x: number, z: number): num
   const h = heightAt(s.map, cx, cz);
   if (h === 0) return floorIn(s, x, z);
   const w = wallOf(s, cx, cz);
-  if (!w) return h;
+  if (!w) return tallRockBehind(s, cx, cz) ? tallH(s, h, null, x, z) : h;
   if (isColumn(w)) return columnY(s, w, x, z);
+  if (h > FOOT_TOP) return tallH(s, h, w, x, z);
   const d = [w.z + 1 - z, z - w.z, w.x + 1 - x, x - w.x];
   return wallY(s, w, d.map((di, side) => (w.open[side] ? along(di, sideReach(w, side, x, z)) : 1)), w.diag.map((on, k) => (on ? along(cornerGap(w, k, x, z), w.reach[cornerKnot(k)]) : 1)), x, z);
 }
@@ -157,8 +175,8 @@ export interface Wall {
   x: number; z: number; h: number; open: boolean[]; diag: boolean[];
   /** The height of the lower cell beside each side and corner (0: open ground): where the rock's slope starts, so it never dives below a lower wall. */
   base: number[]; dbase: number[];
-  /** How far a slope reaches into the wall from a foot at each of the cell's nine points half a tile apart, row by row; between them evenly. */
-  reach: number[];
+  /** How far a slope reaches into the wall from a foot at each of the cell's nine points half a tile apart, row by row; between them evenly. `reachTall`: the same for the slopes of a tall wall that rise from a lower wall (#509); `reach` is that of the slopes from open ground. */
+  reach: number[]; reachTall: number[];
   /** How much of the rock's lean the cell's middle has (`cornerLean`). */
   lean: number;
 }
@@ -174,10 +192,11 @@ export function wallOf(s: Shape, x: number, z: number): Wall | null {
     const diag = [0, 1, 2, 3].map((i) => { const dx = i & 1 ? 1 : -1, dz = i & 2 ? 1 : -1; return low(dx, dz) && !low(dx, 0) && !low(0, dz); });
     if (open.some(Boolean) || diag.some(Boolean)) {
       const c = [cornerLean(s, x, z), cornerLean(s, x + 1, z), cornerLean(s, x, z + 1), cornerLean(s, x + 1, z + 1)];
-      const reach = Array.from({ length: 9 }, (_, i) => mix2(c[0], c[1], c[2], c[3], (i % 3) / 2, Math.floor(i / 3) / 2) * (h > FOOT_TOP ? tallReachAt : reachAt)(s, x * 2 + (i % 3), z * 2 + Math.floor(i / 3)));
+      const reachBy = (at: (s: Shape, X2: number, Z2: number) => number): number[] => Array.from({ length: 9 }, (_, i) => mix2(c[0], c[1], c[2], c[3], (i % 3) / 2, Math.floor(i / 3) / 2) * at(s, x * 2 + (i % 3), z * 2 + Math.floor(i / 3)));
+      const reach = reachBy(reachAt), reachTall = h > FOOT_TOP ? reachBy(tallReachAt) : reach;
       // with no reach anywhere (masonry at every corner) the cell is an upright block: a level top and flat faces
       const base = SIDE_STEP.map(([dx, dz]) => heightAt(map, x + dx, z + dz)), dbase = [0, 1, 2, 3].map((i) => heightAt(map, x + (i & 1 ? 1 : -1), z + (i & 2 ? 1 : -1)));
-      if (open.every(Boolean) || reach.some((r) => r > 0)) w = { x, z, h, open, diag, base, dbase, reach, lean: (c[0] + c[1] + c[2] + c[3]) / 4 };
+      if (open.every(Boolean) || reach.some((r) => r > 0)) w = { x, z, h, open, diag, base, dbase, reach, reachTall, lean: (c[0] + c[1] + c[2] + c[3]) / 4 };
     }
   }
   s.walls.set(k, w);
@@ -224,19 +243,109 @@ function cornerLean(s: Shape, X: number, Z: number): number {
   }
   return v;
 }
+/** A rock wall cell taller than `FOOT_TOP`. */
+export function tallRock(s: Shape, x: number, z: number): boolean {
+  if (x < 0 || z < 0 || x >= s.map.w || z >= s.map.h) return false;
+  const k = keyOf(s, x, z);
+  let v = s.talls.get(k); // kept per cell: `rockWall` reads the rock field, and the mesh and the heights ask for the same cells over and over
+  if (v === undefined) s.talls.set(k, v = heightAt(s.map, x, z) > FOOT_TOP && rockWall(s.f, s.map, x, z));
+  return v;
+}
+/** A tall rock cell with no lower cell beside it, not even at a corner: the cliff of the wall's far side leans back over it. Any other cell `wallOf` leaves null is an upright block. */
+export function tallRockBehind(s: Shape, x: number, z: number): boolean {
+  if (!tallRock(s, x, z)) return false;
+  const h = heightAt(s.map, x, z);
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) if (heightAt(s.map, x + dx, z + dz) < h) return false;
+  return true;
+}
+/** The open cells (x, z pairs) near the cell, listed once per cell. */
+function opensOf(s: Shape, cx: number, cz: number): number[] {
+  const k = keyOf(s, cx, cz);
+  let o = s.opens.get(k);
+  if (!o) {
+    o = [];
+    const R = SEARCH + 1; // a cell k cells off lies at least k - 1 tiles from every point of this one
+    for (let z = Math.max(0, cz - R); z <= Math.min(s.map.h - 1, cz + R); z++) for (let x = Math.max(0, cx - R); x <= Math.min(s.map.w - 1, cx + R); x++) if (heightAt(s.map, x, z) === 0) o.push(x, z);
+    s.opens.set(k, o);
+  }
+  return o;
+}
+/** The index (into the x, z pairs `o`) of the open cell nearest the point, -1 if `o` is empty. */
+function nearestIndex(o: readonly number[], x: number, z: number): number {
+  let d = Infinity, at = -1;
+  for (let i = 0; i < o.length; i += 2) {
+    const e = openDistTo(o[i], o[i + 1], x, z);
+    if (e < d) { d = e; at = i; }
+  }
+  return at;
+}
+/** The straight distance from the point to the nearest open cell (tiles; 0 on its edge), `Infinity` if none lies within `SEARCH`. Allocates nothing. */
+export function openDist(s: Shape, x: number, z: number): number {
+  const o = opensOf(s, Math.floor(x), Math.floor(z));
+  let d = Infinity;
+  for (let i = 0; i < o.length; i += 2) d = Math.min(d, openDistTo(o[i], o[i + 1], x, z));
+  return d > SEARCH ? Infinity : d;
+}
+/** The straight distance from the point to the open cell (ox, oz)'s square. */
+export const openDistTo = (ox: number, oz: number, x: number, z: number): number => Math.hypot(Math.max(ox - x, 0, x - ox - 1), Math.max(oz - z, 0, z - oz - 1));
+export function nearestOpen(s: Shape, x: number, z: number): [number, number] | null {
+  const o = opensOf(s, Math.floor(x), Math.floor(z)), i = nearestIndex(o, x, z);
+  return i >= 0 && openDistTo(o[i], o[i + 1], x, z) <= SEARCH ? [o[i], o[i + 1]] : null;
+}
+
+/** `L` at a corner: 0 at masonry (`cornerLean` 0), growing to 1 in 3 tiles from it, so rock never dips behind a laid face. */
+function leanAt(s: Shape, X: number, Z: number): number {
+  const k = keyOf(s, X, Z);
+  let v = s.farLean.get(k);
+  if (v === undefined) {
+    v = 1;
+    for (let j = Math.max(0, Z - 3); j <= Math.min(s.map.h, Z + 3); j++) for (let i = Math.max(0, X - 3); i <= Math.min(s.map.w, X + 3); i++) v = Math.min(v, cornerLean(s, i, j) + Math.hypot(i - X, j - Z) / 3);
+    s.farLean.set(k, v);
+  }
+  return v;
+}
+/** `M` at a corner: the greatest `openDist` over the half-tile points within 3 tiles that touch tall rock and lie 1 tile from every lower wall (0 if none). */
+function thickAt(s: Shape, X: number, Z: number): number {
+  const k = keyOf(s, X, Z);
+  let m = s.thick.get(k);
+  if (m === undefined) {
+    m = 0;
+    for (let Z2 = (Z - 3) * 2; Z2 <= (Z + 3) * 2; Z2++) for (let X2 = (X - 3) * 2; X2 <= (X + 3) * 2; X2++) {
+      const px = X2 / 2, pz = Z2 / 2;
+      if (Math.hypot(px - X, pz - Z) > 3) continue;
+      let tall = false, h = 0;
+      for (let z = (Z2 - 1) >> 1; z <= Z2 >> 1; z++) for (let x = (X2 - 1) >> 1; x <= X2 >> 1; x++) if (tallRock(s, x, z)) { tall = true; h = Math.max(h, heightAt(s.map, x, z)); }
+      if (!tall) continue;
+      let ok = true;
+      for (let z = Math.floor(pz - 1); z <= Math.floor(pz + 1) && ok; z++) for (let x = Math.floor(px - 1); x <= Math.floor(px + 1); x++) {
+        const lower = x >= 0 && z >= 0 && x < s.map.w && z < s.map.h && heightAt(s.map, x, z) > 0 && heightAt(s.map, x, z) < h;
+        if (lower && Math.hypot(Math.max(x - px, 0, px - x - 1), Math.max(z - pz, 0, pz - z - 1)) < 1) { ok = false; break; }
+      }
+      if (ok) m = Math.max(m, Math.min(SEARCH, openDist(s, px, pz)));
+    }
+    s.thick.set(k, m);
+  }
+  return m;
+}
+/** How far from open ground the cliff of tall rock climbs at a point (tiles, continuous): `REACH_FAR` swung by a slow noise, shortened toward masonry and held under `FAR_LIMIT` of the wall's thickness. */
+export function farReach(s: Shape, x: number, z: number): number {
+  const X = Math.floor(x), Z = Math.floor(z), fx = x - X, fz = z - Z;
+  const swing = Math.min(REACH_FAR_MAX, Math.max(REACH_FAR_MIN, REACH_FAR + REACH_FAR_SWING * wobble(s.f.seed, x, z, FAR_CHANNEL)));
+  return Math.min(swing * mix2(leanAt(s, X, Z), leanAt(s, X + 1, Z), leanAt(s, X, Z + 1), leanAt(s, X + 1, Z + 1), fx, fz), FAR_LIMIT * mix2(thickAt(s, X, Z), thickAt(s, X + 1, Z), thickAt(s, X, Z + 1), thickAt(s, X + 1, Z + 1), fx, fz));
+}
 const mix2 = (a: number, b: number, c: number, d: number, fx: number, fz: number): number => a + (b - a) * fx + (c - a) * fz + (a - b - c + d) * fx * fz;
 /** How far the slope reaches into the wall from the point (x, z) of its foot, in the cell or on its edge. */
-function reach(w: Wall, x: number, z: number): number {
-  const fx = (x - w.x) * 2, fz = (z - w.z) * 2, i = fx < 1 ? 0 : 1, j = fz < 1 ? 0 : 1, r = w.reach, k = j * 3 + i;
+function reach(w: Wall, x: number, z: number, tall: boolean): number {
+  const fx = (x - w.x) * 2, fz = (z - w.z) * 2, i = fx < 1 ? 0 : 1, j = fz < 1 ? 0 : 1, r = tall ? w.reachTall : w.reach, k = j * 3 + i;
   // exact on the cell's edges (`mix2` leaves a rounding rest there): an edge without reach has exactly none between its points, or the upright face would tear
   const tx = fx - i, tz = fz - j;
   return (r[k] * (1 - tx) + r[k + 1] * tx) * (1 - tz) + (r[k + 3] * (1 - tx) + r[k + 4] * tx) * tz;
 }
 
 /** The reach of the slope that rises from an open side of the wall cell, taken where the point (px, pz) lies along that side. */
-export function sideReach(w: Wall, side: number, px: number, pz: number): number {
+export function sideReach(w: Wall, side: number, px: number, pz: number, tall = false): number {
   const [dx, dz] = SIDE_STEP[side];
-  return reach(w, dx ? w.x + (dx > 0 ? 1 : 0) : px, dz ? w.z + (dz > 0 ? 1 : 0) : pz);
+  return reach(w, dx ? w.x + (dx > 0 ? 1 : 0) : px, dz ? w.z + (dz > 0 ? 1 : 0) : pz, tall);
 }
 /** Where a corner (east: +1, south: +2) lies among the cell's nine reach points, and how far a point lies from it. */
 export const cornerKnot = (k: number): number => (k & 1 ? 2 : 0) + (k & 2 ? 6 : 0);
@@ -250,30 +359,98 @@ export const along = (d: number, r: number): number => (r > 0 ? Math.min(1, d / 
  * Two slopes that meet round the wall's top between them; round such a corner the slope turns in a quarter circle.
  */
 export function wallY(s: Shape, w: Wall, p: readonly number[], c: readonly number[], px: number, pz: number): number {
+  const t = slopeT(s, w, p, c, px, pz), base = footBase(s, w, p, c, px, pz), rise = w.h - base;
+  // the foot in the lower tiles, the cliff's steps above
+  return base + Math.min(rise, FOOT_TOP) * profileOf(t) + (rise > FOOT_TOP ? (rise - FOOT_TOP) * cliffAt(s.f.seed, t, px, pz) : 0);
+}
+/** How far up the slopes a point lies, 0..1 (see `wallY`), less where a big crystal's niche is. */
+function slopeT(s: Shape, w: Wall, p: readonly number[], c: readonly number[], px: number, pz: number): number {
   const u = Math.min(p[3], p[2]), v = Math.min(p[1], p[0]);
   let t = Math.max(0, 1 - Math.sqrt((1 - u) ** 2 + (1 - v) ** 2 + (1 - c[0]) ** 2 + (1 - c[1]) ** 2 + (1 - c[2]) ** 2 + (1 - c[3]) ** 2));
-  for (const b of s.niches.get(keyOf(s, w.x, w.z)) ?? []) {
+  const nb = s.niches.get(keyOf(s, w.x, w.z));
+  if (nb) for (const b of nb) {
     const k = Math.min(1, Math.max(0, (Math.hypot(px - b.x, pz - b.z) - NICHE_IN) / (NICHE_OUT - NICHE_IN)));
     t *= k * k * (3 - 2 * k);
   }
-  const profile = FOOT_RISE * t + (1 - FOOT_RISE) * t ** STEEP;
-  // The slope starts on the lower wall beside its foot (0 beside open ground): on that wall's own surface at the nearest point of the
-  // shared edge, so the rock grows out of the lower wall without a gap. Between two feet it starts between them, by how near each is, so
-  // the face does not fold where the nearest foot changes sides (#455). On a foot itself it starts exactly there.
-  const cl = (v: number, lo: number): number => Math.min(lo + 1, Math.max(lo, v));
-  const sideBase = (i: number): number => (w.base[i] === 0 ? 0 : cellHeight(s, w.x + SIDE_STEP[i][0], w.z + SIDE_STEP[i][1], i < 2 ? cl(px, w.x) : w.x + (i === 2 ? 1 : 0), i < 2 ? w.z + (i === 0 ? 1 : 0) : cl(pz, w.z)));
-  const cornerBase = (k: number): number => (w.dbase[k] === 0 ? 0 : cellHeight(s, w.x + (k & 1 ? 1 : -1), w.z + (k & 2 ? 1 : -1), w.x + (k & 1), w.z + (k >> 1)));
+  return t;
+}
+const profileOf = (t: number): number => FOOT_RISE * t + (1 - FOOT_RISE) * t ** STEEP;
+const clampTo = (v: number, lo: number): number => Math.min(lo + 1, Math.max(lo, v));
+/** The wall's surface at a foot, the sides' (0 to 3) then the corners' (4 to 7): 0 beside open ground. */
+function footAt(s: Shape, w: Wall, i: number, px: number, pz: number): number {
+  if (i >= 4) { const k = i - 4; return w.dbase[k] === 0 ? 0 : cellHeight(s, w.x + (k & 1 ? 1 : -1), w.z + (k & 2 ? 1 : -1), w.x + (k & 1), w.z + (k >> 1)); }
+  return w.base[i] === 0 ? 0 : cellHeight(s, w.x + SIDE_STEP[i][0], w.z + SIDE_STEP[i][1], i < 2 ? clampTo(px, w.x) : w.x + (i === 2 ? 1 : 0), i < 2 ? w.z + (i === 0 ? 1 : 0) : clampTo(pz, w.z));
+}
+/**
+ * Where the slope starts: on the lower wall beside its foot (0 beside open ground), on that wall's own surface at the nearest point of the
+ * shared edge, so the rock grows out of the lower wall without a gap. Between two feet it starts between them, by how near each is, so
+ * the face does not fold where the nearest foot changes sides (#455). On a foot itself it starts exactly there.
+ */
+function footBase(s: Shape, w: Wall, p: readonly number[], c: readonly number[], px: number, pz: number): number {
   let on = Infinity, sum = 0, weight = 0;
-  const foot = (q: number, base: () => number): void => {
-    if (q >= 1) return;
-    if (q <= 0) on = Math.min(on, base());
-    else { const k = (1 - q) / q; sum += k * base(); weight += k; }
-  };
-  p.forEach((q, i) => foot(q, () => sideBase(i)));
-  c.forEach((q, k) => foot(q, () => cornerBase(k)));
-  const base = on < Infinity ? on : weight > 0 ? sum / weight : 0, rise = w.h - base;
-  // the foot in the lower tiles, the cliff's steps above
-  return base + Math.min(rise, FOOT_TOP) * profile + (rise > FOOT_TOP ? (rise - FOOT_TOP) * cliffAt(s.f.seed, t, px, pz) : 0);
+  for (let i = 0; i < 8; i++) {
+    const q = i < 4 ? p[i] : c[i - 4];
+    if (q >= 1) continue;
+    if (q <= 0) on = Math.min(on, footAt(s, w, i, px, pz));
+    else { const k = (1 - q) / q; sum += k * footAt(s, w, i, px, pz); weight += k; }
+  }
+  return on < Infinity ? on : weight > 0 ? sum / weight : 0;
+}
+
+/** Whether corner `k` of a tall wall cell has a slope of its own: `diag`, or an open diagonal neighbour with a lower wall beside it (unless an open side already slopes there). */
+export const tallCorner = (w: Wall, k: number): boolean => w.diag[k] || (w.dbase[k] === 0 && w.base[k & 1 ? 2 : 3] !== 0 && w.base[k & 2 ? 0 : 1] !== 0);
+/** The height of a tall rock cell's wall (`h`;`w` null: no lower neighbour) at a point, as `tallY` has it, with scratch arrays per call depth (a foot's height asks for another cell's). */
+const scratch: { po: number[]; co: number[]; pw: number[]; cw: number[] }[] = [];
+let scratchAt = 0;
+function tallH(s: Shape, h: number, w: Wall | null, x: number, z: number, p?: readonly number[], c?: readonly number[]): number {
+  const S = (scratch[scratchAt] ??= { po: [1, 1, 1, 1], co: [1, 1, 1, 1], pw: [1, 1, 1, 1], cw: [1, 1, 1, 1] });
+  scratchAt++;
+  let t = 1, wall = h;
+  if (w) {
+    let openAny = false, wallAny = false;
+    // the slopes from open ground (base 0) and the slopes from lower walls, each with its own reach
+    for (let i = 0; i < 4; i++) {
+      S.po[i] = S.pw[i] = 1;
+      if (!w.open[i]) continue;
+      const near = w.base[i] === 0, q = p ? p[i] : along(i === 0 ? w.z + 1 - z : i === 1 ? z - w.z : i === 2 ? w.x + 1 - x : x - w.x, sideReach(w, i, x, z, !near));
+      if (near) { S.po[i] = q; openAny = true; } else { S.pw[i] = q; wallAny = true; }
+    }
+    for (let k = 0; k < 4; k++) {
+      S.co[k] = S.cw[k] = 1;
+      // an open diagonal neighbour is a corner of the open term even where a lower wall lies beside it (`diag` leaves that out), unless an open side already slopes there
+      const near = w.dbase[k] === 0;
+      if (!tallCorner(w, k)) continue;
+      const q = c ? c[k] : along(cornerGap(w, k, x, z), (near ? w.reach : w.reachTall)[cornerKnot(k)]);
+      if (near) { S.co[k] = q; openAny = true; } else { S.cw[k] = q; wallAny = true; }
+    }
+    if (openAny) t = slopeT(s, w, S.po, S.co, x, z);
+    if (wallAny) wall = wallY(s, w, S.pw, S.cw, x, z);
+  }
+  // the cliff never climbs ahead of the foot: with no far reach it climbs over the foot's own reach, against masonry or a torch it stays upright
+  const open = FOOT_TOP * profileOf(t) + (h - FOOT_TOP) * cliffAt(s.f.seed, Math.min(along(openDist(s, x, z), farReach(s, x, z)), t), x, z, CLIFF, 16);
+  scratchAt--;
+  return Math.min(open, wall);
+}
+/**
+ * The height of a rock wall taller than `FOOT_TOP` that is not a column, at a point of its cell `w` (null: the cell has no lower neighbour, as `wallOf` says) (#509):
+ * the lower of the cliff over the distance from open ground (`open`) and the back slope from the lower walls beside it (`wall`). `p`, `c`: how far
+ * up each side's and corner's slope the point lies, as the mesh has them (without: by `along` of the wall's reach).
+ */
+export function tallY(s: Shape, w: Wall | null, x: number, z: number, p?: readonly number[], c?: readonly number[]): number {
+  return tallH(s, w ? w.h : heightAt(s.map, Math.floor(x), Math.floor(z)), w, x, z, p, c);
+}
+export const LATTICE = 8;
+/** The cell's `(LATTICE + 1)²` heights at its lattice points, row by row (z, then x), open ground as 0. */
+export function latticeOf(s: Shape, x: number, z: number): Float32Array {
+  const cx = Math.floor(x), cz = Math.floor(z), k = keyOf(s, cx, cz);
+  let l = s.lattice.get(k);
+  if (!l) {
+    const n = LATTICE + 1;
+    l = new Float32Array(n * n);
+    if (heightAt(s.map, cx, cz) > 0) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) l[j * n + i] = cellHeight(s, cx, cz, cx + i / LATTICE, cz + j / LATTICE);
+    s.lattice.set(k, l);
+  }
+  return l;
 }
 
 /** Where a column's foot starts toward the angle `ang`: the lower wall beside that side of the cell (0 beside open ground). */

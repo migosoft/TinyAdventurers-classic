@@ -10,8 +10,8 @@ import { KIND, SIDE_STEP, chunkBounds } from './grid';
 import { STONE_PX, type StoneField } from './field';
 import { NONE, faceOf, laid, laidFace, laidFloor, type Corner, type Out, type Vec3 } from './laidMesh';
 import { grateBars } from './ornamentMesh';
-import { rockColumn, rockFloor, rockSlope, type RockEnv } from './rockMesh';
-import { isColumn, roughCell, shapeOf, wallOf } from './shape';
+import { rockBehind, rockColumn, rockFloor, rockSlope, type RockEnv } from './rockMesh';
+import { isColumn, latticeOf, roughCell, shapeOf, tallRockBehind, wallOf } from './shape';
 import type { Marks } from './place';
 import { slotZ, type FaceSlot, type SheetPlan } from './plan';
 
@@ -25,6 +25,8 @@ export interface StoneArrays {
   faceB: Float32Array;
   /** vec2: the offset (tiles, xz) to the point where light and sight are read: a wall block that stands back reads at the cell's edge. */
   push: Float32Array;
+  /** The shade of the form (#509): 0..1 per vertex, 0 but on tall rock; the world mesh carries it in the uv's x. */
+  dark: Float32Array;
   /** Three vertex numbers per triangle, counter-clockwise seen from the normal. */
   index: Uint32Array;
   /** Vertices. The triangles of one flat piece (a block's top, a skirt, a quad) share theirs. */
@@ -43,7 +45,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
   // Typed arrays that double when full: plain arrays took most of a laid chunk's build time.
   let cap = 8192, count = 0, icap = 16384, icount = 0;
   let position = new Float32Array(cap * 3), normal = new Float32Array(cap * 3), kind = new Float32Array(cap), sheet = new Float32Array(cap * 3);
-  let faceA = new Float32Array(cap * 3), faceB = new Float32Array(cap * 3), push = new Float32Array(cap * 2), index = new Uint32Array(icap);
+  let faceA = new Float32Array(cap * 3), faceB = new Float32Array(cap * 3), push = new Float32Array(cap * 2), dark = new Float32Array(cap), index = new Uint32Array(icap);
   const more = (a: Float32Array): Float32Array<ArrayBuffer> => { const b = new Float32Array(a.length * 2); b.set(a); return b; };
 
   /** The ground texel of the world point (x, z) in this chunk's page. */
@@ -54,7 +56,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
     vert(v, n, k) {
       if (count === cap) {
         cap *= 2;
-        position = more(position); normal = more(normal); kind = more(kind); sheet = more(sheet); faceA = more(faceA); faceB = more(faceB); push = more(push);
+        position = more(position); normal = more(normal); kind = more(kind); sheet = more(sheet); faceA = more(faceA); faceB = more(faceB); push = more(push); dark = more(dark);
       }
       const at = count * 3;
       position[at] = v.p[0]; position[at + 1] = v.p[1]; position[at + 2] = v.p[2];
@@ -63,18 +65,23 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
       faceA[at] = v.a[0]; faceA[at + 1] = v.a[1]; faceA[at + 2] = v.a[2];
       faceB[at] = v.b[0]; faceB[at + 1] = v.b[1]; faceB[at + 2] = v.b[2];
       if (v.push) { push[count * 2] = v.push[0]; push[count * 2 + 1] = v.push[1]; }
+      if (v.dark) dark[count] = v.dark;
       kind[count] = k;
       return count++;
     },
-    tri(a, b, d) {
-      const A = a * 3, B = b * 3, D = d * 3;
-      const e1x = position[B] - position[A], e1y = position[B + 1] - position[A + 1], e1z = position[B + 2] - position[A + 2];
-      const e2x = position[D] - position[A], e2y = position[D + 1] - position[A + 1], e2z = position[D + 2] - position[A + 2];
-      const dot = (e1y * e2z - e1z * e2y) * normal[A] + (e1z * e2x - e1x * e2z) * normal[A + 1] + (e1x * e2y - e1y * e2x) * normal[A + 2];
-      if (icount + 3 > icap) { icap *= 2; const next = new Uint32Array(icap); next.set(index); index = next; }
-      index[icount++] = a; index[icount++] = dot > 0 ? b : d; index[icount++] = dot > 0 ? d : b;
-    },
+    tri: (a, b, d) => wind(a, b, d, false),
+    triUp: (a, b, d) => wind(a, b, d, true),
   };
+  /** Writes a triangle wound to the first vertex's normal, or with `up` to face up (a heightfield's sheer step has a near-level cross product, so the vertex normal cannot tell). */
+  function wind(a: number, b: number, d: number, up: boolean): void {
+    const A = a * 3, B = b * 3, D = d * 3;
+    const e1x = position[B] - position[A], e1y = position[B + 1] - position[A + 1], e1z = position[B + 2] - position[A + 2];
+    const e2x = position[D] - position[A], e2y = position[D + 1] - position[A + 1], e2z = position[D + 2] - position[A + 2];
+    const cy = e1z * e2x - e1x * e2z;
+    const dot = up && Math.abs(cy) > 1e-12 ? cy : (e1y * e2z - e1z * e2y) * normal[A] + cy * normal[A + 1] + (e1x * e2y - e1y * e2x) * normal[A + 2];
+    if (icount + 3 > icap) { icap *= 2; const next = new Uint32Array(icap); next.set(index); index = next; }
+    index[icount++] = a; index[icount++] = dot > 0 ? b : d; index[icount++] = dot > 0 ? d : b;
+  }
   /** A quad: four vertices, two triangles; c0..c3 run in either direction round it. */
   const quad = (c: [Corner, Corner, Corner, Corner], n: Vec3, k: number): void => {
     const [a, b, d, e] = c.map((v) => out.vert(v, n, k));
@@ -109,7 +116,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
   };
 
   const c = laid(map, f, plan, marks, x0, z0, layer, skip);
-  const rock: RockEnv = { s: shapeOf(c), plan, ground };
+  const rock: RockEnv = { s: shapeOf(c), plan, ground, grids: new Map() };
   for (let z = z0; z < z1; z++) for (let x = x0; x < x1; x++) {
     const h = heightAt(map, x, z);
     if (h === 0) {
@@ -125,6 +132,8 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
       for (let s = 0; s < 4; s++) if (w.open[s] && !inDipMesh(map, x + SIDE_STEP[s][0], z + SIDE_STEP[s][1])) foot(x, z, s, 0, plan.slotOf({ x, z, side: s as 0 | 1 | 2 | 3 }));
       continue;
     }
+    // tall rock behind the wall line that leans back (no lower neighbour, so no faces)
+    if (tallRockBehind(rock.s, x, z) && latticeOf(rock.s, x, z).some((v) => v < h - 1e-4)) { rockBehind(rock, x, z, out); continue; }
     quad([flatCorner(x, h, z), flatCorner(x + 1, h, z), flatCorner(x + 1, h, z + 1), flatCorner(x, h, z + 1)], [0, 1, 0], KIND.top);
     for (let s = 0; s < 4; s++) {
       const fs = faceOf(c, x, z, s);
@@ -140,7 +149,7 @@ export function buildStoneChunk(map: TileMap, f: StoneField, plan: SheetPlan, ma
 
   return {
     position: position.slice(0, count * 3), normal: normal.slice(0, count * 3), kind: kind.slice(0, count),
-    sheet: sheet.slice(0, count * 3), faceA: faceA.slice(0, count * 3), faceB: faceB.slice(0, count * 3), push: push.slice(0, count * 2),
+    sheet: sheet.slice(0, count * 3), faceA: faceA.slice(0, count * 3), faceB: faceB.slice(0, count * 3), push: push.slice(0, count * 2), dark: dark.slice(0, count),
     index: index.slice(0, icount), count,
   };
 }

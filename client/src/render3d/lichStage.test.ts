@@ -10,6 +10,7 @@ import type { Stage, StageCtx } from './host';
 import { createKit, directRunner } from './models/kit';
 import { createLichStage, immuneRing, lichMap, parseLich } from './lichStage';
 import type { FrameInput } from './view';
+import { ROCK } from './stone/field';
 
 // The stage's kit builds on the calling thread (no worker): the lich's picture is ready a few ticks after the first frame.
 vi.mock('./stageKit', async (orig) => ({
@@ -77,9 +78,15 @@ describe('the ?r3d=lich stage', () => {
 
   it('is a hall with water in it', () => {
     const m = lichMap();
-    expect(m.w).toBe(30);
-    expect(m.h).toBe(24);
+    expect(m.w).toBe(36);
+    expect(m.h).toBe(30);
     expect(new Set(m.tiles).size).toBe(3); // wall, floor, shallow water
+  });
+
+  it('gives the hall a field of rock for &stone=rock, and laid stone otherwise', () => {
+    const kinds = (s: string): number[] => Array.from(new Set(make(s).stage.world!.stone!.kinds));
+    expect(kinds('?r3d=lich&stone=rock')).toEqual([ROCK]);
+    expect(kinds('?r3d=lich')).not.toContain(ROCK);
   });
 
   it('draws one built lich, and no lich card, once its picture is painted', async () => {

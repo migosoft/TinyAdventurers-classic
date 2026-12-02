@@ -34,10 +34,10 @@ for (const fx of ['frozen', 'chilled', 'stone', 'immune']) shots.push({ name: `f
 shots.push({ name: 'work-light', q: `&light=work${T}` });
 shots.push({ name: 'front-zoom8', q: `&zoom=8&face=90${T}`, zoom: '8' });
 shots.push({ name: 'back-zoom8', q: `&zoom=8&face=270${T}`, zoom: '8' });
-// The lich in the shallow water (tiles x 19..22, z 10..13 of the hall's map), in the torch light and in the work light.
-shots.push({ name: 'wading', q: `&px=20.5&pz=11.5${T}` });
-shots.push({ name: 'wading-zoom8', q: `&px=20.5&pz=11.5&zoom=8&face=90${T}`, zoom: '8' });
-shots.push({ name: 'wading-work', q: `&px=20.5&pz=11.5&light=work&zoom=8&face=90${T}`, zoom: '8' });
+// The lich in the shallow water (tiles x 22..25, z 13..16 of the hall's map), in the torch light and in the work light.
+shots.push({ name: 'wading', q: `&px=23.5&pz=14.5${T}` });
+shots.push({ name: 'wading-zoom8', q: `&px=23.5&pz=14.5&zoom=8&face=90${T}`, zoom: '8' });
+shots.push({ name: 'wading-work', q: `&px=23.5&pz=14.5&light=work&zoom=8&face=90${T}`, zoom: '8' });
 
 const b = await launch(mode);
 // GPU=1 launches one start line for both modes: the page's own `backend` parameter then picks WebGL2 (webgl) or WebGPU (auto).

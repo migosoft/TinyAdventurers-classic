@@ -326,6 +326,13 @@ describe('buildChunk', () => {
     expect(CHUNK).toBe(16);
   });
 
+  it('keeps the chunk\'s ten arrays, and no stone vertex of the plain page carries a dark value in its uv (#509)', () => {
+    const c = buildChunk(parseMap(MAP_ROWS), false, 0, 0);
+    expect(Object.keys(c.world).sort()).toEqual(['count', 'faceA', 'faceB', 'index', 'kind', 'normal', 'position', 'push', 'sheet', 'uv']);
+    expect(c.world.uv.length).toBe(c.world.count * 2);
+    expect(c.world.uv.every((v) => v === 0)).toBe(true);
+  });
+
   it('winds every triangle counter-clockwise seen from its normal side', () => {
     const w = buildChunk(parseMap(MAP_ROWS), false, 0, 0).world;
     const p = (i: number) => [w.position[i * 3], w.position[i * 3 + 1], w.position[i * 3 + 2]];
