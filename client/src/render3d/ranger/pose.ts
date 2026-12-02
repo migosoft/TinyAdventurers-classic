@@ -20,7 +20,7 @@ interface Hold { at: V; turn: V }
 
 /**
  * Every number of the standing stance and of the gear's places. The weight is on the right leg; the left foot is set forward and
- * turned out, the left hand holds the bow low across the front, so that its rear limb passes outside the cape.
+ * turned out, the left hand holds the bow low at the left side: near upright, canted forward, the string to the back, in front of the cape.
  */
 export const RANGER_STANCE = {
   /** The hips off their bind place (x: over the standing leg; y: down, so no knee is locked), then yaw (the free leg's hip comes forward), lean, roll (the standing leg's hip is the higher one). */
@@ -33,7 +33,7 @@ export const RANGER_STANCE = {
   footL: { x: 0.03, z: 0.15, yaw: -0.52, pitch: 0.07, toe: 0.07, kneeOut: 0.1 },
   footR: { x: 0.022, z: -0.035, yaw: 0.17, pitch: 0, toe: 0, kneeOut: 0.04 },
   /** The arms by angles: raise, swing, twist, elbow, wristBend, wristTwist, curl. The left arm with the bow, the left arm free (no ranged weapon), the right arm. */
-  bowArm: [-0.4, 0.22, 0, 0.3, 0.05, 0.7, 1.35],
+  bowArm: [-0.4, 0.24, 0, 0.5, 0.05, -0.2, 1.35],
   freeArm: [-0.46, 0.12, 0, 0.2, 0.08, 0.3, 0.5],
   armR: [-0.44, 0.07, 0.42, 0.4, 0.12, 0.35, 0.62],
   /**
@@ -48,7 +48,7 @@ export const RANGER_STANCE = {
   /** The skirt's front and back bone (x, y, z): the front goes with the free thigh. */
   skirt: [[-0.1, 0, 0.03], [0.02, 0, -0.02]],
   /** The bow in the left hand: `at` off the palm point (the `bowGrip` bone's bind place). Base frame: the upper limb to the thumb's side, the bow's back along the arm, away from the wrist. */
-  grip: { at: [0, 0, 0.015], turn: [0.33, -0.14, 0.35] } as Hold,
+  grip: { at: [0, 0, 0.015], turn: [-0.52, -0.26, 0.1] } as Hold,
   /** The blade in the right hand: `at` off the right palm point. Base frame: the blade out of the thumb's side, the knuckle bow along the arm, away from the wrist. */
   hand: { at: [0, 0, 0], turn: [0.3, 0, 0] } as Hold,
   /** The sheath at the left hip (on the hips): `at` the sheathed blade's grip. Base frame: the blade straight down, the knuckle bow or the edge to the front. */

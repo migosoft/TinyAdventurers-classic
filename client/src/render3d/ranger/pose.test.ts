@@ -149,35 +149,45 @@ describe('placeGear', () => {
       const hip = joint(joints, 'thighL'), kn = joint(joints, 'shinL'), ankle = joint(joints, 'footL');
       for (let i = 0; i < points.length - 1; i++) for (let t = 0; t <= 1; t += 0.125) {
         const a = points[i], b = points[i + 1], p: V = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-        expect(p[1]).toBeGreaterThan(0.3);
+        expect(p[1]).toBeGreaterThan(0.25);
         expect(Math.min(fromStretch(p, hip, kn), fromStretch(p, kn, ankle))).toBeGreaterThan(0.12);
       }
-      // it hangs low: the grip at the hip, no part of it as high as the shoulders
+      // it hangs at the left side from a low hand: the grip under the waist, the bow near upright in a plane beside the body
+      const up = points[0], low = points[4], shoulder = joint(joints, 'upperArmL');
       expect(points[2][1]).toBeLessThan(joint(joints, 'spine')[1]);
-      for (const p of points) expect(p[1]).toBeLessThan(joint(joints, 'upperArmL')[1] - 0.1);
+      expect(Math.acos((up[1] - low[1]) / dist(up, low)) * DEG).toBeLessThan(25);
+      expect(Math.abs(up[0] - low[0])).toBeLessThan(0.08);
+      for (const p of points) expect(p[0]).toBeGreaterThan(hip[0] + 0.12);
+      // canted forward: the upper tip in front of the left shoulder and under the head's top, the string to the back
+      expect(up[2]).toBeGreaterThan(shoulder[2] + 0.15);
+      expect(up[2]).toBeGreaterThan(low[2] + 0.1);
+      expect(up[1]).toBeLessThan(carried(bones, B.head, [0, RIG.p.crown, 0])[1]);
+      expect(carried(bones, SLOT.stringUp, [0, 0, 0])[2]).toBeLessThan(points[2][2] - 0.05);
+      // the hand's side of the foot too
+      expect(dist(low, joint(joints, 'toeL'))).toBeGreaterThan(0.2);
     }
   });
 
-  it('keeps the bow out of the cape: every point of it stays off the cape\'s bone lines and, beside the cape, outside them', () => {
+  it('keeps the bow out of the cape: every point of it stays off the cape\'s bone lines, in front of them or under their hem', () => {
     // The cape's cloth follows its 12 bones: each column's pivots, carried by their own bones, and its hem (row 3's cloth end) are the
-    // lines the cloth hangs about. This proves the bow's middle line keeps 0.08 off those lines and lies further from the body's axis
-    // than they do; it does not measure the cloth itself (its folds, or how it sags between two columns).
+    // lines the cloth hangs about. This proves the bow's middle line keeps 0.15 off those lines and passes in front of them or under
+    // their ends; it does not measure the cloth itself (its folds, its short front flap, or how it sags between two columns).
     const hem = (c: number): V => { const p = bindOf(`cape${c}3`); return [p[0], p[1] - 0.24, p[2]]; };
     for (const key of ['bow', 'longbow'] as const) {
       const { bones, joints } = stand({ ...DEF, ranged: key }), W = BOW[key];
       const lines = [0, 1, 2].map((c) => [...[0, 1, 2, 3].map((r) => carried(bones, B[`cape${c}${r}`], bindOf(`cape${c}${r}`))), carried(bones, B[`cape${c}3`], hem(c))]);
-      const axis = joint(joints, 'hips'), away = (p: V) => Math.hypot(p[0] - axis[0], p[2] - axis[2]);
+      void joints;
       const ends = [carried(bones, SLOT.bowUp, W.tipUp), carried(bones, SLOT.bowUp, W.hingeUp), carried(bones, SLOT.bowGrip, [0, 0, 0]), carried(bones, SLOT.bowLow, W.hingeLow), carried(bones, SLOT.bowLow, W.tipLow)];
       for (let i = 0; i < ends.length - 1; i++) for (let t = 0; t <= 1; t += 0.125) {
         const a = ends[i], b = ends[i + 1], p: V = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-        let near = 1e9, nearAway = 0;
+        let near = 1e9, at: V = p;
         for (const line of lines) for (let k = 0; k < line.length - 1; k++) for (let s = 0; s <= 1; s += 0.1) {
           const q: V = [line[k][0] + (line[k + 1][0] - line[k][0]) * s, line[k][1] + (line[k + 1][1] - line[k][1]) * s, line[k][2] + (line[k + 1][2] - line[k][2]) * s], d = dist(p, q);
-          if (d < near) { near = d; nearAway = away(q); }
+          if (d < near) { near = d; at = q; }
         }
-        expect(near).toBeGreaterThan(0.08);
-        // behind the hand the bow runs beside the cape: there it is the outer one
-        if (p[2] < ends[2][2] - 0.1) expect(away(p)).toBeGreaterThan(nearAway + 0.03);
+        expect(near).toBeGreaterThan(0.15);
+        // the cape hangs behind the bow arm: the bow is in front of the cloth's nearest line, or under it
+        expect(Math.max(p[2] - at[2], at[1] - p[1])).toBeGreaterThan(0.05);
       }
     }
   });
