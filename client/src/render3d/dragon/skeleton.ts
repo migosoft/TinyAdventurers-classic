@@ -46,12 +46,15 @@ export const footHome = (kind: DragonKind, foot: number): V => placeOf(kind, (fo
  * - `fold.leg`: a leg never folds shorter than this share of its length, fore and hind (a lifted foot under a low body would else throw the elbow about).
  * - `fold`: the folded wing, on top of the bind pose (left wing): the fingers `in` towards the back at the wrist, each finger's outer
  *   half `curl` in over the tail's root and `droop` down along it, so they lie as a bundle along the body and not as spears beside it.
+ *   `arm`: the folded arm is tipped up by this, so the elbow stands above the back and the wrist above the shoulder; `lift`: each
+ *   folded finger is tipped up by this: the bundle lies over the hip and the tail's root, not down the flank through the thigh
+ *   (the user, 2026-12-02: folded, the wings clipped into the body).
  */
 export const RULES = {
   elbow: [0.75, 0.05, -0.66], knee: [0.66, 0.05, 0.75],
   tailFloor: 0.42, eye: 0.2,
   jaw: 0.56, ribs: [[0.02, 0.012], [0.05, 0.03], [0.045, 0.028]], blade: 0.22, toes: 0.3,
-  fold: { leg: [0.42, 0.3], in: [0.05, 0.07, 0.09, 0.1], curl: [0.3, 0.26, 0.22, 0.16], droop: [-0.2, -0.14, -0.08, 0] },
+  fold: { leg: [0.42, 0.3], in: [0.05, 0.07, 0.09, 0.1], curl: [0.3, 0.26, 0.22, 0.16], droop: [-0.2, -0.14, -0.08, 0], arm: 0.2, lift: [0.05, 0.1, 0.16, 0.24] },
   open: { arm: 1.0, elbow: 2.0, fan: [1.3, 0.9, 0.5, 0.05], flat: [0.09, 0.15, 0.21, 0.28], armBy: 0.7, fanFrom: 0.25 },
   floor: { neck: 0.3, snout: 0.24, wing: 0.1 },
 } as const;
@@ -181,7 +184,7 @@ const WA = new Float64Array(9), WB = new Float64Array(9), WC = new Float64Array(
 function wingBone(bs: BoneSet, pose: DragonPose, i: number, role: number, n: number, side: number, p: number): void {
   const { wr, off } = bs, F = RULES.fold, O = RULES.open, w = pose.wings[side > 0 ? 0 : 1], q = i * 3, a = w.arm, h = w.hand, t = w.tips;
   // the arm and the elbow open first, the fingers fan out last: a wing lifted a little off the flank is still a closed bundle
-  let yaw = a.sweep - O.arm * ease(0, O.armBy, 1 - a.fold), raise = a.raise, pitch = a.pitch, droop = 0;
+  let yaw = a.sweep - O.arm * ease(0, O.armBy, 1 - a.fold), raise = a.raise, pitch = a.pitch, droop = role === R_W1 ? F.arm * sat(a.fold) : 0;
   if (role !== R_W1) {
     yaw += h.sweep - a.sweep + O.elbow * ease(0, O.armBy, 1 - h.fold); raise = h.raise; pitch = h.pitch;
     if (role !== R_W2) {
@@ -190,7 +193,7 @@ function wingBone(bs: BoneSet, pose: DragonPose, i: number, role: number, n: num
       yaw = h.sweep + half * (t.sweep - h.sweep) + F.in[n] * tips - O.fan[n] * ease(O.fanFrom, 1, 1 - t.fold);
       raise += half * (t.raise - h.raise); pitch += half * (t.pitch - h.pitch);
       // (folded, the fingers lie one under the other down the flank: fanned out they are laid nearly level, a flat wing)
-      droop = O.flat[n] * ease(O.fanFrom, 1, 1 - t.fold);
+      droop = O.flat[n] * ease(O.fanFrom, 1, 1 - t.fold) + F.lift[n] * tips;
       if (role === R_WFB) { yaw += F.curl[n] * tips; droop += F.droop[n] * tips; }
     }
   }
