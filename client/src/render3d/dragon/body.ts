@@ -128,6 +128,12 @@ const LEG = {
 } satisfies Record<string, Px>;
 /** A wavy horn (`look.horns.wave` 1): px its line swings up and down, the waves along it, how much calmer it is at the point (the user's reference, 2026-12-02). */
 const HORN_WAVE = { high: 0.62, waves: 2.4, calm: 0.45 } as const;
+/**
+ * A wavy horn is a blade (#484), not round: `broad` and `thin` are its half widths in the plane of its waves and across it, as shares
+ * of the round horn's root radius. It loses `slim` of its breadth up to the point's start, `point` rings before the end, and runs
+ * straight to the point from there; the ring after the point's start is the notch: `deep` of the half breadth cut out of the upper edge.
+ */
+export const HORN_BLADE = { broad: 1.25, thin: 0.4, slim: 0.3, point: 7, deep: 0.9 } as const;
 /** How thick the legs' joints (elbow, wrist, knee, ankle) are against the look spike's: 1 was too thick (the user, 2026-12-02). */
 const JOINT = 0.72;
 const FORE = ['blade', 'upperF', 'lowerF', 'wrist', 'footF', 'toesF'] as const, HIND = ['thigh', 'shin', 'ankle', 'footH', 'toesH'] as const;
@@ -458,7 +464,18 @@ export function hardOf(look: DragonLook): Hard[] {
     const horn = (name: string, ctl: number[][], f: number, wave = 0) => {
       const q = spline(ctl.map((c) => [ctl[0][0] + (c[0] - ctl[0][0]) * f, ctl[0][1] + (c[1] - ctl[0][1]) * f, ctl[0][2] + (c[2] - ctl[0][2]) * f, c[3]]), wave ? 9 : 3);
       if (wave) q.forEach((c, i) => { const t = i / (q.length - 1); c[1] += wave * HORN_WAVE.high * f * Math.sin(2 * Math.PI * HORN_WAVE.waves * t) * (1 - HORN_WAVE.calm * t); });
-      push('horn', name, 'skull', q.map((c) => H(c[0], c[1], sg * c[2])), q.map((c) => [c[3] * U, c[3] * U] as [number, number]), [1, 0, 0], headAlong);
+      let rad = q.map((c) => [c[3] * U, c[3] * U] as [number, number]);
+      if (wave) {
+        const B = HORN_BLADE, r0 = ctl[0][3], last = q.length - 1, from = last - B.point, tn = from / last;
+        rad = q.map((c, i) => {
+          const t = i / last, b = r0 * B.broad * (1 - B.slim * Math.min(t, tn)) * (i <= from ? 1 : Math.max(0.04, (1 - t) / (1 - tn)));
+          // the notch: the upper edge is cut, the lower one runs on (the ring is narrower and its middle lower by the same amount)
+          const d = i === from + 1 ? (b * B.deep) / 2 : 0;
+          c[1] -= d;
+          return [(b - d) * U, Math.max(0.03, r0 * B.thin * Math.sqrt(1 - t * t)) * U];
+        });
+      }
+      push('horn', name, 'skull', q.map((c) => H(c[0], c[1], sg * c[2])), rad, [1, 0, 0], headAlong);
     };
     const hn = look.horns;
     if (hn.main) horn('main', [[0.9, 2.2, 1.5, 0.85], [-2.6, 3.5, 2.5, 0.7], [-6.2, 5.3, 3.1, 0.42], [-9.2, 7.4, 2.9, 0.05]], hn.main, hn.wave);

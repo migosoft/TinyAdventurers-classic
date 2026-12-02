@@ -6,7 +6,7 @@
 // Usage: node dragon-shot.mjs [baseUrl] [outDir] [mode]     mode: webgl (default) or webgpu
 // Env: BROWSER (the executable), GPU=1 (a visible window on the real GPU, gpu.mjs), HEADED=1, READBACK=1 is always on (saves
 //      <name>-readback.png; READBACK=0 turns it off), R3D_W / R3D_H (1280x768), ONLY=<regex> (only shots whose name matches), HIDE=0 (keep the panel on),
-//      ZOOM (default 3); each act is a strip of six instants (`<kind>-<act>-0..5`), then four sides, circles, work-light, look shots, KIND=red|white|gold|all (default all: every shot is taken for each kind, named <kind>-<shot>; `three` is taken once).
+//      ZOOM (default 3), Q (a query added to every page, e.g. Q='&light=work'); each act is a strip of six instants (`<kind>-<act>-0..5`), then four sides, circles, work-light, look shots, KIND=red|white|gold|all (default all: every shot is taken for each kind, named <kind>-<shot>; `three` is taken once).
 import { mkdirSync } from 'node:fs';
 import { launch, gpuOn, printGpu } from './gpu.mjs';
 import { VIEWPORT, saveReadback, watchPage } from './r3d-page.mjs';
@@ -52,7 +52,7 @@ async function open(q, tag, zoomOf = zoom, lose = false) {
   watchPage(p, tag, mine, () => lose);
   p.on('console', (m) => m.type() === 'warning' && /shader|uniform|validation|WGSL|skin /i.test(m.text()) && mine.push(`${tag}: ${m.text()}`));
   p._mine = mine;
-  await p.goto(`${base}?r3d=dragon&zoom=${zoomOf}${backend}${q}`);
+  await p.goto(`${base}?r3d=dragon&zoom=${zoomOf}${backend}${q}${process.env.Q ?? ''}`);
   await p.waitForFunction(() => window.__r3d?.frames > 10, null, { timeout: 60000 });
   await p.waitForFunction(() => window.__r3d?.built >= 1, null, { timeout: 60000 });
   return p;
