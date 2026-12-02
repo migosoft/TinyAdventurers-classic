@@ -75,7 +75,8 @@ export function humanRig(p: Proportions, extra: readonly BoneDef[]): HumanRig {
  *   arm's front turns in), `elbow` (+ the forearm bends forward), `wristBend` (+ towards the palm), `wristTwist` (about the hand, +
  *   inward), `curl` (+ the fingers close; read with `handOn` too).
  * - `hand` (when `handOn`): the wrist's point, and the hand's turn in the builder frame from its bind attitude (yaw, pitch, roll).
- *   `elbowOut`: the elbow lies under the line from shoulder to wrist, turned about that line by this (+ away from the body for an arm
+ *   The elbow lies behind a hanging or sideways arm (as the chest stands) and under one reaching forward, so a hand point on the
+ *   bind wrist gives the bind arm; `elbowOut` turns it about the line from shoulder to wrist (+ away from the body for an arm
  *   reaching forward).
  * - `foot`: the ball of the foot on its sole (the toe bone's pivot), the foot's heading `yaw`, `pitch` (+ the heel lifts about the
  *   ball) and `toe` (+ the toes bend up from the sole: a lifted heel with `toe` = `pitch` keeps them flat on the floor).
@@ -96,7 +97,7 @@ export function newHumanPose(): HumanPose {
     arm: new Float64Array(14), handOn: new Uint8Array(2), hand: new Float64Array(12), elbowOut: new Float64Array(2),
     foot: new Float64Array(12), kneeOut: new Float64Array(2), legFree: new Uint8Array(2), leg: new Float64Array(6), extra: identity };
 }
-/** Makes `pose` the rig's bind pose: every angle 0, the foot points under the bind feet, the hand points at the bind wrists (`extra` is kept). */
+/** Makes `pose` the rig's bind pose: every angle 0, the foot points under the bind feet, the hand points at the bind wrists (`extra` is kept). For setup, not per frame: it allocates. */
 export function restHuman(rig: HumanRig, pose: HumanPose): HumanPose {
   const at = rig.bs.at;
   for (const a of [pose.hips, pose.spine, pose.head, pose.arm, pose.handOn, pose.hand, pose.elbowOut, pose.foot, pose.kneeOut, pose.legFree, pose.leg]) a.fill(0);
@@ -117,9 +118,10 @@ const FRAME = new Float64Array(9), TMP = new Float64Array(9);
  * Two-bone solve (the demon's leg rule, made neutral): the limb of the bones `a` (upper), `b` (lower) and `c` (its end), straight in
  * the bind pose, from `a`'s place (set before) to the target (tx, ty, tz) with the lengths `l1` and `l2`. The middle joint bends
  * towards the pole: the way (px, py, pz), turned about the line from root to target by `pole` rad; where that way runs along the limb,
- * the bind frame's own bend side is taken. `bind` at `bo` is the limb's bind frame turned back (`LEG_BIND`, `ARM_BIND`). Writes the
+ * the bind frame's own bend side is taken (and any side, should the limb run along that frame's normal too). `bind` at `bo` is the limb's bind frame turned back (`LEG_BIND`, `ARM_BIND`). Writes the
  * world turns of `a` and `b` (whole frames: the bend side turns with the pole, no twist is left open) and the places of `b` and `c`.
- * A target out of reach is reached as far as the straight limb goes, one too near as far as the folded limb allows.
+ * A target out of reach is reached as far as the straight limb goes, one too near as far as the folded limb allows; a bone without
+ * length lies along the line. Never NaN.
  */
 export function limb(bs: BoneSet, a: number, b: number, c: number, tx: number, ty: number, tz: number, l1: number, l2: number,
   px: number, py: number, pz: number, pole: number, bind: Float64Array, bo: number): void {
@@ -128,14 +130,16 @@ export function limb(bs: BoneSet, a: number, b: number, c: number, tx: number, t
   const far = Math.hypot(dx, dy, dz);
   // a target on the root: along the bind direction
   if (far < 1e-9) { dx = bind[bo]; dy = bind[bo + 3]; dz = bind[bo + 6]; } else { dx /= far; dy /= far; dz /= far; }
-  const d = Math.min(l1 + l2, Math.max(Math.abs(l1 - l2), far, 1e-9));
+  const d = Math.max(1e-9, Math.min(l1 + l2, Math.max(Math.abs(l1 - l2), far)));
   // the bend side: the pole's part across the limb
   const dot = px * dx + py * dy + pz * dz;
   let kx = px - dx * dot, ky = py - dy * dot, kz = pz - dz * dot, kl = Math.hypot(kx, ky, kz);
   if (kl <= 0.05 * Math.hypot(px, py, pz)) {
     // the pole runs along the limb: the bind frame's bend side, carried to this direction (its normal x the direction)
     const nx = bind[bo + 2], ny = bind[bo + 5], nz = bind[bo + 8];
-    kx = ny * dz - nz * dy; ky = nz * dx - nx * dz; kz = nx * dy - ny * dx; kl = Math.hypot(kx, ky, kz) || 1;
+    kx = ny * dz - nz * dy; ky = nz * dx - nx * dz; kz = nx * dy - ny * dx; kl = Math.hypot(kx, ky, kz);
+    // the limb runs along that normal too: any side across it (the left axis x the direction, or the up axis)
+    if (kl < 1e-6) { if (Math.abs(dx) < 0.9) { kx = 0; ky = -dz; kz = dy; } else { kx = dz; ky = 0; kz = -dx; } kl = Math.hypot(kx, ky, kz); }
   }
   kx /= kl; ky /= kl; kz /= kl;
   let nx = dy * kz - dz * ky, ny = dz * kx - dx * kz, nz = dx * ky - dy * kx;
@@ -146,20 +150,26 @@ export function limb(bs: BoneSet, a: number, b: number, c: number, tx: number, t
   }
   // the middle joint: `reach` along the line, `off` to the bend side
   const reach = (l1 * l1 - l2 * l2 + d * d) / (2 * d), off = Math.sqrt(Math.max(0, l1 * l1 - reach * reach)), rest = d - reach;
+  // each bone's angle to the line (a bone without length lies along it)
+  const some1 = l1 > 1e-9, some2 = l2 > 1e-9;
+  let ca = some1 ? reach / l1 : 1, sa = some1 ? off / l1 : 0;
   FRAME[6] = nx; FRAME[7] = ny; FRAME[8] = nz;
-  FRAME[0] = (dx * reach + kx * off) / l1; FRAME[1] = (dy * reach + ky * off) / l1; FRAME[2] = (dz * reach + kz * off) / l1;
-  FRAME[3] = (kx * reach - dx * off) / l1; FRAME[4] = (ky * reach - dy * off) / l1; FRAME[5] = (kz * reach - dz * off) / l1;
+  FRAME[0] = dx * ca + kx * sa; FRAME[1] = dy * ca + ky * sa; FRAME[2] = dz * ca + kz * sa;
+  FRAME[3] = kx * ca - dx * sa; FRAME[4] = ky * ca - dy * sa; FRAME[5] = kz * ca - dz * sa;
   mul3(FRAME, 0, bind, bo, TMP);
   wr.set(TMP, a * 9);
   for (let i = 0; i < 3; i++) wp[b * 3 + i] = wp[a * 3 + i] + FRAME[i] * l1;
-  FRAME[0] = (dx * rest - kx * off) / l2; FRAME[1] = (dy * rest - ky * off) / l2; FRAME[2] = (dz * rest - kz * off) / l2;
-  FRAME[3] = (kx * rest + dx * off) / l2; FRAME[4] = (ky * rest + dy * off) / l2; FRAME[5] = (kz * rest + dz * off) / l2;
+  ca = some2 ? rest / l2 : 1; sa = some2 ? off / l2 : 0;
+  FRAME[0] = dx * ca - kx * sa; FRAME[1] = dy * ca - ky * sa; FRAME[2] = dz * ca - kz * sa;
+  FRAME[3] = kx * ca + dx * sa; FRAME[4] = ky * ca + dy * sa; FRAME[5] = kz * ca + dz * sa;
   mul3(FRAME, 0, bind, bo, TMP);
   wr.set(TMP, b * 9);
   for (let i = 0; i < 3; i++) wp[c * 3 + i] = wp[b * 3 + i] + FRAME[i] * l2;
 }
 
 // ---------------------------------------------------------------- one frame
+/** Where the chest's world turn lies in `wr`. */
+const CHEST = 2 * 9;
 const LOCAL = new Float64Array(9), AXIS = new Float64Array(9), EUL = new Float64Array(9);
 /** Bone `i` carried by its parent and turned by the parent's turn, then `LOCAL`. */
 function hang(bs: BoneSet, i: number): void {
@@ -196,7 +206,12 @@ function arm(rig: HumanRig, pose: HumanPose, k: number): void {
   if (pose.handOn[k]) {
     const h = pose.hand, q = k * 6;
     placeBone(bs, c + 1, c);
-    limb(bs, c + 1, c + 2, c + 3, h[q], h[q + 1], h[q + 2], rig.p.upperArm, rig.p.foreArm, 0, -1, 0, side * pose.elbowOut[k], ARM_BIND, k * 9);
+    // the elbow's pole, carried by the chest: its back for an arm hanging or held sideways (the bind pose's bend side, so the solved
+    // arm at its bind point is the bind arm), going over to its down the more the arm reaches forward or back
+    const wp = bs.wp, wr = bs.wr, r = (c + 1) * 3, x = h[q] - wp[r], y = h[q + 1] - wp[r + 1], z = h[q + 2] - wp[r + 2];
+    const fwd = (x * wr[CHEST + 6] + y * wr[CHEST + 7] + z * wr[CHEST + 8]) / (Math.hypot(x, y, z) || 1), w = fwd * fwd, v = 1 - w;
+    limb(bs, c + 1, c + 2, c + 3, h[q], h[q + 1], h[q + 2], rig.p.upperArm, rig.p.foreArm,
+      -(wr[CHEST + 3] * w + wr[CHEST + 6] * v), -(wr[CHEST + 4] * w + wr[CHEST + 7] * v), -(wr[CHEST + 5] * w + wr[CHEST + 8] * v), side * pose.elbowOut[k], ARM_BIND, k * 9);
     euler(h[q + 4], -h[q + 3], h[q + 5], LOCAL);
     bs.wr.set(LOCAL, (c + 3) * 9);
   } else {

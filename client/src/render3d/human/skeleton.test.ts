@@ -165,6 +165,28 @@ describe('placeHuman', () => {
     expect(dist(where('fingersL'), where('handL', at('fingersL')))).toBeLessThan(1e-6);
   });
 
+  it('a solved arm with its hand point on the bind wrist is the arm by angles at zero, also on a turned chest; a hanging arm\'s elbow bends back', () => {
+    const A = new Float32Array(RIG.n * 16), pose = rest();
+    for (const turn of [0, 0.5]) {
+      pose.handOn.fill(0); pose.spine[3] = turn;
+      placeHuman(RIG, pose, A);
+      // where the arms by angles have the wrists (the rig's own places, builder frame: a straight arm is too touchy for the
+      // matrices' 32 bits); the hands' turn is the chest's
+      for (const [k, S] of [[0, 'L'], [1, 'R']] as const) pose.hand.set([...RIG.bs.wp.subarray(B[`hand${S}`] * 3, B[`hand${S}`] * 3 + 3), turn, 0, 0], k * 6);
+      pose.handOn.fill(1);
+      placeHuman(RIG, pose, M);
+      for (let e = 0; e < M.length; e++) expect(M[e], `turn ${turn}, bone ${Math.floor(e / 16)}`).toBeCloseTo(A[e], 6);
+    }
+    // straight down from the shoulder, nearer than the arm is long: the elbow goes back (model -x), not sideways
+    pose.spine[3] = 0;
+    for (const [k, S] of [[0, 'L'], [1, 'R']] as const) { const sh = at(`upperArm${S}`); pose.hand.set([sh[0], sh[1] - 0.4, sh[2], 0, 0, 0], k * 6); }
+    placeHuman(RIG, pose, M);
+    for (const S of ['L', 'R']) {
+      expect(where(`foreArm${S}`)[0], S).toBeLessThan(where(`upperArm${S}`)[0] - 0.1);
+      expect(where(`foreArm${S}`)[2], S).toBeCloseTo(where(`upperArm${S}`)[2], 6);
+    }
+  });
+
   it('by angles the arms and the free legs move as named, both sides mirrored', () => {
     const pose = rest();
     pose.legFree.fill(1);
@@ -322,6 +344,25 @@ describe('limb', () => {
       expect([...bs.wr.subarray(t * 9, (t + 2) * 9), ...p(t + 1), ...p(t + 2)].every(Number.isFinite)).toBe(true);
       expect(dist(p(t), p(t + 1))).toBeCloseTo(l1, 9);
       expect(dist(p(t + 1), p(t + 2))).toBeCloseTo(l2, 9);
+    }
+    // every frame a rotation (unit columns, square to each other), also where the pole and the bind normal both run along the limb
+    // (a leg straight to the side, the pole along it) and where a bone has no length
+    const square = (): void => {
+      for (const b of [t, t + 1]) {
+        for (let i = 0; i < 3; i++) for (let j = i; j < 3; j++) { const u = col(b, i), v = col(b, j); expect(u[0] * v[0] + u[1] * v[1] + u[2] * v[2], `${b} ${i}${j}`).toBeCloseTo(i === j ? 1 : 0, 9); }
+      }
+    };
+    run(-0.6, 1, 0, -1, 0, 0, 0);
+    square();
+    expect(dist(p(t + 2), [-0.6, 1, 0])).toBeLessThan(1e-9);
+    run(0.95, 1, 0, 1, 0, 0, 0.4);   // beyond reach, along the other fallback axis
+    square();
+    for (const [a, b] of [[0, l2], [l1, 0], [0, 0]]) {
+      bs.wp.set([0, 1, 0], t * 3);
+      limb(bs, t, t + 1, t + 2, 0.1, 0.8, 0.2, a, b, 0, 0, 1, 0.2, LEG_BIND, 0);
+      square();
+      expect(dist(p(t), p(t + 1))).toBeCloseTo(a, 12);
+      expect(dist(p(t + 1), p(t + 2))).toBeCloseTo(b, 12);
     }
     // the arms' bind frames are rotations whose first row is the arm's bind direction
     for (const k of [0, 1]) {
