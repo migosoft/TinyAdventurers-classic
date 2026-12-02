@@ -92,6 +92,8 @@ describe('the Ranger\'s materials', () => {
   it('the outline hull shows its inside and is freed with the set', () => {
     const m = make(0.5);
     expect(m.hull!.side).toBe(BackSide);
+    // it writes no depth: the figure, drawn after it, covers it wherever the figure is
+    expect(m.hull!.depthWrite).toBe(false);
     let freed = 0;
     m.hull!.addEventListener('dispose', () => freed++);
     m.dispose();

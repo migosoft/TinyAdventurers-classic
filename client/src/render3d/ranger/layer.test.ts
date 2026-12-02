@@ -2,14 +2,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DataTexture, type Mesh, Scene, Texture } from 'three/webgpu';
 import { makeLighting } from '../lightNodes';
 import { makeSight } from '../sightNodes';
-import { FIGURE_ORDER, HULL_ORDER, makeFigureShared } from '../models/nodes';
+import { FIGURE_ORDER, makeFigureShared } from '../models/nodes';
 import { newBuiltBuf, type BuiltInst } from '../built';
 import { buildGearSkin } from '../gear/shapes';
 import { setGearSkin } from '../gear/skinFile';
 import { GEAR_BIT, GEAR_PARTS } from '../gear/table';
 import { BONES, buildRangerSkin } from './body';
 import { RangerLayer, SKIN_PARTS } from './layer';
-import { rangerMaterials, type RangerMats } from './nodes';
+import { HULL_FIRST, rangerMaterials, type RangerMats } from './nodes';
 import { setRangerSkin } from './skinFile';
 
 const shared = makeFigureShared();
@@ -46,13 +46,14 @@ describe('RangerLayer', () => {
     layer.dispose();
   });
 
-  it('draws a hull mesh over each body part only for materials that have one', () => {
+  it('draws a hull mesh for each body and gear part, before every figure, only for materials that have one', () => {
     const scene = new Scene(), mats: RangerMats[] = [], layer = layerOf(scene, 0.5, mats);
     layer.frame([inst(1)], slotOf);
     const ms = meshes(scene), hulls = ms.slice(N + G);
-    expect(hulls.length).toBe(N);
-    expect(hulls.every((m) => m.material === mats[0].hull && m.renderOrder === HULL_ORDER)).toBe(true);
-    expect(hulls.map((m) => m.geometry)).toEqual(ms.slice(0, N).map((m) => m.geometry));
+    expect(hulls.length).toBe(N + G);
+    expect(hulls.every((m) => m.material === mats[0].hull && m.renderOrder === HULL_FIRST)).toBe(true);
+    expect(HULL_FIRST).toBeLessThan(FIGURE_ORDER);
+    expect(hulls.map((m) => m.geometry)).toEqual(ms.slice(0, N + G).map((m) => m.geometry));
     layer.dispose();
   });
 
@@ -69,12 +70,13 @@ describe('RangerLayer', () => {
     layer.dispose();
   });
 
-  it('keeps the hull on whatever the mask says', () => {
+  it('keeps the body\'s hulls on whatever the mask says; a gear part\'s hull goes with its part', () => {
     const scene = new Scene(), layer = layerOf(scene, 0.5);
-    layer.frame([inst(1, { show: 0 })], slotOf);
-    const ms = meshes(scene);
-    expect(ms.slice(N, N + G).every((m) => !m.visible)).toBe(true);
-    expect(ms.slice(N + G).every((m) => m.visible)).toBe(true);
+    layer.frame([inst(1, { show: GEAR_BIT.bow })], slotOf);
+    const ms = meshes(scene), bow = GEAR_PARTS.indexOf('bow');
+    expect(ms.slice(N, N + G).map((m) => m.visible)).toEqual(GEAR_PARTS.map((_, k) => k === bow));
+    expect(ms.slice(N + G, N + G + N).every((m) => m.visible)).toBe(true);
+    expect(ms.slice(N + G + N).map((m) => m.visible)).toEqual(GEAR_PARTS.map((_, k) => k === bow));
     layer.dispose();
   });
 

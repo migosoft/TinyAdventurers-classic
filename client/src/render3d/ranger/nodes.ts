@@ -12,7 +12,7 @@ import { Fn, attribute, clamp, dFdx, dFdy, dot, faceDirection, float, length, ma
 import { LUM as BLOOM_LUM } from '../film';
 import type { Lighting } from '../lightNodes';
 import type { Sight } from '../sightNodes';
-import { FIGURE_SHADE, keepOf, type FigureShared } from '../models/nodes';
+import { FIGURE_ORDER, FIGURE_SHADE, keepOf, type FigureShared } from '../models/nodes';
 import { vertexOf, type LichUniforms } from '../lich/nodes';
 import type { SkinMats } from '../skin/layer';
 import { bumped, shown, skinned } from '../skin/nodes';
@@ -29,7 +29,15 @@ const LUM = [0.299, 0.587, 0.114] as const;
 /** Game px per builder unit (the head's top at 18 game px). */
 const UNIT = 18 / RANGER_PROPS.crown;
 
-type Part = 'skin' | 'cloth' | 'leather' | 'cape' | 'hair' | 'gear';
+/**
+ * The render order of the outline hull: before every figure, after the world. It is tested against the world's depth and writes none,
+ * so each part's own figure paints over it and no part's hull shows inside the silhouette (a hull drawn after the figure, as the
+ * models', pokes through the part that lies over it; the models cut theirs by the id pass, which a skin figure has not).
+ * shortcut: what is drawn later behind the rim (another figure, an effect) paints over it; an outline for runs is #491's.
+ */
+export const HULL_FIRST = FIGURE_ORDER - 0.5;
+
+type Part = 'skin'| 'cloth' | 'leather' | 'cape' | 'hair' | 'gear';
 
 export interface RangerMats extends SkinMats {
   /** body and head. */
@@ -100,6 +108,8 @@ export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: F
   const hullOf = (): MeshBasicNodeMaterial => {
     const mat = new MeshBasicNodeMaterial();
     mat.side = BackSide;
+    // drawn before the figure (`HULL_FIRST`) and without depth: whatever the figure draws covers it, so only the rim outside the silhouette stays
+    mat.depthWrite = false;
     const sk = skinned(bones);
     const p = vertexOf(o.shared, un, mat, true, { P: sk.P.add(normalize(sk.N).mul(o.outline! / UNIT)), N: sk.N });
     mat.colorNode = vec4(sight.apply(vec3(...rgbOf(RANGER_PAINT.colour.hull)), p.P, seenXY), select(keepOf(p, sight, { bySight: true }), float(1), float(0)));

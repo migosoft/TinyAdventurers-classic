@@ -1,14 +1,14 @@
 // The Ranger's meshes in the view (#486): a `SkinLayer` (skin/layer.ts) with the Ranger's six parts and the shared gear's nine. The skins are
 // static geometry (made once per layer from the two skin files, shared by every owner); per owner the body's six meshes, the nine gear meshes
-// (`shown` hides the ones its `show` mask leaves out) and, on the dev page's `&outline=1`, one hull mesh for each body part. No id pass.
-// A view built after a lost device makes its own layer and geometry.
+// (`shown` hides the ones its `show` mask leaves out) and, on the dev page's `&outline=1`, one hull mesh for each body and gear part,
+// drawn before every figure (`HULL_FIRST`, nodes.ts). No id pass. A view built after a lost device makes its own layer and geometry.
 import type { Mesh, Scene } from 'three/webgpu';
-import { FIGURE_ORDER, HULL_ORDER } from '../models/nodes';
+import { FIGURE_ORDER } from '../models/nodes';
 import { SkinLayer, geometryOf } from '../skin/layer';
 import { gearGeometry, gearSkin } from '../gear/skinFile';
 import { GEAR_BIT, GEAR_PARTS } from '../gear/table';
 import { BONES, GEAR_BASE, type RangerSkin } from './body';
-import { materialOf, type RangerMats } from './nodes';
+import { HULL_FIRST, materialOf, type RangerMats } from './nodes';
 import { SKIN_PARTS, rangerSkin } from './skinFile';
 
 export { SKIN_PARTS } from './skinFile';
@@ -29,13 +29,18 @@ export class RangerLayer extends SkinLayer<RangerMats> {
         const n = SKIN_PARTS.length;
         const meshes: Mesh[] = SKIN_PARTS.map((part, k) => add(geoms[k], materialOf(mats, part), FIGURE_ORDER));
         GEAR_PARTS.forEach((_, k) => meshes.push(add(geoms[n + k], mats.gear, FIGURE_ORDER)));
-        if (mats.hull) for (let k = 0; k < n; k++) meshes.push(add(geoms[k], mats.hull, HULL_ORDER));
+        // the hulls, in the meshes' own order: body parts, then gear
+        if (mats.hull) for (const g of geoms) meshes.push(add(g, mats.hull, HULL_FIRST));
         return meshes;
       },
       paint: (mats, p) => { mats.pose.life.value.fromArray(p, 0); },
       shown: (meshes, show) => {
-        const n = SKIN_PARTS.length;
-        for (let k = 0; k < GEAR_PARTS.length; k++) meshes[n + k].visible = (show & GEAR_BIT[GEAR_PARTS[k]]) !== 0;
+        const n = SKIN_PARTS.length, all = n + GEAR_PARTS.length, hulls = meshes.length > all;
+        for (let k = 0; k < GEAR_PARTS.length; k++) {
+          const on = (show & GEAR_BIT[GEAR_PARTS[k]]) !== 0;
+          meshes[n + k].visible = on;
+          if (hulls) meshes[all + n + k].visible = on;
+        }
       },
     });
   }
