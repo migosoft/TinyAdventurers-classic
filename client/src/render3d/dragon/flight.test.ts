@@ -331,7 +331,8 @@ describe('the dragon\'s flight', () => {
     d.step(FRAME);
     expect(Math.abs(d.at(B.hips)[1] - hips), kind).toBeLessThan(0.05);
     const now = d.tip(0, 'L');
-    expect(Math.hypot(now[0] - tip[0], now[1] - tip[1], now[2] - tip[2]), kind).toBeLessThan(0.8);
+    // (a tip's way in a frame grows with the wing: 0.8 at the look spike's size, the wings are 15 % larger since 2026-12-02)
+    expect(Math.hypot(now[0] - tip[0], now[1] - tip[1], now[2] - tip[2]), kind).toBeLessThan(0.8 * 1.15);
     expect(d.out.every(Number.isFinite), kind).toBe(true);
     // first seen in the middle of a take-off or of a landing: that moment's height, between the floor and the hover
     const up = fresh(ANIM.TakeOff, 0.7, 0), down = fresh(ANIM.Land, 0.4, UP);

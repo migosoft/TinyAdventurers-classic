@@ -56,7 +56,7 @@ export const RULES = {
   jaw: 0.56, ribs: [[0.02, 0.012], [0.05, 0.03], [0.045, 0.028]], blade: 0.22, toes: 0.3,
   fold: { leg: [0.42, 0.3], in: [0.05, 0.07, 0.09, 0.1], curl: [0.3, 0.26, 0.22, 0.16], droop: [-0.2, -0.14, -0.08, 0], arm: 0.2, lift: [0.05, 0.1, 0.16, 0.24] },
   open: { arm: 1.0, elbow: 2.0, fan: [1.3, 0.9, 0.5, 0.05], flat: [0.09, 0.15, 0.21, 0.28], armBy: 0.7, fanFrom: 0.25 },
-  floor: { neck: 0.3, snout: 0.24, wing: 0.1 },
+  floor: { neck: 0.3, snout: 0.24, wing: 0.14 },
 } as const;
 // `open`: what a wing part's `fold` 0 adds (left wing, yaw): the arm out and back, the forearm out and ahead (`elbow`, on top of the
 // arm's), the fingers fanned from the leading edge to the body (`fan`: each finger's heading out from straight back) and laid `flat`.

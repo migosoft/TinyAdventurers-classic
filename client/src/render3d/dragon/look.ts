@@ -6,7 +6,7 @@ export interface DragonLook {
   kind: DragonKind;
   /** Against the red dragon. It is not built into the skin: it is the figure's unit (white and red are the server's sizes). */
   size: number;
-  /** Length factors of the neck, the tail and the wing's bones; the girth of trunk and tail. */
+  /** Length factors of the neck, the tail and the wing's bones; the girth of trunk and tail. (The wings are 15 % larger than the look spike's: the user, 2026-12-02.) */
   neck: number; tail: number; girth: number; wing: number;
   /**
    * The spines along the back. `rows`: 2 splits the row in two over the back. `thorn`: a thick hooked rose thorn; `icicle`: tall,
@@ -23,17 +23,17 @@ export interface DragonLook {
 
 export const LOOKS: Record<DragonKind, DragonLook> = {
   red: {
-    kind: 'red', size: 1, neck: 1, tail: 1.28, girth: 1, wing: 1,
+    kind: 'red', size: 1, neck: 1, tail: 1.28, girth: 1, wing: 1.15,
     spines: { rows: 2, style: 'thorn', height: 1, hook: 1, webbed: false },
     horns: { main: 1, cheek: 1, third: 0, frill: 0 }, wingDamage: 1, cell: 0.017,
   },
   white: {
-    kind: 'white', size: 0.8, neck: 0.88, tail: 1.2, girth: 1.06, wing: 0.9,
+    kind: 'white', size: 0.8, neck: 0.88, tail: 1.2, girth: 1.06, wing: 1.03,
     spines: { rows: 1, style: 'icicle', height: 1.15, hook: 0.4, webbed: false },
     horns: { main: 0.72, cheek: 1.6, third: 0, frill: 1 }, wingDamage: 0.5, cell: 0.017,
   },
   gold: {
-    kind: 'gold', size: 1.15, neck: 1.08, tail: 1.3, girth: 1.03, wing: 1.05,
+    kind: 'gold', size: 1.15, neck: 1.08, tail: 1.3, girth: 1.03, wing: 1.2,
     spines: { rows: 1, style: 'ray', height: 1.45, hook: 0.6, webbed: true },
     horns: { main: 1.1, cheek: 1.15, third: 0.935, frill: 0 }, wingDamage: 0.35, cell: 0.017,
   },
