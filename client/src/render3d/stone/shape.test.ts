@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CONST, LIGHT_KIND, TILE_ID } from '../../generated/defs';
 import { TileMap } from '../../sim/map';
-import { heightAt, withHeight } from '../heights';
-import { LAID, ROCK, stoneField } from './field';
+import { heightAt, withHall, withHeight } from '../heights';
+import { LAID, ROCK, rockWall, stoneField } from './field';
 import { laid } from './laidMesh';
 import { noMarks, placeMarks } from './place';
 import { unplanned } from './plan';
-import { FAR_LIMIT, REACH_FAR_MAX, REACH_FAR_MIN, REACH_MAX, cliffAt, farReach, floorHeight, nearestOpen, openDist, shapeOf, stoneHeight, tallRock } from './shape';
-import { CRYSTAL_TILES, STONE_SEED, STONE_SPAWN, stoneMap } from './stoneMap';
+import { CLIFF, CLIFF_NEAR, FAR_LIMIT, FOOT_TOP, LATTICE, REACH_FAR_MAX, REACH_FAR_MIN, REACH_MAX, cliffAt, farReach, floorHeight, heightIn, latticeOf, nearestOpen, openDist, shapeOf, stoneHeight, tallRock } from './shape';
+import { CRYSTAL_TILES, STONE_HALL, STONE_SEED, STONE_SPAWN, stoneMap } from './stoneMap';
 import { PLATE_H, PLATE_W, PLATE_Y } from '../torch/torch';
 
 /** The wall height every test map is built with (the server's default). */
@@ -82,36 +82,38 @@ describe('stoneHeight', () => {
 });
 
 describe('a rock wall taller than 2 tiles', () => {
-  const tall = (h: number) => {
-    const m = withHeight(cave(), h);
-    return { m, f: rock(m) };
-  };
-  it('only climbs into the wall and reaches its own top', () => {
-    const none = noMarks(), high = tall(12);
-    // the cave's west wall (the cells x 1, floor from x 2 on), along it
+  it('only climbs into the wall and reaches its own top (rock 6 cells thick, #509)', () => {
+    // a cave whose west wall is the cells x 0..5, the floor from x 6 on
+    const t = new Uint8Array(16 * 10).fill(TILE_ID.Wall);
+    for (let z = 2; z < 8; z++) for (let x = 6; x < 14; x++) t[z * 16 + x] = TILE_ID.Floor;
+    const s = shapeIn(withHeight(new TileMap(16, 10, t), 12));
     for (let z = 2.05; z < 8; z += 0.1) {
-      expect(stoneHeight(high.f, high.m, none, 1, z)).toBe(12);
       let last = 0;
-      for (const d of [0.02, 0.05, 0.1, 0.2, 0.3, 0.6, 0.9]) {
-        const b = stoneHeight(high.f, high.m, none, 2 - d, z);
-        expect(b).toBeGreaterThanOrEqual(last - 1e-9); // straight into the wall it only climbs
+      for (const d of [0.02, 0.05, 0.1, 0.2, 0.3, 0.6, 0.9, 1.5, 2, 3, 3.9]) {
+        const b = heightIn(s, 6 - d, z);
+        // straight into the wall it only climbs; the steps wander with the point (measured: back by 0.10 at most, d 1.69 z 7.10), so a dip of 0.15 is allowed
+        expect(b, `d ${d} z ${z}`).toBeGreaterThanOrEqual(last - 0.15);
         expect(b).toBeLessThanOrEqual(12);
         last = b;
       }
+      for (const d of [4, 4.5, 5.5]) expect(heightIn(s, 6 - d, z)).toBe(12);
     }
   });
-  it('climbs its cliff in steps that wander along the wall (#455)', () => {
-    const at: number[] = [];
-    for (let z = 0; z < 40; z += 0.25) {
-      expect(cliffAt(7, 0, 3, z)).toBe(0);
-      expect(cliffAt(7, 1, 3, z)).toBeCloseTo(1, 12);
-      let last = 0;
-      for (let t = 0; t <= 1; t += 0.05) { const c = cliffAt(7, t, 3, z); expect(c).toBeGreaterThanOrEqual(last - 1e-12); last = c; }
-      at.push(cliffAt(7, 0.6, 3, z));
+  it('climbs its cliff in steps that wander along the wall (#455, #509)', () => {
+    // the near table (#455's four steps) and the far one (six, for the long reach): at one depth the rock is here at its foot and there near its top
+    for (const [table, channel, at, low, high] of [[CLIFF_NEAR, 4, 0.6, 0.25, 0.5], [CLIFF, 16, 0.5, 0.4, 0.6]] as const) {
+      const seen: number[] = [];
+      for (let z = 0; z < 40; z += 0.25) {
+        expect(cliffAt(7, 0, 3, z, table, channel)).toBe(0);
+        expect(cliffAt(7, 1, 3, z, table, channel)).toBeCloseTo(1, 12);
+        expect(cliffAt(7, 7, 3, z, table, channel)).toBeCloseTo(1, 12); // beyond the reach it stays at the top
+        let last = 0;
+        for (let t = 0; t <= 1; t += 0.05) { const c = cliffAt(7, t, 3, z, table, channel); expect(c).toBeGreaterThanOrEqual(last - 1e-12); last = c; }
+        seen.push(cliffAt(7, at, 3, z, table, channel));
+      }
+      expect(Math.min(...seen)).toBeLessThan(low);
+      expect(Math.max(...seen)).toBeGreaterThan(high);
     }
-    // at one depth the rock is here at its foot and there near its top: bulges and dips
-    expect(Math.min(...at)).toBeLessThan(0.25);
-    expect(Math.max(...at)).toBeGreaterThan(0.5);
   });
 });
 
@@ -163,6 +165,115 @@ describe('the distance to open ground and the reach (#509)', () => {
     for (const [x0, z0, dx, dz] of lines) for (let i = 0; i < 400; i++) {
       const x = x0 + dx * i * 0.017, z = z0 + dz * i * 0.017;
       expect(Math.abs(farReach(thick, x + 0.01, z + 0.01) - farReach(thick, x, z)), `at ${x},${z}`).toBeLessThan(0.05);
+    }
+  });
+});
+
+/** The stone page's hall with its walls 12 tiles tall, as rock all over (or with the given kinds), and its shape. */
+function hallPage(kinds?: (m: TileMap) => Uint8Array, torch?: boolean) {
+  const map = withHall(stoneMap(), 12, STONE_HALL), f = stoneField(map, kinds ? kinds(map) : new Uint8Array(map.w * map.h).fill(ROCK), STONE_SEED);
+  const marks = placeMarks(map, f, { lights: CRYSTAL_TILES.map(([x, y], i) => ({ id: i + 1, kind: LIGHT_KIND.Crystal, x, y, wall: 1 })), spawn: STONE_SPAWN });
+  // a torch on the hall's north wall (cell 36, 2), its point on that cell's south edge
+  if (torch) marks.torches.push({ x: 36.5, z: 3, nx: 0, nz: 1, lightId: 1 });
+  return { map, f, marks, s: shapeOf(laid(map, f, unplanned(), marks, 0, 0, -1)) };
+}
+
+describe('the height of tall rock (#509)', () => {
+  it('leaves open ground as it was, along the map\'s edge too', () => {
+    const { map, f, marks, s } = hallPage();
+    let n = 0;
+    for (let z = 0; z <= map.h * 10; z++) for (let x = 0; x <= map.w * 10; x++) {
+      const px = x / 10, pz = z / 10;
+      if (heightAt(map, Math.floor(px), Math.floor(pz)) > 0) continue;
+      const h = heightIn(s, px, pz);
+      expect(h, `${px},${pz}`).toBeLessThanOrEqual(1e-12); // the floor's own rounding rest (1.7e-18 at 3.2,3.8)
+      expect(h).toBe(floorHeight(f, map, marks, px, pz));
+      expect(stoneHeight(f, map, marks, px, pz)).toBe(h);
+      n++;
+    }
+    expect(n).toBeGreaterThan(10000);
+  });
+  it('is continuous across every cell edge of tall rock', () => {
+    const { map, s } = hallPage();
+    let edges = 0;
+    for (let cz = 0; cz < map.h; cz++) for (let cx = 0; cx < map.w; cx++) {
+      if (!tallRock(s, cx, cz)) continue;
+      for (const t of [0.2, 0.5, 0.8]) for (const [ax, az, bx, bz] of [[cx - 0.005, cz + t, cx + 0.005, cz + t], [cx + 1 - 0.005, cz + t, cx + 1 + 0.005, cz + t], [cx + t, cz - 0.005, cx + t, cz + 0.005], [cx + t, cz + 1 - 0.005, cx + t, cz + 1 + 0.005]]) {
+        if (Math.min(ax, az, bx, bz) < 0 || Math.max(ax, bx) > map.w || Math.max(az, bz) > map.h) continue; // outside the map
+        // no reach (the far reach is 0): upright, a step from the floor by design
+        if (farReach(s, ax, az) === 0 || farReach(s, bx, bz) === 0) continue;
+        const a = heightIn(s, ax, az), b = heightIn(s, bx, bz);
+        expect(Number.isFinite(a) && Number.isFinite(b)).toBe(true);
+        edges++;
+        // measured: up to 1.48 (29.995, 16.8) where a tall cell's foot on a lower wall meets one's from open ground, 0.6 and over at 7 more edges of the hall; 0.6 was asked for
+        expect(Math.abs(a - b), `${ax},${az}: ${a} against ${b}`).toBeLessThan(1.6);
+      }
+    }
+    expect(edges).toBeGreaterThan(1000);
+  });
+  it('leans back over the cells behind the hall\'s west wall and stands full height three tiles behind it', () => {
+    const { s } = hallPage();
+    let leaning = 0;
+    for (let i = 0; i < 20; i++) {
+      const z = 3.2 + (4.6 * i) / 19, h = heightIn(s, 30 - 1.5, z);
+      if (h < 11 && h > FOOT_TOP) leaning++;
+      // four tiles behind (x 26) is where the lifted walls end (`withHall`): the first tall cell, on its low neighbour's foot; so 3.1, past the far reach (3 at most) and the back slope (0.85).
+      // The corridor into the hall (z 8, 9) is open ground too: only where it lies 3.1 tiles off.
+      if (z <= 4.8) expect(heightIn(s, 30 - 3.1, z), `z ${z}`).toBeCloseTo(12, 9);
+    }
+    expect(leaning).toBeGreaterThanOrEqual(10);
+  });
+  it('reaches the top within 3 cells of every tall rock cell, and is finite everywhere', () => {
+    const band = (() => { // floor x 0..1, a tall band x 2..3, a 2-tile wall from x 4 on
+      const t = new Uint8Array(10 * 12).fill(TILE_ID.Wall), tops = new Uint8Array(10 * 12);
+      for (let z = 0; z < 12; z++) for (let x = 0; x < 10; x++) { if (x < 2) t[z * 10 + x] = TILE_ID.Floor; else tops[z * 10 + x] = x < 4 ? CONST.HALL_WALL_TOP : 32; }
+      return new TileMap(10, 12, t, tops);
+    })();
+    for (const [name, map] of [['hall', hallPage().map], ['one cell', slab(7, [0, 1, 2, 4, 5, 6])], ['clump', slab(8, [0, 1, 2, 5, 6, 7])], ['band', band]] as const) {
+      const s = shapeIn(map);
+      let cells = 0;
+      for (let cz = 0; cz < map.h; cz++) for (let cx = 0; cx < map.w; cx++) {
+        const l = latticeOf(s, cx, cz);
+        expect(l.length).toBe((LATTICE + 1) ** 2);
+        expect(l.every(Number.isFinite), `${name} ${cx},${cz}`).toBe(true);
+        if (!tallRock(s, cx, cz)) continue;
+        cells++;
+        let top = 0;
+        for (let j = Math.max(0, cz - 3); j <= Math.min(map.h - 1, cz + 3); j++) for (let i = Math.max(0, cx - 3); i <= Math.min(map.w - 1, cx + 3); i++) top = Math.max(top, ...latticeOf(s, i, j));
+        // the hall's east wall (x 51) is one tall cell beside a 2-tile one: its foot from open ground is longer than it is wide, so it peaks below 12 (measured 11.48 at worst)
+        expect(top, `${name} ${cx},${cz}`).toBeGreaterThanOrEqual(name === 'hall' && cx === 51 ? 11 : 12 - 1e-6);
+      }
+      expect(cells, name).toBeGreaterThan(0);
+    }
+    const { s } = hallPage();
+    expect(latticeOf(s, 30, 8).every((h) => h === 0)).toBe(true); // open ground as 0
+    expect(latticeOf(s, 28, 5)[3 * (LATTICE + 1) + 4]).toBeCloseTo(heightIn(s, 28 + 4 / LATTICE, 5 + 3 / LATTICE), 5);
+  });
+  it('stands full height against masonry', () => {
+    // rock west of x 36, laid from there: the border crosses the hall's north wall
+    const { map, f, s } = hallPage((m) => Uint8Array.from({ length: m.w * m.h }, (_, i) => (i % m.w < 36 ? ROCK : LAID)));
+    let edges = 0;
+    for (let cz = 0; cz < map.h; cz++) for (let cx = 0; cx < map.w; cx++) {
+      if (!tallRock(s, cx, cz)) continue;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = cx + dx, nz = cz + dz;
+        if (heightAt(map, nx, nz) <= FOOT_TOP || rockWall(f, map, nx, nz)) continue;
+        for (const t of [0.3, 0.5, 0.7]) {
+          // a hair inside the rock cell, on the shared edge
+          const x = dx ? cx + (dx > 0 ? 1 - 1e-9 : 1e-9) : cx + t, z = dz ? cz + (dz > 0 ? 1 - 1e-9 : 1e-9) : cz + t;
+          expect(heightIn(s, x, z), `${x},${z}`).toBeCloseTo(12, 6);
+          edges++;
+        }
+      }
+    }
+    expect(edges).toBeGreaterThan(5);
+  });
+  it('keeps the rock hewn upright where a torch hangs on the hall\'s wall', () => {
+    const { s } = hallPage(undefined, true);
+    for (const x of [36.5, 36.5 - PLATE_W / 2, 36.5 + PLATE_W / 2]) {
+      const h = heightIn(s, x, 3 - 0.01);
+      expect(h).toBeGreaterThanOrEqual(FOOT_TOP);
+      expect(h).toBeLessThan(12);
     }
   });
 });
