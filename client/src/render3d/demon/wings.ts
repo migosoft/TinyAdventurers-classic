@@ -21,7 +21,7 @@ export interface WingState {
  *   hand and the tips follow at (the arm and the hand critically damped, the tips with `tipDamping`, so they overshoot and flick).
  *   `maxDt`: a longer frame snaps; `step`: the longest step the springs take (a frame is cut into equal steps).
  * - `rest`: the standing wing, fully folded.
- * - `chainDamping`: of `chainStep`'s links; `tailRates`: 1/s the tail's links follow at, root to tip. `turn`: rad per rad/s the body
+ * - `maxDt` and `step` are read by `wingStep` only. `chainDamping`: of `chainStep`'s links (the demon's calls pass it as `damping`); `tailRates`: 1/s the tail's links follow at, root to tip. `turn`: rad per rad/s the body
  *   turns, for the wings' sweep and the tail's root.
  */
 export const WING = {

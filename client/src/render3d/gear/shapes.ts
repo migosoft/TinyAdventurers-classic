@@ -238,7 +238,7 @@ function bow(b: Buf, key: 'bow' | 'longbow', rows: BowRow[], runs: [number, numb
 function string(b: Buf): void {
   const H = BUILD.stringHalf, r = BUILD.stringR, rs = BUILD.servingR, s = BUILD.serving;
   const e = BUILD.servingEnd, rows = [[-H, r], [-s - e, r], [-s, rs], [0, rs], [s, rs], [s + e, r], [H, r]];
-  sweep(b, rows.map(([y, w]) => ({ c: [0, y, 0], sec: oval(N.rod,w, w) })), X, {
+  sweep(b, rows.map(([y, w]) => ({ c: [0, y, 0], sec: oval(N.rod, w, w) })), X, {
     mat: M.string, bone: (i) => (rows[i][0] < 0 ? [[SLOT.stringLow, 1]] : rows[i][0] > 0 ? [[SLOT.stringUp, 1]] : [[SLOT.stringUp, 0.5], [SLOT.stringLow, 0.5]]),
     aux: (_a, _b, i) => (Math.abs(rows[i][0]) <= s ? 1 : 0),
   });
@@ -257,7 +257,7 @@ const HERE = placeAt([0, 0, 0], [0, 0, 1]);
 /** An arrow from its nock at the origin along +z, as far as `to` (the whole arrow has its head; a shorter one is cut off there); `k`: how fine its vanes' outline is. */
 function arrow(b: Buf, bone: number, k: number, to: number = BUILD.arrow.length, at: Place = HERE): void {
   const A = BUILD.arrow, whole = to >= A.length, end = whole ? A.length - A.head : to;
-  const along = (rows: number[][]): Ring[] => rows.map(([z, wa, wb = wa]) => ({ c: at.p([0, 0, z]), sec: oval(N.rod,wa, wb) }));
+  const along = (rows: number[][]): Ring[] => rows.map(([z, wa, wb = wa]) => ({ c: at.p([0, 0, z]), sec: oval(N.rod, wa, wb) }));
   sweep(b, along([[-0.003, 0.005], [0, 0.0078], [0.009, 0.008], [0.016, 0.0073]]), at.d(Y), { mat: M.horn, bone });
   sweep(b, along([[0.014, A.r], [end, A.r]]), at.d(Y), { mat: M.shaft, bone });
   // three vanes: tall behind, running out to the front

@@ -6,7 +6,8 @@ import { setGearSkin } from '../gear/skinFile';
 import { GEAR_BIT } from '../gear/table';
 import type { FigureKit } from '../models/kit';
 import { onBone } from '../skin/bones';
-import { BONES, GEAR_BASE, buildRangerSkin } from './body';
+import type { V3 } from '../built';
+import { B, BONES, FACE, GEAR_BASE, RIG, buildRangerSkin } from './body';
 import { RANGER, RANGER_DEV, RANGER_FIGURE } from './figure';
 import { PAINT_OF } from './paint';
 import { setRangerSkin } from './skinFile';
@@ -81,6 +82,11 @@ describe('the Ranger figure', () => {
     expect(a.hand[1]).toBeLessThan(1.2);
     const muzzle = onBone(b, GEAR_BASE, BOW.bow.rest, [0, 0, 0]);
     expect(a.muzzle).toEqual(muzzle);
+    // each anchor is its bind point carried by its own bone
+    const bind = (name: string): V3 => { const at = RIG.bs.at, i = B[name] * 3; return [at[i], at[i + 1], at[i + 2]]; };
+    expect(a.hand).toEqual(onBone(b, B.handR, bind('handR'), [0, 0, 0]));
+    expect(a.chest).toEqual(onBone(b, B.chest, bind('chest'), [0, 0, 0]));
+    expect(a.eyes).toEqual(onBone(b, B.head, [0, FACE.eyeL[1], FACE.eyeL[2]], [0, 0, 0]));
     for (const p of [a.hand, a.eyes!, a.chest!, a.muzzle!]) expect(p.every(Number.isFinite)).toBe(true);
     // the left hand holds the bow, so the muzzle lies by the left hand and not by the right one (model z is the builder's right: the left hand is at -z)
     expect(a.muzzle![2]).toBeLessThan(a.chest![2]);

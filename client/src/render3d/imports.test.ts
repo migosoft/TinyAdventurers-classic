@@ -76,11 +76,23 @@ describe('run and render3d imports', () => {
     // folders that do not exist yet count as empty; the raw-text regex counts `import type` and re-exports
     const files = (d: string) => (existsSync(join(SRC, d)) ? walkTs(d) : []);
     const froms = (f: string) => [...read(f).matchAll(/\bfrom\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
-    const folder = (s: string) => /^\.\.\/([a-z0-9]+)(\/|$)/.exec(s)?.[1];
+    // the folder under render3d/ that specifier `s`, written in file `f`, lands in (the file's own folder for './x'); undefined outside folders
+    const folder = (f: string, s: string): string | undefined => {
+      if (!s.startsWith('.')) return undefined;
+      const parts = relative(SRC, join(SRC, dirname(f), s)).split('/');
+      return parts[0] === 'render3d' && parts.length > 2 ? parts[1] : undefined;
+    };
+    expect(folder('render3d/skin/x.ts', '../ranger/x')).toBe('ranger');
+    expect(folder('render3d/skin/x.ts', './mesh')).toBe('skin');
+    expect(folder('render3d/skin/sub/y.ts', '../../ranger/x')).toBe('ranger');
+    expect(folder('render3d/skin/sub/y.ts', '../ranger/x')).toBe('skin');
+    expect(folder('render3d/skin/x.ts', '../lightNodes')).toBeUndefined();
+    expect(folder('render3d/skin/x.ts', '../../../generated/defs')).toBeUndefined();
+    expect(folder('render3d/skin/x.ts', 'three/webgpu')).toBeUndefined();
     const figures = ['demon', 'dragon', 'lich', 'ranger', 'models', 'gear'];
-    for (const f of files('render3d/human')) expect(froms(f).filter((s) => figures.includes(folder(s) ?? '')), f).toEqual([]);
-    for (const f of files('render3d/gear')) expect(froms(f).filter((s) => { const d = folder(s); return d !== undefined && d !== 'skin'; }), f).toEqual([]);
-    for (const f of files('render3d/skin')) expect(froms(f).filter((s) => ['human', 'gear', 'ranger'].includes(folder(s) ?? '')), f).toEqual([]);
+    for (const f of files('render3d/human')) expect(froms(f).filter((s) => figures.includes(folder(f, s) ?? '')), f).toEqual([]);
+    for (const f of files('render3d/gear')) expect(froms(f).filter((s) => { const d = folder(f, s); return d !== undefined && d !== 'skin' && d !== 'gear'; }), f).toEqual([]);
+    for (const f of files('render3d/skin')) expect(froms(f).filter((s) => ['human', 'gear', 'ranger'].includes(folder(f, s) ?? '')), f).toEqual([]);
   });
   it('render3d/dragon/, dragonStage.ts and dragonScript.ts import nothing from the demon (its folder, stage or script), type imports included', () => {
     const files = [...walkTs('render3d/dragon'), 'render3d/dragonStage.ts', 'render3d/dragonScript.ts'];

@@ -107,8 +107,8 @@ export const RANGER_PAINT = {
     grooveAt: [0.1, 0.3, 0.35, 0.6], on: [0.5, 0.8],
     /** The quiver strap's stitching (the strap's plane is body.ts'): the rows' place across, a stitch's length, half width and the gap's share, and up to which `info.y` the strap counts. */
     stitchAt: 0.014, stitch: 0.011, stitchW: 0.0008, stitchGap: 0.45, strapOn: [0.2, 0.5],
-    /** The belt's buckle: half sizes of its kite, the least z it lies at; its midrib's half width, the side veins' spacing, lean, half width and how much they show, where its dark rim begins and how much it shows. */
-    buckle: [0.038, 0.032], buckleZ: 0.08, rib: 0.0025, veins: 0.011, veinLean: 0.9, veinW: 0.0008, veinShow: 0.6, rimFrom: 0.72, rimShow: 0.7,
+    /** The belt's buckle (its kite's half sizes are `RANGER_BUILD.buckle`): the least z it lies at; its midrib's half width, the side veins' spacing, lean, half width and how much they show, where its dark rim begins and how much it shows. */
+    buckleZ: 0.08, rib: 0.0025, veins: 0.011, veinLean: 0.9, veinW: 0.0008, veinShow: 0.6, rimFrom: 0.72, rimShow: 0.7,
   },
   /** The vine: the stem's half width, where a leaf sits in its bend (a share of the swing), its length (a share of the swing's length), its width (a share of the swing), its tilt (rad), the midrib's half width and how dark, how far it stands out. */
   vine: { stem: 0.0016, leafIn: 0.3, leafLen: 0.21, leafWide: 0.55, tilt: 0.5, rib: 0.0007, ribDark: 0.4, depth: 0.001 },
@@ -328,8 +328,8 @@ export function paintLeather(p: N, info: N, px: N, life: N): RangerPainted {
   const run: N = zone(round.mul(Z.runs), p.y.mul(Z.runPer), round.mul(Z.runs), down.mul(Z.runPer), leg);
 
   // the belt's buckle: a leaf of its own, no vine on it
-  const kd: N = ax.div(L.buckle[0]).add(abs(p.y.sub(BUILD.waist)).div(L.buckle[1])).toVar();
-  const buckle: N = under(kd.sub(1).mul(L.buckle[1]), 0, px).mul(belt).mul(step(L.buckleZ, p.z)).toVar();
+  const kd: N = ax.div(BUILD.buckle[0]).add(abs(p.y.sub(BUILD.waist)).div(BUILD.buckle[1])).toVar();
+  const buckle: N = under(kd.sub(1).mul(BUILD.buckle[1]), 0, px).mul(belt).mul(step(L.buckleZ, p.z)).toVar();
   const ribs: N = max(under(ax, L.rib, px), under(abs(fract(p.y.sub(BUILD.waist).sub(ax.mul(L.veinLean)).div(L.veins)).sub(0.5)).mul(L.veins), L.veinW, px).mul(L.veinShow));
   const leaf: N = mix(col('leaf'), col('leafVein'), max(ribs, smoothstep(L.rimFrom, 1, kd).mul(L.rimShow)));
 

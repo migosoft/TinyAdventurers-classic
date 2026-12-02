@@ -45,7 +45,8 @@ export interface RangerMats extends SkinMats {
 /** The owner's material of a part of the skin: body and head share the skin's. */
 export const materialOf = (m: RangerMats, part: (typeof SKIN_PARTS)[number]): MeshBasicNodeMaterial => (part === 'body' || part === 'head' ? m.skin : m[part]);
 
-export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: FigureShared; /** Game px the outline hull stands out (`RANGER.outline`); absent or 0: no hull. */ outline?: number }): RangerMats {
+/** `o.outline`: game px the outline hull stands out (`RANGER.outline`); absent or 0: no hull. */
+export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: FigureShared; outline?: number }): RangerMats {
   const { lighting, sight } = o, S = RANGER_PAINT.shimmer;
   const root = uniform(new Vector4()), scale = uniform(1), tint = uniform(new Vector4(1, 1, 1, 0)), seen = uniform(new Vector4(1, 0, 0, -1)), flags = uniform(new Vector4()), levels = uniform(new Vector4());
   const life = uniform(new Vector4(0, 1, 0, 0));

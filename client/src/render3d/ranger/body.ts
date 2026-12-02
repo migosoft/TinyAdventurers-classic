@@ -66,6 +66,8 @@ export const RANGER_BUILD = {
   lace: [1.45, 1.385, 1.32, 1.25, 1.2],
   /** The quiver strap's middle plane across the trunk: its normal (x, y) and a point (x, y) it runs through. */
   strap: { normal: [0.858, 0.513], through: [-0.118, 1.46] },
+  /** The belt buckle's kite: its half sizes (along the belt, across it) and its thickness. */
+  buckle: [0.038, 0.032, 0.007],
   /** The boot cuff's top: its height at z 0 and its rise per z. */
   cuff: [0.455, 0.22],
 } as const;
@@ -355,7 +357,7 @@ function torsoPrims(): Prim[] {
   const beltY = BUILD.waist;
   ps.push(...wrapped((x, y, z) => Math.max(trunk(x, y, z) - 0.03, Math.abs(y - beltY) - 0.031) - 0.006, 0.99, 1.08, T(2, 1), 0.004));
   const bkz = trunkZ(0, beltY, 0.04);
-  ps.push(kite([0, beltY, bkz], [0.038, 0.032, 0.007], [0, 0, 0], B.hips, T(2, 1), 0.004, 0.004), ball([0, beltY, bkz + 0.008], [0.008, 0.022, 0.006], B.hips, T(2, 1), 0.004));
+  ps.push(kite([0, beltY, bkz], [...BUILD.buckle], [0, 0, 0], B.hips, T(2, 1), 0.004, 0.004), ball([0, beltY, bkz + 0.008], [0.008, 0.022, 0.006], B.hips, T(2, 1), 0.004));
   // the quiver's strap: from the right shoulder across the chest to the left hip, and back up over the shoulder blade
   ps.push(...wrapped((x, y, z) => Math.max(trunk(x, y, z) - 0.027, Math.abs(BUILD.strap.normal[0] * (x - BUILD.strap.through[0]) + BUILD.strap.normal[1] * (y - BUILD.strap.through[1])) - 0.016) - 0.005, 1.04, 1.56, T(2), 0.004));
   return ps;

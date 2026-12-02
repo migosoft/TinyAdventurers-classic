@@ -8,9 +8,10 @@ describe('chainStep', () => {
   it('dt 0 changes nothing', () => {
     const { links, vel } = fresh();
     links[0] = 0.3; vel[1] = 0.2;
+    const links0 = [...links], vel0 = [...vel];
     chainStep(links, vel, 1, 1, rates, 0);
-    expect([...links]).toEqual([...new Float32Array([0.3, 0, 0, 0, 0, 0])]);
-    expect(vel[1]).toBeCloseTo(0.2);
+    expect([...links]).toEqual(links0);
+    expect([...vel]).toEqual(vel0);
   });
   it('a long frame snaps every link to the root with zero speed', () => {
     const { links, vel } = fresh();

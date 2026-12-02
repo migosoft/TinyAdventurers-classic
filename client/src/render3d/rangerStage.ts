@@ -9,7 +9,7 @@
 import { KIND, SIDE } from '../generated/defs';
 import { TERRAIN } from '../game/terrain-layers';
 import { builtOf } from './built';
-import { RANGER_DEV } from './ranger/figure';
+import { RANGER_DEV, weaponsDrawn } from './ranger/figure';
 import { BUILT_ACTS, RANGER_ACTS, actPeriod, playable, rangerAct, rangerDev, type RangerAct } from './rangerScript';
 import type { EntState } from '../game/world';
 import { fxEnt } from './fxStage';
@@ -57,12 +57,14 @@ export function createRangerStage(assets: Assets, p: R3dParams, search: string, 
   const pin = opts.pinned ?? (opts.at !== null ? 3 : null);
   /** Seconds of the act's loop at page time `t`: `&at=` pins it to the pinned time's end, else it runs from the act's start. */
   const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
-  const weapon = <K extends 'ranged' | 'melee'>(name: string, key: K, value: (typeof RANGER_DEV)[K]) => ({ name, pressed: () => RANGER_DEV[key] === value, press: () => { RANGER_DEV[key] = value; } });
+  // a weapon button shows what is drawn, which is the default loadout until one is forced
+  const weapon = (name: string, key: 'ranged' | 'melee', value: 'bow' | 'longbow' | null | 'rapier' | 'knife') =>
+    ({ name, pressed: () => weaponsDrawn()[key === 'ranged' ? 'ranged' : 'blade'] === value, press: () => { (RANGER_DEV as Record<string, unknown>)[key] = value; } });
 
   return createHallStage(assets, p, withHall(withHeight(rangerMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
     name: 'ranger', ready: builtOf(KIND.ElvenRanger)!.ready, at: ranger, pin, slow: opts.slow,
-    buttons: () => [
-      ...BUILT_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; } })),
+    buttons: (now) => [
+      ...BUILT_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),
       weapon('Bow', 'ranged', 'bow'), weapon('Longbow', 'ranged', 'longbow'), weapon('No bow', 'ranged', null),
       weapon('Rapier', 'melee', 'rapier'), weapon('Knife', 'melee', 'knife'),
       { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },

@@ -49,7 +49,7 @@ export const GEAR_PAINT = {
   wet: { wood: 1, yew: 1, wrap: 1, band: 1, horn: 0, string: 1, steel: 0, leather: 1, feather: 1, brass: 0, shaft: 1 },
 } as const;
 /** The materials in the order of their numbers: `by` steps through them. */
-const G = GEAR_PAINT, MK = G.marks, MATS =(Object.keys(GEAR_MAT) as Mat[]).sort((a, b) => GEAR_MAT[a] - GEAR_MAT[b]);
+const G = GEAR_PAINT, MK = G.marks, MATS = (Object.keys(GEAR_MAT) as Mat[]).sort((a, b) => GEAR_MAT[a] - GEAR_MAT[b]);
 const TAU = 2 * Math.PI;
 
 export { rgbOf };

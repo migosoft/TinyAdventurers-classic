@@ -591,10 +591,10 @@ export function demonPose(s: BuiltIn, dt: number, m: DemonMem): DemonPose {
     wingStep(i === 0 ? pose.wingR : pose.wingL, T, cdt);
   }
   // a whip is quick down the whole tail; any other swing takes its time to reach the tip
-  chainStep(pose.tail, m.tailV, tailYaw + turn * WING.turn.tail, tailPitch, s.anim === ANIM.Tail ? WHIP_RATES : TAIL_RATES, cdt);
+  chainStep(pose.tail, m.tailV, tailYaw + turn * WING.turn.tail, tailPitch, s.anim === ANIM.Tail ? WHIP_RATES : TAIL_RATES, cdt, WING.chainDamping);
   if (flying || s.anim === ANIM.Land) {
     const A = P.air, swing = flying ? A.legSwing * BOBV - A.legLean * base[J.hips + LEAN] : 0, k = s.anim === ANIM.Land ? 1 - S(P.land.reach[0], P.land.reach[1], t) : 1;
-    chainStep(m.legs, m.legsV, -A.legLean * base[J.hips + ROLL], swing, A.legRates, cdt);
+    chainStep(m.legs, m.legsV, -A.legLean * base[J.hips + ROLL], swing, A.legRates, cdt, WING.chainDamping);
     for (let i = 0; i < 2; i++) { j[(i === 0 ? J.footR : J.footL) + FOOT.x] -= Math.sin(m.legs[i * 2 + 1]) * A.swing * k; j[(i === 0 ? J.footR : J.footL) + FOOT.z] += Math.sin(m.legs[i * 2]) * A.swing * k; }
   } else { m.legs.fill(0); m.legsV.fill(0); }
 

@@ -1,7 +1,8 @@
 // The Elven Ranger as a built figure (#486): glues the stance, the human skeleton and the gear into `BuiltFigure.draw`. The body is a static
 // skin loaded from a file (skinFile.ts) and the gear another (gear/skinFile.ts); a frame only places the bones (`standStance`, `placeHuman`,
 // `placeGear`) and hands the matrices to the layer, which skins on the GPU. One memory per Ranger, so a frame allocates nothing.
-// Only `built.ts` imports this file (and the dev page's stage, after `built.ts`, for `RANGER_DEV`). Its imports of `../built` are lazy (the registry there imports this file).
+// `built.ts` imports this file, and so do `view.ts` and the dev page's stage (for `RANGER_DEV`, `RANGER`). Its import of `../built` is a cycle that is safe only
+// because it is used lazily: every importer must load `./built` first (`view.ts` and the stage do).
 import { newBuiltBuf, type BuiltBuf, type BuiltDrawn, type BuiltFigure, type BuiltIn, type V3 } from '../built';
 import { gearSkin } from '../gear/skinFile';
 import { BOW } from '../gear/shapes';
@@ -19,6 +20,13 @@ export const RANGER = { unit: 18 / RIG.p.crown, top: 18, hem: 6, outline: 0.5 } 
 /** What the dev page forces until `BuiltIn` carries the weapons: the ranged weapon (null: none), the blade, and the hull (`&outline=1`). Undefined: the default loadout (bow and Rapier). */
 export const RANGER_DEV: { outline: boolean; ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined } = { outline: false, ranged: undefined, melee: undefined };
 const LOADOUT = { ranged: rangedGear('weapon_bow', 'weapon_duel_sword'), blade: bladeGear('weapon_duel_sword') };
+const DRAWN: { ranged: 'bow' | 'longbow' | null; blade: 'rapier' | 'knife' } = { ranged: LOADOUT.ranged, blade: LOADOUT.blade };
+/** The weapons a Ranger is drawn with now: what the dev page forces, else the default loadout (the object is reused). */
+export function weaponsDrawn(): typeof DRAWN {
+  DRAWN.ranged = RANGER_DEV.ranged === undefined ? LOADOUT.ranged : RANGER_DEV.ranged;
+  DRAWN.blade = RANGER_DEV.melee ?? LOADOUT.blade;
+  return DRAWN;
+}
 
 const at = (name: string): V3 => { const a = RIG.bs.at, i = B[name] * 3; return [a[i], a[i + 1], a[i + 2]]; };
 const v3 = (): V3 => [0, 0, 0];
@@ -39,12 +47,13 @@ function newMem(): RangerMem {
 
 function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   const m = memory as RangerMem, d = m.drawn, a = d.anchors, b = m.bones;
-  const ranged = RANGER_DEV.ranged === undefined ? LOADOUT.ranged : RANGER_DEV.ranged, blade = RANGER_DEV.melee ?? LOADOUT.blade;
+  const { ranged, blade } = weaponsDrawn();
   // shortcut: only the standing stance for now; the walk, the blows and the rest come with their tasks
   standStance(m.pose, ranged !== null);
   placeHuman(RIG, m.pose, b);
   d.show = placeGear(RIG, b, { ranged, blade, draw: 0, inHand: false });
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
+  // the muzzle is the bow's arrow rest; with no ranged weapon it is the Bow's rest point on the (hidden) grip slot, a point by the left hand (the shoot task decides what it is then)
   onBone(b, GEAR_BASE, BOW[ranged ?? 'bow'].rest, a.muzzle!);
   m.t += dt;
   d.paint![PAINT_OF.clock] = m.t;

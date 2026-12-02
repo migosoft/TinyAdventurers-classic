@@ -35,7 +35,7 @@ export class RangerLayer extends SkinLayer<RangerMats> {
       paint: (mats, p) => { mats.pose.life.value.fromArray(p, 0); },
       shown: (meshes, show) => {
         const n = SKIN_PARTS.length;
-        GEAR_PARTS.forEach((part, k) => { meshes[n + k].visible = (show & GEAR_BIT[part]) !== 0; });
+        for (let k = 0; k < GEAR_PARTS.length; k++) meshes[n + k].visible = (show & GEAR_BIT[GEAR_PARTS[k]]) !== 0;
       },
     });
   }

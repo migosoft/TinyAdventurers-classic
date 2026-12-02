@@ -38,7 +38,6 @@ shots.push({ name: 'four-game', q: `&four=1&face=0${T}`, built: 4 });
 const b = await launch(mode);
 // GPU=1 launches one start line for both modes: the page's own `backend` parameter then picks WebGL2 (webgl) or WebGPU (auto).
 const backend = mode === 'webgl' ? '&backend=webgl' : '';
-const all = shots;
 const errs = [];
 
 /** A new page on the Ranger page with `q`; its console problems go to `errs` tagged with `tag` (the loss run expects device-lost noise). */
@@ -61,13 +60,13 @@ async function snap(p, name) {
   if (!(await saveReadback(p, `${out}/${name}-readback.png`))) errs.push(`${name}: readback returned nothing`);
 }
 
-const first = await open(all[0].q, 'start');
+const first = await open(shots[0].q, 'start');
 console.log(`backend: ${await first.evaluate(() => window.__r3d.backend)}`);
 if (gpuOn) await printGpu(first);
 errs.push(...first._mine);
 await first.close();
 
-for (const s of all) {
+for (const s of shots) {
   if (only && !only.test(s.name)) continue;
   const t0 = Date.now();
   let p = null;

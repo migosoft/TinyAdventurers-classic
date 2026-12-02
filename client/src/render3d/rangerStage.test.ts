@@ -154,6 +154,27 @@ describe('the ?r3d=ranger stage', () => {
     expect(r.buttons.find((b) => b.name === 'stand')!.pressed!()).toBe(true);
   });
 
+  it('with nothing forced the buttons show the default loadout (bow, Rapier) as pressed, and a forced weapon moves the mark', () => {
+    const r = make('?r3d=ranger');
+    const on = (): string[] => r.buttons.filter((b) => ['Bow', 'Longbow', 'No bow', 'Rapier', 'Knife'].includes(b.name) && b.pressed!()).map((b) => b.name);
+    expect(on()).toEqual(['Bow', 'Rapier']);
+    r.buttons.find((b) => b.name === 'Longbow')!.press();
+    r.buttons.find((b) => b.name === 'Knife')!.press();
+    expect(on()).toEqual(['Longbow', 'Knife']);
+    r.buttons.find((b) => b.name === 'No bow')!.press();
+    expect(on()).toEqual(['No bow', 'Knife']);
+  });
+
+  it('an act button restarts the act\'s clock at the page time it is pressed', () => {
+    const r = make('?r3d=ranger');
+    const clock = (): number => Number(/act (\d+\.\d+) of/.exec([...document.body.querySelectorAll('div')].map((d) => d.textContent).find((t) => t?.startsWith('ranger (#486)')) ?? '')![1]);
+    r.step(90);
+    expect(clock()).toBeGreaterThan(2.9);
+    r.buttons.find((b) => b.name === 'stand')!.press();
+    r.step(1);
+    expect(clock()).toBeLessThan(0.1);
+  });
+
   it('&ranged=none gives a Ranger without a bow', async () => {
     const r = make('?r3d=ranger&ranged=none');
     let last: FrameInput | undefined;

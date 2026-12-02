@@ -77,7 +77,8 @@ export function humanRig(p: Proportions, extra: readonly BoneDef[]): HumanRig {
  * - `hand` (when `handOn`): the wrist's point, and the hand's turn in the builder frame from its bind attitude (yaw, pitch, roll).
  *   The elbow lies behind a hanging or sideways arm (as the chest stands) and under one reaching forward, so a hand point on the
  *   bind wrist gives the bind arm; `elbowOut` turns it about the line from shoulder to wrist (+ away from the body for an arm
- *   reaching forward).
+ *   reaching forward). A `handOn` arm flips its elbow when the hand goes about 45 degrees back and down in line with the body: keep
+ *   solved arms off that direction, or use angles there. An arm across the chest needs `elbowOut` near pi.
  * - `foot`: the ball of the foot on its sole (the toe bone's pivot), the foot's heading `yaw`, `pitch` (+ the heel lifts about the
  *   ball) and `toe` (+ the toes bend up from the sole: a lifted heel with `toe` = `pitch` keeps them flat on the floor).
  *   `kneeOut`: the knee points where the foot is heading, turned about the line from hip to ankle by this (+ outward).
