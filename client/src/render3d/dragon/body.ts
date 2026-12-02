@@ -126,6 +126,8 @@ const LEG = {
   blade: [3.6, 15.2, 2.9], upperF: [7.2, 10.8, 4.8], lowerF: [2.8, 6.8, 8.3], wrist: [6.2, 3.1, 6.9], footF: [7.0, 2.0, 6.9], toesF: [8.4, 1.6, 7.0],
   thigh: [-7.6, 10.6, 3.9], shin: [-3.2, 5.9, 7.6], ankle: [-9.2, 4.6, 6.7], footH: [-6.8, 1.9, 6.8], toesH: [-5.4, 1.7, 6.9],
 } satisfies Record<string, Px>;
+/** How thick the legs' joints (elbow, wrist, knee, ankle) are against the look spike's: 1 was too thick (the user, 2026-12-02). */
+const JOINT = 0.72;
 const FORE = ['blade', 'upperF', 'lowerF', 'wrist', 'footF', 'toesF'] as const, HIND = ['thigh', 'shin', 'ankle', 'footH', 'toesH'] as const;
 // The wing folded along the flank (px): the shoulder, the elbow up and back, the wrist forward beside the shoulder, the fingers trailing back.
 const WING_S: Px = [5.5, 15.4, 3.0], WING_E: Px = [-10.4, 1.6, 2.0], WING_W: Px = [11.0, -3.2, 3.2], WING_ATTACH: Px = [-8.5, 13.6, 3.3];
@@ -323,7 +325,7 @@ function chevrons(r: Rig, base: Prim[]): Prim[] {
 
 function bodyPrims(r: Rig): Prim[] {
   const g = r.look.girth, out: Prim[] = [];
-  const K1 = 0.13, K2 = 0.09, K3 = 0.05;
+  const K1 = 0.13, K2 = 0.09, K3 = 0.05, J = JOINT;
   // the spine: many short oval cones, tail tip to skull
   for (let j = 0; j < J_SKULL; j++) {
     const a = r.spine[j], b = r.spine[j + 1], pa = P(a[0], a[1]), pb = P(b[0], b[1]);
@@ -350,23 +352,24 @@ function bodyPrims(r: Rig): Prim[] {
     // the foreleg grows out of the shoulder's muscle: the blade's mass on the ribs, the upper leg down and back to the elbow, the lower leg forward to the wrist
     el(off(mid(L.blade, L.upperF, 0.5), [0.2, -0.2, 0.5]), [2.3, 3.9, 3.3], 'blade' + side, K1);
     el(off(L.upperF, [-0.3, 0.6, 0]), [2.1, 3.0, 2.8], 'upperF' + side, K1);
-    co(L.upperF, L.lowerF, 2.6, 2.1, 'upperF' + side, K2);
+    // (`J`: the joints are slimmer than the muscles between them; the user, 2026-12-02: elbows, knees, wrists and ankles were too thick)
+    co(L.upperF, L.lowerF, 2.6, 2.1 * J, 'upperF' + side, K2);
     el(off(mid(L.upperF, L.lowerF, 0.5), [-1.0, 0.5, 0.1]), [1.7, 2.5, 1.9], 'upperF' + side, K2);
-    el(off(L.lowerF, [-0.7, 0.3, 0.2]), [1.25, 1.35, 1.35], 'lowerF' + side, K2);
-    co(L.lowerF, L.wrist, 1.85, 1.25, 'lowerF' + side, K2);
-    el(off(mid(L.lowerF, L.wrist, 0.3), [0.5, 0.1, 0.3]), [1.5, 2.2, 1.6], 'lowerF' + side, K2);
-    co(L.wrist, L.footF, 1.25, 1.25, 'wrist' + side, K3);
+    el(off(L.lowerF, [-0.7, 0.3, 0.2]), [1.25 * J, 1.35 * J, 1.35 * J], 'lowerF' + side, K2);
+    co(L.lowerF, L.wrist, 1.85 * J, 1.25 * J, 'lowerF' + side, K2);
+    el(off(mid(L.lowerF, L.wrist, 0.3), [0.5, 0.1, 0.3]), [1.5 * J, 2.2, 1.6 * J], 'lowerF' + side, K2);
+    co(L.wrist, L.footF, 1.25 * J, 1.25, 'wrist' + side, K3);
     co(L.footF, L.toesF, 1.25, 1.05, 'footF' + side, K3);
     // the hind leg out of the hip: a heavy thigh forward to the knee, the shin back to the raised ankle, the foot down to the toes
     e(m([-8.6, 11.2, 3.0]), [2.7, 3.3, 3.7], 'hips', K1);
-    out.push(squash(cone(at(m(L.thigh)), at(m(L.shin)), 3.2 * U, 2.1 * U, id('thigh' + side), Z, K1), [0.82, 1, 1], at(m(L.thigh))));
+    out.push(squash(cone(at(m(L.thigh)), at(m(L.shin)), 3.2 * U, 2.1 * J * U, id('thigh' + side), Z, K1), [0.82, 1, 1], at(m(L.thigh))));
     el(off(mid(L.thigh, L.shin, 0.45), [0.9, 0.5, 0.3]), [2.2, 3.5, 3.0], 'thigh' + side, K2);
     el(off(mid(L.thigh, L.shin, 0.4), [-1.7, -0.2, 0]), [1.9, 3.1, 2.2], 'thigh' + side, K2);
-    el(off(L.shin, [0.4, 0.1, 0.1]), [1.6, 1.7, 1.7], 'shin' + side, K2);
-    co(L.shin, L.ankle, 2.2, 1.45, 'shin' + side, K2);
-    el(off(mid(L.shin, L.ankle, 0.3), [-0.1, 0.8, 0]), [1.4, 1.5, 2.0], 'shin' + side, K2);
-    el(off(L.ankle, [-0.4, 0.25, 0]), [1.1, 1.15, 1.2], 'ankle' + side, K3);
-    co(L.ankle, L.footH, 1.4, 1.3, 'ankle' + side, K3);
+    el(off(L.shin, [0.4, 0.1, 0.1]), [1.6 * J, 1.7 * J, 1.7 * J], 'shin' + side, K2);
+    co(L.shin, L.ankle, 2.2 * J, 1.45 * J, 'shin' + side, K2);
+    el(off(mid(L.shin, L.ankle, 0.3), [-0.1, 0.8, 0]), [1.4 * J, 1.5, 2.0 * J], 'shin' + side, K2);
+    el(off(L.ankle, [-0.4, 0.25, 0]), [1.1 * J, 1.15 * J, 1.2 * J], 'ankle' + side, K3);
+    co(L.ankle, L.footH, 1.4 * J, 1.3, 'ankle' + side, K3);
     co(L.footH, L.toesH, 1.3, 1.1, 'footH' + side, K3);
     // toes: spread, lying on the floor at their pads
     for (const toe of toes()) co(toe.from, toe.pad, 0.85 * toe.big, 0.66 * toe.big, toe.bone + side, 0.04, 0.1);
