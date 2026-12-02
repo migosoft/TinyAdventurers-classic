@@ -43,14 +43,12 @@ export const CLIFF_NEAR: readonly (readonly number[])[] = [
   [0.72, 0.22, 0.12, 0.04, 0.26, 0.7],
   [0.87, 0.1, 0.07, 0.08, 0.22, 1.1],
 ];
-/** The far cliff (#509): the same, laid out for the long reach `farReach` gives, over the distance from open ground. Its noise channels are 16 to 33. */
+/** The far cliff (#509): the same, laid out for the long reach `farReach` gives, over the distance from open ground: three faces with ledges of about a tile between them, the middle one wandering widely, and a last row that is one wide ramp, so no ledge lies dead level. Its noise channels are 16 to 27. */
 export const CLIFF: readonly (readonly number[])[] = [
-  [0.10, 0.05, 0.03, 0.04, 0.16, 0.9],
-  [0.26, 0.10, 0.06, 0.03, 0.20, 1.4],
-  [0.42, 0.12, 0.07, 0.06, 0.14, 0.7],
-  [0.58, 0.12, 0.07, 0.03, 0.20, 1.1],
-  [0.74, 0.10, 0.06, 0.05, 0.16, 1.6],
-  [0.90, 0.05, 0.03, 0.03, 0.14, 0.8],
+  [0.07, 0.04, 0.03, 0.05, 0.28, 1.2],
+  [0.46, 0.20, 0.14, 0.07, 0.40, 2.2],
+  [0.84, 0.08, 0.07, 0.06, 0.32, 1.6],
+  [0.1, 0, 0, 0.9, 0.12, 1],
 ];
 /** Value noise in [-1, 1] without smoothing, on a turned grid of `size` tiles: flat facets with creases between them. */
 function facet(seed: number, x: number, z: number, size: number, c: number): number {
