@@ -70,8 +70,11 @@ function normalAt(e: RockEnv, x: number, z: number, d = NORMAL_STEP): Vec3 {
   return [-gx / l, 1 / l, -gz / l];
 }
 
-/** The shade of the form (#509): how far round a vertex the rock stands higher (tiles), the climb per tile that darkens fully, and how much a facing-up normal lightens it. */
-export const DARK_REACH = 1.5, DARK_FULL = 3, DARK_UP = 0.4;
+/**
+ * The shade of the form (#509): how far round a vertex the rock stands higher (tiles), the climb per tile that darkens one direction fully, the gain on the
+ * eight directions' mean (the foot of a straight face has three of them: 0.375), and how much a face that stands upright darkens by itself.
+ */
+export const DARK_REACH = 1.5, DARK_FULL = 2, DARK_GAIN = 1.5, DARK_SIDE = 0.35;
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 /** The rock's height near a world point: the cell's nearest lattice node (tall rock), else its flat height (open ground 0, outside the map as `heightAt` has it). */
 function heightNear(e: RockEnv, x: number, z: number): number {
@@ -81,8 +84,8 @@ function heightNear(e: RockEnv, x: number, z: number): number {
   return latticeOf(e.s, cx, cz)[j * (LATTICE + 1) + i];
 }
 /**
- * 0..1: how much higher rock stands round the vertex (x, y, z) with normal y `ny`: per direction of eight the steepest climb at 0.5, 1 and 1.5 tiles, averaged;
- * less where the surface faces up; none on the foot's 2 tiles (the 2-tile wall's own), full from 2 tiles above it. It depends on the point and the heights round it only, so cells agree along an edge.
+ * 0..1: how much higher rock stands round the vertex (x, y, z) with normal y `ny`: per direction of eight the steepest climb at 0.5, 1 and 1.5 tiles, averaged and raised by `DARK_GAIN`;
+ * more where the surface stands upright (`DARK_SIDE`); none on the foot's 2 tiles (the 2-tile wall's own), full from 2 tiles above it. It depends on the point and the heights round it only, so cells agree along an edge.
  */
 function darkAt(e: RockEnv, x: number, y: number, z: number, ny: number): number {
   let sum = 0;
@@ -92,7 +95,7 @@ function darkAt(e: RockEnv, x: number, y: number, z: number, ny: number): number
     for (const d of [DARK_REACH / 3, (DARK_REACH * 2) / 3, DARK_REACH]) best = Math.max(best, clamp01((heightNear(e, x + dx * d, z + dz * d) - y) / d / DARK_FULL));
     sum += best;
   }
-  return (sum / 8) * (1 - DARK_UP * ny) * clamp01((y - FOOT_TOP) / FOOT_TOP);
+  return clamp01((sum / 8) * DARK_GAIN + DARK_SIDE * (1 - ny)) * clamp01((y - FOOT_TOP) / FOOT_TOP);
 }
 
 /** An axis's stations: [0 the low side's slope, 1 between, 2 the high side's slope; the share of the slope's reach or of the stretch between]. */

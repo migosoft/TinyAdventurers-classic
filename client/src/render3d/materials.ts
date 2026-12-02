@@ -20,7 +20,7 @@ type N = any;
 export const weight = (on: N) => select(on, float(1), float(0));
 
 /** The most the shade of the form darkens the stone (#509), a first guess. */
-export const ROCK_SHADE = 0.55;
+export const ROCK_SHADE = 0.7;
 const RIM = [0.4, 0.34, 0.33] as const;
 /** How much of a light a wall top takes although the light hangs below it (0 none, 1 all). */
 const TOP_WRAP = 0.5;
