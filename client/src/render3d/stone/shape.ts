@@ -92,7 +92,7 @@ export interface Shape {
   /** The puddles, crevice pieces and big crystals that reach a cell. */
   puddles: Map<number, Puddle[]>; segs: Map<number, Seg[]>; niches: Map<number, Shard[]>;
   /** Per cell, the open cells (x, z pairs) within `SEARCH + 1` cells of it: where `openDist` looks. Per corner, `thickAt`. */
-  opens: Map<number, number[]>; thick: Map<number, number>;
+  opens: Map<number, number[]>; thick: Map<number, number>; farLean: Map<number, number>;
 }
 /** A cell's or a corner's key; a ring of two beyond the map has keys of its own. */
 export const keyOf = (s: Shape, x: number, z: number): number => (z + 2) * (s.map.w + 4) + x + 2;
@@ -100,7 +100,7 @@ export const keyOf = (s: Shape, x: number, z: number): number => (z + 2) * (s.ma
 const reachKey = (s: Shape, X2: number, Z2: number): number => (Z2 + 4) * (s.map.w * 2 + 8) + X2 + 4;
 
 export function shapeOf(c: Laid): Shape {
-  const s: Shape = { f: c.f, map: c.map, marks: c.marks, laid: c, lean: new Map(), low: new Map(), rough: new Map(), walls: new Map(), reach: new Map(), puddles: new Map(), segs: new Map(), niches: new Map(), opens: new Map(), thick: new Map() };
+  const s: Shape = { f: c.f, map: c.map, marks: c.marks, laid: c, lean: new Map(), low: new Map(), rough: new Map(), walls: new Map(), reach: new Map(), puddles: new Map(), segs: new Map(), niches: new Map(), opens: new Map(), thick: new Map(), farLean: new Map() };
   const add = <T>(m: Map<number, T[]>, x: number, z: number, v: T): void => {
     const k = keyOf(s, Math.floor(x), Math.floor(z)), list = m.get(k);
     if (!list) m.set(k, [v]);
@@ -249,23 +249,35 @@ function opensOf(s: Shape, cx: number, cz: number): number[] {
   return o;
 }
 /** The nearest open cell inside the map, and the point's straight distance (tiles) to its square; none within `SEARCH` tiles: null, `Infinity`. */
-function nearest(s: Shape, x: number, z: number): { cell: [number, number] | null; d: number } {
-  const o = opensOf(s, Math.floor(x), Math.floor(z));
-  let d = Infinity, cell: [number, number] | null = null;
+function nearestIndex(o: readonly number[], x: number, z: number): number {
+  let d = Infinity, at = -1;
   for (let i = 0; i < o.length; i += 2) {
     const e = Math.hypot(Math.max(o[i] - x, 0, x - o[i] - 1), Math.max(o[i + 1] - z, 0, z - o[i + 1] - 1));
-    if (e < d) { d = e; cell = [o[i], o[i + 1]]; }
+    if (e < d) { d = e; at = i; }
   }
-  return d > SEARCH ? { cell: null, d: Infinity } : { cell, d };
+  return at;
 }
-/** The straight distance from the point to the nearest open cell (tiles; 0 on its edge), `Infinity` if none lies within `SEARCH`. */
-export const openDist = (s: Shape, x: number, z: number): number => nearest(s, x, z).d;
-export const nearestOpen = (s: Shape, x: number, z: number): [number, number] | null => nearest(s, x, z).cell;
+/** The straight distance from the point to the nearest open cell (tiles; 0 on its edge), `Infinity` if none lies within `SEARCH`. Allocates nothing. */
+export function openDist(s: Shape, x: number, z: number): number {
+  const o = opensOf(s, Math.floor(x), Math.floor(z));
+  let d = Infinity;
+  for (let i = 0; i < o.length; i += 2) d = Math.min(d, Math.hypot(Math.max(o[i] - x, 0, x - o[i] - 1), Math.max(o[i + 1] - z, 0, z - o[i + 1] - 1)));
+  return d > SEARCH ? Infinity : d;
+}
+export function nearestOpen(s: Shape, x: number, z: number): [number, number] | null {
+  const o = opensOf(s, Math.floor(x), Math.floor(z)), i = nearestIndex(o, x, z);
+  return i >= 0 && openDist(s, x, z) < Infinity ? [o[i], o[i + 1]] : null;
+}
 
 /** `L` at a corner: 0 at masonry (`cornerLean` 0), growing to 1 in 3 tiles from it, so rock never dips behind a laid face. */
 function leanAt(s: Shape, X: number, Z: number): number {
-  let v = 1;
-  for (let j = Math.max(0, Z - 3); j <= Math.min(s.map.h, Z + 3); j++) for (let i = Math.max(0, X - 3); i <= Math.min(s.map.w, X + 3); i++) v = Math.min(v, cornerLean(s, i, j) + Math.hypot(i - X, j - Z) / 3);
+  const k = keyOf(s, X, Z);
+  let v = s.farLean.get(k);
+  if (v === undefined) {
+    v = 1;
+    for (let j = Math.max(0, Z - 3); j <= Math.min(s.map.h, Z + 3); j++) for (let i = Math.max(0, X - 3); i <= Math.min(s.map.w, X + 3); i++) v = Math.min(v, cornerLean(s, i, j) + Math.hypot(i - X, j - Z) / 3);
+    s.farLean.set(k, v);
+  }
   return v;
 }
 /** `M` at a corner: the greatest `openDist` over the half-tile points within 3 tiles that touch tall rock and lie 1 tile from every lower wall (0 if none). */
