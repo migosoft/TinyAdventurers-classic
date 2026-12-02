@@ -25,6 +25,7 @@ import { seenOpeners } from './openers';
 import type { R3dParams } from './params';
 import { blooms, shimmers } from './params';
 import { figureHeat, type FigureHeat } from './fx/demonFx';
+import { beamRadius, feedBreath } from './fx/breath';
 import { seeLook } from './seeThrough';
 import { SIGHT_OFF } from './sightNodes';
 import { createStageKit } from './stageKit';
@@ -47,6 +48,8 @@ export const CASTER = { x: 3.5, z: 8 };
 export const IMPACT = { x: 10.8, z: 8.2 };
 export const TARGETS: [number, number][] = [[10.4, 7.4], [11.5, 8.3], [10.6, 9.1]];
 export const CASTER_ID = 100, TARGET_ID = 110;
+/** The row "small breath" (#480): the reach (tiles), the mouth's height as a share of the figure's and how far ahead of its middle it is (tiles). */
+const SMALL_BREATH = { reach: 2.5, mouth: 0.7, ahead: 0.2 };
 /** The bosses of the corner, in the bay. */
 const BOSSES: [number, number, number][] = [[KIND.Lich, 3.5, 6], [KIND.RedDragon, 7, 6.5], [KIND.FireDemon, 10.5, 6], [KIND.Ogre, 12, 9], [KIND.IceDemon, 5, 10.4]];
 
@@ -68,6 +71,8 @@ export interface FxScene {
   snapExtras?: SnapExtras;
   /** Tiles the row sets (local tiles): the stage changes the map when the cell differs, with `at` the second of the period it changed. */
   tiles?: Array<{ x: number; z: number; id: number; at: number }>;
+  /** Entities of the row that breathe now although their kind has no mouth (#480): `since` seconds after the release. The stage feeds the breath for them. */
+  breaths?: Array<{ id: number; cold: boolean; since: number }>;
 }
 
 export interface FxRow {
@@ -303,6 +308,15 @@ function bossRows(): FxRow[] {
     boss('demon scimitar', KIND.FireDemon, hold(ANIM.Cleave, 0.3, CONST.DEMON_SCIMITAR_WINDUP + CONST.DEMON_SCIMITAR_RECOVER), 3),
     boss('ice demon frost breath', KIND.IceDemon, hold(ANIM.Breath, 0.3, CONST.DEMON_BREATH_WINDUP + CONST.DEMON_BREATH_TIME), 4, { x: 4.5 }),
     {
+      // the breath at a small size (#480): two Imps, fire and frost, at the reach in `SMALL_BREATH` and the least beam radius
+      group: 'bosses', name: 'small breath', period: 4,
+      at: (t) => ({
+        ents: [fxEnt(CASTER_ID, KIND.Imp, 5.5, 6.5), fxEnt(TARGET_ID, KIND.Imp, 5.5, 8.7)],
+        events: [],
+        ...(t >= 0.6 && t < 2 ? { breaths: [{ id: CASTER_ID, cold: false, since: t - 0.6 }, { id: TARGET_ID, cold: true, since: t - 0.6 }] } : {}),
+      }),
+    },
+    {
       // the cast, then the burst (Boom 10) and sixteen orbs flying apart at the ability's speed over its range (231 px/s, 105 px)
       group: 'bosses', name: 'ice demon ring of frost', period: 3,
       at: (t) => {
@@ -503,12 +517,14 @@ export function createFxStage(assets: Assets, p: R3dParams, search: string, host
       const ents: EntState[] = [];
       const extras: SnapExtras = {};
       shotMagic.clear();
+      const breathers: NonNullable<FxScene['breaths']> = [];
       rows.forEach((row, slot) => {
         const lt = ((rt % row.period) + row.period) % row.period;
         const scene = row.at(lt);
         ents.push(...slotEnts(slot, scene, t, torchesOn));
         const o = slotOrigin(slot);
         if (row.magic !== undefined) shotMagic.set(slotId(slot, 300), row.magic);
+        for (const b of scene.breaths ?? []) breathers.push({ ...b, id: slotId(slot, b.id) });
         if (scene.snapExtras?.drain) (extras.drain ??= []).push(...scene.snapExtras.drain.map(([x, y]): [number, number] => [x + px(o.x), y + px(o.z)]));
         if (scene.snapExtras?.lights) (extras.lights ??= []).push(...scene.snapExtras.lights.map(([x, y, k, col]): [number, number, number, number | null] => [x + px(o.x), y + px(o.z), k, col]));
         for (const e of eventsBetween(row, scene, prev, rt)) {
@@ -546,6 +562,16 @@ export function createFxStage(assets: Assets, p: R3dParams, search: string, host
       const frame = galleryFrame(ents, t, dt);
       if (extras.drain || extras.lights) frame.snap = snap({ drain: extras.drain ?? null, lights: extras.lights ?? [] }) as unknown as Snapshot;
       const fo = figures.frame(frame, cam, { ambient, dark: c.params.dark, oval: 1, models: { kit, is: () => true } });
+      // A row's small breathers: their kind has no mouth, so the page feeds the breath for them, from the head.
+      for (const b of breathers) {
+        const f = fo.figs.find((g) => g.id === b.id);
+        if (!f) continue;
+        const st = 1 / Math.cos(cam.pitch), ax = Math.cos(f.aim), az = Math.sin(f.aim);
+        feedBreath({
+          id: f.id, cold: b.cold, mouth: [f.x + ax * SMALL_BREATH.ahead, f.foot + f.top * SMALL_BREATH.mouth, f.z + az * SMALL_BREATH.ahead], x: f.x, z: f.z, aim: f.aim,
+          reach: SMALL_BREATH.reach, half: CONST.BREATH_HALF_ARC, radius: beamRadius(f.top, st, b.cold),
+        }, t, b.since);
+      }
       pass.run(fx, { cam, now: t, quality: c.params.quality, figs: fo.figs, ents: frame.ents, shots: [], hiddenShots: NONE, snap: frame.snap, hidden: NONE, you: -1, ownCast: null, cues: fo.cues, falls: fo.falls, fp: footprint(cam, c.plan.halfW, c.plan.halfH), stuck: fo.stuck, shotMagic }, fo.glows);
 
       const dynamic: Dynamic = { cards: quadsOf(fo.cards), ghosts: quadsOf(fo.ghosts), decals: quadsOf(fo.decals), shadows: shadowsOf(fo.shadows), glows: glowsOf(fo.glows) };
