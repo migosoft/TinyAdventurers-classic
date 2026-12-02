@@ -89,39 +89,42 @@ describe('breath', () => {
     expect(pb.slice(0, 300)).toEqual(pa.slice(0, 300));
   });
 
-  /** The most triangles of any fed frame from `from` to 3 s. */
-  const peak = (srcs: BreathSource[], detail: number, ballDetail: 1 | 2, from = 0): number => {
+  /** The most triangles of any fed frame from 0 to 3 s (`all`), and of those from 1.5 s on (`steady`: the first burst is gone). */
+  const peak = (srcs: BreathSource[], detail: number, ballDetail: 1 | 2): { all: number; steady: number } => {
     clearBreaths();
-    let most = 0;
+    const most = { all: 0, steady: 0 };
     for (let k = 0; k <= 90; k++) {
       const now = k * STEP, f = frame(now, detail), out = newOut();
       for (const s of srcs) feedBreath(s, now, now);
       drawBreaths(out, { ...f, ctx: { ...f.ctx, ballDetail } });
-      expect(out.tris.dropped).toBe(0);
-      if (now >= from) most = Math.max(most, out.tris.n);
+      if (out.tris.dropped) throw new Error('triangles dropped');
+      most.all = Math.max(most.all, out.tris.n);
+      if (now >= 1.5) most.steady = Math.max(most.steady, out.tris.n);
     }
     return most;
   };
-  const QUALITIES = [[1, 2], [0.7, 2], [0.5, 1]] as const;
+  const QUALITIES = [[0.7, 2], [0.5, 1]] as const;
   const pair = (): BreathSource[] => [src(), src({ id: 2, cold: true, x: 3, mouth: [3, 2, 0] })];
 
   // The budget of 13,000 is the steady breath's. While the first burst lives (the first 1.3 s) a breath at detail 1 is over it
   // (measured: fire 13,840, frost 16,061): the burst's balls are the approved look, and drawn coarser they looked like boulders.
-  it('the steady breath stays in the budget at every quality; the first burst may take 16,500 at detail 1', () => {
+  it('the steady breath stays in the budget at every quality; the first burst may take 16,500 at detail 1', { timeout: 30000 }, () => {
     for (const cold of [false, true]) {
-      expect(peak([src({ cold })], 1, 2, 1.5)).toBeGreaterThan(1000);
-      expect(peak([src({ cold })], 1, 2, 1.5)).toBeLessThan(13000);
-      expect(peak([src({ cold })], 1, 2)).toBeLessThan(16500);
-      for (const [detail, ball] of QUALITIES.slice(1)) expect(peak([src({ cold })], detail, ball)).toBeLessThan(13000);
+      const high = peak([src({ cold })], 1, 2);
+      expect(high.steady).toBeGreaterThan(1000);
+      expect(high.steady).toBeLessThan(13000);
+      expect(high.all).toBeLessThan(16500);
+      for (const [detail, ball] of QUALITIES) expect(peak([src({ cold })], detail, ball).all).toBeLessThan(13000);
     }
   });
 
   // Two breaths share one breath's detail, but each draws its tubes, glow rounds and white ball in full (about 1,540 triangles),
   // and every further breath adds about as much (three: about 14,900 steady).
-  it('two breaths together stay near one breath\'s budget at every frame', () => {
-    expect(peak(pair(), 1, 2, 1.5)).toBeLessThan(13000);
-    expect(peak(pair(), 1, 2)).toBeLessThan(16500);
-    for (const [detail, ball] of QUALITIES.slice(1)) expect(peak(pair(), detail, ball)).toBeLessThan(13000);
+  it('two breaths together stay near one breath\'s budget at every frame', { timeout: 30000 }, () => {
+    const high = peak(pair(), 1, 2);
+    expect(high.steady).toBeLessThan(13000);
+    expect(high.all).toBeLessThan(16500);
+    for (const [detail, ball] of QUALITIES) expect(peak(pair(), detail, ball).all).toBeLessThan(13000);
     expect(BREATHS.get(1)!.share).toBe(0.5);
     expect(BREATHS.get(2)!.share).toBe(0.5);
   });
@@ -148,6 +151,34 @@ describe('breath', () => {
     expect(land.x).toBeGreaterThan(6.3);
     expect(land.x).toBeLessThanOrEqual(7);
     expect(out.tris.n).toBeGreaterThan(0);
+    // a mouth halfway out: the beam lands 0.3 of the rest of the way on, and the cloud does not roll back to the body
+    // (its balls' middles start 1.4 tiles before the landing; a ball is up to a tile wide)
+    clearBreaths();
+    const half = run([src({ mouth: [3.5, 2, 0] })], 0, 2), p = positions(half);
+    breathLanding(1, land);
+    expect(land.x).toBeCloseTo(3.5 + 0.3 * 3.5, 9);
+    let back = 0;
+    for (let i = 0; i < p.length; i += 3) if (p[i] < land.x - 2.5) back++;
+    expect(back / (p.length / 3)).toBeLessThan(0.02);
+    // a mouth near the body (the demons): the landing stays at 0.4 of the reach
+    clearBreaths();
+    run([src({ mouth: [0.5, 2, 0] })], 0, 1);
+    breathLanding(1, land);
+    expect(land.x).toBeCloseTo(2.8, 9);
+  });
+
+  it('nothing is drawn far past the reach, and a cold breath is not redder than it is blue', () => {
+    for (const cold of [false, true]) {
+      clearBreaths();
+      const buf = { position: [] as number[], rgba: [] as number[], n: 0 };
+      run([src({ cold })], 0, 2).tris.flush(buf, cam, false);
+      let far = 0, red = 0, blue = 0;
+      for (let i = 0; i < buf.position.length; i += 3) far = Math.max(far, Math.hypot(buf.position[i], buf.position[i + 2]));
+      for (let i = 0; i < buf.rgba.length; i += 4) { red += buf.rgba[i]; blue += buf.rgba[i + 2]; }
+      // (a ball at the rim is up to a tile and a half wide, and the smoke drifts off it)
+      expect(far).toBeGreaterThan(5); expect(far).toBeLessThan(7 * 1.5);
+      if (cold) expect(blue).toBeGreaterThanOrEqual(red); else expect(red).toBeGreaterThan(blue);
+    }
   });
 
   it('a high mouth lands within the reach', () => {

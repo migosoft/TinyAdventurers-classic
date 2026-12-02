@@ -31,8 +31,11 @@ type Temper = 'fire' | 'frost';
 export const BREATH = {
   /** The beam's radius as a share of the breather's height, the frost beam's share of that, and the least (tiles). */
   radius: { share: 0.025, frost: 0.85, min: 0.03 },
-  /** Tiles a second the beam flies; where it lands along the reach; the least it lands beyond the mouth (radii); how much wider it is at its end. */
-  speed: 30, land: 0.4, clear: 6, flare: 1.3,
+  /**
+   * Tiles a second the beam flies; where it lands along the reach; the least it lands beyond the mouth: in radii, and as a share of
+   * the way from the mouth to the reach's end (`neck`: a long neck's beam keeps a length one can see); how much wider it is at its end.
+   */
+  speed: 30, land: 0.4, clear: 6, neck: 0.3, flare: 1.3,
   /** The flame stands off the mouth: the gap before it glows (radii, at most this share of the beam), and the height above the ground the beam ends at (tiles). */
   gap: 1.5, gapMost: 0.3, endY: 0.05,
   /** Seconds the cloud lingers after the breath stops; the margin after which the record is dropped; a figure fed later than `fresh` after its last feed breathes anew. */
@@ -139,7 +142,7 @@ export function feedBreath(src: BreathSource, now: number, sinceRelease: number)
   b.x = src.x; b.z = src.z; b.aim = src.aim; b.reach = src.reach; b.half = src.half; b.radius = src.radius; b.last = now;
   // a long neck holds the mouth far out: the beam still needs a length, so it lands a little beyond the mouth, and never beyond the reach
   const ca = Math.cos(b.aim), sa = Math.sin(b.aim), along = (b.mx - b.x) * ca + (b.mz - b.z) * sa;
-  b.dl = Math.min(b.reach, Math.max(B.land * b.reach, along + B.clear * b.radius));
+  b.dl = Math.min(b.reach, Math.max(B.land * b.reach, along + Math.max(B.clear * b.radius, B.neck * (b.reach - along))));
   b.lx = b.x + ca * b.dl; b.lz = b.z + sa * b.dl;
   // nothing alive was born before this: older entries are never read again
   const h = b.hist, old = now - (B.linger + B.longest);
@@ -285,9 +288,12 @@ function phase(b: Breath, now: number, i: number, life: number, salt: number): n
   at(b, born);
   return (now - born) / life;
 }
-/** A place on the cone's ground as it lay when the slot was born (`H`): `h1` across it, `h2` from near the landing to the reach. */
+/**
+ * A place on the cone's ground as it lay when the slot was born (`H`): `h1` across it, `h2` from near the landing to the reach.
+ * "Near" is as far before the landing as it is for a landing at `land` of the reach: a long neck's cloud does not roll back under it.
+ */
 function inCone(b: Breath, h1: number, h2: number, out: MV3): MV3 {
-  const ang = H.aim + (h1 * 2 - 1) * b.half * B.cone.wide, rad = lerp(H.dl * B.cone.from, b.reach, h2);
+  const ang = H.aim + (h1 * 2 - 1) * b.half * B.cone.wide, rad = lerp(H.dl - Math.min(H.dl, B.land * b.reach) * B.cone.from, b.reach, h2);
   out[0] = H.x + Math.cos(ang) * rad; out[1] = 0; out[2] = H.z + Math.sin(ang) * rad;
   return out;
 }
