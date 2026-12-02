@@ -69,8 +69,8 @@ export const RANGER_PAINT = {
   cloth: {
     /** Threads round the body and down the tunic (per uv unit); how much the weave shows; how high a thread stands. */
     threads: [220, 160], weave: 0.08, depth: 0.0003,
-    /** The skirt's folds (as body.ts lays them): where the skirt starts in v, how much darker a fold's valley is; the cowl's painted folds. */
-    waistV: 0.495, fold: 0.2, cowlFold: 0.16,
+    /** How much darker a valley of the skirt's folds is (the folds are body.ts'); the cowl's painted folds. */
+    fold: 0.2, cowlFold: 0.16,
     /** The hem's trim (v): from, to; its vine's swing and count round the hem. */
     hem: [0.9, 0.985], hemAmp: 0.011, hemN: 16,
     /** The lacing: the cords' half spread, their half width, one crossing's height, from and to (y), the eyelets' radius. */
@@ -89,19 +89,19 @@ export const RANGER_PAINT = {
   /** The vine: the stem's half width, where a leaf sits in its bend (a share of the swing), its length (a share of the swing's length), its width (a share of the swing), its tilt (rad), the midrib's half width and how dark, how far it stands out. */
   vine: { stem: 0.0016, leafIn: 0.3, leafLen: 0.21, leafWide: 0.55, tilt: 0.5, rib: 0.0007, ribDark: 0.4, depth: 0.001 },
   /**
-   * Where the vines run. Jerkin: above `split` along the V opening (its point, its slope, the border's middle off the edge, a swing's
-   * length), below along the lower border (its height, swings round the body). Belt: swings round the body. Bracer: a swing's length
+   * Where the vines run. Jerkin: above `split` along the V opening (the border's middle off the edge, a swing's length), below
+   * along the lower border (its height, swings round the body). Belt: swings round the body. Bracer: a swing's length
    * along the arm, the bracer's radius. Boot: the cuff's top at z 0 and its rise per z, the vine's place under it, swings round the leg.
    * Then each one's swing, and how many shimmer pulses run round the body (belt, border, boot) or per unit (V, bracer, cape).
    */
   zones: {
-    split: 1.06, vPoint: 1.19, vSlope: 0.3, vMid: 0.013, vLam: 0.05, hemY: 0.951, hemN: 16, hemR: 0.16,
+    split: 1.06, vMid: 0.013, vLam: 0.05, hemY: 0.951, hemN: 16, hemR: 0.16,
     beltN: 12, beltR: 0.14, bracerLam: 0.07, bracerR: 0.045, cuff: [0.455, 0.22], cuffAt: 0.04, cuffN: 6, cuffR: 0.07,
     amp: { v: 0.0055, hem: 0.0055, belt: 0.011, bracer: 0.016, cuff: 0.012 }, runs: 2, runPer: 14,
   },
   cape: {
-    /** The cape's width (as body.ts tags its edge band); the fold shading and the hem's darkening; the cloth's mottling and its twill (a line's width, how much it shows). */
-    wide: 0.55, fold: 0.22, hemDark: 0.15, mottle: 0.3, cloud: 22, twill: 0.007, twillShow: 0.05,
+    /** The fold shading (the folds are body.ts') and the hem's darkening; the cloth's mottling and its twill (a line's width, how much it shows). */
+    fold: 0.22, hemDark: 0.15, mottle: 0.3, cloud: 22, twill: 0.007, twillShow: 0.05,
     /** The edge: the trim line (from, to, off the edge), the vine's middle, its swing and a swing's length, the inner line. */
     line: [0.004, 0.009], vineAt: 0.03, amp: 0.011, lam: 0.075, inner: [0.053, 0.056],
   },
@@ -129,6 +129,8 @@ const ball = (q: N, c: V, r: V): N => { const d: N = q.sub(v3(c)).div(v3(r)); re
 const under = (d: N, w: N | number, px: N): N => one(smoothstep(px.mul(-0.5), px.mul(0.5).add(1e-5), d.sub(w)));
 /** How much of a pattern of the wavelength `lam` a pixel still shows. */
 const seen = (lam: number, px: N): N => one(smoothstep(lam * 0.3, lam * 0.8, px));
+/** Folds as body.ts lays them: sine waves of (count, phase, share) over the angle `x`; above 0 on a ridge. */
+const waves = (ws: readonly (readonly number[])[], x: N): N => ws.reduce((s: N, [n, ph, share]) => s.add(sin(x.mul(n).add(ph)).mul(share)), float(0));
 /** The paint in a crease. */
 const creased = (open: N): N => mix(R.crease, 1, smoothstep(0.3, 0.95, open));
 /** How far `q` is from the stroke a to b, and how far along it (0 to 1). */
@@ -254,7 +256,8 @@ export function paintCloth(p: N, info: N, st: N, px: N, life: N): RangerPainted 
   // warp and weft
   const weave: N = sin(u.mul(TAU * K.threads[0])).mul(sin(v.mul(TAU * K.threads[1]))).mul(seen(0.5 / K.threads[1], px)).toVar();
   // the skirt's folds, as body.ts lays them: the valleys darker
-  const fold: N = sin(around.mul(7).add(0.5)).mul(0.6).add(sin(around.mul(11).add(1.7)).mul(0.4)).mul(smoothstep(0.15, 0.8, v.sub(K.waistV).div(1 - K.waistV)));
+  const waistV = (BUILD.tunicTop - BUILD.waist) / (BUILD.tunicTop - BUILD.hem);
+  const fold: N = waves(BUILD.skirt.waves, around).mul(smoothstep(0.15, 0.8, v.sub(waistV).div(1 - waistV)));
   const woven: N = weave.mul(K.weave).add(1).toVar();
   let green: N = col('tunic').mul(fold.mul(K.fold).add(1)).mul(woven);
   // the hem's trim: two lines and a small vine between them, on the outer face
@@ -315,7 +318,7 @@ export function paintLeather(p: N, info: N, px: N, life: N): RangerPainted {
   const zone = (j0: N | number, j1: N | number, be: N | number, br: N | number, bo: N | number): N =>
     jerkin.mul(mix(j0, j1, upper)).add(belt.mul(be)).add(bracer.mul(br)).add(boot.mul(bo));
   const ph: N = zone(round.mul(Z.hemN), p.y.mul(TAU / Z.vLam).add(sx.mul(1.3)), round.mul(Z.beltN), down.mul(TAU / Z.bracerLam).add(sx), leg.mul(Z.cuffN).add(sx));
-  const c: N = zone(p.y.sub(Z.hemY), ax.sub(p.y.sub(Z.vPoint).mul(Z.vSlope)).sub(Z.vMid), p.y.sub(BUILD.waist), turn.mul(Z.bracerR),
+  const c: N = zone(p.y.sub(Z.hemY), ax.sub(p.y.sub(BUILD.vPoint).mul(BUILD.vSlope)).sub(Z.vMid), p.y.sub(BUILD.waist), turn.mul(Z.bracerR),
     p.y.sub(p.z.mul(Z.cuff[1]).add(Z.cuff[0] - Z.cuffAt)));
   const amp: N = zone(Z.amp.hem, Z.amp.v, Z.amp.belt, Z.amp.bracer, Z.amp.cuff);
   const lam: N = zone((TAU * Z.hemR) / Z.hemN, Z.vLam, (TAU * Z.beltR) / Z.beltN, Z.bracerLam, (TAU * Z.cuffR) / Z.cuffN);
@@ -344,15 +347,15 @@ export function paintCape(info: N, st: N, px: N, life: N): RangerPainted {
   const K = R.cape, u: N = st.x, v: N = st.y, outer: N = step(0.5, info.w).toVar();
   // its length here, as body.ts hangs it
   const a: N = u.mul(BUILD.capeTo - BUILD.capeFrom).add(BUILD.capeFrom).toVar(), grow: N = smoothstep(BUILD.capeGrow[0], BUILD.capeGrow[1], a).toVar();
-  const len: N = grow.mul(BUILD.capeLong - BUILD.capeShort).add(BUILD.capeShort).add(grow.mul(0.025).mul(sin(a.mul(5)))).toVar();
-  const x: N = u.mul(K.wide).toVar(), y: N = v.mul(len).toVar();
+  const len: N = grow.mul(BUILD.capeLong - BUILD.capeShort).add(BUILD.capeShort).add(grow.mul(BUILD.cape.hem[0]).mul(sin(a.mul(BUILD.cape.hem[1])))).toVar();
+  const x: N = u.mul(BUILD.cape.edge).toVar(), y: N = v.mul(len).toVar();
   // the folds, as body.ts lays them: ridges lighter on the outer face, on the lining the other way round
-  const fold: N = sin(u.mul(TAU * 3.5).add(0.8)).mul(0.6).add(sin(u.mul(TAU * 5.8).add(2.1)).mul(0.4)).mul(smoothstep(0.35, 0.85, y)).mul(outer.mul(2).sub(1));
+  const fold: N = waves(BUILD.cape.waves, u.mul(TAU)).mul(smoothstep(0.35, 0.85, y)).mul(outer.mul(2).sub(1));
   const twill: N = sin(x.add(y).mul(TAU / K.twill)).mul(seen(K.twill, px)).toVar();
   let c: N = mix(col('capeLining'), col('cape'), outer).mul(fbm(vec3(x, y, 2).mul(K.cloud)).sub(0.5).mul(K.mottle).add(1));
   c = c.mul(fold.mul(K.fold).add(1)).mul(twill.mul(K.twillShow).add(1)).mul(one(smoothstep(0.8, 1, v).mul(K.hemDark)));
   // along the free edges (front, hem, back): a light line, the vine, a thin inner line
-  const side: N = min(x, one(u).mul(K.wide)).toVar(), hem: N = one(v).mul(len).toVar(), edge: N = min(side, hem).toVar();
+  const side: N = min(x, one(u).mul(BUILD.cape.edge)).toVar(), hem: N = one(v).mul(len).toVar(), edge: N = min(side, hem).toVar();
   const s: N = mix(y, x, step(hem, side)).toVar();
   const vn: N = vine(s.mul(TAU / K.lam), edge.sub(K.vineAt), float(K.amp), float(K.lam), px).toVar();
   const band = (r: V): N => under(abs(edge.sub((r[0] + r[1]) / 2)), (r[1] - r[0]) / 2, px);
