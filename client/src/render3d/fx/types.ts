@@ -60,7 +60,9 @@ export interface DrawnFig {
   /** Where a built figure's shots leave it (`BuiltDrawn.anchors.muzzle`: the dragon's mouth); a shot of this figure is drawn from here (`fx/shots.ts` `launched`). */
   muzzle?: V3;
   /** A built figure's breath size (`BuiltDrawn.breath`) and the air effects it bears (`BuiltDrawn.air`); `undefined` for a card, a model and a lying body. */
-  breath?: number; air?: 'demon';
+  breath?: number; air?: 'demon' | 'dragon';
+  /** Where a built dragon's smoke leaves its head (`BuiltDrawn.anchors.vents`: the nostrils left and right, then the mouth's corners); world, stretched. */
+  vents?: V3[];
   /** Facing, world rad: a model's drawn yaw, else the aim. */
   yaw: number;
   /** World y the swoosh lies at: the model's shoulder, the card's hand. */

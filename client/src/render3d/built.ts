@@ -68,12 +68,12 @@ export interface BuiltDrawn {
    * motes, each up to this much larger, in a jet that is white-hot at the mouth and begins there. Absent: the plain breath, as a card's.
    */
   breath?: number;
-  /** The air effects its body bears (`fx/demonFx.ts`: the demons' flames, embers and smoke, or mist, fog and snow, by `temper`). Absent: none. */
-  air?: 'demon';
+  /** The air effects its body bears (`fx/demonFx.ts`: the demons' flames, embers and smoke, or mist, fog and snow, by `temper`; `fx/dragonFx.ts`: a dragon's smoke from `anchors.vents`, or the fog falling from its mouth). Absent: none. */
+  air?: 'demon' | 'dragon';
   /** Builder units the body hangs above its foot (flight). */
   lift?: number;
   /** Builder units, model frame. */
-  anchors: { hand: V3; gem?: V3; eyes?: V3; chest?: V3; mouth?: V3; /** Five points along the blade's edge, grip to tip. */ blade?: V3[]; eyeL?: V3; eyeR?: V3; /** Where its shots leave it (the dragon's mouth): a shot of this figure is drawn flying out of this point. */ muzzle?: V3 };
+  anchors: { hand: V3; gem?: V3; eyes?: V3; chest?: V3; mouth?: V3; /** Five points along the blade's edge, grip to tip. */ blade?: V3[]; /** A dragon's nostrils (left, right) and the corners of its mouth (left, right): where its smoke leaves. */ vents?: V3[]; eyeL?: V3; eyeR?: V3; /** Where its shots leave it (the dragon's mouth): a shot of this figure is drawn flying out of this point. */ muzzle?: V3 };
   /**
    * `face`: the way the halo shines (a unit vector, model frame): it fades as that way turns from the camera (the demon's eyes).
    * `tall`: its height as a share of its width (default 1). `lift`: builder units it is moved toward the camera, past what

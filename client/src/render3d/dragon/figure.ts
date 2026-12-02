@@ -47,11 +47,13 @@ function newMem(kind: DragonKind): () => DragonFigMem {
     const bones = new Float32Array(BONES * 16);
     const mouth = v3();
     const drawn: BuiltDrawn = {
+      // (its head bears the smoke or the fog of fx/dragonFx.ts)
+      air: 'dragon',
       body: newBuiltBuf(0, 0), glow: null, levels: [0, 1, 1, 0], yaw: 0, lift: 0, bones, temper: kind === 'white' ? -1 : 1, paint: new Float32Array(12),
       // its breath is as large as it is
       breath: sizeOf(kind),
       // (its ball leaves the mouth)
-      anchors: { hand: v3(), mouth, muzzle: mouth, chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3() },
+      anchors: { hand: v3(), mouth, muzzle: mouth, chest: v3(), eyes: v3(), eyeL: v3(), eyeR: v3(), vents: [v3(), v3(), v3(), v3()] },
       // its lights have the colour of its fire and reach as far as its size asks (LIGHT_REACH tiles per unit of size)
       halos: [], magic: { gem: 0, flare: 0, chest: 0, mouth: 0, r: LIGHT_REACH * sizeOf(kind), rgb: PALETTE[kind].fire },
     };
@@ -61,6 +63,9 @@ function newMem(kind: DragonKind): () => DragonFigMem {
 
 function drawOf(kind: DragonKind): BuiltFigure['draw'] {
   const p = restPoints(LOOKS[kind]), eyeR: V3 = [-p.eye[0], p.eye[1], p.eye[2]], eyes: V3 = [0, p.eye[1], p.eye[2]], hand = placeOf(kind, 'toesFR'), handL = placeOf(kind, 'toesFL');
+  // where the smoke leaves: the nostrils, and the corners of the mouth (3.4 px of the head behind the mouth's point, 1.6 px out; one px as paintSkin.ts takes it)
+  const px = p.eye[0] / 2.02, corner = (sg: number): V3 => [sg * 1.6 * px, p.mouth[1] + 0.15 * px, p.mouth[2] - 3.4 * px];
+  const vents: V3[] = [p.nostril, [-p.nostril[0], p.nostril[1], p.nostril[2]], corner(1), corner(-1)];
   return (s: BuiltIn, dt: number, memory: unknown): BuiltDrawn => {
     const m = memory as DragonFigMem, d = m.drawn, a = d.anchors;
     const held = has(s.effects, EFFECT.Petrified) || has(s.effects, EFFECT.Frozen);
@@ -74,6 +79,7 @@ function drawOf(kind: DragonKind): BuiltFigure['draw'] {
       if (m.mem.side > 0) onBone(b, B.toesFL, handL, a.hand); else onBone(b, B.toesFR, hand, a.hand);
       onBone(b, B.jaw, p.mouth, a.mouth!); onBone(b, B.trunk2, p.chest, a.chest!);
       onBone(b, B.skull, p.eye, a.eyeL!); onBone(b, B.skull, eyeR, a.eyeR!); onBone(b, B.skull, eyes, a.eyes!);
+      for (let k = 0; k < 4; k++) onBone(b, k < 2 ? B.skull : B.jaw, vents[k], a.vents![k]);
       // what the paint reads; a held dragon keeps what it showed (its clock stands: `dragonPose`)
       const w = d.paint!, O = PAINT_OF, g = pose.glow;
       w[O.clock] = m.mem.t; w[O.breathe] = pose.breathe; w[O.billow] = pose.billow; w[O.alive] = pose.alive;
