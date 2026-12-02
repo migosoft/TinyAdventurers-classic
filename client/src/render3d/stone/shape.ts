@@ -25,21 +25,42 @@ const REACH_THIN = 0.38;
  * The even share is small, so the floor runs into the foot almost without a bend and no lit line follows the cell's edge.
  */
 const FOOT_RISE = 0.05, STEEP = 2.2;
+/** A rock wall taller than this (tiles; #450, #455) keeps the 2-tile wall's foot in its lower tiles, so a tall wall and a low one beside it share one foot line. Above the foot: `CLIFF`. */
+export const FOOT_TOP = 2;
+/** Such a wall's slope reaches at least this far into its cell (tiles). */
+const TALL_REACH = 0.8;
 /**
- * A rock wall taller than `FOOT_TOP` tiles (#450, #455): the foot keeps its shape in the lower `FOOT_TOP` tiles, as every 2-tile wall has it, and
- * above it the face rises steeply within the last `UPRIGHT` share of the reach. So a tall wall and a low one beside it share one foot line.
+ * The face of a rock wall above its foot (#455): the rise above `FOOT_TOP` is climbed in steps, each a share of it at its own place across
+ * the reach. A step's place wanders along the wall, slowly (bulges and dips, a feature every three tiles) and in flat facets that meet in
+ * creases (hard edges). Where steps fall together the rock is a sheer face; where they part there are ledges; a lower step that stands
+ * further out than the one above it is a bulge. It all lies inside the wall's own cell, so open ground stays as wide as the server's.
+ * Each row: the middle of the step's place (a share of the reach), how far it wanders slowly and in facets, the step's width (narrow: a
+ * hard edge), its share of the rise (taken 0.4 to 1.6 times, by a slow noise) and the size of its facets (tiles).
  */
-const FOOT_TOP = 2, UPRIGHT = 0.15;
-/**
- * Rock spurs on a wall taller than `FOOT_TOP` (#455): along the lines where a slow noise crosses 0 (one every few tiles) the steep face
- * stands out toward the foot by up to `SPUR_OUT` of the reach, a rib from the foot to the top, `SPUR_HALF` of the noise wide to each side.
- * It lies inside the wall's own cell like the rest of the slope, so open ground stays as wide as the server's.
- */
-const SPUR_OUT = 0.75, SPUR_HALF = 0.3, SPUR_CHANNEL = 4;
-/** How much of a spur a point has, 0..1. */
-export function spurAt(seed: number, x: number, z: number): number {
-  const k = Math.max(0, 1 - Math.abs(wobble(seed, x, z, SPUR_CHANNEL)) / SPUR_HALF);
-  return k * k * (3 - 2 * k);
+const CLIFF: readonly (readonly number[])[] = [
+  [0.4, 0.3, 0.14, 0.05, 0.22, 0.9],
+  [0.56, 0.28, 0.14, 0.12, 0.3, 1.4],
+  [0.72, 0.22, 0.12, 0.04, 0.26, 0.7],
+  [0.87, 0.1, 0.07, 0.08, 0.22, 1.1],
+];
+/** The first noise channel of the cliff's steps (three each). */
+const CLIFF_CHANNEL = 4;
+/** Value noise in [-1, 1] without smoothing, on a turned grid of `size` tiles: flat facets with creases between them. */
+function facet(seed: number, x: number, z: number, size: number, c: number): number {
+  const gx = (x * 0.8 + z * 0.6) / size, gz = (z * 0.8 - x * 0.6) / size, x0 = Math.floor(gx), z0 = Math.floor(gz);
+  const v = (i: number, j: number): number => hash(seed, x0 + i, z0 + j, c) * 2 - 1;
+  return mix2(v(0, 0), v(1, 0), v(0, 1), v(1, 1), gx - x0, gz - z0);
+}
+/** How much of the rise above the foot a point has climbed, 0..1, `t` of the way up the slope's reach. */
+export function cliffAt(seed: number, t: number, x: number, z: number): number {
+  let sum = 0, total = 0;
+  CLIFF.forEach(([mid, slow, hard, width, share, size], i) => {
+    const c = CLIFF_CHANNEL + i * 3;
+    const at = Math.min(1 - width, Math.max(0.06, mid + slow * wobble(seed, x, z, c) + hard * facet(seed, x, z, size, c + 1)));
+    const a = share * (1 + 0.6 * wobble(seed, x + 40, z + 40, c + 2)), k = Math.min(1, Math.max(0, (t - at) / width));
+    sum += a * k * k * (3 - 2 * k); total += a;
+  });
+  return sum / total;
 }
 /** The rock stands back from a big crystal: no slope within `NICHE_IN` tiles of its foot, the full one from `NICHE_OUT`. */
 const NICHE_IN = 0.16, NICHE_OUT = 0.5;
@@ -153,7 +174,7 @@ export function wallOf(s: Shape, x: number, z: number): Wall | null {
     const diag = [0, 1, 2, 3].map((i) => { const dx = i & 1 ? 1 : -1, dz = i & 2 ? 1 : -1; return low(dx, dz) && !low(dx, 0) && !low(0, dz); });
     if (open.some(Boolean) || diag.some(Boolean)) {
       const c = [cornerLean(s, x, z), cornerLean(s, x + 1, z), cornerLean(s, x, z + 1), cornerLean(s, x + 1, z + 1)];
-      const reach = Array.from({ length: 9 }, (_, i) => mix2(c[0], c[1], c[2], c[3], (i % 3) / 2, Math.floor(i / 3) / 2) * reachAt(s, x * 2 + (i % 3), z * 2 + Math.floor(i / 3)));
+      const reach = Array.from({ length: 9 }, (_, i) => mix2(c[0], c[1], c[2], c[3], (i % 3) / 2, Math.floor(i / 3) / 2) * (h > FOOT_TOP ? tallReachAt : reachAt)(s, x * 2 + (i % 3), z * 2 + Math.floor(i / 3)));
       // with no reach anywhere (masonry at every corner) the cell is an upright block: a level top and flat faces
       const base = SIDE_STEP.map(([dx, dz]) => heightAt(map, x + dx, z + dz)), dbase = [0, 1, 2, 3].map((i) => heightAt(map, x + (i & 1 ? 1 : -1), z + (i & 2 ? 1 : -1)));
       if (open.every(Boolean) || reach.some((r) => r > 0)) w = { x, z, h, open, diag, base, dbase, reach, lean: (c[0] + c[1] + c[2] + c[3]) / 4 };
@@ -170,6 +191,13 @@ function touchesOpen(map: TileMap, X2: number, Z2: number): boolean {
   for (let z = (Z2 - 1) >> 1; z <= Z2 >> 1; z++) for (let x = (X2 - 1) >> 1; x <= X2 >> 1; x++) if (heightAt(map, x, z) === 0) return true;
   return false;
 }
+/** Whether the wall is thin at a point of the half-tile grid: open ground lies one tile on through it. */
+const thinAt = (map: TileMap, X2: number, Z2: number): boolean => SIDE_STEP.some(([dx, dz]) => touchesOpen(map, X2 + dx * 2, Z2 + dz * 2) && !touchesOpen(map, X2 + dx, Z2 + dz));
+/** The reach of a wall taller than `FOOT_TOP`: at least `TALL_REACH`, so the cliff's steps have room to part. Not where the wall is thin or hewn flat. */
+function tallReachAt(s: Shape, X2: number, Z2: number): number {
+  const r = reachAt(s, X2, Z2);
+  return r === 0 || thinAt(s.map, X2, Z2) ? r : Math.max(r, TALL_REACH);
+}
 /**
  * The reach in full rock at a point of the half-tile grid. The points are the map's, so cells side by side agree along their edge. Where
  * open ground lies one tile on through the wall, the wall is thin there and the reach stops short of its middle.
@@ -179,7 +207,7 @@ function reachAt(s: Shape, X2: number, Z2: number): number {
   let r = s.reach.get(k);
   if (r === undefined) {
     r = Math.min(REACH_MAX, Math.max(REACH_MIN, REACH + REACH_SWING * wobble(s.f.seed, X2 / 2, Z2 / 2, 2) + REACH_WOBBLE * (hash(s.f.seed, X2, Z2, 72) * 2 - 1)));
-    for (const [dx, dz] of SIDE_STEP) if (touchesOpen(s.map, X2 + dx * 2, Z2 + dz * 2) && !touchesOpen(s.map, X2 + dx, Z2 + dz)) r = Math.min(r, REACH_THIN);
+    if (thinAt(s.map, X2, Z2)) r = Math.min(r, REACH_THIN);
     s.reach.set(k, r);
   }
   return r;
@@ -244,9 +272,8 @@ export function wallY(s: Shape, w: Wall, p: readonly number[], c: readonly numbe
   p.forEach((q, i) => foot(q, () => sideBase(i)));
   c.forEach((q, k) => foot(q, () => cornerBase(k)));
   const base = on < Infinity ? on : weight > 0 ? sum / weight : 0, rise = w.h - base;
-  // the foot in the lower tiles, a steep continuous face above; on a spur that face stands further out, toward the foot
-  const k = Math.min(1, Math.max(0, (t - (1 - UPRIGHT - SPUR_OUT * spurAt(s.f.seed, px, pz))) / UPRIGHT));
-  return base + Math.min(rise, FOOT_TOP) * profile + Math.max(0, rise - FOOT_TOP) * k * k * (3 - 2 * k);
+  // the foot in the lower tiles, the cliff's steps above
+  return base + Math.min(rise, FOOT_TOP) * profile + (rise > FOOT_TOP ? (rise - FOOT_TOP) * cliffAt(s.f.seed, t, px, pz) : 0);
 }
 
 /** Where a column's foot starts toward the angle `ang`: the lower wall beside that side of the cell (0 beside open ground). */

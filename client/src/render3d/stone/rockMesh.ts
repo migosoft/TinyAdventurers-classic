@@ -7,7 +7,7 @@ import { FACE_W } from './format';
 import { KIND } from './grid';
 import { NONE, type Corner, type Out, type Vec3 } from './laidMesh';
 import { slotZ, type SheetPlan } from './plan';
-import { BASIN_GRID, COLUMN, along, columnBase, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, keyOf, sideReach, wallY, type Seg, type Shape, type Wall } from './shape';
+import { BASIN_GRID, COLUMN, FOOT_TOP, along, columnBase, columnRadius, cornerGap, cornerKnot, cornerLow, floorIn, grooveAt, heightIn, keyOf, sideReach, wallY, type Seg, type Shape, type Wall } from './shape';
 
 /** What the rock is meshed with: the level's shape, the sheets' plan and the chunk's ground texel of a world point. */
 export interface RockEnv { s: Shape; plan: SheetPlan; ground(x: number, z: number): Vec3 }
@@ -16,6 +16,8 @@ export interface RockEnv { s: Shape; plan: SheetPlan; ground(x: number, z: numbe
 export const SLOPE_ROWS = [0, 0.4, 0.65, 0.85, 1];
 /** The quads between a slope and the cell's far edge or the slope of the other side, and along a side without a slope. */
 const FILL = 2, PLAIN = 4;
+/** A wall taller than `FOOT_TOP` (#455): the rows across a slope and the quads along a side without one, fine enough for the cliff's ledges and creases. */
+const TALL_ROWS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1], TALL_PLAIN = 8;
 /** A vertex at height 0 whose normal points up at least this much is where a slope leaves the floor (below it: the foot of an upright face). */
 const FOOT_UP = 0.6;
 /** The rows of two slopes from opposite sides are spread over no more than this share of the cell together. */
@@ -67,11 +69,12 @@ function normalAt(e: RockEnv, x: number, z: number): Vec3 {
 }
 
 /** An axis's stations: [0 the low side's slope, 1 between, 2 the high side's slope; the share of the slope's reach or of the stretch between]. */
-function stations(low: boolean, high: boolean): [number, number][] {
-  const out: [number, number][] = low ? SLOPE_ROWS.map((t) => [0, t]) : [[1, 0]];
-  const n = low || high ? FILL : PLAIN;
+function stations(low: boolean, high: boolean, tall: boolean): [number, number][] {
+  const rows = tall ? TALL_ROWS : SLOPE_ROWS;
+  const out: [number, number][] = low ? rows.map((t) => [0, t]) : [[1, 0]];
+  const n = low || high ? FILL : tall ? TALL_PLAIN : PLAIN;
   for (let i = 1; i < n; i++) out.push([1, i / n]);
-  if (high) for (let i = SLOPE_ROWS.length - 1; i >= 0; i--) out.push([2, SLOPE_ROWS[i]]);
+  if (high) for (let i = rows.length - 1; i >= 0; i--) out.push([2, rows[i]]);
   else out.push([1, 1]);
   return out;
 }
@@ -90,7 +93,7 @@ export function rockSlope(e: RockEnv, w: Wall, out: Out): void {
     return cs.length ? w.reach[cornerKnot(cs[cs.length === 2 && far ? 1 : 0])] : -1;
   };
   const active = (side: number): boolean => w.open[side] || corners[side].length > 0;
-  const xs = stations(active(3), active(2)), zs = stations(active(1), active(0));
+  const tall = w.h > FOOT_TOP, xs = stations(active(3), active(2), tall), zs = stations(active(1), active(0), tall);
   /** A station's place along its axis (0..1) and its share of the low and of the high side's slope (1: beyond it). Two slopes that would cross are both drawn in. */
   const place = (st: [number, number], rl: number, rh: number): [number, number, number] => {
     const k = Math.min(1, MEET / (Math.max(0, rl) + Math.max(0, rh) || 1)), lo = Math.max(0, rl) * k, hi = 1 - Math.max(0, rh) * k;
