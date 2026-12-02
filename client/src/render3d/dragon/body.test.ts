@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decodeSkin, encodeSkin } from '../skin/file';
 import type { Skin, SkinPart } from '../skin/mesh';
-import { B, BONES, BONE_DEFS, HARD_TAG, NECK_N, PARTS, TAIL_N, TRUNK_N, boneDefs, buildDragonSkin, hardOf, restPoints } from './body';
+import { B, BONES, BONE_DEFS, HARD_TAG, HORN_BLADE, NECK_N, PARTS, TAIL_N, TRUNK_N, boneDefs, buildDragonSkin, hardOf, restPoints } from './body';
 import { LOOKS, type DragonKind } from './look';
 
 const KINDS: DragonKind[] = ['red', 'white', 'gold'];
@@ -120,6 +120,19 @@ describe('the dragon skin', () => {
         if (p.position[v * 3 + 1] < 0.05 && !toes.has(lead(p, v))) throw new Error(`${k}: a point of ${BONE_DEFS[lead(p, v)][0]} at y ${p.position[v * 3 + 1]}`);
       }
     }
+  });
+
+  it("the red dragon's main horns are blades with a notched point; the others' are round (#484)", () => {
+    const main = (k: DragonKind) => hardOf(LOOKS[k]).filter((h) => h.name === 'main');
+    for (const h of main('red')) {
+      const n = h.rad.length, cut = n - 1 - HORN_BLADE.point + 1;
+      // broad in the waves' plane, thin across it, along the whole blade
+      for (let i = 0; i < n - 1; i++) expect(h.rad[i][0], `ring ${i}`).toBeGreaterThan(h.rad[i][1]);
+      // the notch: narrower than the rings before and after it
+      expect(h.rad[cut][0]).toBeLessThan(h.rad[cut - 1][0] * 0.7);
+      expect(h.rad[cut][0]).toBeLessThan(h.rad[cut + 1][0]);
+    }
+    for (const k of ['white', 'gold'] as const) for (const h of main(k)) for (const r of h.rad) expect(r[0]).toBe(r[1]);
   });
 
   it("kinds differ as the table says: white has one spine row and gold three horn pairs; the white body is not scaled (its size is the figure's unit)", () => {
