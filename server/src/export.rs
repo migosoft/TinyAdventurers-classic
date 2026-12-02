@@ -139,6 +139,8 @@ fn export_defs() {
         "DEMON_TAIL_RANGE": demon_ability(AbilityId::TailWhip).range + PLAYER_RADIUS,
         "DEMON_BREATH_WINDUP": demon_ability(AbilityId::FireBreath).windup,
         "DEMON_BREATH_TIME": demon_ability(AbilityId::FireBreath).duration,
+        "DEMON_BREATH_RANGE": demon_ability(AbilityId::FireBreath).range,
+        "BREATH_HALF_ARC": ab::BREATH_HALF_ARC,
         "DEMON_TAKEOFF": bosses::DEMON_TAKEOFF,
         "DEMON_FLIGHT": bosses::DEMON_FLIGHT,
         "DEMON_LAND": bosses::DEMON_LAND,

@@ -33,7 +33,7 @@ import type { Assets } from './view';
 const KINDS: readonly DragonKind[] = ['red', 'white', 'gold'];
 const TILE = CONST.TILE;
 /** The server's half angle of the breath's cone (`BREATH_HALF_ARC`, abilities.rs). */
-const BREATH_HALF = 0.38;
+const BREATH_HALF = CONST.BREATH_HALF_ARC;
 /** The ids of the three dragons (the knight is 2, the torches 10 and up). */
 const ID: Record<DragonKind, number> = { red: 1, white: 3, gold: 5 };
 /** A dragon's ball has its id plus this. */
