@@ -42,8 +42,10 @@ function damage(pal: Palette, side: number): { holes: number[][]; rips: number[]
   };
 }
 
-/** The wing's paint: `p` the rest point, `info` [arm ? 1 : 0, 0, 0, along], `st` the uv. Call at the top level: the relief's steps are screen derivatives. */
-export function paintWing(p: N, info: N, st: N, pal: Palette): Painted {
+/** The wing's bones: the rest normal's height from which the scales begin and by which they are full; how far the bare underside runs to the webbing's colour. */
+export const ARM_TOP = [-0.15, 0.3] as const, ARM_UNDER = 0.4;
+/** The wing's paint: `p` the rest point, `nr` the rest normal, `info` [arm ? 1 : 0, 0, 0, along], `st` the uv. Call at the top level: the relief's steps are screen derivatives. */
+export function paintWing(p: N, nr: N, info: N, st: N, pal: Palette): Painted {
   const arm: N = step(0.5, info.x).toVar(), s: N = fract(st.x).toVar(), t: N = st.y;
   // the flight webbing (panels 0 to 3) is torn; the skin in front of the elbow, spine webs and the frill are whole
   const free: N = step(st.x, 3.999).mul(one(arm)).toVar(), sail: N = step(4.999, st.x);
@@ -81,9 +83,12 @@ export function paintWing(p: N, info: N, st: N, pal: Palette): Painted {
     .mul(between.mul(0.42).add(0.58)).mul(one(arcs.mul(0.07))).mul(one(vein.mul(0.2))).mul(rim.mul(0.72).add(0.28)).mul(smoothstep(0, 0.3, t).mul(0.34).add(0.66));
   const sailC: N = v3(pal.web).mul(sin(s.mul(PI)).max(0).mul(0.4).add(0.6));
 
-  // ---- the arm and the fingers: the body's scaled skin
-  const sc = scaled(p, pal, arm);
-  const limb: N = v3(pal.arm).mul(sc.tone);
+  // ---- the arm and the fingers: scaled only on top, like armour, and plainer, paler skin underneath (the user, 2026-12-02;
+  // before, the body's scales lay all round them). The top is the rest pose's: the wing opens by turning about the upright.
+  const top: N = smoothstep(ARM_TOP[0], ARM_TOP[1], nr.y).toVar();
+  const sc = scaled(p, pal, arm.mul(top));
+  const under: N = mix(v3(pal.arm), v3(pal.wingMid), ARM_UNDER).mul(grain.mul(0.1).add(0.95));
+  const limb: N = mix(under, v3(pal.arm).mul(sc.tone), top);
 
   const h: N = sc.h.sub(crease.mul(one(arm)).mul(0.004)).toVar();
   return {

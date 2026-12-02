@@ -52,7 +52,7 @@ export function dragonMaterials(o: { lighting: Lighting; sight: Sight; shared: F
       // the top level; the paint's own branches hold none.
       const info: N = attribute('info', 'vec4'), rest: N = attribute('position', 'vec3');
       const side: N = normalize(p.N).mul(faceDirection).toVar();
-      const s: Painted = part === 'body' ? paintBody(rest, attribute('normal', 'vec3'), info, uv(), pose, pal, pts) : part === 'wing' ? paintWing(rest, info, uv(), pal) : paintHard(info, uv(), pal);
+      const s: Painted = part === 'body' ? paintBody(rest, attribute('normal', 'vec3'), info, uv(), pose, pal, pts) : part === 'wing' ? paintWing(rest, attribute('normal', 'vec3'), info, uv(), pal) : paintHard(info, uv(), pal);
       // the webbing bellies and pleats, so its normal is the triangle's; the arm's is the skin's
       const base: N = part === 'wing' ? select(info.x.greaterThan(0.5), side, faceNormal(p.P, side)) : side;
       const Nn: N = (s.hx ? bumped(base, p.P, s.hx, s.hy) : base).toVar('dragonNormal');

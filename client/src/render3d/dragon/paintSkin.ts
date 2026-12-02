@@ -6,8 +6,8 @@
 // Every colour and count comes from `PALETTE[kind]`; the code has no branch by kind. Its own file (with the pose's uniforms) because
 // the paint files build their shader functions when they load, before nodes.ts has.
 import { Vector2, type Vector4 } from 'three/webgpu';
-import { Loop, If, abs, clamp, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, mix, normalize, pow, select, sign, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
-import { fn, hash1, hash3, type Painted } from '../skin/nodes';
+import { Loop, If, abs, clamp, dFdx, dFdy, dot, float, floor, fract, fwidth, length, max, min, mix, normalize, pow, select, sign, sin, smoothstep, sqrt, uniform, vec2, vec3 } from 'three/tsl';
+import { fn, hash1, hash3, vnoise, type Painted } from '../skin/nodes';
 import { BELLY_PERIOD, BELLY_SWEEP } from './body';
 import type { DragonKind } from './look';
 
@@ -27,6 +27,11 @@ export interface Palette {
    * is the same from every side and under every light). `vary`: how far one scale's brightness lies from another's.
    */
   between: V; vary: number;
+  /**
+   * More pigment (the user, 2026-12-02: the three looked too plain): what the scales along the spine's line are multiplied by
+   * (`ridge`), and the darker patches and the saddles across the back (`mottle`).
+   */
+  ridge: V; mottle: V;
   /** The belly's plates, and their seams' glow. */
   belly: V; seam: V;
   /** Thorns root to point, horns, claws, teeth. */
@@ -56,7 +61,7 @@ export interface Palette {
 // (white lightest, red darkest), then by hue: red is fire, white is ice (nothing of it is warm), gold is fire in yellow.
 export const PALETTE: Record<DragonKind, Palette> = {
   red: {
-    skin: [0.74, 0.12, 0.075], back: [0.5, 0.42, 0.45], drift: [1, 1.6, 0], between: [0.62, 0.62, 0.62], vary: 0.2,
+    skin: [0.74, 0.12, 0.075], back: [0.5, 0.42, 0.45], drift: [1, 1.6, 0], between: [0.62, 0.62, 0.62], vary: 0.34, ridge: [0.5, 0.42, 0.45], mottle: [0.62, 0.5, 0.52],
     belly: [0.8, 0.54, 0.22], seam: [1, 0.3, 0.06],
     thornRoot: [0.3, 0.135, 0.068], thorn: [0.66, 0.3, 0.15], thornTip: [0.2, 0.08, 0.06], horn: [0.27, 0.15, 0.1], claw: [0.15, 0.1, 0.09], tooth: [0.93, 0.87, 0.7],
     mouth: [0.3, 0.05, 0.04], fire: [1, 0.58, 0.14],
@@ -65,7 +70,7 @@ export const PALETTE: Record<DragonKind, Palette> = {
     cold: [0, 0, 0], sheen: 0, shine: [0, 0, 0], tears: { holes: 4, rips: 1, seed: 0 },
   },
   white: {
-    skin: [0.93, 0.96, 1], back: [0.66, 0.81, 0.98], drift: [0, 0.7, 1.5], between: [0.7, 0.84, 1], vary: 0.12,
+    skin: [0.93, 0.96, 1], back: [0.66, 0.81, 0.98], drift: [0, 0.7, 1.5], between: [0.7, 0.84, 1], vary: 0.2, ridge: [0.6, 0.76, 0.96], mottle: [0.72, 0.85, 1],
     belly: [0.6, 0.76, 0.93], seam: [0.2, 0.88, 1],
     thornRoot: [0.46, 0.68, 0.96], thorn: [0.92, 0.97, 1], thornTip: [0.72, 0.9, 1], horn: [0.5, 0.66, 0.9], claw: [0.26, 0.34, 0.48], tooth: [0.96, 0.97, 1],
     mouth: [0.16, 0.24, 0.45], fire: [0.55, 0.9, 1],
@@ -74,7 +79,7 @@ export const PALETTE: Record<DragonKind, Palette> = {
     cold: [0.018, 0.085, 0.19], sheen: 0, shine: [0, 0, 0], tears: { holes: 1, rips: 0, seed: 500 },
   },
   gold: {
-    skin: [0.92, 0.66, 0.16], back: [0.84, 0.72, 0.5], drift: [0.5, 1.5, 1.2], between: [0.74, 0.54, 0.28], vary: 0.3,
+    skin: [0.92, 0.66, 0.16], back: [0.84, 0.72, 0.5], drift: [0.5, 1.5, 1.2], between: [0.74, 0.54, 0.28], vary: 0.42, ridge: [0.72, 0.58, 0.4], mottle: [0.8, 0.64, 0.42],
     belly: [0.96, 0.84, 0.48], seam: [1, 0.86, 0.3],
     thornRoot: [0.5, 0.3, 0.08], thorn: [0.94, 0.74, 0.28], thornTip: [0.55, 0.3, 0.07], horn: [0.52, 0.36, 0.13], claw: [0.27, 0.18, 0.08], tooth: [0.96, 0.92, 0.8],
     mouth: [0.38, 0.14, 0.05], fire: [1, 0.82, 0.3],
@@ -93,6 +98,15 @@ export const one = (x: N): N => float(1).sub(x);
  * finer than the pixels would crawl as the dragon moves), `mean` the tone of a scale of middle brightness.
  */
 export const SCALE = { freq: 16, jit: 0.32, high: 0.009, fade: [2, 1], mean: 0.98 } as const;
+/**
+ * The scales' size over the body (the user, 2026-12-02: larger towards the back): `freq` the scales a unit on the limbs and the lower
+ * flank, on the upper flank and over the back; `at` the `back` measure (body.ts) where one size gives way to the next, `ragged` how far
+ * a slow noise moves that line (so sizes meet along a ragged line, not a ruled one). Three sizes and no gliding one: a size that
+ * changed from point to point would stretch every scale.
+ */
+export const SCALE_SIZE = { freq: [21, 15, 10.5], at: [0.3, 0.74], ragged: 0.22 } as const;
+/** The pigment's patches: `patch` [their number a unit, how dark at most], `saddle` [the bands a unit along the spine, how dark at most, how far down the flank (`back`) they fade out]. */
+export const MOTTLE = { patch: [1.15, 0.75], saddle: [1.05, 0.7, 0.25] } as const;
 /** The seams' glow: `belly`, `throat`: how bright at glow 1; `k`, `rate`: the waves' number a unit along the spine and their speed (rad/s), toward the head; `wash`: the plates' own warmth as the throat charges. */
 export const SEAM = { belly: 4.5, throat: 3.4, k: 3.3, rate: 2.6, wash: 0.22 } as const;
 /**
@@ -145,13 +159,13 @@ export const scales = fn('dragonScales', 'vec3', [['x', 'vec3']], ([x]) => {
  * The scaled skin at the rest point `p`: `tone` what the skin's colour is multiplied by (per channel: a scale's warmth drifts), `h`
  * the relief's height. `on`: 0 where there are no scales. Call at the top level: the fade takes a screen derivative.
  */
-export function scaled(p: N, pal: Palette, on: N): { tone: N; h: N } {
+export function scaled(p: N, pal: Palette, on: N, freq: N = float(SCALE.freq)): { tone: N; h: N } {
   // how many pixels a scale is wide (the derivative stands outside the branch below)
-  const px: N = float(1).div(length(fwidth(p)).mul(SCALE.freq).max(1e-4));
+  const px: N = float(1).div(length(fwidth(p)).mul(freq).max(1e-4));
   const fine: N = smoothstep(SCALE.fade[1], SCALE.fade[0], px).mul(on).toVar();
   // the cell search only where there are scales (not on the plates, not on the webbing)
   const c: N = vec3(0.2, 0.5, 0).toVar();
-  If(on.greaterThan(0), () => { c.assign(scales(p.mul(SCALE.freq))); });
+  If(on.greaterThan(0), () => { c.assign(scales(p.mul(freq))); });
   const dome: N = smoothstep(0, 0.2, c.x).toVar();
   // A scale's colour is pigment only: each a little brighter or duller than its neighbours and drifting in warmth, and the bare
   // skin between two scales in its own colour (`Palette.between`). No scale is darker at its root or lighter at its rim: that would
@@ -159,7 +173,8 @@ export function scaled(p: N, pal: Palette, on: N): { tone: N; h: N } {
   const m: N = c.y.sub(0.5).mul(pal.vary).add(SCALE.mean);
   const warm: N = fract(c.y.mul(7.31)).mul(0.13);
   const tone: N = mix(vec3(0.9), mix(v3(pal.between).mul(SCALE.mean), vec3(m).add(v3(pal.drift).mul(warm)), dome), fine);
-  return { tone, h: dome.mul(float(0.5).sub(c.z.mul(1.1))).mul(SCALE.high).mul(fine) };
+  // (a larger scale stands higher)
+  return { tone, h: dome.mul(float(0.5).sub(c.z.mul(1.1))).mul(float(SCALE.high * SCALE.freq).div(freq)).mul(fine) };
 }
 
 /**
@@ -198,11 +213,20 @@ export function paintBody(p: N, nr: N, info: N, st: N, pose: PoseUniforms, pal: 
 
   // ---- the scaled skin, with the gradients
   const skinM: N = one(plateM).mul(one(eyeM)).mul(one(mouthM)).toVar();
-  const sc = scaled(p, pal, skinM);
+  // the scales grow towards the back: three sizes that meet along ragged lines
+  const ridge: N = info.y, back: N = info.z;
+  const slow: N = vnoise(p.mul(2.3)).toVar(), zone: N = back.add(slow.sub(0.5).mul(SCALE_SIZE.ragged * 2));
+  const freq: N = select(zone.lessThan(SCALE_SIZE.at[0]), float(SCALE_SIZE.freq[0]), select(zone.lessThan(SCALE_SIZE.at[1]), float(SCALE_SIZE.freq[1]), float(SCALE_SIZE.freq[2]))).toVar();
+  const sc = scaled(p, pal, skinM, freq);
   // which way the back faces: up over trunk, tail and head, backward where the neck stands upright
   const up: N = p.y.div(eyeY), neck: N = smoothstep(0.45, 0.6, up).mul(one(smoothstep(0.82, 0.95, up)));
   const dors: N = dot(n, normalize(vec3(0, one(neck.mul(0.85)), neck.negate()))).toVar();
   let skin: N = v3(pal.skin).mul(sc.tone).mul(mix(vec3(1), v3(pal.back), smoothstep(0.3, 0.95, dors)));
+  // pigment, not shade: darker patches wherever they fall, saddles across the back that fade out down the flank, and the
+  // scales along the spine's line darker still
+  const patch: N = smoothstep(0.5, 0.72, vnoise(p.mul(MOTTLE.patch[0])).mul(0.7).add(slow.mul(0.3))).mul(MOTTLE.patch[1]);
+  const saddle: N = smoothstep(0.15, 0.75, sin(st.y.mul(MOTTLE.saddle[0] * 2 * Math.PI).add(slow.mul(3)))).mul(smoothstep(MOTTLE.saddle[2], 0.95, back)).mul(MOTTLE.saddle[1]);
+  skin = skin.mul(mix(vec3(1), v3(pal.mottle), max(patch, saddle))).mul(mix(vec3(1), v3(pal.ridge), ridge));
   // the underside pales toward the plates' colour
   skin = mix(skin, v3(pal.belly).mul(sc.tone), smoothstep(-0.3, -0.95, dors).mul(0.4));
   // darker toward the tail's tip and the feet
@@ -227,14 +251,17 @@ export function paintBody(p: N, nr: N, info: N, st: N, pose: PoseUniforms, pal: 
   return { albedo, emit, hx: dFdx(h), hy: dFdy(h), ...(pal.sheen > 0 ? { sheen: one(eyeM).mul(one(mouthM)) } : {}) };
 }
 
-/** The hard parts' paint: `info` [kind (`HARD_TAG`), 1, tip, along]. Thorns and horns are dark at the root. */
+/** What a horn's colour is multiplied by at its root and at its point. */
+export const HORN = { root: 1.9, tip: 0.42 } as const;
+/** The hard parts' paint: `info` [kind (`HARD_TAG`), 1, tip, along]. Thorns are dark at the root; horns are light there and dark at the point. */
 export function paintHard(info: N, st: N, pal: Palette): Painted {
   const tag: N = info.x, tip: N = info.z;
   // the grain runs root to point, a few streaks round the part
   const grain: N = sin(st.y.mul(Math.PI * 6).add(tip.mul(5))).mul(0.09).add(0.95);
   const thorn: N = mix(mix(v3(pal.thornRoot), v3(pal.thorn), smoothstep(0, 0.3, tip)), v3(pal.thornTip), smoothstep(0.5, 1, tip)).mul(grain);
-  // a horn: growth rings, paler toward the point
-  const horn: N = v3(pal.horn).mul(mix(0.55, 1, smoothstep(0, 0.3, tip))).mul(sin(tip.mul(70)).mul(0.1).add(0.95)).mul(grain).mul(mix(1, 1.9, smoothstep(0.45, 1, tip)));
+  // a horn: growth rings; light at the root and dark at the point (the user, 2026-12-02; before it was dark at the root and paler
+  // toward the point: x0.55 at the root, x1.9 at the point)
+  const horn: N = min(v3(pal.horn).mul(mix(HORN.root, HORN.tip, smoothstep(0.03, 0.85, tip))), vec3(0.97)).mul(sin(tip.mul(70)).mul(0.1).add(0.95)).mul(grain);
   const claw: N = v3(pal.claw).mul(mix(1, 2.2, smoothstep(0.4, 1, tip)));
   const tooth: N = v3(pal.tooth).mul(mix(0.72, 1, smoothstep(0, 0.45, tip)));
   const albedo: N = select(tag.lessThan(1 / 6), thorn, select(tag.lessThan(0.5), horn, select(tag.lessThan(5 / 6), claw, tooth)));

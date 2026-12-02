@@ -7,8 +7,9 @@
 // of its neck, tail and wing joints, so places and anchors come only per kind (`boneDefs(look)`, `restPoints(look)`). Its size is not built in.
 //
 // Three parts, built ahead of time by scripts/build-dragon-skin.ts (no browser is needed):
-// - `body`: the skin, a blend of rounded shapes turned into one mesh (../skin/sdf). `info` is [belly, 0, 0, along]: `belly` 1 on the
-//   underside's middle line falling to 0 at the belly plates' ends, `along` 0 at the tail's tip to 1 at the nose. `uv` is the skin at
+// - `body`: the skin, a blend of rounded shapes turned into one mesh (../skin/sdf). `info` is [belly, ridge, back, along]: `belly` 1 on the
+//   underside's middle line falling to 0 at the belly plates' ends, `ridge` 1 on the line of the spine falling to 0 a hand's width
+//   beside it, `back` 0 at the flank's middle to 1 over the back (both 0 on the limbs), `along` 0 at the tail's tip to 1 at the nose. `uv` is the skin at
 //   rest laid flat, in units: [the way round from the underside's middle line, the way along the spine from the tail's tip], for the
 //   paint's scales and the belly's seams (a seam lies where uv.y / BELLY_PERIOD + BELLY_SWEEP * (1 - belly) is a whole number).
 // - `wing`: the wing's arm and finger bones (info.x 1) and its webbing (info.x 0), `info` [bone, 0, 0, along]; `uv` is [panel + the
@@ -617,6 +618,9 @@ function laidOut(r: Rig, m: SdfMesh): { info: Float32Array; uv: Float32Array } {
     const dy = y - mix(a.c[1], b.c[1], bf), dz = z - mix(a.c[2], b.c[2], bf), D = lerp(a.D, b.D, bf);
     const ang = Math.atan2(Math.abs(x), -(dy * D[1] + dz * D[2]));
     info[v * 4] = clamp01(1 - ang / bellyAngle(r, s)) * spineW;
+    // the pigment's measures (the look round of 2026-12-02): the line of the spine, and how far up the back from the flank's middle
+    info[v * 4 + 1] = smooth(Math.PI - 0.5, Math.PI - 0.14, ang) * spineW;
+    info[v * 4 + 2] = smooth(1.45, 2.75, ang) * spineW;
     info[v * 4 + 3] = clamp01(s / r.total);
     uv[v * 2] = ang * (mix(a.ry, b.ry, bf) + mix(a.rx, b.rx, bf)) * 0.5;
     uv[v * 2 + 1] = s;
