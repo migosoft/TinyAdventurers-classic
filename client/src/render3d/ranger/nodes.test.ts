@@ -28,8 +28,8 @@ function before(code: string, last: RegExp): string {
 }
 /** How often the shader calls the function `name` (its own definition not counted). */
 const calls = (code: string, name: string): number => (code.match(new RegExp(`\\b${name}\\s*\\(`, 'g'))?.length ?? 0) - (new RegExp(`^\\s*(fn|\\w+) ${name}\\s*\\(`, 'm').test(code) ? 1 : 0);
-/** A shown colour's relative luminance (sRGB hex). */
-const luminance = (hex: number): number => rgbOf(hex).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * LUM[i], 0);
+/** A shown colour's relative luminance (sRGB hex), painted `times` as bright. */
+const luminance = (hex: number, times = 1): number => rgbOf(hex).map((c) => Math.min(1, c * times)).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * LUM[i], 0);
 
 describe('the Ranger\'s paint table', () => {
   const C = RANGER_PAINT.colour;
@@ -41,6 +41,15 @@ describe('the Ranger\'s paint table', () => {
     expect(luminance(C.trim) - luminance(C.cape)).toBeGreaterThanOrEqual(RANGER_PAINT.vineGap);
     expect(luminance(C.trim) - luminance(C.tunic)).toBeGreaterThanOrEqual(RANGER_PAINT.vineGap);
     expect(luminance(C.leaf) - luminance(C.cowl)).toBeGreaterThanOrEqual(RANGER_PAINT.vineGap);
+  });
+
+  it('the gap holds as painted: the vine\'s body (it has no mottle) against each leather at its grain\'s brightest', () => {
+    // the grain multiplies a leather by 1 + (g - 0.5) * mottle, g up to 1; a crease only darkens it
+    const brightest = 1 + RANGER_PAINT.leather.mottle / 2;
+    for (const k of ['jerkin', 'bracer', 'belt', 'boot'] as const) expect(luminance(C.vine) - luminance(C[k], brightest), k).toBeGreaterThanOrEqual(RANGER_PAINT.vineGap);
+    // Not covered by the gap: a leaf's midrib (the vine times 1 - ribDark), a thin dark line inside the light leaf. It is darker than
+    // the brightest leather grain and still far lighter than the tooled groove round the ornament.
+    expect(luminance(C.vine, 1 - RANGER_PAINT.vine.ribDark)).toBeLessThan(luminance(C.vine) - RANGER_PAINT.vineGap);
   });
 
   it('neighbouring materials differ in brightness, not only in hue', () => {
@@ -163,8 +172,29 @@ describe('the Ranger\'s materials', () => {
           expect(Number(pick![3]), k).toBe(RANGER_PAINT.shimmer.gain);
           // the stone flag is the tint's fourth float (`packLook`), the one the albedo's grey reads too
           expect(f, k).toMatch(new RegExp(`${pick![1]} = \\( (?:object\\.)?\\w+\\.w > 0\\.5 \\);`));
+          // the same flag turns the albedo grey: the tint's, not the paint's uniform
+          const stone = new RegExp(`${pick![1]} = \\( ((?:object\\.)?\\w+)\\.w > 0\\.5 \\);`).exec(f)![1];
           // the one shimmer light is multiplied by it, and nothing else reaches the film curve
-          expect(f.split('\n').filter((l) => /\* vec3(<f32>)?\( rangerGlow \)/.test(l)).length, k).toBe(1);
+          const lights = f.split('\n').filter((l) => /\* vec3(<f32>)?\( rangerGlow \)/.test(l));
+          expect(lights.length, k).toBe(1);
+          // that light is the paint's: its clock, its level and the cast come from the life uniform, each level held in 0..1
+          const life = /((?:object\.)?\w+)\.x \* [\d.]+ \)/.exec(lights[0])![1];
+          expect(life, k).not.toBe(stone);
+          for (const c of ['y', 'z']) expect(lights[0].includes(`clamp( ${life}.${c}, 0.0, 1.0 )`), `${k} ${c}`).toBe(true);
+        }
+      });
+
+      it('no shimmer lifts a pixel over the cap: what it adds is scaled by the room left under it', () => {
+        for (const { k, f } of built) {
+          const room = f.split('\n').filter((l) => /^\s*rangerRoom = /.test(l));
+          expect(room.length, k).toBe(SHIMMER.includes(k) ? 1 : 0);
+          if (!room.length) continue;
+          // room = clamp((cap - brightness of the lit colour) / brightness of the added light, 0, 1), by the bloom's own weights
+          const m = /rangerRoom = clamp\( \( \( ([\d.]+) - dot\( (\w+), vec3(?:<f32>)?\( 0\.2126, 0\.7152, 0\.0722 \) \) \) \/ max\( dot\( (\w+), vec3(?:<f32>)?\( 0\.2126, 0\.7152, 0\.0722 \) \), 0\.0001 \) \), 0\.0, 1\.0 \);/.exec(room[0]);
+          expect(m, k).not.toBeNull();
+          expect(Number(m![1]), k).toBe(RANGER_PAINT.shimmer.cap);
+          // the colour is the lit one plus the added light times the room, and that sum is what the guard takes
+          expect(f, k).toMatch(new RegExp(`\\( ${m![2]} \\+ \\( ${m![3]} \\* vec3(<f32>)?\\( rangerRoom \\) \\) \\)`));
         }
       });
     });

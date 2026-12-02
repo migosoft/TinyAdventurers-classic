@@ -52,13 +52,22 @@ export const RANGER_BUILD = {
    * panel); `fold`: the folds' depth; `waves`: the folds as sine waves (how many, phase, share): the skirt's round the body, the
    * cape's across it. The cape's `edge`: its width for the ornament band along its free edges; `hem`: the hem's wobble (depth, waves per rad).
    */
-  skirt: { strands: 72, steps: 40, cells: [26, 26], fold: 0.012, waves: [[7, 0.5, 0.6], [11, 1.7, 0.4]] },
-  cape: { strands: 52, steps: 72, cells: [30, 44], fold: 0.022, waves: [[3.5, 0.8, 0.6], [5.8, 2.1, 0.4]], edge: 0.55, hem: [0.025, 5] },
+  // `grow`: between where the folds grow to their depth (the skirt: shares of its length; the cape: lengths down it)
+  skirt: { strands: 72, steps: 40, cells: [26, 26], fold: 0.012, waves: [[7, 0.5, 0.6], [11, 1.7, 0.4]], grow: [0.15, 0.8] },
+  cape: { strands: 52, steps: 72, cells: [30, 44], fold: 0.022, waves: [[3.5, 0.8, 0.6], [5.8, 2.1, 0.4]], grow: [0.35, 0.85], edge: 0.55, hem: [0.025, 5] },
   /**
    * A ball round the head, a little wider than the skull's own (half axes 0.069, 0.088, 0.09 about [0, 1.712, -0.016]): centre, radius.
    * No shape is built from it; body.test.ts measures the ears against it (their tips stand at least 0.05 out of it).
    */
   headAt: [0, 1.69, 0] as V, headR: 0.105,
+  /** The brooch's leaf: how far its origin lies behind `FACE.brooch` along its way, and its outline (along, across) from that origin. */
+  brooch: { back: 0.03, outline: [[-0.006, 0], [0.012, -0.019], [0.036, -0.018], [0.07, 0], [0.036, 0.018], [0.012, 0.019]] },
+  /** The tunic's lacing: the heights its two raised edges run through, top to bottom. */
+  lace: [1.45, 1.385, 1.32, 1.25, 1.2],
+  /** The quiver strap's middle plane across the trunk: its normal (x, y) and a point (x, y) it runs through. */
+  strap: { normal: [0.858, 0.513], through: [-0.118, 1.46] },
+  /** The boot cuff's top: its height at z 0 and its rise per z. */
+  cuff: [0.455, 0.22],
 } as const;
 const BUILD = RANGER_BUILD;
 
@@ -68,7 +77,8 @@ const HIP_Y = P.ankle + P.shin + P.thigh, KNEE_Y = P.ankle + P.shin;
 const mx = (s: number, v: V): V => [s * v[0], v[1], v[2]];
 /** A point of the left arm in the bind pose: `d` along it from the shoulder, `out` off it to the back of the hand's side, `fwd` to the front. */
 const armAt = (d: number, out = 0, fwd = 0): V => [P.shoulderWidth / 2 + SIN * d + COS * out, SH_Y - COS * d + SIN * out, fwd];
-const ARM_WAY: V = [SIN, -COS, 0], ARM_OUT: V = [COS, SIN, 0];
+/** The left arm in the bind pose: its shoulder joint, the way it runs, and the way to the back of the hand's side (the right arm's are these mirrored in x). */
+export const SHOULDER: V = armAt(0), ARM_WAY: V = [SIN, -COS, 0], ARM_OUT: V = [COS, SIN, 0];
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
@@ -155,8 +165,18 @@ function mantleAt(a: number, t: number, off = 0): V {
   return [(mantleRx(t) + off) * Math.sin(a), COWL_TOP - t * (COWL_TOP - cowlEdge(a)), (mantleRz(t, Math.cos(a) < 0) + off) * Math.cos(a) - 0.008];
 }
 
-/** Bind points the paint and the anchors use (the left eye is on +x). */
-export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V } = { eyeL: [0.03, 1.687, 0.079], eyeR: [-0.03, 1.687, 0.079], mouth: [0, 1.6155, 0.086], brooch: mantleAt(0.4, 0.68, 0.022) };
+/** The brooch's leaf on the mantle, its tip down and to the left: its way, the mantle's way across it there (`raw`), and the way across the leaf's own plane. */
+const BROOCH = (() => {
+  const at = (a: number, t: number) => mantleAt(a, t, 0.022), sub = (p: V, q: V): V => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+  const raw = norm(sub(at(0.45, 0.68), at(0.35, 0.68))), down = norm(sub(at(0.4, 0.76), at(0.4, 0.6)));
+  const way = norm([0.8 * down[0] + 0.55 * raw[0], 0.8 * down[1] + 0.55 * raw[1], 0.8 * down[2] + 0.55 * raw[2]]);
+  // as `leaf` squares its plane
+  const n = norm([way[1] * raw[2] - way[2] * raw[1], way[2] * raw[0] - way[0] * raw[2], way[0] * raw[1] - way[1] * raw[0]]);
+  const across: V = [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]];
+  return { way, raw, across };
+})();
+/** Bind points the paint and the anchors use (the left eye is on +x); the brooch's leaf: its middle, its way to the tip and the way across it (unit vectors). */
+export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; broochAcross: V } = { eyeL: [0.03, 1.687, 0.079], eyeR: [-0.03, 1.687, 0.079], mouth: [0, 1.6155, 0.086], brooch: mantleAt(0.4, 0.68, 0.022), broochWay: BROOCH.way, broochAcross: BROOCH.across };
 
 /** The pelvis and the thighs in their trousers: the body's, and what the skirt lies on. */
 function legPrims(): Prim[] {
@@ -306,13 +326,11 @@ function clothPrims(): Prim[] {
     ps.push(cone(mantleAt(a, 0.25, 0), mantleAt(a + turn * 0.5, 0.62, 0.003), r * 0.7, r, C, COWL, 0.01), cone(mantleAt(a + turn * 0.5, 0.62, 0.003), mantleAt(a + turn, 0.99, 0.002), r, r * 0.9, C, COWL, 0.01));
   }
   // the leaf brooch that pins it, left of the middle, lying on the mantle, its tip down and to the left
-  const at = (a: number, t: number) => mantleAt(a, t, 0.022), sub = (p: V, q: V): V => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
-  const across = norm(sub(at(0.45, 0.68), at(0.35, 0.68))), down = norm(sub(at(0.4, 0.76), at(0.4, 0.6)));
-  const ba = norm([0.8 * down[0] + 0.55 * across[0], 0.8 * down[1] + 0.55 * across[1], 0.8 * down[2] + 0.55 * across[2]]);
-  ps.push(leaf([FACE.brooch[0] - 0.03 * ba[0], FACE.brooch[1] - 0.03 * ba[1], FACE.brooch[2] - 0.03 * ba[2]], ba, across,
-    [[-0.006, 0], [0.012, -0.019], [0.036, -0.018], [0.07, 0], [0.036, 0.018], [0.012, 0.019]], 0.007, 0.012, C, T(1, 1), 0.004));
+  const ba = BROOCH.way, back = BUILD.brooch.back;
+  ps.push(leaf([FACE.brooch[0] - back * ba[0], FACE.brooch[1] - back * ba[1], FACE.brooch[2] - back * ba[2]], ba, BROOCH.raw,
+    BUILD.brooch.outline.map((q): [number, number] => [q[0], q[1]]), 0.007, 0.012, C, T(1, 1), 0.004));
   // the tunic's laced opening: two raised edges with a shallow groove between them
-  const lace = [1.45, 1.385, 1.32, 1.25, 1.2].map((y): V => [0.009, y, trunkZ(0.009, y, 0.004)]);
+  const lace = BUILD.lace.map((y): V => [0.009, y, trunkZ(0.009, y, 0.004)]);
   for (const s of [1, -1]) for (let i = 0; i < 4; i++) ps.push(cone(mx(s, lace[i]), mx(s, lace[i + 1]), 0.0075, 0.0075, C, TUNIC, 0.006));
   return ps;
 }
@@ -339,7 +357,7 @@ function torsoPrims(): Prim[] {
   const bkz = trunkZ(0, beltY, 0.04);
   ps.push(kite([0, beltY, bkz], [0.038, 0.032, 0.007], [0, 0, 0], B.hips, T(2, 1), 0.004, 0.004), ball([0, beltY, bkz + 0.008], [0.008, 0.022, 0.006], B.hips, T(2, 1), 0.004));
   // the quiver's strap: from the right shoulder across the chest to the left hip, and back up over the shoulder blade
-  ps.push(...wrapped((x, y, z) => Math.max(trunk(x, y, z) - 0.027, Math.abs(0.858 * (x + 0.118) + 0.513 * (y - 1.46)) - 0.016) - 0.005, 1.04, 1.56, T(2), 0.004));
+  ps.push(...wrapped((x, y, z) => Math.max(trunk(x, y, z) - 0.027, Math.abs(BUILD.strap.normal[0] * (x - BUILD.strap.through[0]) + BUILD.strap.normal[1] * (y - BUILD.strap.through[1])) - 0.016) - 0.005, 1.04, 1.56, T(2), 0.004));
   return ps;
 }
 
@@ -367,7 +385,7 @@ function bootPrims(): Prim[] {
       cone([x, 0.04, 0.03], [x, 0.036, 0.105], 0.031, 0.027, foot, BOOT, 0.016), cone([x, 0.036, 0.105], [x, 0.034, 0.168], 0.027, 0.014, toe, BOOT, 0.016),
       cone([x, 0.085, -0.008], [x, 0.43, 0], 0.04, 0.053, shin, BOOT, 0.03), cone([x, 0.36, -0.02], [x, 0.2, -0.012], 0.046, 0.035, shin, BOOT, 0.03));
     ps.push(shape((px, py, pz) => {
-      const top = 0.455 + 0.22 * pz, r = Math.hypot(px - x, pz);
+      const top = BUILD.cuff[0] + BUILD.cuff[1] * pz, r = Math.hypot(px - x, pz);
       return Math.max(r - 0.064 - 0.12 * (top - py), py - top, top - 0.08 - py) - 0.006;
     }, [x, 0.42, 0], 0.14, shin, T(3, 1), 0.004));
     // the boot is open at the top, the leg stands in it
@@ -444,7 +462,7 @@ function skirt(b: Buf): void {
   }
   relax(grid, true);
   for (let i = 0; i < NT; i++) for (let j = 0; j <= NS; j++) {
-    const a = (i / NT) * 2 * Math.PI, p = grid[i][j], f = fold * smooth(0.15, 0.8, j / NS) * (w0[2] * Math.sin(w0[0] * a + w0[1]) + w1[2] * Math.sin(w1[0] * a + w1[1]));
+    const a = (i / NT) * 2 * Math.PI, p = grid[i][j], f = fold * smooth(BUILD.skirt.grow[0], BUILD.skirt.grow[1], j / NS) * (w0[2] * Math.sin(w0[0] * a + w0[1]) + w1[2] * Math.sin(w1[0] * a + w1[1]));
     p[0] += Math.sin(a) * f; p[2] += Math.cos(a) * f;
   }
   for (const from of [-Math.PI / 2, Math.PI / 2]) {
@@ -499,7 +517,7 @@ function cape(b: Buf): void {
   }
   relax(grid, false, 4);
   for (let i = 0; i <= NT; i++) for (let j = 0; j <= NS; j++) {
-    const u = i / NT, a = a0 + (a1 - a0) * u, p = grid[i][j], f = fold * smooth(0.35, 0.85, j * ds) * (w0[2] * Math.sin(2 * Math.PI * w0[0] * u + w0[1]) + w1[2] * Math.sin(2 * Math.PI * w1[0] * u + w1[1]));
+    const u = i / NT, a = a0 + (a1 - a0) * u, p = grid[i][j], f = fold * smooth(BUILD.cape.grow[0], BUILD.cape.grow[1], j * ds) * (w0[2] * Math.sin(2 * Math.PI * w0[0] * u + w0[1]) + w1[2] * Math.sin(2 * Math.PI * w1[0] * u + w1[1]));
     p[0] += Math.sin(a) * f; p[2] += Math.cos(a) * f;
   }
   shell(b, cells[0], cells[1], (u, v) => {

@@ -9,9 +9,8 @@
 // Every colour is the one the view shows in full light (sRGB, as hex); every number of the look is in `RANGER_PAINT`. Neighbouring
 // materials differ in brightness, not only in hue, and the vines are brighter than every leather by `RANGER_PAINT.vineGap`.
 import { abs, atan, clamp, cos, dot, exp, float, floor, fract, length, max, min, mix, pow, sign, sin, smoothstep, sqrt, step, vec2, vec3 } from 'three/tsl';
-import { HUMAN } from '../human/skeleton';
 import { fbm, fn, sstep, vnoise } from '../skin/nodes';
-import { FACE, RANGER_BUILD, RANGER_PROPS } from './body';
+import { ARM_OUT, ARM_WAY, FACE, RANGER_BUILD, RANGER_PROPS, SHOULDER } from './body';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -36,7 +35,22 @@ export const RANGER_PAINT = {
   vineGap: 0.25,
   /** Darker paint in a crease (`info.w`): the factor in its depth; and how much darker a wet Ranger's hair, cloth and leather are. */
   crease: 0.55, wet: 0.62,
+  /** Between which values of `info.w` a crease's paint darkens. */
+  creaseAt: [0.3, 0.95],
+  /** The trousers' weave: a thread's width, how much it shows. */
+  trousers: { weave: 0.006, show: 0.12 },
   face: {
+    /** The face's side of the head: from z (soft, from and to), over y. */
+    front: [0.03, 0.05, 1.57],
+    /** Soft balls (centre, radii) on the half face: the blush on the cheek and on the nose's tip; the shade under the cheekbone, in the eye socket (centre off the eye's), beside the nose. */
+    blushAt: [[0.04, 1.652, 0.06], [0.02, 0.014, 0.03]], tipAt: [[0, 1.655, 0.1], [0.012, 0.01, 0.014]],
+    cheekAt: [[0.04, 1.642, 0.045], [0.02, 0.013, 0.03]], socketAt: [[0, 0.002, 0], [0.02, 0.012, 0.03]], noseAt: [[0.012, 1.68, 0.088], [0.006, 0.02, 0.02]],
+    /** The ears' warmth: from and to (x), over y. The hands': from and to (`info.z`). The shade under the jaw: y from and to, z from and to, within x. */
+    earAt: [0.075, 0.13, 1.6], handAt: [0.76, 0.95], jawAt: [1.605, 1.57, 0.03, 0.06, 0.075],
+    /** The eye's fine lines: where the lid's shade on the white begins, the iris' rim (a share of its radius), how far the lash line runs past the corner, the wing's start (a share of the lid's height) and its tip's half width, the lower lid and the crease (half width, how much they show). */
+    shadeFrom: -0.001, rimFrom: 0.55, lashPast: 1.02, wingFrom: 0.12, wingTip: 0.0002, lowLid: [0.0004, 0.3], creaseLine: [0.0005, 0.35],
+    /** The mouth's ends (shares of its half width, soft), the upper lip's bow (width, depth as a share), the lower lip's roundness and how much of its colour shows; how far the far mark lies over the eye. */
+    mouthEnd: [0.92, 1.05], bow: [0.003, 0.25], lowRound: 0.7, lowTone: 0.8, markUp: 0.003,
     /** The eyes: rad they slant (the outer corner up), half width, the lids' heights over and under the middle. */
     slant: 0.2, eyeW: 0.0135, lidUp: 0.0052, lidLow: 0.0036,
     /** The iris: its middle in the eye, its radius, the pupil's; the catch light: off the iris' middle, its radius. */
@@ -65,45 +79,58 @@ export const RANGER_PAINT = {
     show: [0.9, 0.7, 0.3], depth: [0.0004, 0.0008, 0.0009],
     /** The two bands of sheen (their place along the hair, their width), and how bright; the dark line at the hairline. */
     sheen: [[0.13, 0.07], [0.62, 0.1]], sheenLevel: 0.3, root: 0.02, rootDark: 0.75,
+    /** The middle strands' streak length as a share of the fine ones', how much the locks lean along the hair, between which strand values the colour runs from dark to light, and from which the sheen shows. */
+    midStreak: 0.6, lean: 3, tone: [0.15, 0.85], sheenOn: [0.35, 0.8],
   },
   cloth: {
     /** Threads round the body and down the tunic (per uv unit); how much the weave shows; how high a thread stands. */
     threads: [220, 160], weave: 0.08, depth: 0.0003,
     /** How much darker a valley of the skirt's folds is (the folds are body.ts'); the cowl's painted folds. */
     fold: 0.2, cowlFold: 0.16,
-    /** The hem's trim (v): from, to; its vine's swing and count round the hem. */
-    hem: [0.9, 0.985], hemAmp: 0.011, hemN: 16,
-    /** The lacing: the cords' half spread, their half width, one crossing's height, from and to (y), the eyelets' radius. */
-    laceW: 0.0095, cord: 0.0019, cross: 0.05, laceY: [1.2, 1.455], eyelet: 0.0028,
-    /** The brooch's leaf: its way (to the tip) and across (unit vectors, as body.ts lays it on the mantle), half length, half width, the dark rim's width, the midrib's half width, the side veins' spacing. */
-    way: [0.726, -0.68, 0.104], across: [0.645, 0.62, -0.447], leafLen: 0.038, leafWide: 0.019, leafRim: 0.0022, rib: 0.0013, veins: 0.011,
+    /** The cowl's painted folds: how many round the body, the count and depth of the wave that bends them, their slant per height. */
+    cowlFolds: [7, 3, 1.3, 25],
+    /** The hem's trim (v): from, to; its vine's swing and count round the hem, the hem's radius, the two lines' half width. */
+    hem: [0.9, 0.985], hemAmp: 0.011, hemN: 16, hemR: 0.2, hemLine: 0.0012,
+    /** The lacing (its heights are body.ts'): the cords' half spread, their half width, one crossing's height, how far it is painted over the top, the eyelets' radius and how far they lie outside the cords. */
+    laceW: 0.0095, cord: 0.0019, cross: 0.05, lacePad: 0.005, eyelet: 0.0028, eyeletOut: 0.001,
+    /** The cords' lean (their width's share across), the dark gap between the raised edges (half width, how dark), how high a cord stands. */
+    cordLean: 0.8, gap: [0.004, 0.45], cordDepth: 0.0012,
+    /** The brooch's leaf (its place, way and outline are body.ts'): how far the painted leaf reaches past the cut one's stem end, the dark rim's width and how much it shows, the midrib's half width, the side veins' spacing, lean, half width and how much they show. */
+    leafPad: 0.006, leafRim: 0.0022, rimShow: 0.7, rib: 0.0013, veins: 0.011, veinLean: 1.3, veinW: 0.0007, veinShow: 0.6,
+    /** Between which values of `info.y` the brooch begins, how dark the cloth under its rim is, how much its veins dim the shimmer. */
+    leafOn: [0.1, 0.3], leafShade: 0.5, veinDim: 0.5,
   },
   leather: {
     /** The grain's size (per unit) and how much it mottles the colour and stands out; the tooled groove round an ornament; the sole's height. */
     grain: 44, mottle: 0.32, depth: 0.0012, groove: 0.5, sole: 0.02,
-    /** The quiver strap's stitching (the strap's plane as body.ts cuts it: normal x, y and through (x, y)): the rows' place across, a stitch's length. */
-    strap: [0.858, 0.513, -0.118, 1.46], stitchAt: 0.014, stitch: 0.011,
-    /** The belt's buckle: half sizes of its kite, the least z it lies at. */
-    buckle: [0.038, 0.032], buckleZ: 0.08,
+    /** The groove's rise and fall and where the ornament's own paint begins, in `info.y`. */
+    grooveAt: [0.1, 0.3, 0.35, 0.6], on: [0.5, 0.8],
+    /** The quiver strap's stitching (the strap's plane is body.ts'): the rows' place across, a stitch's length, half width and the gap's share, and up to which `info.y` the strap counts. */
+    stitchAt: 0.014, stitch: 0.011, stitchW: 0.0008, stitchGap: 0.45, strapOn: [0.2, 0.5],
+    /** The belt's buckle: half sizes of its kite, the least z it lies at; its midrib's half width, the side veins' spacing, lean, half width and how much they show, where its dark rim begins and how much it shows. */
+    buckle: [0.038, 0.032], buckleZ: 0.08, rib: 0.0025, veins: 0.011, veinLean: 0.9, veinW: 0.0008, veinShow: 0.6, rimFrom: 0.72, rimShow: 0.7,
   },
   /** The vine: the stem's half width, where a leaf sits in its bend (a share of the swing), its length (a share of the swing's length), its width (a share of the swing), its tilt (rad), the midrib's half width and how dark, how far it stands out. */
   vine: { stem: 0.0016, leafIn: 0.3, leafLen: 0.21, leafWide: 0.55, tilt: 0.5, rib: 0.0007, ribDark: 0.4, depth: 0.001 },
   /**
    * Where the vines run. Jerkin: above `split` along the V opening (the border's middle off the edge, a swing's length), below
    * along the lower border (its height, swings round the body). Belt: swings round the body. Bracer: a swing's length
-   * along the arm, the bracer's radius. Boot: the cuff's top at z 0 and its rise per z, the vine's place under it, swings round the leg.
+   * along the arm, the bracer's radius. Boot: the vine's place under the cuff's top (body.ts'), swings round the leg, the cuff's radius.
+   * `side`: how far the two sides' vines are shifted against each other (rad; V, then bracer and boot).
    * Then each one's swing, and how many shimmer pulses run round the body (belt, border, boot) or per unit (V, bracer, cape).
    */
   zones: {
     split: 1.06, vMid: 0.013, vLam: 0.05, hemY: 0.951, hemN: 16, hemR: 0.16,
-    beltN: 12, beltR: 0.14, bracerLam: 0.07, bracerR: 0.045, cuff: [0.455, 0.22], cuffAt: 0.04, cuffN: 6, cuffR: 0.07,
+    beltN: 12, beltR: 0.14, bracerLam: 0.07, bracerR: 0.045, cuffAt: 0.04, cuffN: 6, cuffR: 0.07, side: [1.3, 1],
     amp: { v: 0.0055, hem: 0.0055, belt: 0.011, bracer: 0.016, cuff: 0.012 }, runs: 2, runPer: 14,
   },
   cape: {
     /** The fold shading (the folds are body.ts') and the hem's darkening; the cloth's mottling and its twill (a line's width, how much it shows). */
     fold: 0.22, hemDark: 0.15, mottle: 0.3, cloud: 22, twill: 0.007, twillShow: 0.05,
-    /** The edge: the trim line (from, to, off the edge), the vine's middle, its swing and a swing's length, the inner line. */
-    line: [0.004, 0.009], vineAt: 0.03, amp: 0.011, lam: 0.075, inner: [0.053, 0.056],
+    /** From which v the hem darkens; how high a twill line stands. */
+    hemFrom: 0.8, twillDepth: 0.0003,
+    /** The edge: the trim line (from, to, off the edge), the vine's middle, its swing and a swing's length, the inner line and how much it shows. */
+    line: [0.004, 0.009], vineAt: 0.03, amp: 0.011, lam: 0.075, inner: [0.053, 0.056], innerShow: 0.7,
   },
   /**
    * The shimmer on the vines and the brooch: its colour, its light at a pulse's peak (linear, before the cast's doubling), the share
@@ -132,7 +159,7 @@ const seen = (lam: number, px: N): N => one(smoothstep(lam * 0.3, lam * 0.8, px)
 /** Folds as body.ts lays them: sine waves of (count, phase, share) over the angle `x`; above 0 on a ridge. */
 const waves = (ws: readonly (readonly number[])[], x: N): N => ws.reduce((s: N, [n, ph, share]) => s.add(sin(x.mul(n).add(ph)).mul(share)), float(0));
 /** The paint in a crease. */
-const creased = (open: N): N => mix(R.crease, 1, smoothstep(0.3, 0.95, open));
+const creased = (open: N): N => mix(R.crease, 1, smoothstep(R.creaseAt[0], R.creaseAt[1], open));
 /** How far `q` is from the stroke a to b, and how far along it (0 to 1). */
 function stroke(q: N, a: V, b: V): { d: N; t: N } {
   const e = [b[0] - a[0], b[1] - a[1]], w: N = q.sub(vec2(a[0], a[1])).toVar();
@@ -172,17 +199,17 @@ export function paintSkin(p: N, info: N, px: N): RangerPainted {
   const F = R.face, E = FACE.eyeL, M = FACE.mouth;
   const ax: N = abs(p.x).toVar(), q: N = vec3(ax, p.y, p.z).toVar(), q2: N = vec2(ax, p.y).toVar();
   // the face's side of the head; the head alone (the arms hang lower and further out)
-  const front: N = smoothstep(0.03, 0.05, p.z).mul(step(1.57, p.y)).toVar();
+  const front: N = smoothstep(F.front[0], F.front[1], p.z).mul(step(F.front[2], p.y)).toVar();
   const far: N = smoothstep(F.far[0], F.far[1], px).toVar();
 
   // warm where the blood shows: cheeks, the nose's tip, the ears, the hands
-  const warm: N = max(max(ball(q, [0.04, 1.652, 0.06], [0.02, 0.014, 0.03]).mul(F.blush), ball(q, [0, 1.655, 0.1], [0.012, 0.01, 0.014]).mul(F.blush)).mul(front),
-    max(smoothstep(0.075, 0.13, ax).mul(step(1.6, p.y)).mul(F.ear), smoothstep(0.76, 0.95, info.z).mul(F.hand)));
+  const warm: N = max(max(ball(q, F.blushAt[0], F.blushAt[1]).mul(F.blush), ball(q, F.tipAt[0], F.tipAt[1]).mul(F.blush)).mul(front),
+    max(smoothstep(F.earAt[0], F.earAt[1], ax).mul(step(F.earAt[2], p.y)).mul(F.ear), smoothstep(F.handAt[0], F.handAt[1], info.z).mul(F.hand)));
   let flesh: N = mix(col('skin'), col('skinWarm'), warm);
   // darker paint (not shadow) under the cheekbones, in the eye sockets, beside the nose, under the jaw, in every crease
-  const hollow: N = max(max(ball(q, [0.04, 1.642, 0.045], [0.02, 0.013, 0.03]).mul(F.cheek), ball(q, [E[0], E[1] + 0.002, E[2]], [0.02, 0.012, 0.03]).mul(F.socket)),
-    ball(q, [0.012, 1.68, 0.088], [0.006, 0.02, 0.02]).mul(F.nose)).mul(front);
-  const jaw: N = sstep(1.605, 1.57, p.y).mul(one(smoothstep(0.03, 0.06, p.z))).mul(step(ax, 0.075)).mul(F.jaw);
+  const hollow: N = max(max(ball(q, F.cheekAt[0], F.cheekAt[1]).mul(F.cheek), ball(q, [E[0] + F.socketAt[0][0], E[1] + F.socketAt[0][1], E[2] + F.socketAt[0][2]], F.socketAt[1]).mul(F.socket)),
+    ball(q, F.noseAt[0], F.noseAt[1]).mul(F.nose)).mul(front);
+  const jaw: N = sstep(F.jawAt[0], F.jawAt[1], p.y).mul(one(smoothstep(F.jawAt[2], F.jawAt[3], p.z))).mul(step(ax, F.jawAt[4])).mul(F.jaw);
   flesh = flesh.mul(one(hollow)).mul(one(jaw)).mul(creased(info.w));
 
   // the eye, slanted: the white under the lid's shade, the iris with a dark rim, the pupil, a catch light on the same side in both
@@ -191,25 +218,25 @@ export function paintSkin(p: N, info: N, px: N): RangerPainted {
   const arch: N = one(sq(eu.div(F.eyeW))).toVar(), inW: N = step(abs(eu), F.eyeW).toVar();
   const up: N = ev.sub(arch.mul(F.lidUp)).toVar(), low: N = arch.mul(-F.lidLow).sub(ev).toVar();
   const di: N = length(vec2(eu.sub(F.iris[0]), ev.sub(F.iris[1]))).toVar();
-  let eye: N = mix(col('eyeWhite'), col('eyeShade'), smoothstep(-0.001, F.lidUp, ev));
-  eye = mix(eye, mix(col('iris'), col('irisRim'), smoothstep(F.irisR * 0.55, F.irisR, di)), under(di, F.irisR, px));
+  let eye: N = mix(col('eyeWhite'), col('eyeShade'), smoothstep(F.shadeFrom, F.lidUp, ev));
+  eye = mix(eye, mix(col('iris'), col('irisRim'), smoothstep(F.irisR * F.rimFrom, F.irisR, di)), under(di, F.irisR, px));
   eye = mix(eye, col('pupil'), under(di, F.pupilR, px));
   const gl: N = vec2(p.x.sub(sign(p.x).mul(E[0] + F.iris[0])).sub(F.glint[0]), ey.sub(F.iris[1] + F.glint[1]));
   eye = mix(eye, vec3(1), under(length(gl), F.glintR, px));
   const inEye: N = under(max(up, low), 0, px).mul(inW).mul(one(far));
   // the lash line along the upper lid, flicked up past the outer corner; a faint lower lid; the lid's crease
-  const wing = stroke(vec2(eu, ev), [F.eyeW * F.wing[0], F.lidUp * 0.12], [F.eyeW * F.wing[1], F.wing[2]]);
-  const lash: N = max(under(abs(up.sub(F.lash * 0.5)), F.lash * 0.5, px).mul(step(abs(eu), F.eyeW * 1.02)), under(wing.d, mix(F.lash * 0.5, 0.0002, wing.t), px));
-  const lids: N = max(lash, max(under(abs(low), 0.0004, px).mul(0.3), under(abs(up.sub(F.creaseUp)), 0.0005, px).mul(0.35)).mul(inW));
+  const wing = stroke(vec2(eu, ev), [F.eyeW * F.wing[0], F.lidUp * F.wingFrom], [F.eyeW * F.wing[1], F.wing[2]]);
+  const lash: N = max(under(abs(up.sub(F.lash * 0.5)), F.lash * 0.5, px).mul(step(abs(eu), F.eyeW * F.lashPast)), under(wing.d, mix(F.lash * 0.5, F.wingTip, wing.t), px));
+  const lids: N = max(lash, max(under(abs(low), F.lowLid[0], px).mul(F.lowLid[1]), under(abs(up.sub(F.creaseUp)), F.creaseLine[0], px).mul(F.creaseLine[1])).mul(inW));
   // the brow: a sharp stroke rising outward, tapering to a point
   const brow = stroke(q2, F.brow[0], F.brow[1]);
   const brows: N = under(brow.d, mix(F.browW[0], F.browW[1], brow.t), px);
   // the mouth: a line whose corners turn up a little, the upper lip thin with its bow, the lower fuller
   const mx: N = p.x.div(F.mouthW).toVar(), span: N = max(one(sq(mx)), 0).toVar(), my: N = p.y.sub(M[1]).sub(sq(mx).mul(F.mouthUp)).toVar();
-  const inM: N = one(smoothstep(0.92, 1.05, abs(mx))).toVar();
+  const inM: N = one(smoothstep(F.mouthEnd[0], F.mouthEnd[1], abs(mx))).toVar();
   const line: N = under(abs(my), sqrt(span).mul(F.mouthLine), px).mul(inM);
-  const lipUp: N = span.mul(F.lip[0]).mul(one(exp(sq(p.x.div(0.003)).negate()).mul(0.25))), lipLow: N = pow(span, 0.7).mul(F.lip[1]);
-  const lips: N = max(under(my, lipUp, px).mul(step(0, my)), under(my.negate(), lipLow, px).mul(step(my, 0)).mul(0.8)).mul(inM).mul(F.lipTone);
+  const lipUp: N = span.mul(F.lip[0]).mul(one(exp(sq(p.x.div(F.bow[0])).negate()).mul(F.bow[1]))), lipLow: N = pow(span, F.lowRound).mul(F.lip[1]);
+  const lips: N = max(under(my, lipUp, px).mul(step(0, my)), under(my.negate(), lipLow, px).mul(step(my, 0)).mul(F.lowTone)).mul(inM).mul(F.lipTone);
 
   let face: N = mix(flesh, col('lip').mul(creased(info.w)), lips);
   face = mix(face, col('mouth'), line);
@@ -217,12 +244,12 @@ export function paintSkin(p: N, info: N, px: N): RangerPainted {
   face = mix(face, col('lid'), lids.mul(one(far)));
   face = mix(face, col('brow'), brows);
   // from afar each eye is one dark mark
-  face = mix(face, col('eyeFar'), ball(vec3(ax, p.y, 0), [E[0], E[1] + 0.003, 0], [F.mark[0], F.mark[1], 1]).mul(far).mul(F.markDark));
+  face = mix(face, col('eyeFar'), ball(vec3(ax, p.y, 0), [E[0], E[1] + F.markUp, 0], [F.mark[0], F.mark[1], 1]).mul(far).mul(F.markDark));
   const head: N = mix(flesh, face, front);
 
   // the trousers: dark wool with a fine weave
-  const weave: N = sin(p.y.mul(TAU / 0.006)).mul(sin(p.x.add(p.z).mul(TAU / 0.006))).mul(seen(0.006, px));
-  const trousers: N = col('trousers').mul(weave.mul(0.12).add(1)).mul(creased(info.w));
+  const T = R.trousers, weave: N = sin(p.y.mul(TAU / T.weave)).mul(sin(p.x.add(p.z).mul(TAU / T.weave))).mul(seen(T.weave, px));
+  const trousers: N = col('trousers').mul(weave.mul(T.show).add(1)).mul(creased(info.w));
   const cloth: N = step(0.5, info.x.div(BUILD.tag)).toVar();
   return { albedo: mix(head, trousers, cloth), wet: cloth };
 }
@@ -237,13 +264,13 @@ export function paintHair(p: N, info: N, px: N): RangerPainted {
   const r: N = length(vec2(max(p.y, H.nape).sub(H.axis[0]), p.z.sub(H.axis[1])));
   const a: N = p.x.add(p.x.div(sqrt(sq(p.x).add(H.part * H.part))).mul(float(H.far).sub(r))).toVar();
   const fine: N = vnoise(vec3(a.mul(H.fine), along.mul(H.streak), 3.7)).sub(0.5).mul(seen(2 / H.fine, px)).toVar();
-  const strand: N = vnoise(vec3(a.mul(H.mid), along.mul(H.streak * 0.6), 9.1)).sub(0.5).toVar(), mid: N = strand.mul(seen(2 / H.mid, px)).toVar();
-  const lock: N = sin(a.mul(H.lock).add(strand.mul(H.wave)).add(along.mul(3))).mul(0.5).mul(seen(TAU / H.lock, px)).toVar();
+  const strand: N = vnoise(vec3(a.mul(H.mid), along.mul(H.streak * H.midStreak), 9.1)).sub(0.5).toVar(), mid: N = strand.mul(seen(2 / H.mid, px)).toVar();
+  const lock: N = sin(a.mul(H.lock).add(strand.mul(H.wave)).add(along.mul(H.lean))).mul(0.5).mul(seen(TAU / H.lock, px)).toVar();
   const v: N = fine.mul(H.show[0]).add(mid.mul(H.show[1])).add(lock.mul(H.show[2])).add(0.5);
-  let c: N = mix(col('hairDark'), col('hair'), smoothstep(0.15, 0.85, v));
+  let c: N = mix(col('hairDark'), col('hair'), smoothstep(H.tone[0], H.tone[1], v));
   // a painted sheen where the light would lie across the strands
   const band: N = H.sheen.reduce((m: N, [at, w]) => max(m, exp(sq(along.sub(at).div(w)).negate())), float(0));
-  c = mix(c, col('hairSheen'), band.mul(smoothstep(0.35, 0.8, v)).mul(H.sheenLevel));
+  c = mix(c, col('hairSheen'), band.mul(smoothstep(H.sheenOn[0], H.sheenOn[1], v)).mul(H.sheenLevel));
   // darker at the hairline (it sets the hair off the forehead) and where the hair lies under hair
   c = c.mul(mix(H.rootDark, 1, smoothstep(0, H.root, along))).mul(creased(info.w));
   return { albedo: c, h: fine.mul(H.depth[0]).add(mid.mul(H.depth[1])).add(lock.mul(H.depth[2])) };
@@ -258,46 +285,44 @@ export function paintCloth(p: N, info: N, st: N, px: N, life: N): RangerPainted 
   const weave: N = sin(u.mul(TAU * K.threads[0])).mul(sin(v.mul(TAU * K.threads[1]))).mul(seen(0.5 / K.threads[1], px)).toVar();
   // the skirt's folds, as body.ts lays them: the valleys darker
   const waistV = (BUILD.tunicTop - BUILD.waist) / (BUILD.tunicTop - BUILD.hem);
-  const fold: N = waves(BUILD.skirt.waves, around).mul(smoothstep(0.15, 0.8, v.sub(waistV).div(1 - waistV)));
+  const fold: N = waves(BUILD.skirt.waves, around).mul(smoothstep(BUILD.skirt.grow[0], BUILD.skirt.grow[1], v.sub(waistV).div(1 - waistV)));
   const woven: N = weave.mul(K.weave).add(1).toVar();
   let green: N = col('tunic').mul(fold.mul(K.fold).add(1)).mul(woven);
   // the hem's trim: two lines and a small vine between them, on the outer face
   const hemMid = (K.hem[0] + K.hem[1]) / 2, hemLen = BUILD.tunicTop - BUILD.hem;
-  const hv = vine(around.mul(K.hemN), v.sub(hemMid).mul(hemLen), float(K.hemAmp), float((TAU * 0.2) / K.hemN), px);
-  const lines: N = max(under(abs(v.sub(K.hem[0])).mul(hemLen), 0.0012, px), under(abs(v.sub(K.hem[1])).mul(hemLen), 0.0012, px));
+  const hv = vine(around.mul(K.hemN), v.sub(hemMid).mul(hemLen), float(K.hemAmp), float((TAU * K.hemR) / K.hemN), px);
+  const lines: N = max(under(abs(v.sub(K.hem[0])).mul(hemLen), K.hemLine, px), under(abs(v.sub(K.hem[1])).mul(hemLen), K.hemLine, px));
   const trim: N = max(lines, hv.x.mul(step(K.hem[0], v)).mul(step(v, K.hem[1]))).mul(step(0.5, info.w)).mul(tunic).toVar();
   green = mix(green, col('trim'), trim);
   // the chest's lacing: two cords crossing between eyelets, over the dark gap of the opening
-  const inLace: N = step(K.laceY[0], p.y).mul(step(p.y, K.laceY[1])).mul(step(0, p.z)).mul(tunic).toVar();
-  const ph: N = p.y.sub(K.laceY[0]).div(K.cross).toVar(), zig: N = abs(fract(ph).mul(2).sub(1)).mul(2).sub(1).mul(K.laceW).toVar();
-  const cord: N = under(min(abs(p.x.sub(zig)), abs(p.x.add(zig))).mul(0.8), K.cord, px).mul(inLace).toVar();
-  const hole: N = under(length(vec2(ax.sub(K.laceW + 0.001), fract(ph.mul(2).add(0.5)).sub(0.5).mul(K.cross / 2))), K.eyelet, px).mul(inLace);
-  green = green.mul(one(under(ax, 0.004, px).mul(inLace).mul(0.45)));
+  const laceLow = BUILD.lace[BUILD.lace.length - 1], laceTop = BUILD.lace[0] + K.lacePad;
+  const inLace: N = step(laceLow, p.y).mul(step(p.y, laceTop)).mul(step(0, p.z)).mul(tunic).toVar();
+  const ph: N = p.y.sub(laceLow).div(K.cross).toVar(), zig: N = abs(fract(ph).mul(2).sub(1)).mul(2).sub(1).mul(K.laceW).toVar();
+  const cord: N = under(min(abs(p.x.sub(zig)), abs(p.x.add(zig))).mul(K.cordLean), K.cord, px).mul(inLace).toVar();
+  const hole: N = under(length(vec2(ax.sub(K.laceW + K.eyeletOut), fract(ph.mul(2).add(0.5)).sub(0.5).mul(K.cross / 2))), K.eyelet, px).mul(inLace);
+  green = green.mul(one(under(ax, K.gap[0], px).mul(inLace).mul(K.gap[1])));
   green = mix(mix(green, col('eyelet'), hole), col('lace'), cord);
 
   // the cowl: darker wool with painted folds from the neck to its edge
-  const cf: N = sin(around.mul(7).add(sin(around.mul(3)).mul(1.3)).add(p.y.mul(25)));
+  const cf: N = sin(around.mul(K.cowlFolds[0]).add(sin(around.mul(K.cowlFolds[1])).mul(K.cowlFolds[2])).add(p.y.mul(K.cowlFolds[3])));
   const wool: N = col('cowl').mul(cf.mul(K.cowlFold).add(1)).mul(woven);
   // the brooch: a leaf with a midrib and side veins, darker along its rim
-  const rel: N = p.sub(v3(FACE.brooch)).toVar(), la: N = dot(rel, v3(K.way)).toVar(), lc: N = abs(dot(rel, v3(K.across))).toVar();
-  // its outline as body.ts cuts it: round at the stem, widest a third along, a long point; the rim is the brooch's own dark edge
-  const wide: N = min(min(la.add(K.leafLen + 0.004).div(0.018), 1), float(K.leafLen + 0.002).sub(la).div(0.034)).mul(K.leafWide).toVar();
-  const isLeaf: N = under(lc, wide, px).mul(smoothstep(0.1, 0.3, info.y)).mul(cowl).toVar();
-  const veins: N = max(under(lc, K.rib, px), under(abs(fract(lc.mul(1.3).sub(la).div(K.veins)).sub(0.5)).mul(K.veins), 0.0007, px).mul(0.6));
-  const leaf: N = mix(col('leaf'), col('leafVein'), max(veins, under(wide.sub(lc), K.leafRim, px).mul(0.7)));
+  const rel: N = p.sub(v3(FACE.brooch)).toVar(), la: N = dot(rel, v3(FACE.broochWay)).toVar(), lc: N = abs(dot(rel, v3(FACE.broochAcross))).toVar();
+  // its outline as body.ts cuts it (stem end, full width from and to, tip; along the leaf from its middle): round at the stem, a long point
+  const O = BUILD.brooch.outline, back = BUILD.brooch.back, stem = O[0][0] - back, full = O[1][0] - back, taper = O[2][0] - back, tip = O[3][0] - back;
+  const wide: N = min(min(la.sub(stem - K.leafPad).div(full - stem), 1), float(tip).sub(la).div(tip - taper)).mul(O[5][1]).toVar();
+  const onLeaf: N = smoothstep(K.leafOn[0], K.leafOn[1], info.y).mul(cowl).toVar(), isLeaf: N = under(lc, wide, px).mul(onLeaf).toVar();
+  const veins: N = max(under(lc, K.rib, px), under(abs(fract(lc.mul(K.veinLean).sub(la).div(K.veins)).sub(0.5)).mul(K.veins), K.veinW, px).mul(K.veinShow));
+  const leaf: N = mix(col('leaf'), col('leafVein'), max(veins, under(wide.sub(lc), K.leafRim, px).mul(K.rimShow)));
 
   const cloth: N = mix(green, wool, cowl).mul(creased(info.w));
   return {
-    albedo: mix(mix(cloth, col('eyelet'), smoothstep(0.1, 0.3, info.y).mul(cowl).mul(0.5)), leaf, isLeaf), h: weave.mul(K.depth).mul(one(isLeaf)).add(cord.mul(0.0012)),
-    emit: shimmer(isLeaf.mul(one(veins.mul(0.5))), la.mul(TAU / (4 * K.leafLen)), life),
+    albedo: mix(mix(cloth, col('eyelet'), onLeaf.mul(K.leafShade)), leaf, isLeaf), h: weave.mul(K.depth).mul(one(isLeaf)).add(cord.mul(K.cordDepth)),
+    emit: shimmer(isLeaf.mul(one(veins.mul(K.veinDim))), la.mul(TAU / (2 * (tip - stem))), life),
   };
 }
 
 // ---------------------------------------------------------------- leather
-const SIN = Math.sin(HUMAN.armOut), COS = Math.cos(HUMAN.armOut);
-/** The left shoulder joint in the bind pose (body.ts `armAt(0)`). */
-const SHOULDER = [P.shoulderWidth / 2, P.crown - P.head - P.neck - HUMAN.shoulderDrop * P.neck];
-
 /** The leather's paint: grain, the tooled groove round each ornament surface, the light vine on them (jerkin borders, belt, bracers, boot cuffs), the leaf buckle, the strap's stitching. */
 export function paintLeather(p: N, info: N, px: N, life: N): RangerPainted {
   const L = R.leather, Z = R.zones, tag: N = info.x.div(BUILD.tag).toVar(), orn: N = info.y, ax: N = abs(p.x).toVar(), sx: N = sign(p.x);
@@ -308,19 +333,19 @@ export function paintLeather(p: N, info: N, px: N, life: N): RangerPainted {
   alb = mix(alb, col('sole'), boot.mul(step(p.y, L.sole)));
   alb = alb.mul(g.sub(0.5).mul(L.mottle).add(1)).mul(creased(info.w));
   // a tooled groove where an ornament surface begins
-  alb = alb.mul(one(smoothstep(0.1, 0.3, orn).mul(one(smoothstep(0.35, 0.6, orn))).mul(L.groove)));
+  alb = alb.mul(one(smoothstep(L.grooveAt[0], L.grooveAt[1], orn).mul(one(smoothstep(L.grooveAt[2], L.grooveAt[3], orn))).mul(L.groove)));
 
   // where a vine runs on each ornament surface: the phase along it, the place across it, its swing, a swing's length, the shimmer's run
   const round: N = atan(p.x, p.z).toVar(), upper: N = step(Z.split, p.y).toVar();
   // the arm's frame: along it from the shoulder, round it from its outside
-  const rel: N = vec2(ax.sub(SHOULDER[0]), p.y.sub(SHOULDER[1])).toVar(), down: N = dot(rel, vec2(SIN, -COS)).toVar();
-  const turn: N = atan(p.z, dot(rel, vec2(COS, SIN))).toVar();
+  const rel: N = vec2(ax.sub(SHOULDER[0]), p.y.sub(SHOULDER[1])).toVar(), down: N = dot(rel, vec2(ARM_WAY[0], ARM_WAY[1])).toVar();
+  const turn: N = atan(p.z, dot(rel, vec2(ARM_OUT[0], ARM_OUT[1]))).toVar();
   const leg: N = atan(ax.sub(P.hipWidth / 2), p.z).toVar();
   const zone = (j0: N | number, j1: N | number, be: N | number, br: N | number, bo: N | number): N =>
     jerkin.mul(mix(j0, j1, upper)).add(belt.mul(be)).add(bracer.mul(br)).add(boot.mul(bo));
-  const ph: N = zone(round.mul(Z.hemN), p.y.mul(TAU / Z.vLam).add(sx.mul(1.3)), round.mul(Z.beltN), down.mul(TAU / Z.bracerLam).add(sx), leg.mul(Z.cuffN).add(sx));
+  const ph: N = zone(round.mul(Z.hemN), p.y.mul(TAU / Z.vLam).add(sx.mul(Z.side[0])), round.mul(Z.beltN), down.mul(TAU / Z.bracerLam).add(sx.mul(Z.side[1])), leg.mul(Z.cuffN).add(sx.mul(Z.side[1])));
   const c: N = zone(p.y.sub(Z.hemY), ax.sub(p.y.sub(BUILD.vPoint).mul(BUILD.vSlope)).sub(Z.vMid), p.y.sub(BUILD.waist), turn.mul(Z.bracerR),
-    p.y.sub(p.z.mul(Z.cuff[1]).add(Z.cuff[0] - Z.cuffAt)));
+    p.y.sub(p.z.mul(BUILD.cuff[1]).add(BUILD.cuff[0] - Z.cuffAt)));
   const amp: N = zone(Z.amp.hem, Z.amp.v, Z.amp.belt, Z.amp.bracer, Z.amp.cuff);
   const lam: N = zone((TAU * Z.hemR) / Z.hemN, Z.vLam, (TAU * Z.beltR) / Z.beltN, Z.bracerLam, (TAU * Z.cuffR) / Z.cuffN);
   const run: N = zone(round.mul(Z.runs), p.y.mul(Z.runPer), round.mul(Z.runs), down.mul(Z.runPer), leg);
@@ -328,16 +353,16 @@ export function paintLeather(p: N, info: N, px: N, life: N): RangerPainted {
   // the belt's buckle: a leaf of its own, no vine on it
   const kd: N = ax.div(L.buckle[0]).add(abs(p.y.sub(BUILD.waist)).div(L.buckle[1])).toVar();
   const buckle: N = under(kd.sub(1).mul(L.buckle[1]), 0, px).mul(belt).mul(step(L.buckleZ, p.z)).toVar();
-  const ribs: N = max(under(ax, 0.0025, px), under(abs(fract(p.y.sub(BUILD.waist).sub(ax.mul(0.9)).div(0.011)).sub(0.5)).mul(0.011), 0.0008, px).mul(0.6));
-  const leaf: N = mix(col('leaf'), col('leafVein'), max(ribs, smoothstep(0.72, 1, kd).mul(0.7)));
+  const ribs: N = max(under(ax, L.rib, px), under(abs(fract(p.y.sub(BUILD.waist).sub(ax.mul(L.veinLean)).div(L.veins)).sub(0.5)).mul(L.veins), L.veinW, px).mul(L.veinShow));
+  const leaf: N = mix(col('leaf'), col('leafVein'), max(ribs, smoothstep(L.rimFrom, 1, kd).mul(L.rimShow)));
 
-  const on: N = smoothstep(0.5, 0.8, orn).mul(one(buckle)).toVar();
+  const on: N = smoothstep(L.on[0], L.on[1], orn).mul(one(buckle)).toVar();
   const vn: N = vine(ph, c, amp, lam, px).toVar(), m: N = vn.x.mul(on).toVar();
   alb = mix(alb, col('vine').mul(one(vn.y.mul(R.vine.ribDark))), m);
   alb = mix(alb, leaf, buckle);
   // the quiver strap: two rows of light stitches along its edges
-  const S = L.strap, across: N = p.x.sub(S[2]).mul(S[0]).add(p.y.sub(S[3]).mul(S[1])), along: N = p.y.mul(S[0]).sub(p.x.mul(S[1]));
-  const stitch: N = under(abs(abs(across).sub(L.stitchAt)), 0.0008, px).mul(step(0.45, fract(along.div(L.stitch)))).mul(belt).mul(one(smoothstep(0.2, 0.5, orn))).mul(seen(L.stitch, px));
+  const S = BUILD.strap, across: N = p.x.sub(S.through[0]).mul(S.normal[0]).add(p.y.sub(S.through[1]).mul(S.normal[1])), along: N = p.y.mul(S.normal[0]).sub(p.x.mul(S.normal[1]));
+  const stitch: N = under(abs(abs(across).sub(L.stitchAt)), L.stitchW, px).mul(step(L.stitchGap, fract(along.div(L.stitch)))).mul(belt).mul(one(smoothstep(L.strapOn[0], L.strapOn[1], orn))).mul(seen(L.stitch, px));
   alb = mix(alb, col('thread'), stitch);
   return { albedo: alb, h: g.mul(L.depth).mul(seen(1 / L.grain, px)).add(m.mul(R.vine.depth)), emit: shimmer(m, run, life) };
 }
@@ -351,18 +376,18 @@ export function paintCape(info: N, st: N, px: N, life: N): RangerPainted {
   const len: N = grow.mul(BUILD.capeLong - BUILD.capeShort).add(BUILD.capeShort).add(grow.mul(BUILD.cape.hem[0]).mul(sin(a.mul(BUILD.cape.hem[1])))).toVar();
   const x: N = u.mul(BUILD.cape.edge).toVar(), y: N = v.mul(len).toVar();
   // the folds, as body.ts lays them: ridges lighter on the outer face, on the lining the other way round
-  const fold: N = waves(BUILD.cape.waves, u.mul(TAU)).mul(smoothstep(0.35, 0.85, y)).mul(outer.mul(2).sub(1));
+  const fold: N = waves(BUILD.cape.waves, u.mul(TAU)).mul(smoothstep(BUILD.cape.grow[0], BUILD.cape.grow[1], y)).mul(outer.mul(2).sub(1));
   const twill: N = sin(x.add(y).mul(TAU / K.twill)).mul(seen(K.twill, px)).toVar();
   let c: N = mix(col('capeLining'), col('cape'), outer).mul(fbm(vec3(x, y, 2).mul(K.cloud)).sub(0.5).mul(K.mottle).add(1));
-  c = c.mul(fold.mul(K.fold).add(1)).mul(twill.mul(K.twillShow).add(1)).mul(one(smoothstep(0.8, 1, v).mul(K.hemDark)));
+  c = c.mul(fold.mul(K.fold).add(1)).mul(twill.mul(K.twillShow).add(1)).mul(one(smoothstep(K.hemFrom, 1, v).mul(K.hemDark)));
   // along the free edges (front, hem, back): a light line, the vine, a thin inner line
   const side: N = min(x, one(u).mul(BUILD.cape.edge)).toVar(), hem: N = one(v).mul(len).toVar(), edge: N = min(side, hem).toVar();
   const s: N = mix(y, x, step(hem, side)).toVar();
   const vn: N = vine(s.mul(TAU / K.lam), edge.sub(K.vineAt), float(K.amp), float(K.lam), px).toVar();
   const band = (r: V): N => under(abs(edge.sub((r[0] + r[1]) / 2)), (r[1] - r[0]) / 2, px);
   const m: N = vn.x.mul(step(K.line[1], edge)).mul(step(edge, K.inner[0])).mul(outer).toVar();
-  const trim: N = max(m, max(band(K.line), band(K.inner).mul(0.7)).mul(outer));
-  return { albedo: mix(c, col('trim').mul(one(vn.y.mul(R.vine.ribDark).mul(m))), trim), h: twill.mul(0.0003).add(m.mul(R.vine.depth)), emit: shimmer(m, s.mul(R.zones.runPer), life) };
+  const trim: N = max(m, max(band(K.line), band(K.inner).mul(K.innerShow)).mul(outer));
+  return { albedo: mix(c, col('trim').mul(one(vn.y.mul(R.vine.ribDark).mul(m))), trim), h: twill.mul(K.twillDepth).add(m.mul(R.vine.depth)), emit: shimmer(m, s.mul(R.zones.runPer), life) };
 }
 
 /** The gear's stand-in until its own paint (gear/): one plain colour. */
