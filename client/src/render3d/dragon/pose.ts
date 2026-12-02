@@ -61,7 +61,9 @@ const DEG = Math.PI / 180, TAU = 2 * Math.PI;
  *   server turns the body at about 3.2 rad/s and hits along its aim): from `soft` to `edge` rad left the body hurries, up to `fast`
  *   rad/s more (its speed then eased at `easeFast`), so it stays inside `lag` while the aim swings no faster than `fast`.
  * - `follow`: 1/s the body follows its entity at (it eases into a walk and out of it).
- * - `stance`: `low` the hips' drop below the bind pose (bent legs, the belly near the floor); `wide`, `ahead`: the feet's places
+ * - `stance`: `low` the hips' drop below the bind pose (below 0: they stand higher, on legs that are nearly stretched. The user,
+ *   2026-12-02: all four legs were too much bent, the hind legs as if it sat; before, `low` was 0.12, `wide` 1.1, the hind feet
+ *   0.05 behind their place, `gait.stride` 2.6, `walk.low` 0.04, and elbows and knees pointed further out: `RULES` in skeleton.ts); `wide`, `ahead`: the feet's places
  *   against the bind pose's (a factor on the side, units forward, fore and hind); `toeOut`: the feet's heading out, fore and hind;
  *   `pitch`: the hips' own; `spine`: each trunk joint's pitch (the chest hangs between the shoulders).
  * - `neck`: each joint's pitch on top of the bind pose (the neck leaves the shoulders forward and curls back up: the S), `head` the skull's.
@@ -87,12 +89,12 @@ export const DRAGON_POSE = {
   maxDt: 0.1, step: 1 / 120,
   face: { rate: 3, max: 1.43, min: 0.5, ease: 12, lag: 0.3, soft: 0.1, edge: 0.24, fast: 4, easeFast: 40 },
   follow: 9,
-  stance: { low: 0.12, wide: 1.1, ahead: [0.05, -0.05], toeOut: [0.22, 0.12], pitch: 0, spine: [0.02, 0.03, -0.03, -0.04] },
+  stance: { low: -0.22, wide: 1.0, ahead: [0.05, 0.05], toeOut: [0.22, 0.12], pitch: 0, spine: [0.02, 0.03, -0.03, -0.04] },
   neck: [0.33, 0.2, -0.2, -0.09, -0.08, -0.08, -0.03, -0.04], head: 0.14,
   tail: { curve: [0.1, 0.9, 0.3], rates: [30, 11], damping: 0.62, drive: 1.6, floor: [1, 8, 2.4], stir: [0.05, 6, 0.5], max: 0.6 },
   breath: { every: 3.8, hips: 0.008, wings: 0.05 },
-  gait: { stride: 2.6, turn: 1.1, turnFast: 1.7, shuffle: 0.4, swing: 0.42, lag: 0.04, idle: 0.9, need: 0.3, up: [0.22, 0.15], peel: [0.4, 0.25], reach: -0.18, lead: 0.5, far: 0.85, rate: 6, full: 0.6, most: 1.3 },
-  walk: { low: 0.04, hips: 0.07, shoulders: 0.09, late: 0.1, sway: 0.075, swayAt: 0.13, roll: 0.03, nod: 7, wings: 0.05, lean: 0.07, leanRate: 3 },
+  gait: { stride: 2.3, turn: 1.1, turnFast: 1.7, shuffle: 0.4, swing: 0.42, lag: 0.04, idle: 0.9, need: 0.3, up: [0.22, 0.15], peel: [0.4, 0.25], reach: -0.18, lead: 0.5, far: 0.85, rate: 6, full: 0.6, most: 1.3 },
+  walk: { low: 0.08, hips: 0.07, shoulders: 0.09, late: 0.1, sway: 0.075, swayAt: 0.13, roll: 0.03, nod: 7, wings: 0.05, lean: 0.07, leanRate: 3 },
   look: { max: 120 * DEG, head: 9, neck: 5.5, shares: [0.07, 0.09, 0.11, 0.12, 0.12, 0.11, 0.1, 0.09, 0.19], roll: 0.2, dip: 0.035, eyes: 0.5, eyeRate: 14, turn: 0.1, turnMost: 0.2 },
 } as const;
 const P = DRAGON_POSE;

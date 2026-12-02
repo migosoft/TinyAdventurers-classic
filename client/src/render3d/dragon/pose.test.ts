@@ -57,7 +57,7 @@ function sim(kind: DragonKind = 'red') {
 }
 
 describe('the dragon on the ground', () => {
-  it('standing: belly within 0.6 units of the floor, elbows outside the shoulders, the neck an S (its joints\' pitch changes sign once)', () => {
+  it('standing: belly 0.5 to 0.9 units above the floor, elbows outside the shoulders, the neck an S (its joints\' pitch changes sign once)', () => {
     const skin = buildDragonSkin(LOOKS.red, 0.06).body, d = sim();
     d.run(1, 60);
     // the belly: the skin's lowest point under the middle of the trunk
@@ -70,8 +70,9 @@ describe('the dragon on the ground', () => {
       for (let j = 0; j < 4; j++) { const w = skin.skinWeight[v * 4 + j]; if (w > 0) { y += onBone(d.out, skin.skinIndex[v * 4 + j], p, q)[1] * w; sum += w; } }
       belly = Math.min(belly, y / sum);
     }
-    expect(belly).toBeLessThan(0.6);
-    expect(belly).toBeGreaterThan(0.15);
+    // (it stands on its legs since the user's look round of 2026-12-02: before, the belly was within 0.6 of the floor and the legs deeply bent)
+    expect(belly).toBeLessThan(0.9);
+    expect(belly).toBeGreaterThan(0.5);
     for (const side of ['L', 'R']) {
       expect(Math.abs(d.at(B['lowerF' + side])[0])).toBeGreaterThan(Math.abs(d.at(B['upperF' + side])[0]) + 0.25);
       expect(Math.abs(d.at(B['shin' + side])[0])).toBeGreaterThan(Math.abs(d.at(B['thigh' + side])[0]) + 0.25);
@@ -85,7 +86,8 @@ describe('the dragon on the ground', () => {
       expect(bend.filter((b, i) => i > 0 && Math.sign(b) !== Math.sign(bend[i - 1])).length, kind).toBe(1);
       // it leaves the shoulders forward and up, and the head is carried ahead of the chest, well below the bind pose's
       expect(line[NECK_N][2] - line[0][2], kind).toBeGreaterThan(1);
-      expect(k.at(B.skull)[1], kind).toBeLessThan(k.set.at[B.skull * 3 + 1] - 0.3);
+      // (against the bind pose carried by the stance's raised hips: 0.3 below the bind pose itself before 2026-12-02)
+      expect(k.at(B.skull)[1], kind).toBeLessThan(k.set.at[B.skull * 3 + 1] - DRAGON_POSE.stance.low - 0.2);
     }
   });
 

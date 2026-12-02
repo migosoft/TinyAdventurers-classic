@@ -253,7 +253,8 @@ describe('the dragon\'s flight', () => {
     // at the touch the tail is still in the air; it lies soon after
     expect(tail0, kind).toBeGreaterThan(0.6);
     d.run(1.2);
-    expect(d.at(B.tail6)[1], kind).toBeLessThan(0.6);
+    // (the hips stand 0.34 higher since 2026-12-02, so the tail slopes down from further up: this joint lay under 0.6 before)
+    expect(d.at(B.tail6)[1], kind).toBeLessThan(0.75);
   }));
 
   it('a landing called off over a hole climbs back to the hover without a jump', () => each((kind) => {

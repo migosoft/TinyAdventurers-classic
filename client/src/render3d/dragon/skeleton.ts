@@ -37,7 +37,8 @@ export const footHome = (kind: DragonKind, foot: number): V => placeOf(kind, (fo
 /**
  * The rules' numbers (rad unless said).
  * - `elbow`, `knee`: the way the joint points, in the shoulders' and the hips' frame (left side: out, up, ahead). Nearly level: a
- *   leg points down, so its line never comes near this one and the joint never flips.
+ *   leg points down, so its line never comes near this one and the joint never flips. (More back and ahead than out since
+ *   2026-12-02, so a leg seen from the front goes down in one line: they were [0.75, 0.05, -0.66] and [0.66, 0.05, 0.75].)
  * - `tailFloor`: units a tail joint may sink to at most (or its own height in the bind pose, where that is lower).
  * - `eye`: rad an eye turns at `pose.gaze` 1.
  * - `jaw`: the jaw's drop at `pose.jaw` 1. `ribs`: how much wider and deeper the trunk's bones are at a full breath, hips end to shoulders end.
@@ -51,7 +52,7 @@ export const footHome = (kind: DragonKind, foot: number): V => placeOf(kind, (fo
  *   (the user, 2026-12-02: folded, the wings clipped into the body).
  */
 export const RULES = {
-  elbow: [0.75, 0.05, -0.66], knee: [0.66, 0.05, 0.75],
+  elbow: [0.45, 0.05, -0.89], knee: [0.45, 0.05, 0.89],
   tailFloor: 0.42, eye: 0.2,
   jaw: 0.56, ribs: [[0.02, 0.012], [0.05, 0.03], [0.045, 0.028]], blade: 0.22, toes: 0.3,
   fold: { leg: [0.42, 0.3], in: [0.05, 0.07, 0.09, 0.1], curl: [0.3, 0.26, 0.22, 0.16], droop: [-0.2, -0.14, -0.08, 0], arm: 0.2, lift: [0.05, 0.1, 0.16, 0.24] },
