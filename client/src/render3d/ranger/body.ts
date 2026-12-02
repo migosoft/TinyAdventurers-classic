@@ -35,7 +35,7 @@ const DEG = Math.PI / 180;
 export const RANGER_BUILD = {
   /** info.x is the material tag times this: the skin file keeps 0 to 2, the tags go to 3. */ tag: 0.5,
   /** The game's skin fineness, and each run of the mesher as a share of it: fine where the detail is (face, fingers), coarse on the smooth limbs. */
-  cell: 0.012, cells: { body: 4 / 3, head: 0.5, fingers: 0.5, hair: 1.25, cloth: 0.8, torso: 1, arms: 1, boots: 1 },
+  cell: 0.012, cells: { body: 4 / 3, head: 0.5, fingers: 0.5, hair: 0.8, cloth: 0.8, torso: 1, arms: 1, boots: 1 },
   /** How far a shape's bone pulls on the skin beside it. */ reach: 0.06,
   /** The tunic: its shoulder line, its hem (just over the knee), the belt's middle, where its skirt hangs from. */ tunicTop: 1.5, hem: 0.56, waist: 1.035,
   /** The skirt's side slits: from this share of its length down, opening to this angle (rad) at the hem. */ slitFrom: 0.42, slit: 0.1,
@@ -286,6 +286,8 @@ function headPrims(): Prim[] {
   return ps;
 }
 
+/** The forelock's line from its root at the hairline to its tip, with the strand's radius at each point; the forehead's skin lies near z 0.07 below it. */
+const FORELOCK: [V, number][] = [[[0.004, 1.776, 0.058], 0.013], [[0.014, 1.777, 0.086], 0.012], [[0.022, 1.762, 0.104], 0.011], [[0.022, 1.742, 0.108], 0.009], [[0.015, 1.726, 0.103], 0.007]];
 /** Blond hair swept back from the forehead: one rounded mass over the skull, fullest behind the crown, then three soft locks down the back past the shoulders, on the three hair bones. Strands are the paint's. */
 function hairPrims(): Prim[] {
   const H = B.head, HAIR = T(0), ps: Prim[] = [
@@ -300,6 +302,8 @@ function hairPrims(): Prim[] {
     const bones = [H, B.hair0, B.hair1, B.hair2], rad = [r, r * 1.04, r, r * 0.82, 0.008];
     for (let j = 0; j < 4; j++) ps.push(cone(pts[j], pts[j + 1], rad[j], rad[j + 1], bones[j], HAIR, 0.024));
   }
+  // a forelock: one strand that rises from the hairline, arcs forward and hangs free in front of the forehead, a little off the middle
+  FORELOCK.forEach(([p, r], i) => i && ps.push(cone(FORELOCK[i - 1][0], p, FORELOCK[i - 1][1], r, H, HAIR, 0.008)));
   return ps;
 }
 
@@ -433,7 +437,7 @@ const alongCloth: Dist = (_x, y) => (BUILD.tunicTop - y) / (BUILD.tunicTop - BUI
 /** The cloth's uv: u round the body (0 on the right side, through the front), v down from the tunic's top to its hem. */
 const clothUv = (x: number, y: number, z: number): [number, number] => [(round(x, z) / (2 * Math.PI) + 1.25) % 1, alongCloth(x, y, z)];
 /** Along the hair: from the hairline over the crown to the nape, then down the fall. */
-const alongHair: Dist = (_x, y, z) => (y > 1.62 ? 0.35 * clamp01((0.08 - z) / 0.19) : 0.35 + (0.65 * (1.62 - y)) / 0.32);
+const alongHair: Dist = (_x, y, z) => (z > 0.078 ? 0.03 + 2 * (z - 0.078) : y > 1.62 ? 0.35 * clamp01((0.08 - z) / 0.19) : 0.35 + (0.65 * (1.62 - y)) / 0.32);
 
 /** Evens a hung grid out across its strands (`grid[strand][step]`), the first row staying where it hangs from. */
 function relax(grid: V[][], closed: boolean, passes = 3): void {
@@ -547,7 +551,7 @@ export function buildRangerSkin(cell: number = BUILD.cell): RangerSkin {
   // the skull under the hair (the same bone, 0.008 deep), and across bones the neck's foot in the cowl (the chest's bone): only what
   // lies 0.016 deep in the cloth goes, so a turned or bowed neck shows no hole
   const head = uncovered(meshed(headPrims(), [[-0.17, 1.36, -0.14], [0.17, 1.84, 0.14]], cell * c.head, 0.04, () => 0), (x, y, z) => Math.min(hairD(x, y, z) + 0.002, clothD(x, y, z) + 0.01), 0.006);
-  const hair = meshed(hairP, [[-0.14, 1.26, -0.24], [0.14, 1.84, 0.1]], cell * c.hair, 0.05, alongHair);
+  const hair = meshed(hairP, [[-0.14, 1.26, -0.24], [0.14, 1.84, 0.15]], cell * c.hair, 0.05, alongHair);
   const sk = new Buf(), cp = new Buf();
   skirt(sk); cape(cp);
   // the tunic's chest shows only in the jerkin's opening
