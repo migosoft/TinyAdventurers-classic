@@ -1362,9 +1362,11 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect([...lf.muzzle!]).toEqual([...lf.mouth!]);
       expect(lf.magic!.r).toBeCloseTo(7.5, 9);
       expect(lf.magic!.rgb).toBe(PALETTE.red.fire);
-      // its breath is as large as it is; it bears none of the demons' air effects
+      // its breath is as large as it is; it bears none of the demons' air effects, but its own smoke, from four points above the floor
       expect(lf.breath).toBe(CONST.RED_DRAGON_SIZE);
-      expect(lf.air).toBeUndefined();
+      expect(lf.air).toBe('dragon');
+      expect(lf.vents!.length).toBe(4);
+      for (const v of lf.vents!) expect(v[1]).toBeGreaterThan(lf.foot);
       // a figure listed after it in the same slot's pool has no muzzle
       expect(built([ent(30, KIND.Knight)], fg).figs[0].muzzle).toBeUndefined();
     });
