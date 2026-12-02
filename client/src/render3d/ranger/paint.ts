@@ -141,7 +141,7 @@ function stroke(q: N, a: V, b: V): { d: N; t: N } {
 }
 
 /** What a part's paint hands to nodes.ts: the colour in full light, the relief's height (builder units), the shimmer's light (linear). */
-export interface RangerPainted { albedo: N; h?: N; emit?: N }
+export interface RangerPainted { albedo: N; h?: N; emit?: N; /** How much of a wet Ranger's darkening the point takes (0 to 1); absent: all of it. */ wet?: N }
 
 /** The shimmer's light where `mask` is: a slow pulse that travels along `run` (rad), brighter through a cast. `life`: `PAINT_OF`. */
 function shimmer(mask: N, run: N, life: N): N {
@@ -223,7 +223,8 @@ export function paintSkin(p: N, info: N, px: N): RangerPainted {
   // the trousers: dark wool with a fine weave
   const weave: N = sin(p.y.mul(TAU / 0.006)).mul(sin(p.x.add(p.z).mul(TAU / 0.006))).mul(seen(0.006, px));
   const trousers: N = col('trousers').mul(weave.mul(0.12).add(1)).mul(creased(info.w));
-  return { albedo: mix(head, trousers, step(0.5, info.x.div(BUILD.tag))) };
+  const cloth: N = step(0.5, info.x.div(BUILD.tag)).toVar();
+  return { albedo: mix(head, trousers, cloth), wet: cloth };
 }
 
 // ---------------------------------------------------------------- hair

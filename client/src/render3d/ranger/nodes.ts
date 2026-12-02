@@ -70,8 +70,9 @@ export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: F
       const Nn: N = (h ? bumped(side, p.P, dFdx(h).toVar(), dFdy(h).toVar()) : side).toVar('rangerNormal');
       const lit0 = lighting.lightAt(p.P, Nn, 1 - FIGURE_SHADE, { self: seen.w.add(0.5).floor(), darkOnly: flags.x });
       const lit = { rgb: lit0.rgb.toVar('figLit'), dv: lit0.dv.toVar('figDv') };
-      // wet hair, cloth and leather are darker
-      const painted: N = (part === 'skin' ? s.albedo : s.albedo.mul(mix(1, RANGER_PAINT.wet, clamp(life.w, 0, 1)))).toVar();
+      // wet hair, cloth and leather are darker; of the skin's part only the trousers (`wet`)
+      const wet: N = clamp(life.w, 0, 1);
+      const painted: N = s.albedo.mul(mix(1, RANGER_PAINT.wet, s.wet ? wet.mul(s.wet) : wet)).toVar();
       // as the models: the tint multiplies the albedo, a stone albedo is its luminance and untinted
       const finished: N = lighting.finish(select(isStone, vec3(lum(painted)), painted.mul(tint.xyz)), lit).toVar();
       let colour: N = finished;
