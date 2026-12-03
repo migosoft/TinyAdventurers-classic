@@ -84,7 +84,7 @@ describe('the ?r3d=ranger stage', () => {
 
   it('is the hall with a deep pool and a chasm and four torches', () => {
     const m = rangerMap();
-    expect([m.w, m.h]).toEqual([30, 24]);
+    expect([m.w, m.h]).toEqual([36, 30]);
     const count = (t: number): number => m.tiles.filter((x) => x === t).length;
     expect(count(TERRAIN.Deep)).toBe(16);
     expect(count(TERRAIN.Chasm)).toBe(16);

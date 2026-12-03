@@ -62,7 +62,7 @@ export function createRangerStage(assets: Assets, p: R3dParams, search: string, 
   const weapon = (name: string, key: 'ranged' | 'melee', value: 'bow' | 'longbow' | null | 'rapier' | 'knife') =>
     ({ name, pressed: () => weaponsDrawn()[key === 'ranged' ? 'ranged' : 'blade'] === value, press: () => { (RANGER_DEV as Record<string, unknown>)[key] = value; } });
 
-  return createHallStage(assets, p, withHall(withHeight(rangerMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
+  return createHallStage(assets, p, withHall(withHeight(rangerMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), search, {
     name: 'ranger', ready: builtOf(KIND.ElvenRanger)!.ready, at: ranger, pin, slow: opts.slow,
     buttons: (now) => [
       ...BUILT_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),
