@@ -1,4 +1,4 @@
-// A part exported from Blender (spike #514) as a `SkinPart`: reads the JSON of client/scripts/blender/export-skin.py (the axes are already
+// A part exported from Blender (the pipeline of #514) as a `SkinPart`: reads the JSON of client/scripts/blender/export-skin.py (the axes are already
 // the game's: left +x, up +y, front +z, 1 unit = 1 m of the model). Neutral code, no figure's look in it.
 import type { SkinPart } from './mesh';
 
@@ -18,8 +18,8 @@ export function partFromBlend(file: BlendFile, name: string, boneOf: Record<stri
   for (let v = 0; v < n * 4; v++) {
     const w = p.skin[v * 2 + 1];
     if (w === 0) continue;
-    const bone = boneOf[p.bones[p.skin[v * 2]]];
-    if (bone === undefined) bad(`unknown bone '${p.bones[p.skin[v * 2]]}'`);
+    const bone = Object.hasOwn(boneOf, p.bones[p.skin[v * 2]]) ? boneOf[p.bones[p.skin[v * 2]]] : undefined;
+    if (bone === undefined) return bad(`unknown bone '${p.bones[p.skin[v * 2]]}'`);
     si[v] = bone; sw[v] = w;
   }
   return { position: Float32Array.from(p.position), normal: Float32Array.from(p.normal), info: Float32Array.from(p.info), uv: p.uv ? Float32Array.from(p.uv) : null, skinIndex: si, skinWeight: sw, index: Uint32Array.from(p.index) };

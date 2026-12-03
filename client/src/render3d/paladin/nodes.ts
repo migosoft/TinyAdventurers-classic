@@ -92,7 +92,7 @@ export function paladinMaterials(o: { lighting: Lighting; sight: Sight; shared: 
       const Nn: N = (h ? bumped(side, p.P, dFdx(h).toVar(), dFdy(h).toVar()) : side).toVar('paladinNormal');
       // the sun (only a world with one takes it): its shadow is read a little off the surface toward the light, as the models' (without that the figure shades itself dark)
       const sunDir: N = lighting.sun.dir;
-      const sunAt = { Ps: p.P.add(Nn.mul(0.05)).add(sunDir.mul(CARD_SUN_NUDGE)), ndl: mix(float(1), max(dot(Nn, sunDir), 0), FIGURE_SHADE) };
+      const sunAt = { Ps: p.P.add(Nn.mul(PALADIN_PAINT.sunNudge)).add(sunDir.mul(CARD_SUN_NUDGE)), ndl: mix(float(1), max(dot(Nn, sunDir), 0), FIGURE_SHADE) };
       const lit0 = lighting.lightAt(p.P, Nn, 1 - FIGURE_SHADE, { self: seen.w.add(0.5).floor(), darkOnly: flags.x, sun: sunAt });
       const lit = { rgb: lit0.rgb.toVar('figLit'), dv: lit0.dv.toVar('figDv') };
       const wet: N = clamp(life.w, 0, 1);

@@ -1,6 +1,5 @@
-# The Blender source of the Paladin's helmet for the comparison of #514 (#493): built as parametric surfaces in Python inside Blender,
-# run in the open Blender (MCP) or headless: blender --background client/assets-src/paladin/<file>.blend --python <this file>, then
-# export with client/scripts/blender/export-skin.py. The .blend holds only the result; this script is the real source.
+# The Blender source of the Paladin's helmet (#493): built as parametric surfaces in Python inside Blender. body.py runs this file and fits the
+# helmet to the head; the .blend body.py writes holds only the result (exported with client/scripts/blender/export-skin.py), this script is the real source.
 import bpy, bmesh, math
 from mathutils import Vector
 import os

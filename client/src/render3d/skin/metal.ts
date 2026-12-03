@@ -24,10 +24,11 @@ export const METAL = {
   pale: 0.45,
   /** The lights' lobes on worn steel (`glintAt`'s `lobes`): a spark and a wide sheen round it, wide enough to show at game size. */
   lobes: { sharp: 260, sharpGain: 1, broad: 26, broadGain: 0.05 },
+  /** The axis a scratch tilts the surface about (arbitrary, fixed). */
+  axis: [0.37, 0.56, 0.74] as const,
+  /** The picture's mip levels a `rough` of 1 blurs over (a 128 x 64 picture has 7). */
+  levels: 6,
 };
-
-/** The picture's mip levels a `rough` of 1 blurs over (a 128 x 64 picture has 7). */
-const LEVELS = 6;
 
 /**
  * Steel that reads as metal. `base`: the steel's colour as the scene lights it (`lighting.finish(albedo, lit)`), so the mirror dims with
@@ -42,10 +43,10 @@ export function metalPaint(o: { base: N; nrm: N; view: N; pos: N; scratch: N; re
   const open: N = float(1).sub(clamp(o.recess, 0, 1)).toVar('metalOpen');
   const bend: N = clamp(o.scratch, 0, 1).sub(0.5).mul(2).toVar('metalBend');
   // A scratch tilts the surface about an arbitrary fixed axis: enough to break the mirror's lines, and the highlight with them.
-  const n: N = normalize(o.nrm.add(o.nrm.cross(vec3(0.37, 0.56, 0.74)).mul(bend.mul(METAL.scratch)))).toVar('metalN');
+  const n: N = normalize(o.nrm.add(o.nrm.cross(vec3(...METAL.axis)).mul(bend.mul(METAL.scratch)))).toVar('metalN');
   const r: N = reflect(o.view.negate(), n).toVar('metalR');
   const uv: N = vec2(atan(r.z, r.x).div(2 * Math.PI).add(0.5), asin(clamp(r.y, -1, 1)).div(Math.PI).add(0.5));
-  const level: N = min(float(METAL.rough).add(bend.abs().mul(METAL.scratch * 0.5)), 1).mul(LEVELS);
+  const level: N = min(float(METAL.rough).add(bend.abs().mul(METAL.scratch * 0.5)), 1).mul(METAL.levels);
   const seen: N = (texture(o.env, uv) as N).level(level).rgb.toVar('metalSky');
   // The picture's contrast is raised (times its own brightness, so its hue stays mild) and its ground lifted: bright sky over a dim floor, the horizon a clear line.
   const mirrored: N = mix(vec3(METAL.ground), vec3(1), seen.mul(dot(seen, vec3(1 / 3)))).mul(METAL.gain);

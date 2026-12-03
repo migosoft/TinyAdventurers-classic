@@ -17,6 +17,9 @@ describe('partFromBlend', () => {
   it('throws on an unknown bone, a missing part and a malformed part', () => {
     expect(() => partFromBlend(tri, 't', { head: 0 })).toThrow(/unknown bone 'neck'/);
     expect(() => partFromBlend(tri, 'x', { head: 0, neck: 1 })).toThrow(/not in the file/);
+    // a name from Object.prototype is no bone
+    const proto = { version: 1, parts: { t: { ...tri.parts.t, bones: ['constructor', 'neck'] } } };
+    expect(() => partFromBlend(proto, 't', { head: 0, neck: 1 })).toThrow(/unknown bone 'constructor'/);
     const broken = { version: 1, parts: { t: { ...tri.parts.t, index: [0, 1, 5] } } };
     expect(() => partFromBlend(broken, 't', { head: 0, neck: 1 })).toThrow(/bad index/);
   });

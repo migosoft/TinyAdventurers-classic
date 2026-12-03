@@ -69,10 +69,12 @@ export function standStance(pose: HumanPose, shield = true): void {
     EXTRA.set(TURN, ((k ? B.elbowR : B.elbowL) - BODY) * 9);
     euler(-S.plates.tasset[k], 0, 0, TURN);
     EXTRA.set(TURN, ((k ? B.tassetR : B.tassetL) - BODY) * 9);
-    for (let r = 0; r < 3; r++) { euler(-S.tabard[k][r], 0, 0, TURN); EXTRA.set(TURN, (B[`tabard${k}${r}`] - BODY) * 9); }
+    for (let r = 0; r < 3; r++) { euler(-S.tabard[k][r], 0, 0, TURN); EXTRA.set(TURN, (TABARD_BONE[k][r] - BODY) * 9); }
   }
   pose.extra = extra;
 }
+/** The tabard's bone numbers by column and row, looked up once (no string built per frame). */
+const TABARD_BONE = [0, 1].map((k) => [0, 1, 2].map((r) => B[`tabard${k}${r}`]));
 const SIN = Math.sin(HUMAN.armOut), COS = Math.cos(HUMAN.armOut), BODY = HUMAN_BONES.length;
 /** The own bones' local turns `standStance` wrote, 9 each from bone `BODY` on (the identity but for the plates): what `pose.extra` hands out. */
 const EXTRA = new Float64Array((RIG.n - BODY) * 9);

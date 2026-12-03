@@ -1,4 +1,4 @@
-# Blender -> the game's skin format (spike #514). Run headless:
+# Blender -> the game's skin format (the pipeline of #514, used by #493's Paladin). Run headless:
 #   ~/opt/blender-5.2.5-linux-x64/blender --background <file.blend> --python client/scripts/blender/export-skin.py -- <out.json>
 # Exports every mesh object of the collection `export` (one part each, named by the object): modifiers applied, triangulated, in world
 # space. Axes: game (x, y, z) = Blender (x, z, -y); 1 m = 1 builder unit; the model's front faces Blender -Y, which is game +z.

@@ -25,6 +25,14 @@ describe('strokeField', () => {
     expect(open.data[5]).toBeGreaterThan(0); // (1.5, 1.5) is off the open path
     expect(closed.data[5]).toBe(0); // on the closing diagonal
   });
+  it('rounds a cell that is not a whole number of texels', () => {
+    const f = strokeField(['M0 0H1'], [2.5, 1.5], 3, 1);
+    expect([f.cell, f.h, f.data.length]).toEqual([8, 5, 40]);
+  });
+  it('throws on a number that does not parse or is missing', () => {
+    expect(() => strokeField(['M0 0Lx 1'], [4, 4], 1, 1)).toThrow(/bad numbers after L/);
+    expect(() => strokeField(['M0'], [4, 4], 1, 1)).toThrow(/bad numbers after M/);
+  });
   it('gives a 1x1 field for no paths', () => {
     const f = strokeField([], [8, 12], 4, 1);
     expect([f.w, f.h, f.data.length]).toEqual([1, 1, 1]);

@@ -38,9 +38,13 @@ export const PALADIN_PAINT = {
   },
   /** How much darker wet mail, leather, cloth, plume and hair are. */
   wet: 0.62,
+  /** How far (builder units) along its normal the sun's shadow lookup lifts a point off the surface. */
+  sunNudge: 0.05,
   steel: {
     /** The age's cloud (per unit) and how much it mottles the steel's colour. */
     age: 9, mottle: 0.16,
+    /** The part tag (`info.x / tag`) from which a plate is the black sight slit. */
+    slitTag: 3.5,
     /** Streaks: their grain across and along (per unit), their lean; between which noise values a streak rises; in which part of the age's cloud the scuffed patches lie. */
     streak: [34, 230], lean: 60, scratchAt: [0.64, 0.82], scuff: [0.38, 0.58],
     /** Dents: their size (per unit) and how deep (the mirror wobbles over them); pits: from which age value a soft dark pit shows, and how much. */
@@ -83,6 +87,8 @@ export const PALADIN_PAINT = {
     strands: 26, streak: 2.5, rootDark: 0.7, root: 0.12, lining: 0.75,
     /** The torn tip: notches across, how deep; the slits: how many across a strip, from which v they open, their greatest width (a share of a slit's cell). */
     tearN: 5, tear: 0.16, slits: 3, slitFrom: 0.45, slitW: 0.3,
+    /** Between which noise values the strands change from dark to light, and a tear's notch opens. */
+    strandAt: [0.15, 0.75], tearAt: [0.3, 0.8],
   },
   face: {
     /** The face's side of the head, from z (soft, from and to). */
@@ -107,6 +113,8 @@ export const PALADIN_PAINT = {
     axis: [1.66, 0], part: 0.03, far: 0.3,
     /** Strands per unit across: fine, locks; how long a streak is (per rad round the axis); how much each shows and stands out. */
     fine: 240, lock: 70, streak: 1.6, show: [0.7, 0.9], depth: [0.0004, 0.0012],
+    /** Between which tones the hair goes from dark to its colour (from, to) and on to its light (from, to). */
+    tone: [0.2, 0.5, 0.6, 0.95],
   },
 } as const;
 const R = PALADIN_PAINT, BUILD = PALADIN_BUILD;
@@ -187,7 +195,7 @@ export const gearRunes = (life: N) => (along: N, across: N, count: number, on: N
 /** The plates' and the helmet's paint: aged steel with scuffed patches, dents and pits, the dark recesses, bosses and rivets, the black sight slit, the rune lines. */
 export function paintPlate(p: N, info: N, px: N, life: N): PaladinPainted {
   const S = R.steel, tag: N = info.x.div(BUILD.tag).toVar();
-  const dark: N = is(tag, 1).toVar(), boss: N = is(tag, 2).toVar(), rivet: N = is(tag, 3).toVar(), slit: N = step(3.5, tag).toVar();
+  const dark: N = is(tag, 1).toVar(), boss: N = is(tag, 2).toVar(), rivet: N = is(tag, 3).toVar(), slit: N = step(S.slitTag, tag).toVar();
   const age: N = fbm(p.mul(S.age)).toVar();
   // streaks across the plates, only in the scuffed patches: most of the steel is clean
   const sv: N = vnoise(vec3(p.x.mul(S.streak[0]).add(p.y.mul(S.lean)), p.y.mul(S.streak[1]), p.z.mul(S.streak[0]))).toVar();
@@ -242,12 +250,12 @@ export function paintCloth(p: N, info: N, st: N, px: N): PaladinPainted {
 export function paintPlume(p: N, info: N, st: N, px: N): PaladinPainted {
   const F = R.plume, u: N = st.x, v: N = st.y, own: N = p.x.mul(40);
   const strands: N = vnoise(vec3(u.mul(F.strands).add(own), v.mul(F.streak), 1.3)).toVar();
-  const alb: N = mix(col('plumeDark'), col('plume'), smoothstep(0.15, 0.75, mix(float(0.5), strands, seen(1 / F.strands / 8, px))))
+  const alb: N = mix(col('plumeDark'), col('plume'), smoothstep(F.strandAt[0], F.strandAt[1], mix(float(0.5), strands, seen(1 / F.strands / 8, px))))
     .mul(mix(F.rootDark, 1, smoothstep(0, F.root, v))).mul(mix(F.lining, 1, step(0.5, info.w)));
   // slits that open toward the tip, and a torn tip
   const cell: N = abs(fract(u.mul(F.slits).add(vnoise(vec3(own, v.mul(3), 4.4)).mul(0.6))).sub(0.5));
   const slit: N = step(cell, smoothstep(F.slitFrom, 1, v).mul(F.slitW / 2));
-  const notch: N = sstep(0.3, 0.8, vnoise(vec3(u.mul(F.tearN), own, 9.2))).mul(F.tear);
+  const notch: N = sstep(F.tearAt[0], F.tearAt[1], vnoise(vec3(u.mul(F.tearN), own, 9.2))).mul(F.tear);
   return { albedo: alb, keep: step(v, one(notch)).mul(one(slit)) };
 }
 
@@ -300,5 +308,5 @@ export function paintHair(p: N, px: N): PaladinPainted {
   const fine: N = vnoise(vec3(a.mul(H.fine), along, 3.7)).sub(0.5).mul(seen(2 / H.fine, px)).toVar();
   const lock: N = vnoise(vec3(a.mul(H.lock), along.mul(0.6), 9.1)).sub(0.5).mul(seen(2 / H.lock, px)).toVar();
   const t: N = fine.mul(H.show[0]).add(lock.mul(H.show[1])).add(0.5);
-  return { albedo: mix(mix(col('hairDark'), col('hair'), smoothstep(0.2, 0.5, t)), col('hairLight'), smoothstep(0.6, 0.95, t)), h: fine.mul(H.depth[0]).add(lock.mul(H.depth[1])) };
+  return { albedo: mix(mix(col('hairDark'), col('hair'), smoothstep(H.tone[0], H.tone[1], t)), col('hairLight'), smoothstep(H.tone[2], H.tone[3], t)), h: fine.mul(H.depth[0]).add(lock.mul(H.depth[1])) };
 }
