@@ -24,7 +24,7 @@ export const RANGER_PAINT = {
   colour: {
     skin: 0xd6a886, skinWarm: 0xc98a72, lip: 0xb27a68, mouth: 0x57302a, brow: 0x6e5230,
     eyeWhite: 0xe9e5dc, eyeShade: 0x9a948c, iris: 0x4f7f5c, irisRim: 0x1b2a20, pupil: 0x0a0a0a, lid: 0x2a1a12, eyeFar: 0x33241c,
-    trousers: 0x1e1b21, sleeve: 0x1f3324, glove: 0x2e1f14,
+    trousers: 0x1e1b21, sleeve: 0x1f3324, glove: 0x2e1f14, metal: 0xb39a62, metalDark: 0x5c4c2c,
     hair: 0xf3dd92, hairDark: 0xb08c3c, hairSheen: 0xfff3c4,
     tunic: 0x355635, cowl: 0x14241a, trim: 0x8fa870, lace: 0xd8c9a0, eyelet: 0x22180f, leaf: 0xa8cf6a, leafVein: 0x4f7a36,
     jerkin: 0x4c3422, bracer: 0x573a22, belt: 0x2a1a0e, boot: 0x3c2819, sole: 0x24170e, thread: 0xcdb98c, vine: 0x9cc474,
@@ -92,7 +92,8 @@ export const RANGER_PAINT = {
     /** The hem's trim (v): from, to; its vine's swing and count round the hem, the hem's radius, the two lines' half width. */
     hem: [0.9, 0.985], hemAmp: 0.011, hemN: 16, hemR: 0.2, hemLine: 0.0012,
     /** The lacing (its heights are body.ts'): the cords' half spread, their half width, one crossing's height, how far it is painted over the top, the eyelets' radius and how far they lie outside the cords. */
-    laceW: 0.0095, cord: 0.0019, cross: 0.05, lacePad: 0.005, eyelet: 0.0028, eyeletOut: 0.001,
+    // `lace`: how much of the lacing shows (round 3: none, the crossed straps lie there)
+    lace: 0, laceW: 0.0095, cord: 0.0019, cross: 0.05, lacePad: 0.005, eyelet: 0.0028, eyeletOut: 0.001,
     /** The cords' lean (their width's share across), the dark gap between the raised edges (half width, how dark), how high a cord stands. */
     cordLean: 0.8, gap: [0.004, 0.45], cordDepth: 0.0012,
     /** The brooch's leaf (its place, way and outline are body.ts'): how far the painted leaf reaches past the cut one's stem end, the dark rim's width and how much it shows, the midrib's half width, the side veins' spacing, lean, half width and how much they show. */
@@ -108,7 +109,8 @@ export const RANGER_PAINT = {
     /** The quiver strap's stitching (the strap's plane is body.ts'): the rows' place across, a stitch's length, half width and the gap's share, and up to which `info.y` the strap counts. */
     stitchAt: 0.014, stitch: 0.011, stitchW: 0.0008, stitchGap: 0.45, strapOn: [0.2, 0.5],
     /** The belt's buckle (its kite's half sizes are `RANGER_BUILD.buckle`): the least z it lies at; its midrib's half width, the side veins' spacing, lean, half width and how much they show, where its dark rim begins and how much it shows. */
-    buckleZ: 0.08, rib: 0.0025, veins: 0.011, veinLean: 0.9, veinW: 0.0008, veinShow: 0.6, rimFrom: 0.72, rimShow: 0.7,
+    // `leafBuckle`: how much of round 2's painted leaf buckle shows (round 3 has a metal frame: 0)
+    leafBuckle: 0, buckleZ: 0.08, rib: 0.0025, veins: 0.011, veinLean: 0.9, veinW: 0.0008, veinShow: 0.6, rimFrom: 0.72, rimShow: 0.7,
   },
   /** The vine: the stem's half width, where a leaf sits in its bend (a share of the swing), its length (a share of the swing's length), its width (a share of the swing), its tilt (rad), the midrib's half width and how dark, how far it stands out. */
   vine: { stem: 0.0016, leafIn: 0.3, leafLen: 0.21, leafWide: 0.55, tilt: 0.5, rib: 0.0007, ribDark: 0.4, depth: 0.001 },
@@ -126,7 +128,7 @@ export const RANGER_PAINT = {
   },
   cape: {
     /** The fold shading (the folds are body.ts') and the hem's darkening; the cloth's mottling and its twill (a line's width, how much it shows). */
-    fold: 0.22, hemDark: 0.15, mottle: 0.3, cloud: 22, twill: 0.007, twillShow: 0.05,
+    fold: 0.22, hoodFold: 0.32, hemDark: 0.15, mottle: 0.3, cloud: 22, twill: 0.007, twillShow: 0.05,
     /** From which v the hem darkens; how high a twill line stands. */
     hemFrom: 0.8, twillDepth: 0.0003,
     /** The edge: the trim line (from, to, off the edge), the vine's middle, its swing and a swing's length, the inner line and how much it shows. */
@@ -278,7 +280,7 @@ export function paintCloth(p: N, info: N, st: N, px: N, life: N): RangerPainted 
   green = mix(green, col('trim'), trim);
   // the chest's lacing: two cords crossing between eyelets, over the dark gap of the opening
   const laceLow = BUILD.lace[BUILD.lace.length - 1], laceTop = BUILD.lace[0] + K.lacePad;
-  const inLace: N = step(laceLow, p.y).mul(step(p.y, laceTop)).mul(step(0, p.z)).mul(tunic).toVar();
+  const inLace: N = step(laceLow, p.y).mul(step(p.y, laceTop)).mul(step(0, p.z)).mul(tunic).mul(K.lace).toVar();
   const ph: N = p.y.sub(laceLow).div(K.cross).toVar(), zig: N = abs(fract(ph).mul(2).sub(1)).mul(2).sub(1).mul(K.laceW).toVar();
   const cord: N = under(min(abs(p.x.sub(zig)), abs(p.x.add(zig))).mul(K.cordLean), K.cord, px).mul(inLace).toVar();
   const hole: N = under(length(vec2(ax.sub(K.laceW + K.eyeletOut), fract(ph.mul(2).add(0.5)).sub(0.5).mul(K.cross / 2))), K.eyelet, px).mul(inLace);
@@ -308,12 +310,14 @@ export function paintCloth(p: N, info: N, st: N, px: N, life: N): RangerPainted 
 /** The leather's paint: grain, the tooled groove round each ornament surface, the light vine on them (jerkin borders, belt, bracers, boot cuffs), the leaf buckle, the strap's stitching. */
 export function paintLeather(p: N, info: N, px: N, life: N): RangerPainted {
   const L = R.leather, Z = R.zones, tag: N = info.x.div(BUILD.tag).toVar(), orn: N = info.y, ax: N = abs(p.x).toVar(), sx: N = sign(p.x);
-  const bracer: N = step(0.5, tag).mul(step(tag, 1.5)).toVar(), belt: N = step(1.5, tag).mul(step(tag, 2.5)).toVar(), boot: N = step(2.5, tag).toVar();
+  const bracer: N = step(0.5, tag).mul(step(tag, 1.5)).toVar(), belt: N = step(1.5, tag).mul(step(tag, 2.5)).toVar(), metal: N = step(3.5, tag).toVar(), boot: N = step(2.5, tag).mul(one(metal)).toVar();
   const jerkin: N = step(tag, 0.5).toVar();
   const g: N = fbm(p.mul(L.grain)).toVar();
   let alb: N = mix(mix(mix(col('jerkin'), col('bracer'), step(0.5, tag)), col('belt'), step(1.5, tag)), col('boot'), step(2.5, tag));
   alb = mix(alb, col('sole'), boot.mul(step(p.y, L.sole)));
   alb = alb.mul(g.sub(0.5).mul(L.mottle).add(1)).mul(creased(info.w));
+  // the metal fittings (buckles, the strap plate, the ring clasp): aged bronze, lighter where it faces up
+  alb = mix(alb, mix(col('metalDark'), col('metal'), g).mul(creased(info.w)), metal);
   // a tooled groove where an ornament surface begins
   alb = alb.mul(one(smoothstep(L.grooveAt[0], L.grooveAt[1], orn).mul(one(smoothstep(L.grooveAt[2], L.grooveAt[3], orn))).mul(L.groove)));
 
@@ -334,7 +338,7 @@ export function paintLeather(p: N, info: N, px: N, life: N): RangerPainted {
 
   // the belt's buckle: a leaf of its own, no vine on it
   const kd: N = ax.div(BUILD.buckle[0]).add(abs(p.y.sub(BUILD.waist)).div(BUILD.buckle[1])).toVar();
-  const buckle: N = under(kd.sub(1).mul(BUILD.buckle[1]), 0, px).mul(belt).mul(step(L.buckleZ, p.z)).toVar();
+  const buckle: N = under(kd.sub(1).mul(BUILD.buckle[1]), 0, px).mul(belt).mul(step(L.buckleZ, p.z)).mul(L.leafBuckle).toVar();
   const ribs: N = max(under(ax, L.rib, px), under(abs(fract(p.y.sub(BUILD.waist).sub(ax.mul(L.veinLean)).div(L.veins)).sub(0.5)).mul(L.veins), L.veinW, px).mul(L.veinShow));
   const leaf: N = mix(col('leaf'), col('leafVein'), max(ribs, smoothstep(L.rimFrom, 1, kd).mul(L.rimShow)));
 
@@ -343,7 +347,9 @@ export function paintLeather(p: N, info: N, px: N, life: N): RangerPainted {
   alb = mix(alb, col('vine').mul(one(vn.y.mul(R.vine.ribDark))), m);
   alb = mix(alb, leaf, buckle);
   // the quiver strap: two rows of light stitches along its edges
-  const S = BUILD.strap, across: N = p.x.sub(S.through[0]).mul(S.normal[0]).add(p.y.sub(S.through[1]).mul(S.normal[1])), along: N = p.y.mul(S.normal[0]).sub(p.x.mul(S.normal[1]));
+  // (the two straps are each other's mirror: the nearer one's place across, and along by the height)
+  const S = BUILD.strap, off = (x: N): N => abs(x.sub(S.through[0]).mul(S.normal[0]).add(p.y.sub(S.through[1]).mul(S.normal[1])));
+  const across: N = min(off(p.x), off(p.x.negate())), along: N = p.y;
   const stitch: N = under(abs(abs(across).sub(L.stitchAt)), L.stitchW, px).mul(step(L.stitchGap, fract(along.div(L.stitch)))).mul(belt).mul(one(smoothstep(L.strapOn[0], L.strapOn[1], orn))).mul(seen(L.stitch, px));
   alb = mix(alb, col('thread'), stitch);
   return { albedo: alb, h: g.mul(L.depth).mul(seen(1 / L.grain, px)).add(m.mul(R.vine.depth)), emit: shimmer(m, run, life) };
@@ -379,6 +385,8 @@ function capeTrim(c: N, edge: N, s: N, outer: N, twill: N, px: N, life: N): Rang
 export function paintHood(info: N, st: N, px: N, life: N): RangerPainted {
   const K = R.cape, x: N = st.x.toVar(), y: N = st.y.toVar(), outer: N = step(0.5, info.w).toVar();
   const twill: N = sin(x.add(y).mul(TAU / K.twill)).mul(seen(K.twill, px)).toVar();
-  const c: N = mix(col('capeLining'), col('cape'), outer).mul(fbm(vec3(x, y, 5).mul(K.cloud)).sub(0.5).mul(K.mottle).add(1)).mul(twill.mul(K.twillShow).add(1));
+  // its folds (`info.z`: 0 a valley, 1 a ridge, as body.ts lays them): the valleys darker on the outer face
+  const fold: N = info.z.mul(2).sub(1).mul(outer.mul(2).sub(1)).mul(K.hoodFold).add(1);
+  const c: N = mix(col('capeLining'), col('cape'), outer).mul(fbm(vec3(x, y, 5).mul(K.cloud)).sub(0.5).mul(K.mottle).add(1)).mul(twill.mul(K.twillShow).add(1)).mul(fold);
   return capeTrim(c, y, x, outer, twill, px, life);
 }

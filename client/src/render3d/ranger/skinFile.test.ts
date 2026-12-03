@@ -25,8 +25,8 @@ describe("the Ranger's skin file", () => {
       expect(max(r[k].info, s[k].info), k).toBeLessThanOrEqual(1 / 127);
       expect(max(r[k].normal, s[k].normal), k).toBeLessThanOrEqual(1 / 127);
     }
-    // the boot's tag, the highest, is still told from the belt's
-    expect(Math.max(...r.leather.info.filter((_, i) => i % 4 === 0))).toBeCloseTo(1.5, 1);
+    // the metal's tag, the highest, is still told from the boot's
+    expect(Math.max(...r.leather.info.filter((_, i) => i % 4 === 0))).toBeCloseTo(2, 1);
     expect(skinFileHash(buf)).toBe(4321);
   });
 

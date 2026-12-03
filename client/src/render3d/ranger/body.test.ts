@@ -87,12 +87,12 @@ describe('the Ranger skin', () => {
     // trousers, sleeves, gloves: no bare skin but the head's
     expect(tags('body')).toEqual(new Set([1, 2, 3]));
     expect(tags('cloth')).toEqual(new Set([0, 1]));
-    expect(tags('leather')).toEqual(new Set([0, 1, 2, 3]));
+    expect(tags('leather')).toEqual(new Set([0, 1, 2, 3, 4]));
     for (const k of ['head', 'hair', 'cape'] as const) expect(tags(k)).toEqual(new Set([0]));
     for (const k of SKIN_PARTS) for (let i = 0; i < s[k].info.length; i++) { expect(s[k].info[i]).toBeGreaterThanOrEqual(0); expect(s[k].info[i]).toBeLessThanOrEqual(2); }
     // boots are leather low down, ornaments are on the leather and the cape's edge, none on the skin
     const { leather, cape, body } = s;
-    for (let v = 0; v < points('leather'); v++) if (leather.position[v * 3 + 1] < 0.3) expect(leather.info[v * 4]).toBeCloseTo(3 * RANGER_BUILD.tag, 5);
+    for (let v = 0; v < points('leather'); v++) if (leather.position[v * 3 + 1] < 0.15) expect(leather.info[v * 4]).toBeCloseTo(3 * RANGER_BUILD.tag, 5);
     expect(leather.info.some((x, i) => i % 4 === 1 && x > 0.9)).toBe(true);
     expect(cape.info.some((x, i) => i % 4 === 1 && x > 0.9)).toBe(true);
     expect(body.info.every((x, i) => i % 4 !== 1 || x === 0)).toBe(true);
