@@ -40,8 +40,11 @@ export const RANGER_STANCE = {
   /** The head: turn (to the bow's side), nod, tilt. */
   head: [-0.14, -0.1, 0.04],
   /** The feet: the ball's place off its bind place (x, z), the foot's yaw, pitch, toe and the knee's turn out. A wide, staggered step: the rear foot on its ball. */
-  footL: { x: 0.055, z: 0.24, yaw: -0.36, pitch: 0, toe: 0, kneeOut: 0.22 },
-  footR: { x: -0.045, z: -0.15, yaw: 0.3, pitch: 0.3, toe: 0.3, kneeOut: 0.16 },
+  // The user, 2026-12-03: the legs looked bent outward at the knees. The knee points where the foot heads plus `kneeOut`, so feet
+  // turned out 0.36 and 0.3 with knees 0.22 and 0.16 further out made bow legs: the knees now point nearly ahead, the feet turn out
+  // less and stand less wide (before: footL x 0.055, yaw -0.36, kneeOut 0.22; footR x -0.045, yaw 0.3, kneeOut 0.16).
+  footL: { x: 0.03, z: 0.24, yaw: -0.24, pitch: 0, toe: 0, kneeOut: -0.16 },
+  footR: { x: -0.025, z: -0.15, yaw: 0.2, pitch: 0.3, toe: 0.3, kneeOut: -0.12 },
   /** The arms by angles: raise, swing, twist, elbow, wristBend, wristTwist, curl. The left arm with the bow, the left arm free (no ranged weapon), the right arm. */
   bowArm: [-0.16, 0.3, 0, 0.75, 0.05, -0.2, 1.35],
   freeArm: [-0.16, 0.2, 0, 0.6, 0.08, 0.3, 0.5],

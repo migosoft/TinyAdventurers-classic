@@ -50,7 +50,10 @@ describe('standStance', () => {
     expect(pose.foot[2] - pose.foot[8]).toBeGreaterThan(0.3);
     expect(-pose.foot[3]).toBeGreaterThan(0.2);
     expect(pose.foot[9]).toBeGreaterThan(0.05);
-    expect(pose.foot[0] - pose.foot[6]).toBeGreaterThan(RIG.p.hipWidth + 0.08);
+    // a little wider than the hips, and the knees not turned out past the feet (no bow legs: the user, 2026-12-03)
+    expect(pose.foot[0] - pose.foot[6]).toBeGreaterThan(RIG.p.hipWidth + 0.04);
+    expect(pose.foot[0] - pose.foot[6]).toBeLessThan(RIG.p.hipWidth + 0.08);
+    expect(Math.max(pose.kneeOut[0], pose.kneeOut[1])).toBeLessThanOrEqual(0);
     // low: the hips well under their bind height; the right hip joint is the higher one; the shoulders answer: the right one is the lower
     expect(joints[B.hips * 3 + 1] - RIG.bs.at[B.hips * 3 + 1]).toBeLessThan(-0.08);
     expect(joint(joints, 'thighR')[1] - joint(joints, 'thighL')[1]).toBeGreaterThan(0.006);
