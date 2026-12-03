@@ -4,7 +4,7 @@
 // pose is its relaxed A-pose. The shapes and the mesher come from ../skin/sdf, the cloth sheets from ../skin/sheet, the tidying of a
 // coarse skin from ../skin/tidy.
 //
-// `info` per point: x the material tag times `RANGER_BUILD.tag` (body: 0 skin, 1 trousers; cloth: 0 tunic, 1 cowl; leather: 0 jerkin,
+// `info` per point: x the material tag times `RANGER_BUILD.tag` (body: 1 trousers, 2 sleeve, 3 glove; head: 0 skin; cloth: 0 tunic, 1 cowl; leather: 0 jerkin,
 // 1 bracer and glove, 2 belt and strap, 3 boot; head, hair and cape 0), y 1 on ornament surfaces (where the paint may draw vines and
 // leaves), z along the part (0 root to 1 tip: arms from the shoulder, legs from the hip, the trunk's clothes from the tunic's top to its
 // hem, the hair from the hairline, the cape from the cowl), w how open the skin is (1 free, less in a crease); on the cape and the
@@ -37,8 +37,9 @@ export const RANGER_BUILD = {
   /** The game's skin fineness, and each run of the mesher as a share of it: fine where the detail is (face, fingers), coarse on the smooth limbs. */
   cell: 0.012, cells: { body: 4 / 3, head: 0.5, fingers: 0.5, hair: 0.8, cloth: 0.8, torso: 1, arms: 1, boots: 1 },
   /** How far a shape's bone pulls on the skin beside it. */ reach: 0.06,
-  /** The tunic: its shoulder line, its hem (just over the knee), the belt's middle, where its skirt hangs from. */ tunicTop: 1.5, hem: 0.56, waist: 1.035,
-  /** The skirt's side slits: from this share of its length down, opening to this angle (rad) at the hem. */ slitFrom: 0.42, slit: 0.1,
+  /** The tunic: its shoulder line, its hem's points (mid-thigh), the belt's middle, where its skirt hangs from. */ tunicTop: 1.5, hem: 0.63, waist: 1.035,
+  /** The skirt's side slits: from this share of its length down, opening to this angle (rad) at the hem. */ slitFrom: 0.2, slit: 0.3,
+  /** The skirt's panels end in a point in front and behind (the user's reference, 2026-12-03): the share of its length it has at the slits (1: a level hem). */ skirtSide: 0.5,
   /** Cloth sheets: their thickness, how far their middle lies off what is under them. */ cloth: 0.012, clear: 0.009,
   /**
    * The cape, round the body from the front (0) over the left side (a quarter turn): where it starts and ends, how long its short
@@ -221,7 +222,7 @@ function legPrims(): Prim[] {
 
 /** One arm's shapes, lean and muscled: shoulder cap, biceps to the front, triceps behind, the elbow, the forearm's belly below it. */
 function armPrims(side: 'L' | 'R', s: number): Prim[] {
-  const m = (v: V) => mx(s, v), ua = B[`upperArm${side}`], fa = B[`foreArm${side}`], el = P.upperArm, SKIN = T(0);
+  const m = (v: V) => mx(s, v), ua = B[`upperArm${side}`], fa = B[`foreArm${side}`], el = P.upperArm, SKIN = T(2);   // in a long sleeve (the user's reference, 2026-12-03)
   return [
     // the deltoid: a cap from the shoulder's top that runs to a point half way down the upper arm's outside
     cone(m(armAt(-0.012, 0.012)), m(armAt(0.06, 0.016)), 0.049, 0.04, ua, SKIN, 0.05), cone(m(armAt(0.06, 0.016)), m(armAt(0.15, 0.008)), 0.036, 0.02, ua, SKIN, 0.04),
@@ -241,17 +242,17 @@ function bodyPrims(): Prim[] {
     ps.push(...armPrims(side, s));
     // the shoulder on the chest: its top, the chest muscle's strand to the arm in front, the shoulder blade's behind, so the arm flows out of the trunk
     const C = B.chest, sh = armAt(0);
-    ps.push(ball([s * (sh[0] - 0.035), sh[1] - 0.005, -0.006], [0.05, 0.045, 0.05], C, T(0), 0.05),
-      cone([s * 0.1, 1.4, 0.05], mx(s, armAt(0.05, -0.012, 0.022)), 0.04, 0.03, C, T(0), 0.05), cone([s * 0.1, 1.4, -0.06], mx(s, armAt(0.05, -0.008, -0.024)), 0.04, 0.03, C, T(0), 0.05));
+    ps.push(ball([s * (sh[0] - 0.035), sh[1] - 0.005, -0.006], [0.05, 0.045, 0.05], C, T(2), 0.05),
+      cone([s * 0.1, 1.4, 0.05], mx(s, armAt(0.05, -0.012, 0.022)), 0.04, 0.03, C, T(2), 0.05), cone([s * 0.1, 1.4, -0.06], mx(s, armAt(0.05, -0.008, -0.024)), 0.04, 0.03, C, T(2), 0.05));
     // the knee and the shin down into the boot
     ps.push(ball([s * HW, KNEE_Y, 0.014], [0.046, 0.05, 0.046], B[`shin${side}`], T(1), 0.03), cone([s * HW, KNEE_Y, 0], [s * HW, 0.34, 0], 0.047, 0.04, B[`shin${side}`], T(1), 0.04));
   }
   return ps;
 }
 
-/** One hand's fingers and thumb, out of the fingerless glove: four fingers side by side on the finger-curl bone, relaxed (a little bent to the palm). */
+/** One hand's fingers and thumb, in the glove's leather: four fingers side by side on the finger-curl bone, relaxed (a little bent to the palm). */
 function fingerPrims(side: 'L' | 'R', s: number): Prim[] {
-  const m = (v: V) => mx(s, v), hand = B[`hand${side}`], fing = B[`fingers${side}`], kn = ARM + HUMAN.knuckle * P.hand, SKIN = T(0), ps: Prim[] = [];
+  const m = (v: V) => mx(s, v), hand = B[`hand${side}`], fing = B[`fingers${side}`], kn = ARM + HUMAN.knuckle * P.hand, SKIN = T(3), ps: Prim[] = [];
   [[0.032, 0.098], [0.011, 0.108], [-0.01, 0.1], [-0.03, 0.08]].forEach(([z, len]) => {
     ps.push(cone(m(armAt(kn - 0.035, -0.002, z * 0.9)), m(armAt(kn, -0.003, z)), 0.0135, 0.013, hand, SKIN, 0.006),
       cone(m(armAt(kn, -0.003, z)), m(armAt(kn + len * 0.55, -0.011, z)), 0.013, 0.0115, fing, SKIN, 0.006),
@@ -501,15 +502,18 @@ function skirt(b: Buf): void {
   for (const from of [-Math.PI / 2, Math.PI / 2]) {
     shell(b, cells[0], cells[1], (u, v) => {
       const slit = BUILD.slit * clamp01((v - BUILD.slitFrom) / (1 - BUILD.slitFrom)), a = from + slit + u * (Math.PI - 2 * slit);
-      const p = sample(grid, ((((a / (2 * Math.PI)) % 1) + 1) % 1) * NT, v * NS, true), low = smooth(0.06, 0.5, v), c = Math.cos(a), s = Math.sin(a);
+      // a panel is longest in its middle: straight edges up to the slits, so it ends in a point
+      const len = ((BUILD.waist - BUILD.hem) / 0.5) * (BUILD.skirtSide + (1 - BUILD.skirtSide) * (1 - Math.abs(2 * u - 1)));
+      const p = sample(grid, ((((a / (2 * Math.PI)) % 1) + 1) % 1) * NT, v * len * NS, true), low = smooth(0.06, 0.5, v), c = Math.cos(a), s = Math.sin(a);
       // the sides and half of the front and back ride on the thighs, the middle of each panel on its skirt bone
       return { p, w: [[B.hips, 1 - low], [c > 0 ? B.skirtF : B.skirtB, low * (1 - Math.abs(s))], [s > 0 ? B.thighL : B.thighR, low * Math.abs(s)]] };
     }, (_u, _v, outer) => [0, 0, 0, outer ? 1 : 0], BUILD.cloth);
   }
-  // a sheet's own uv is each panel's; the cloth's is one for the whole part
+  // a sheet's own uv is each panel's; the cloth's is one for the whole part: u round the body, v down to 1 at the panel's own hem (the trim follows the points)
+  const waistV = (BUILD.tunicTop - BUILD.waist) / (BUILD.tunicTop - BUILD.hem);
   for (let v = 0; v < b.n; v++) {
-    const uv = clothUv(b.pos[v * 3], b.pos[v * 3 + 1], b.pos[v * 3 + 2]);
-    b.uv[v * 2] = uv[0]; b.uv[v * 2 + 1] = uv[1]; b.info[v * 4 + 2] = clamp01(uv[1]);
+    const uv = clothUv(b.pos[v * 3], b.pos[v * 3 + 1], b.pos[v * 3 + 2]), down = waistV + (1 - waistV) * b.uv[v * 2 + 1];
+    b.uv[v * 2] = uv[0]; b.uv[v * 2 + 1] = down; b.info[v * 4 + 2] = clamp01(down);
   }
 }
 

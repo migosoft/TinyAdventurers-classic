@@ -84,7 +84,8 @@ describe('the Ranger skin', () => {
 
   it('tags the materials in info.x, the ornaments in info.y and runs info.z along the parts', () => {
     const tags = (k: keyof RangerSkin) => new Set(Array.from({ length: points(k) }, (_, v) => Math.round(s[k].info[v * 4] / RANGER_BUILD.tag)));
-    expect(tags('body')).toEqual(new Set([0, 1]));
+    // trousers, sleeves, gloves: no bare skin but the head's
+    expect(tags('body')).toEqual(new Set([1, 2, 3]));
     expect(tags('cloth')).toEqual(new Set([0, 1]));
     expect(tags('leather')).toEqual(new Set([0, 1, 2, 3]));
     for (const k of ['head', 'hair', 'cape'] as const) expect(tags(k)).toEqual(new Set([0]));

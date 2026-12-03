@@ -24,7 +24,7 @@ export const RANGER_PAINT = {
   colour: {
     skin: 0xd6a886, skinWarm: 0xc98a72, lip: 0xb27a68, mouth: 0x57302a, brow: 0x6e5230,
     eyeWhite: 0xe9e5dc, eyeShade: 0x9a948c, iris: 0x4f7f5c, irisRim: 0x1b2a20, pupil: 0x0a0a0a, lid: 0x2a1a12, eyeFar: 0x33241c,
-    trousers: 0x1e1b21,
+    trousers: 0x1e1b21, sleeve: 0x1f3324, glove: 0x2e1f14,
     hair: 0xf3dd92, hairDark: 0xb08c3c, hairSheen: 0xfff3c4,
     tunic: 0x355635, cowl: 0x14241a, trim: 0x8fa870, lace: 0xd8c9a0, eyelet: 0x22180f, leaf: 0xa8cf6a, leafVein: 0x4f7a36,
     jerkin: 0x4c3422, bracer: 0x573a22, belt: 0x2a1a0e, boot: 0x3c2819, sole: 0x24170e, thread: 0xcdb98c, vine: 0x9cc474,
@@ -229,8 +229,11 @@ export function paintSkin(p: N, info: N, px: N): RangerPainted {
   // the trousers: dark wool with a fine weave
   const T = R.trousers, weave: N = sin(p.y.mul(TAU / T.weave)).mul(sin(p.x.add(p.z).mul(TAU / T.weave))).mul(seen(T.weave, px));
   const trousers: N = col('trousers').mul(weave.mul(T.show).add(1)).mul(creased(info.w));
-  const cloth: N = step(0.5, info.x.div(BUILD.tag)).toVar();
-  return { albedo: mix(head, trousers, cloth), wet: cloth };
+  // the long sleeves in the trousers' weave, the gloves plain leather
+  const tag: N = info.x.div(BUILD.tag).toVar(), cloth: N = step(0.5, tag).toVar();
+  const sleeve: N = col('sleeve').mul(weave.mul(T.show).add(1)).mul(creased(info.w));
+  const worn: N = mix(mix(trousers, sleeve, step(1.5, tag)), col('glove').mul(creased(info.w)), step(2.5, tag));
+  return { albedo: mix(head, worn, cloth), wet: cloth };
 }
 
 // ---------------------------------------------------------------- hair
