@@ -81,7 +81,7 @@ export const RANGER_BUILD = {
   // (the user, 2026-12-03, second look: more confused, less sleek, more strands in the face) the third number: how far the tip leans across (x)
   bangs: [[-0.05, 1.728, 0.012], [-0.04, 1.706, -0.006], [-0.03, 1.716, 0.016], [-0.018, 1.698, -0.01], [-0.006, 1.724, -0.014], [0.006, 1.708, 0.012], [0.03, 1.72, -0.016], [0.04, 1.702, 0.008], [0.052, 1.73, -0.012]] as number[][],
   /** The legs' thickness (thighs, knees, shins and the boots' shafts) against round 2's (the user, 2026-12-03: too thin). */
-  leg: 1.15, /** The arms' thickness against round 2's. */ arm: 1.12,
+  leg: 1.32 /* 1.15 until the fourth look of round 3: still very thin */, /** The arms' thickness against round 2's. */ arm: 1.12,
   /** The ears under the hood: the cloth lies over their tips (a ball of the hood's guide on each side: centre on the left, radius). */
   hoodEar: [[0.084, 1.742, -0.098], 0.026] as [V, number],
   /** Round 2's folded boot top (true) or round 3's shin guard and straps; the straps' heights; the forearm straps' places along the arm from the elbow. */
@@ -106,7 +106,9 @@ export const RANGER_BUILD = {
     ball: [[0, 1.718, -0.026], [0.104, 0.118, 0.13]] as [V, V], funnel: [[0, 1.7, -0.03], [0, 1.53, -0.02]] as [V, V], funnelR: [0.09, 0.104], k: 0.06,
     drape: [[0, 1.49, -0.012], [0.146, 0.088, 0.106]] as [V, V],
     eye: [0, 1.64, -0.03] as V, seam: 0.8, lie: 0.02, from: 38 * DEG, to: 115 * DEG, peak: 54 * DEG, cells: [56, 44], chest: [1.68, 1.56], band: [0.035, 0.06],
-    up: [1.7, 1.8], point: [0.05, 0.115], ridge: [0.006, 0.02], brim: 0.04,
+    up: [1.7, 1.8], point: [0.05, 0.115], ridge: [0.006, 0.02], brim: 0.05,
+    /** The point of the rim's top middle: how far forward it runs, over which half width, how far it hangs down. [0, 1, 0]: none. */
+    tip: [0.045, 0.06, 0.02],
     /** The folds, running down the sides from the crown to the shoulders: their depth, the two waves' counts from the rim back, how far the rim's sides flare out past the face (a share of x). */
     fold: 0.01, folds: [1.6, 3.7], flare: 0.05,
   },
@@ -710,6 +712,9 @@ function hood(b: Buf): void {
       const tent = (w: number) => Math.max(0, 1 - Math.abs(p[0]) / w), up = smooth(H.up[0], H.up[1], p[1]), point = tent(H.point[1]);
       p[1] += (H.point[0] * point + H.ridge[0] * tent(H.ridge[1])) * up * (1 - 0.6 * v);
       p[2] += H.brim * point * up * (1 - v) ** 2;
+      // the rim's top middle runs out into a point that hangs forward over the forehead (the user, 2026-12-03, fourth look)
+      const tip = tent(H.tip[1]) * up * (1 - v) ** 3;
+      p[2] += H.tip[0] * tip; p[1] -= H.tip[2] * tip;
       // soft cloth: folds down the sides, deeper toward the shoulders, the two sides not each other's mirror; the rim's sides stand out past the face
       const side = Math.abs(1 - (2 * i) / nu), left = i < nu / 2 ? 0 : 1, low = smooth(1.76, 1.56, p[1]), d = toward(p);
       const wave = 0.6 * Math.sin(2 * Math.PI * (H.folds[0] * v + 0.7 * side) + 1.3 * left) + 0.4 * Math.sin(2 * Math.PI * H.folds[1] * v + 2.1 + 0.8 * left);

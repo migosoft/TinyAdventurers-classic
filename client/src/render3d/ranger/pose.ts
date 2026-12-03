@@ -48,13 +48,14 @@ export const RANGER_STANCE = {
    * left, 2 at the spine) and row. Column 1's lower rows swing back: the cloth lies over the Rapier's sheath.
    */
   cape: { swing: 0.3, settle: 0.8,
-    hang: [[[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]], [[0.02, 0], [0.04, 0.02], [0.18, 0.03], [0.34, 0.04]], [[0.02, 0], [0.03, -0.02], [0.03, -0.03], [0.04, -0.03]],
+    hang: [[[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]], [[0.02, 0], [0.1, 0.02], [0.3, 0.03], [0.42, 0.04]] /* further back in the stalking stance: the sheath slants more ([0.04, 0.02], [0.18, 0.03], [0.34, 0.04] upright) */, [[0.02, 0], [0.03, -0.02], [0.03, -0.03], [0.04, -0.03]],
       // the right side (columns 3 back right, 4 over the right arm): as the left, mirrored by the stance; no sheath to swing back over
       [[0.02, 0], [0.04, 0.02], [0.05, 0.03], [0.06, 0.03]], [[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]]] },
   /** The hair's three bones (x, y, z): it stays on the back while the head turns and tilts. */
   hair: [[0.04, 0.05, -0.03], [0.03, 0.04, -0.03], [-0.02, 0.02, -0.02]],
   /** The skirt's front and back bone (x, y, z): the front goes with the free thigh. */
-  skirt: [[-0.1, 0, 0.03], [0.02, 0, -0.02]],
+  // (the stalking stance: the front panel swings forward with the front thigh, the back one back with the rear leg, so no leg cuts the cloth; upright: [-0.1, 0, 0.03], [0.02, 0, -0.02])
+  skirt: [[-0.5, 0, 0.06], [0.3, 0, -0.04]],
   /** The bow in the left hand: `at` off the palm point (the `bowGrip` bone's bind place). Base frame: the upper limb to the thumb's side, the bow's back along the arm, away from the wrist. */
   grip: { at: [0, 0, 0.015], turn: [-0.52, -0.26, 0.1] } as Hold,
   /** The blade in the right hand: `at` off the right palm point. Base frame: the blade out of the thumb's side, the knuckle bow along the arm, away from the wrist. */
