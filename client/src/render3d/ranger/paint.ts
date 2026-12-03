@@ -54,15 +54,17 @@ export const RANGER_PAINT = {
     /** The mouth's ends (shares of its half width, soft), the upper lip's bow (width, depth as a share), the lower lip's roundness and how much of its colour shows; how far the far mark lies over the eye. */
     mouthEnd: [0.92, 1.05], bow: [0.003, 0.25], lowRound: 0.7, lowTone: 0.8, markUp: 0.003,
     /** The eyes: rad they slant (the outer corner up), half width, the lids' heights over and under the middle. */
-    slant: 0.2, eyeW: 0.0135, lidUp: 0.0052, lidLow: 0.0036,
+    slant: 0.05, eyeW: 0.0135, lidUp: 0.0052, lidLow: 0.0036,
     /** The iris: its middle in the eye, its radius, the pupil's; the catch light: off the iris' middle, its radius. */
     iris: [-0.0008, 0.0004], irisR: 0.0046, pupilR: 0.0018, glint: [0.0014, 0.0017], glintR: 0.0009,
     /** The lash line's width, how far it flicks past the corner (shares of the half width, then up), the lid's crease over the eye. */
-    lash: 0.0013, wing: [0.86, 1.34, 0.0026], creaseUp: 0.0034,
+    lash: 0.0013, wing: [0.86, 1.12, 0.0008], creaseUp: 0.0034,
     /** The brows on the half face (x, y): from, to; half widths at the two ends. */
-    brow: [[0.008, 1.7035], [0.045, 1.7125]], browW: [0.0026, 0.0006],
+    // (the user, 2026-12-03, second look: eyes and brows in a straighter line, more human; before: the brow to [0.045, 1.7125], slant 0.2, wing [0.86, 1.34, 0.0026])
+    brow: [[0.008, 1.7045], [0.046, 1.7065]], browW: [0.0028, 0.001],
     /** The markings: how much they show (0: none); the flame's strokes on the half face (from, to, half widths at the two ends); the scars' strokes and half width. */
-    marks: 0.8, flame: [[[0.034, 1.664], [0.05, 1.69], 0.0045, 0.0006], [[0.04, 1.662], [0.058, 1.676], 0.003, 0.0005], [[0.03, 1.668], [0.036, 1.684], 0.0025, 0.0005]],
+    // (the user, 2026-12-03, second look: no markings; 0.8 shows them)
+    marks: 0, flame: [[[0.034, 1.664], [0.05, 1.69], 0.0045, 0.0006], [[0.04, 1.662], [0.058, 1.676], 0.003, 0.0005], [[0.03, 1.668], [0.036, 1.684], 0.0025, 0.0005]],
     scars: [[[0.03, 1.654], [0.047, 1.641]], [[0.034, 1.664], [0.051, 1.651]]], scarW: 0.0008,
     /** The mouth: half width, how far its corners lie over its middle, the line's half width, the lips' heights (upper, lower), how much of the lip colour shows. */
     mouthW: 0.0135, mouthUp: 0.0011, mouthLine: 0.001, lip: [0.004, 0.0052], lipTone: 0.5,
@@ -79,11 +81,12 @@ export const RANGER_PAINT = {
      */
     axis: [1.6, 0.05], nape: 1.66, part: 0.03, far: 0.3,
     /** Strands per unit across: fine, middle; how long a streak is (per unit of `info.z`); the locks' count per unit and how much the middle strands bend them. */
-    fine: 260, mid: 85, streak: 5, lock: 260, wave: 5,
+    // (second look: less sleek; before: wave 5, show [0.9, 0.7, 0.3], sheenLevel 0.3)
+    fine: 260, mid: 85, streak: 5, lock: 260, wave: 11,
     /** How much each of the three shows in the colour, and stands out of the hair. */
-    show: [0.9, 0.7, 0.3], depth: [0.0004, 0.0008, 0.0009],
+    show: [0.9, 0.9, 0.5], depth: [0.0004, 0.0008, 0.0009],
     /** The two bands of sheen (their place along the hair, their width), and how bright; the dark line at the hairline. */
-    sheen: [[0.13, 0.07], [0.62, 0.1]], sheenLevel: 0.3, root: 0.02, rootDark: 0.75,
+    sheen: [[0.13, 0.07], [0.62, 0.1]], sheenLevel: 0.12, root: 0.02, rootDark: 0.75,
     /** The middle strands' streak length as a share of the fine ones', how much the locks lean along the hair, between which strand values the colour runs from dark to light, and from which the sheen shows. */
     midStreak: 0.6, lean: 3, tone: [0.15, 0.85], sheenOn: [0.35, 0.8],
   },

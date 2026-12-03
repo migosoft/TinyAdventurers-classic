@@ -78,7 +78,12 @@ export const RANGER_BUILD = {
   /** The boot cuff's top: its height at z 0 and its rise per z. */
   cuff: [0.455, 0.22],
   /** The bangs' strands beside the forelock: where across the forehead (x), how far down its tip hangs (y). None: only the forelock. */
-  bangs: [[-0.047, 1.737], [-0.028, 1.722], [-0.009, 1.741], [0.036, 1.731], [0.051, 1.744]] as number[][],
+  // (the user, 2026-12-03, second look: more confused, less sleek, more strands in the face) the third number: how far the tip leans across (x)
+  bangs: [[-0.05, 1.728, 0.012], [-0.04, 1.706, -0.006], [-0.03, 1.716, 0.016], [-0.018, 1.698, -0.01], [-0.006, 1.724, -0.014], [0.006, 1.708, 0.012], [0.03, 1.72, -0.016], [0.04, 1.702, 0.008], [0.052, 1.73, -0.012]] as number[][],
+  /** The legs' thickness (thighs, knees, shins and the boots' shafts) against round 2's (the user, 2026-12-03: too thin). */
+  leg: 1.15, /** The arms' thickness against round 2's. */ arm: 1.12,
+  /** The ears under the hood: the cloth lies over their tips (a ball of the hood's guide on each side: centre on the left, radius). */
+  hoodEar: [[0.09, 1.764, -0.072], 0.024] as [V, number],
   /** Round 2's folded boot top (true) or round 3's shin guard and straps; the straps' heights; the forearm straps' places along the arm from the elbow. */
   bootCuff: false, bootStraps: [0.21, 0.33], armStraps: [0.115, 0.2],
   /**
@@ -95,12 +100,14 @@ export const RANGER_BUILD = {
     // round 3 (the user, 2026-12-03: the round-2 hood read as a stiff round helmet): no narrowing at the neck, the cloth falls from the
     // head straight onto the shoulders (`drape`: a second ball there, centre and half axes) and lies in folds
     // (round 2: ball [0, 1.725, -0.015] / [0.156, 0.16, 0.16], funnelR [0.135, 0.125], k 0.05, seam 0.42, point [0.04, 0.12], brim 0.035)
-    ball: [[0, 1.73, -0.02], [0.138, 0.15, 0.16]] as [V, V], funnel: [[0, 1.7, -0.03], [0, 1.53, -0.02]] as [V, V], funnelR: [0.12, 0.135], k: 0.08,
-    drape: [[0, 1.49, -0.012], [0.178, 0.11, 0.128]] as [V, V],
+    // (the user, 2026-12-03, second look: still too blown up, too big: nearer the head, a smaller drape, shallower folds, less flare;
+    // before: ball [0, 1.73, -0.02] / [0.138, 0.15, 0.16], funnelR [0.12, 0.135], drape [0.178, 0.11, 0.128], point [0.055, 0.1], brim 0.05, fold 0.016, flare 0.14)
+    ball: [[0, 1.722, -0.02], [0.126, 0.136, 0.146]] as [V, V], funnel: [[0, 1.7, -0.03], [0, 1.53, -0.02]] as [V, V], funnelR: [0.105, 0.118], k: 0.07,
+    drape: [[0, 1.49, -0.012], [0.158, 0.095, 0.113]] as [V, V],
     eye: [0, 1.64, -0.03] as V, seam: 0.8, lie: 0.02, from: 38 * DEG, to: 115 * DEG, peak: 54 * DEG, cells: [56, 44], chest: [1.68, 1.56], band: [0.035, 0.06],
-    up: [1.7, 1.8], point: [0.055, 0.1], ridge: [0.008, 0.022], brim: 0.05,
+    up: [1.7, 1.8], point: [0.05, 0.115], ridge: [0.006, 0.02], brim: 0.04,
     /** The folds, running down the sides from the crown to the shoulders: their depth, the two waves' counts from the rim back, how far the rim's sides flare out past the face (a share of x). */
-    fold: 0.016, folds: [1.6, 3.7], flare: 0.14,
+    fold: 0.01, folds: [1.6, 3.7], flare: 0.05,
   },
   /** The leather yoke on the shoulders: from and to which share down the cowl's mantle, how much further its four points reach, how far off the mantle it lies (over the cape), its mesh (round x down), its thickness; and how far off the mantle the brooch sits (on the yoke). */
   // `cape`: between which angles from the front the cape comes under it; `over`: how much further off it lies there (at the top, more per share down)
@@ -118,7 +125,7 @@ const BUILD = RANGER_BUILD;
 
 const SIN = Math.sin(HUMAN.armOut), COS = Math.cos(HUMAN.armOut);
 const SH_Y = P.crown - P.head - P.neck - HUMAN.shoulderDrop * P.neck, ARM = P.upperArm + P.foreArm, HW = P.hipWidth / 2;
-const HIP_Y = P.ankle + P.shin + P.thigh, KNEE_Y = P.ankle + P.shin;
+const HIP_Y = P.ankle + P.shin + P.thigh, KNEE_Y = P.ankle + P.shin, LEG = BUILD.leg;
 const mx = (s: number, v: V): V => [s * v[0], v[1], v[2]];
 /** A point of the left arm in the bind pose: `d` along it from the shoulder, `out` off it to the back of the hand's side, `fwd` to the front. */
 const armAt = (d: number, out = 0, fwd = 0): V => [P.shoulderWidth / 2 + SIN * d + COS * out, SH_Y - COS * d + SIN * out, fwd];
@@ -176,8 +183,9 @@ const guard = (p: Prim): Prim => { p.box!.rhomb = true; return p; };
 
 /** The trunk under the clothes: only a field the clothes are laid on, no skin of its own. */
 const TRUNK: Prim[] = [
-  ball([0, 1.0, 0], [0.132, 0.1, 0.094], 0, T(0), 0.08), ball([0, 1.15, 0.002], [0.112, 0.13, 0.08], 0, T(0), 0.08),
-  ball([0, 1.36, 0], [0.152, 0.16, 0.096], 0, T(0), 0.08), cone([-0.125, 1.435, -0.012], [0.125, 1.435, -0.012], 0.05, 0.05, 0, T(0), 0.06),
+  // (the user, 2026-12-03, second look: the body less slender; before: half widths 0.132, 0.112, 0.152, the shoulder line to 0.125)
+  ball([0, 1.0, 0], [0.143, 0.1, 0.098], 0, T(0), 0.08), ball([0, 1.15, 0.002], [0.123, 0.13, 0.085], 0, T(0), 0.08),
+  ball([0, 1.36, 0], [0.164, 0.16, 0.101], 0, T(0), 0.08), cone([-0.134, 1.435, -0.012], [0.134, 1.435, -0.012], 0.05, 0.05, 0, T(0), 0.06),
   ball([0.062, 1.385, 0.062], [0.062, 0.045, 0.034], 0, T(0), 0.05), ball([-0.062, 1.385, 0.062], [0.062, 0.045, 0.034], 0, T(0), 0.05),
   ball([0.07, 1.37, -0.07], [0.06, 0.07, 0.03], 0, T(0), 0.05), ball([-0.07, 1.37, -0.07], [0.06, 0.07, 0.03], 0, T(0), 0.05),
 ];
@@ -232,18 +240,20 @@ export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; brooch
 
 /** The pelvis and the thighs in their trousers: the body's, and what the skirt lies on. */
 function legPrims(): Prim[] {
-  const ps: Prim[] = [ball([0, 0.975, -0.005], [0.122, 0.085, 0.088], B.hips, T(1), 0.05)];
+  const ps: Prim[] = [ball([0, 0.975, -0.005], [0.132, 0.085, 0.092], B.hips, T(1), 0.05)];
   for (const [side, s] of [['L', 1], ['R', -1]] as const) {
-    const thigh = cone([s * HW, HIP_Y, 0], [s * HW, KNEE_Y, 0.004], 0.074, 0.05, B[`thigh${side}`], T(1), 0.04);
+    const thigh = cone([s * HW, HIP_Y, 0], [s * HW, KNEE_Y, 0.004], 0.074 * LEG, 0.05 * LEG, B[`thigh${side}`], T(1), 0.04);
     thigh.wr = 0.035;
-    ps.push(thigh, cone([s * HW, 0.86, 0.02], [s * HW, 0.63, 0.018], 0.052, 0.042, B[`thigh${side}`], T(1), 0.04),
-      cone([s * (HW + 0.004), 0.9, -0.03], [s * HW, 0.7, -0.018], 0.05, 0.04, B[`thigh${side}`], T(1), 0.04));
+    ps.push(thigh, cone([s * HW, 0.86, 0.02], [s * HW, 0.63, 0.018], 0.052 * LEG, 0.042 * LEG, B[`thigh${side}`], T(1), 0.04),
+      cone([s * (HW + 0.004), 0.9, -0.03], [s * HW, 0.7, -0.018], 0.05 * LEG, 0.04 * LEG, B[`thigh${side}`], T(1), 0.04));
   }
   return ps;
 }
 
+/** One arm's shapes, `RANGER_BUILD.arm` as thick as `leanArm`'s. */
+const armPrims = (side: 'L' | 'R', s: number): Prim[] => leanArm(side, s).map((p) => ({ ...p, ra: p.ra * BUILD.arm, rb: p.rb * BUILD.arm, r: p.r && [p.r[0] * BUILD.arm, p.r[1] * BUILD.arm, p.r[2] * BUILD.arm] }));
 /** One arm's shapes, lean and muscled: shoulder cap, biceps to the front, triceps behind, the elbow, the forearm's belly below it. */
-function armPrims(side: 'L' | 'R', s: number): Prim[] {
+function leanArm(side: 'L' | 'R', s: number): Prim[] {
   const m = (v: V) => mx(s, v), ua = B[`upperArm${side}`], fa = B[`foreArm${side}`], el = P.upperArm, SKIN = T(2);   // in a long sleeve (the user's reference, 2026-12-03)
   return [
     // the deltoid: a cap from the shoulder's top that runs to a point half way down the upper arm's outside
@@ -267,7 +277,7 @@ function bodyPrims(): Prim[] {
     ps.push(ball([s * (sh[0] - 0.035), sh[1] - 0.005, -0.006], [0.05, 0.045, 0.05], C, T(2), 0.05),
       cone([s * 0.1, 1.4, 0.05], mx(s, armAt(0.05, -0.012, 0.022)), 0.04, 0.03, C, T(2), 0.05), cone([s * 0.1, 1.4, -0.06], mx(s, armAt(0.05, -0.008, -0.024)), 0.04, 0.03, C, T(2), 0.05));
     // the knee and the shin down into the boot
-    ps.push(ball([s * HW, KNEE_Y, 0.014], [0.046, 0.05, 0.046], B[`shin${side}`], T(1), 0.03), cone([s * HW, KNEE_Y, 0], [s * HW, 0.34, 0], 0.047, 0.04, B[`shin${side}`], T(1), 0.04));
+    ps.push(ball([s * HW, KNEE_Y, 0.014], [0.046 * LEG, 0.05, 0.046 * LEG], B[`shin${side}`], T(1), 0.03), cone([s * HW, KNEE_Y, 0], [s * HW, 0.34, 0], 0.047 * LEG, 0.04 * LEG, B[`shin${side}`], T(1), 0.04));
   }
   return ps;
 }
@@ -318,7 +328,7 @@ function headPrims(): Prim[] {
       ball([s * 0.041, 1.667, 0.058], [0.016, 0.01, 0.014], H, S, 0.025),
       cone([s * 0.003, 1.704, 0.08], [s * 0.04, 1.711, 0.066], 0.009, 0.008, H, S, 0.018));
     // long ears: smooth blades swept back, up and a little outward; each is two round rims that run together to the point, the hollow between them the ear's cup
-    const o: V = [s * 0.064, 1.664, -0.008], a = norm([s * 0.4, 0.78, -0.48]), d = a[0] * s * 0.35 + a[1] * 0.25 + a[2], w = norm([s * 0.35 - a[0] * d, 0.25 - a[1] * d, 1 - a[2] * d]);
+    const o: V = [s * 0.064, 1.664, -0.008], a = norm([s * 0.26, 0.78, -0.48]) /* 0.4 outward until the second look of round 3: nearer the head, so a hood that fits holds them */, d =a[0] * s * 0.35 + a[1] * 0.25 + a[2], w = norm([s * 0.35 - a[0] * d, 0.25 - a[1] * d, 1 - a[2] * d]);
     const at = (t: number, across: number): V => [o[0] + a[0] * t + w[0] * across, o[1] + a[1] * t + w[1] * across, o[2] + a[2] * t + w[2] * across];
     EAR.forEach(([t, half, r], i) => {
       if (!i) return;
@@ -355,8 +365,8 @@ function hairPrims(fall = true): Prim[] {
   // a forelock: one strand that rises from the hairline, arcs forward and hangs free in front of the forehead, a little off the middle
   FORELOCK.forEach(([p, r], i) => i && ps.push(cone(FORELOCK[i - 1][0], p, FORELOCK[i - 1][1], r, H, HAIR, 0.008)));
   // round 3 (the user's spec, 2026-12-03): choppy bangs across the forehead, each strand its own length, and a wisp in front of each ear
-  for (const [x, tip] of BUILD.bangs) {
-    const back = -0.3 * Math.abs(x), pts: V[] = [[x * 0.6, 1.776, 0.058 + back], [x, 1.773, 0.085 + back], [x * 1.1, 1.756, 0.1 + back], [x * 1.15, tip, 0.097 + back]], rad = [0.012, 0.011, 0.009, 0.005];
+  for (const [x, tip, lean] of BUILD.bangs) {
+    const back = -0.3 * Math.abs(x), pts: V[] = [[x * 0.6, 1.776, 0.058 + back], [x, 1.773, 0.085 + back], [x * 1.1 + lean * 0.4, 1.756, 0.1 + back], [x * 1.15 + lean, tip, 0.097 + back]], rad = [0.011, 0.01, 0.008, 0.004];
     for (let j = 1; j < 4; j++) ps.push(cone(pts[j - 1], pts[j], rad[j - 1], rad[j], H, HAIR, 0.008));
   }
   for (const s of BUILD.bangs.length ? [1, -1] : []) ps.push(cone([s * 0.06, 1.745, 0.04], [s * 0.071, 1.695, 0.047], 0.011, 0.008, H, HAIR, 0.008), cone([s * 0.071, 1.695, 0.047], [s * 0.067, 1.648, 0.042], 0.008, 0.004, H, HAIR, 0.008));
@@ -477,7 +487,7 @@ function bootPrims(): Prim[] {
     // the upper: a heel cup, the instep sloping from the ankle down to the toes, a toe that tapers and lifts a little
     ps.push(cone([x, 0.052, -0.03], [x, 0.046, 0.03], 0.033, 0.032, foot, BOOT, 0.016), cone([x, 0.092, 0], [x, 0.04, 0.1], 0.036, 0.022, foot, BOOT, 0.03),
       cone([x, 0.04, 0.03], [x, 0.036, 0.105], 0.031, 0.027, foot, BOOT, 0.016), cone([x, 0.036, 0.105], [x, 0.034, 0.168], 0.027, 0.014, toe, BOOT, 0.016),
-      cone([x, 0.085, -0.008], [x, 0.43, 0], 0.04, 0.053, shin, BOOT, 0.03), cone([x, 0.36, -0.02], [x, 0.2, -0.012], 0.046, 0.035, shin, BOOT, 0.03));
+      cone([x, 0.085, -0.008], [x, 0.43, 0], 0.04 * LEG, 0.053 * LEG, shin, BOOT, 0.03), cone([x, 0.36, -0.02], [x, 0.2, -0.012], 0.046 * LEG, 0.035 * LEG, shin, BOOT, 0.03));
     if (BUILD.bootCuff) ps.push(shape((px, py, pz) => {
       const top = BUILD.cuff[0] + BUILD.cuff[1] * pz, r = Math.hypot(px - x, pz);
       return Math.max(r - 0.064 - 0.12 * (top - py), py - top, top - 0.08 - py) - 0.006;
@@ -488,11 +498,11 @@ function bootPrims(): Prim[] {
       const shaft = ps.slice(-3, -1);
       for (const y of BUILD.bootStraps) {
         ps.push(shape((px, py, pz) => Math.max(field(shaft, px, py, pz) - 0.007, Math.abs(py - y) - 0.012) - 0.003, [x, y, 0], 0.09, shin, T(2), 0.003),
-          plate([x + s * (0.052 + 0.035 * (y - 0.2)), y, -0.004], [0.014, 0.015, 0.005], [0, 1, 0], [s, 0, 0], shin, T(4), 0.003, 0.003));
+          plate([x + s * (0.052 + 0.035 * (y - 0.2)) * LEG, y, -0.004], [0.014, 0.015, 0.005], [0, 1, 0], [s, 0, 0], shin, T(4), 0.003, 0.003));
       }
     }
     // the boot is open at the top, the leg stands in it
-    ps.push(cut(cone([x, 0.458, 0.002], [x, 0.56, 0.002], 0.051, 0.051, shin, BOOT, 0.006)));
+    ps.push(cut(cone([x, 0.458, 0.002], [x, 0.56, 0.002], 0.051 * LEG, 0.051 * LEG, shin, BOOT, 0.006)));
   }
   // flat soles
   ps.push(cut(slab([0, -0.1, 0.05], [0.3, 0.1, 0.3], [0, 0, 0], 0, BOOT, 0.004, 0)));
@@ -667,7 +677,8 @@ function pauldrons(b: Buf): void {
 }
 
 const HOOD_GUIDE: Prim[] = [ball(BUILD.hood.ball[0], BUILD.hood.ball[1], 0, T(0), BUILD.hood.k), cone(BUILD.hood.funnel[0], BUILD.hood.funnel[1], BUILD.hood.funnelR[0], BUILD.hood.funnelR[1], 0, T(0), BUILD.hood.k),
-  ball(BUILD.hood.drape[0], BUILD.hood.drape[1], 0, T(0), BUILD.hood.k)];
+  ball(BUILD.hood.drape[0], BUILD.hood.drape[1], 0, T(0), BUILD.hood.k),
+  ...[1, -1].map((s) => ball(mx(s, BUILD.hoodEar[0]), [BUILD.hoodEar[1], BUILD.hoodEar[1], BUILD.hoodEar[1]], 0, T(0), 0.09))];
 /**
  * The hood, worn up: from its rim round the face (v 0, the only free edge) over the crown and down the back of the head to its seam on
  * the cowl's mantle. u runs from the left end of an arch to the right. A point's uv is in builder units: (along the rim, from the rim),
