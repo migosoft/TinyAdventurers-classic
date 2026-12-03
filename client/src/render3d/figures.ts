@@ -173,7 +173,7 @@ interface FallCard { base: Card; ox: number; oz: number; dl: number }
 /** The same for a model instance. */
 interface FallInst { base: FigureInst; ox: number; oz: number; dl: number }
 /** What a faller is drawn from once its entity is gone. */
-interface FallParts { cards: FallCard[]; insts: FallInst[]; /** Whether the entity was dark when last drawn: its id leaves `dark` with the entity, the faller stays as it was. */ dark: boolean }
+interface FallParts { cards: FallCard[]; insts: FallInst[]; /** A built figure's instance (#486), with buffers of its own: the figure's memory reuses its arrays. */ built: { base: BuiltInst; ox: number; oz: number; dl: number }[]; /** Whether the entity was dark when last drawn: its id leaves `dark` with the entity, the faller stays as it was. */ dark: boolean }
 
 /** The foot of a figure or a barrel this frame: where it is drawn, and the descent it is in. */
 /** `under`: a swimmer whose head is under water (no bar, no name). */
@@ -608,7 +608,7 @@ export class Figures3d {
     };
     if (falling) {
       out.models.push({ ...inst, tint: Figures3d.dim(tint, depthFade(y)) });
-      return { cards: [], insts: [{ base: { ...inst, pose: copyPose(pose) }, ox: 0, oz: 0, dl: 0 }], dark };
+      return { cards: [], insts: [{ base: { ...inst, pose: copyPose(pose) }, ox: 0, oz: 0, dl: 0 }], built: [], dark };
     }
     out.models.push(inst);
     if (this.shadowed(e.id)) {
@@ -658,7 +658,7 @@ export class Figures3d {
     } else if (this.frames[frame] && !foot.gone) {
       const card: Card = { frame, x: bx, z: bz, lift: this.lifted(foot.y), flip: false, originX: 0.5, footY: 1, scale: p.scale, tint: p.fill !== null ? rgbOf(p.fill) : [1, 1, 1], mode: p.fill !== null ? 1 : 0, alpha: p.alpha, scenery: true };
       if (falling) {
-        kept = { cards: [{ base: card, ox: card.x - foot.x, oz: card.z - foot.z, dl: card.lift - this.lifted(foot.y) }], insts: [], dark: this.dark.has(e.id) };
+        kept = { cards: [{ base: card, ox: card.x - foot.x, oz: card.z - foot.z, dl: card.lift - this.lifted(foot.y) }], insts: [], built: [], dark: this.dark.has(e.id) };
         const l = this.lit({ ...card, tint: Figures3d.dim(card.tint, depthFade(foot.y)) }, e.id);
         pushCard(l.ghost ? out.ghosts : out.cards, l.card, this.frames, cam, e.id);
       } else this.body(card, e.id, cam, out);
@@ -929,6 +929,7 @@ export class Figures3d {
         pushCard(l.ghost ? out.ghosts : out.cards, l.card, this.frames, cam, id);
       }
       for (const i of parts.insts) out.models.push({ ...i.base, x: f.x + i.ox, z: f.z + i.oz, lift: this.lifted(f.y) + i.dl, tint: Figures3d.dim(i.base.tint, k), sight: { ...i.base.sight } });
+      for (const i of parts.built) out.built.push({ ...i.base, x: f.x + i.ox, z: f.z + i.oz, lift: this.lifted(f.y) + i.dl, tint: Figures3d.dim(i.base.tint, k), sight: { hard: 0, soft: 0 } });
     });
   }
 
@@ -971,7 +972,7 @@ export class Figures3d {
 
     const { x, z, y } = foot;
     const falling = foot.d?.kind === 'fall';
-    const kept: FallParts | null = falling ? { cards: [], insts: [], dark: this.dark.has(e.id) } : null;
+    const kept: FallParts | null = falling ? { cards: [], insts: [], built: [], dark: this.dark.has(e.id) } : null;
     const sc = pose.scale;
     const dark = this.dark.has(e.id);
     const k = dark && this.darkFade ? this.fadeAlpha : 1;
@@ -1106,11 +1107,15 @@ export class Figures3d {
     if (b.lies) fig.lain = e;
     // such a figure lying dead: no bar or name, no shadow of a standing figure, and it opens no wall
     const lying = !!b.lies && ((s.flags ?? 0) & FLAG.DEAD) !== 0;
+    // the arrays of last frame's faller copy are written again (a faller's copy is its own: the figure's memory reuses its arrays)
+    const prev = this.parts.get(e.id)?.built[0]?.base;
     this.parts.delete(e.id);
     if (!pose.visible || foot.gone) return false;
 
     const { x, z, y } = foot;
     const falling = foot.d?.kind === 'fall';
+    // A fallen hero in its revive window (#221) lies, if the figure has a lying row: not standing, no caster, no opener.
+    const down = !!f.fallen?.get(e.id) && b.fallenRow === true;
     const sc = pose.scale;
     const dark = this.dark.has(e.id);
     const k = dark && this.darkFade ? this.fadeAlpha : 1;
@@ -1118,6 +1123,8 @@ export class Figures3d {
     // The sight probes this far round the foot: the card's half width, or the figure's own body radius when that is larger (a built figure's size is its `hem`, not its card's).
     const reach = Math.max(((fb.r - fb.l + 1) * sc) / 2 / TILE, (b.hem * sc) / TILE);
     const tint = modelTint(pose, s);
+    // (a faller's copy is kept as it was before the depth's dark, as the model's instances are)
+    const undimmed: [number, number, number] = falling ? [tint[0], tint[1], tint[2]] : tint;
     if (falling) { const t = depthFade(y); tint[0] *= t; tint[1] *= t; tint[2] *= t; }
 
     // The head follows what the gaze looks at: the entity named in `extra` (the stone gaze's target), else the aim.
@@ -1130,18 +1137,35 @@ export class Figures3d {
     const bin = this.builtIn;
     bin.anim = s.anim; bin.animT = s.animT; bin.effects = s.effects ?? 0; bin.flags = s.flags ?? 0; bin.aim = s.aim; bin.look = look; bin.hurtDir = s.hurtDir; bin.x = x; bin.z = z;
     bin.mode = mode; bin.under = !!foot.under; bin.falling = falling; bin.weapon = d.weapon; bin.meleeWeapon = d.meleeWeapon;
+    // what small figures read of the water (#486): the foot's eased drowning clock, and the liquid over it (the scratch is reused: set every frame)
+    bin.swim = foot.d ? null : (this.motions.get(e.id)?.sw ?? null);
+    bin.depth = falling || foot.d ? 0 : Math.max(0, surfaceAt(this.map, x, z) - y);
+    bin.fallen = down;
     const dr = b.draw(bin, f.dt, mem);
 
     const scale = (b.unit * sc) / TILE;
     // A flier's body hangs above its foot: the body, its points and what is listed for the effects go up with it; the oval and the lamp outline stay on the floor.
     const yb = y + ((dr.lift ?? 0) * scale) / this.cp;
-    out.built.push({
-      owner: e.id, key: b.key, x, z, lift: this.lifted(yb), yaw: dr.yaw, scale, body: dr.body, glow: dr.glow, bones: dr.bones, temper: dr.temper, paint: dr.paint, show: dr.show, levels: dr.levels, tint, stone: pose.grey, alpha: pose.alpha * k,
+    // a lying body rests on the ground cover, as the lying model does
+    const lift = down ? this.lieGround(x, z, 0.3) - (1 - this.cp) * this.bedAt(x, z) : this.lifted(yb);
+    const inst: BuiltInst = {
+      owner: e.id, key: b.key, x, z, lift, yaw: dr.yaw, scale, body: dr.body, glow: dr.glow, bones: dr.bones, temper: dr.temper, paint: dr.paint, show: dr.show, levels: dr.levels, tint, stone: pose.grey, alpha: pose.alpha * k,
       dark, cut: false, groundY: hidingHeightAt(this.map, x, z), sight: { hard: 0, soft: 0 }, reach,
-    });
+    };
+    out.built.push(inst);
+    // A faller is kept for when its entity is gone: a copy with arrays of its own, undimmed, offset from the faller's spot.
+    if (falling) {
+      const own = (src: Float32Array | undefined, old: Float32Array | undefined): Float32Array | undefined => {
+        if (!src) return undefined;
+        const a = old && old.length === src.length ? old : new Float32Array(src.length);
+        a.set(src);
+        return a;
+      };
+      this.parts.set(e.id, { cards: [], insts: [], dark, built: [{ base: { ...inst, tint: undimmed, bones: own(inst.bones, prev?.bones), paint: own(inst.paint, prev?.paint) }, ox: 0, oz: 0, dl: inst.lift - this.lifted(y) }] });
+    }
 
     // The shadow caster: the figure's side outline at the foot (the rest pose's, baked into the atlas); a faller casts none.
-    if (pose.alpha >= 1 && this.shadowed(e.id) && !falling && !lying) {
+    if (pose.alpha >= 1 && this.shadowed(e.id) && !falling && !lying && !down) {
       const card: Card = { frame: outlineFrame(b.outline ?? b.key), x, z, lift: this.lifted(y), flip: pose.left, originX: 0.5, footY: 1, scale: sc * (b.outlineScale ?? 1), tint: [1, 1, 1], mode: 0, alpha: 1 };   // the outline is baked in game px (the builder's unit is in it): only the pose's scale
       const c = casterOf(card, e.id, this.frames, cam);
       if (c) out.casters.push(c);
@@ -1206,7 +1230,7 @@ export class Figures3d {
     lf.breath = dr.breath;
     // a lying body casts no light of its own and bears no air effects, whatever the figure (they would last for the rest of the run)
     if (!lying) { lf.magic = mg; lf.air = dr.air; }
-    if (!lying) this.opener(e, !!foot.d || !!foot.under || this.states.sinking(e.id), x, z, y + up / 2 / TILE, isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
+    if (!lying && !down) this.opener(e, !!foot.d || !!foot.under || this.states.sinking(e.id), x, z, y + up / 2 / TILE, isPlayerKind(e.kind) ? 'hero' : e.side === SIDE.Hostile ? 'enemy' : 'friend', out);
     return true;
   }
 
@@ -1275,7 +1299,7 @@ export class Figures3d {
     const { x, z, y } = foot;
     const falling = foot.d?.kind === 'fall';
     // A faller's pieces, kept for when its entity is gone; its cards wear the depth's dark.
-    const kept: FallParts | null = falling ? { cards: [], insts: [], dark: this.dark.has(e.id) } : null;
+    const kept: FallParts | null = falling ? { cards: [], insts: [], built: [], dark: this.dark.has(e.id) } : null;
     const fade = falling ? depthFade(y) : 1;
     const sc = pose.scale;
     const { tint, mode } = lookOf(pose.tint, pose.grey);

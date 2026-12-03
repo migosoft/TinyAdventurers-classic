@@ -56,8 +56,13 @@ export interface BuiltInst {
 
 /** What a built figure reads of its entity this frame. `x`, `z`: the foot, tiles; `aim`, `look`: world rad (`look`: what the head follows, or null). */
 export interface BuiltIn { anim: number; animT: number; effects: number; flags: number; aim: number; look: number | null; /** The way the last blow travelled (world rad); null: none (no flinch); undefined: not told (the plain flinch). */ hurtDir?: number | null; /** Foot, tiles. */ x: number; z: number;
-  /** What small figures read (#486), all optional (the bosses read none): the movement mode (`MOVE_MODE`), the head under water, in a fall, and the def's weapon frames (`FigureDef.weapon`, `.meleeWeapon`). */
-  mode?: number; under?: boolean; falling?: boolean; weapon?: string; meleeWeapon?: string }
+  /**
+   * What small figures read (#486), all optional (the bosses read none): the movement mode (`MOVE_MODE`), the head under water, in a
+   * fall, and the def's weapon frames (`FigureDef.weapon`, `.meleeWeapon`). `swim`: the seconds in the drowning state (the foot's own
+   * eased clock; null: not in it). `depth`: tiles of liquid over the drawn foot (0: none). `fallen`: a fallen hero in its revive
+   * window (#221), told only to a figure with `BuiltFigure.fallenRow`.
+   */
+  mode?: number; under?: boolean; falling?: boolean; weapon?: string; meleeWeapon?: string; swim?: number | null; depth?: number; fallen?: boolean }
 
 /** What a built figure hands back: its buffers (owned by its memory, valid until its next `draw`), levels, yaw and the points the view lights and tags. */
 export interface BuiltDrawn {
@@ -100,6 +105,8 @@ export interface BuiltFigure {
    * of a skull (`Figures3d.event`). Absent: a dead one is not drawn and leaves the skull.
    */
   lies?: boolean;
+  /** Its pose has a lying row: a fallen hero in its revive window (#221) is drawn through `draw` with `BuiltIn.fallen`, lying, not standing and dimmed. Its own mechanism beside `lies`. */
+  fallenRow?: boolean;
   /** Its blows sweep the floor (a four-legged figure's paw and tail): the melee swoosh lies on the floor, not at the hand's height (#483). */
   floorSwing?: boolean;
   newMem(): unknown;

@@ -1231,6 +1231,82 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
         expect(d.weapon).toBe('weapon_bow');
       } finally { draw.mockRestore(); setRangerSkin(null); setGearSkin(null); }
     });
+
+    describe('the gaps of the built path (#486)', () => {
+      // the fire demon stands for any built figure: its skin is the one thing the gaps need
+      beforeAll(() => { setDemonSkin(buildDemonSkin(0.2)); });
+      afterAll(() => { setDemonSkin(null); });
+      const demon = (o: Partial<EntState> = {}) => ent(10, KIND.FireDemon, o);
+      const l = () => look({ kit, ...all });
+      const fallen = (o: Partial<EntState> = {}) => demon({ flags: FLAG.DEAD, side: SIDE.Friendly, extra: 20000, ...o });
+      const window = { fallen: new Map([[10, { ms: 20000, ritual: 0, lit: false }]]) };
+
+      it('a built figure that falls goes on falling after its entity is gone: the same bones in an array of its own, lower, then gone', () => {
+        const fg = dipFigs();
+        const e = demon({ x: sp(2, 4)[0], y: sp(2, 4)[1] });
+        fg.event({ t: 'Sink', id: 10, x: e.x, y: e.y, how: 0 });
+        let o = fg.frame(frame([e]), cam(), l());
+        for (let i = 0; i < 20; i++) o = fg.frame(frame([e]), cam(), l());
+        const was = o.built[0];
+        const bones = Float32Array.from(was.bones!);
+        fg.event({ t: 'Died', id: 10, x: e.x, y: e.y, kind: KIND.FireDemon });
+        const after = fg.frame(frame([]), cam(), l());
+        expect(after.built.length).toBe(1);
+        expect(after.built[0].owner).toBe(10);
+        expect(after.built[0].lift).toBeLessThan(was.lift);
+        expect(Array.from(after.built[0].bones!)).toEqual(Array.from(bones));
+        expect(after.built[0].bones).not.toBe(was.bones);
+        expect(after.casters).toEqual([]);
+        let last = after;
+        for (let i = 0; i < 120; i++) last = fg.frame(frame([]), cam(), l());
+        expect(last.built).toEqual([]);
+        expect(fg.fallers).toBe(0);
+      });
+
+      it('a fallen hero with a lying row is drawn through the figure with `fallen` set, dimmed, lying on the ground, with no caster and no opener', () => {
+        const draw = vi.spyOn(DEMON_FIGURE, 'draw');
+        // the lying row is the figure's own (the Ranger's); the demon takes it for the test
+        DEMON_FIGURE.fallenRow = true;
+        try {
+          const standing = make().frame(frame([demon({ side: SIDE.Friendly })]), cam(), l());
+          const fg = make();
+          const out = fg.frame(frame([fallen()], window), cam(), l());
+          expect(draw.mock.calls.at(-1)![0]).toMatchObject({ fallen: true, anim: ANIM.Idle });
+          expect(out.built.length).toBe(1);
+          expect(out.built[0].tint[0]).toBeLessThan(standing.built[0].tint[0]);
+          expect(out.casters).toEqual([]);
+          expect(out.openers).toEqual([]);
+          expect(standing.casters.length).toBe(1);
+          expect(fg.anchors.get(10)).toBeDefined();
+        } finally { draw.mockRestore(); DEMON_FIGURE.fallenRow = undefined; }
+      });
+
+      it('a built figure without a lying row is drawn standing as before: `fallen` stays false', () => {
+        const d = vi.spyOn(LICH_FIGURE, 'draw');
+        try {
+          const out = make().frame(frame([ent(11, KIND.Lich, { flags: FLAG.DEAD, side: SIDE.Friendly, extra: 20000 })], { fallen: new Map([[11, { ms: 20000, ritual: 0, lit: false }]]) }), cam(), look({ kit: withPicture(), ...all }));
+          expect(out.built.length).toBe(1);
+          expect(d.mock.calls.at(-1)![0].fallen).toBeFalsy();
+          expect(d.mock.calls.at(-1)![0].anim).toBe(ANIM.Idle);
+        } finally { d.mockRestore(); }
+      });
+
+      it('a built figure is told the liquid over its foot and its drowning clock: none on dry floor, some in the water', () => {
+        const draw = vi.spyOn(DEMON_FIGURE, 'draw');
+        try {
+          const told = (tx: number, tz: number, o: Partial<EntState> = {}) => {
+            const fg = dipFigs();
+            for (let i = 0; i < 90; i++) fg.frame(frame([demon({ ...at2(tx, tz), ...o })], { dt: 1 / 60, now: 10 + i / 60 }), cam(), l());
+            const s = draw.mock.calls.at(-1)![0];
+            return { swim: s.swim, depth: s.depth };
+          };
+          expect(told(8, 5)).toEqual({ swim: null, depth: 0 });
+          const wet = told(1, 1);
+          expect(wet.depth).toBeGreaterThan(0);
+          expect(told(3, 1, { drown: drownByte(0.5), mode: MOVE_MODE.Swim }).swim).toBeGreaterThan(0);
+        } finally { draw.mockRestore(); }
+      });
+    });
   });
 
   describe('the demon as a built figure (#379)', () => {

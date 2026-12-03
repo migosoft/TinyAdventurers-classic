@@ -68,6 +68,10 @@ export const RANGER_STANCE = {
   skirt: [[-0.5, 0, 0.06], [0.3, 0, -0.04]],
   /** The bow in the left hand: `at` off the palm point (the `bowGrip` bone's bind place). Base frame: the upper limb to the thumb's side, the bow's back along the arm, away from the wrist. */
   grip: { at: [0, 0, 0.015], turn: [-0.52, -0.26, 0.1] } as Hold,
+  /** The bow slung on the back in deep water (on the chest): `at` its grip, over the cape. Base frame: flat on the back, the upper limb up to the left shoulder. */
+  slung: { at: [0.02, 1.22, -0.17], turn: [0, 0, 0] } as Hold,
+  /** The bow beside a lying Ranger's hand: builder units `ahead` of the hand and `up` off the floor, its upper limb turned `turn` rad from pointing ahead (so it lies nearly along the body). */
+  dropped: { ahead: 0.14, up: 0.03, turn: 1.27 },
   /** The blade in the right hand: `at` off the right palm point. Base frame: the blade out of the thumb's side, the knuckle bow along the arm, away from the wrist. */
   hand: { at: [0, 0, 0], turn: [0.3, 0, 0] } as Hold,
   /** The sheath at the left hip (on the hips): `at` the sheathed blade's grip. Base frame: the blade straight down, the knuckle bow or the edge to the front. */
@@ -142,6 +146,12 @@ export const RANGER_STYLE: HumanStyle = { stride: 3.3, track: 0.09, bounce: 0.02
 export const RANGER_MOTION = {
   bowArm: [-0.3, 0.25, 0, 1.05, 0.05, -0.2, 1.35], bowSwing: 0.4,
   cloth: { cape: [13, 10, 8, 6.5], hair: [16, 12, 9], skirt: [18], bend: [0.18, 0.3, 0.4, 0.45], damping: 0.55, drag: 0.085, turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25, floor: -0.06, skirtBy: 0.95, skirtOff: 0.06 },
+  /**
+   * Off its feet (stage 4). In the water the cloth drags `drag` times more, waves `wave` times wider and floats `float` rad off the
+   * back (`swell` on top, slowly); in a fall it streams `up` (rad, `flap` on top, the chain may bend as far as `most`); lying, each
+   * cape column lies `spread` rad back from the body and `drape` rad down to the floor.
+   */
+  off: { drag: 1.5, wave: 3, float: 0.14, swell: 0.08, up: 3, flap: 0.18, most: 3.3, spread: [0.9, 1, 0.9, 0.6, 0.4], drape: [-0.35, -0.3, -0.1, 0, 0] },
 } as const;
 const M = RANGER_MOTION, TAU = 2 * Math.PI;
 
@@ -152,7 +162,7 @@ export function newRangerMotion(): RangerMotion {
   return { human: newHumanMem(RANGER_UNIT), pose: newHumanPose(), act: newRangerActs(), cape: arrays(cols, 8), capeV: arrays(cols, 8), hair: new Float32Array(6), hairV: new Float32Array(6), skirt: arrays(2, 2), skirtV: arrays(2, 2), thigh: new Float64Array(2) };
 }
 
-const STANCE = newHumanPose(), AIR = { wind: 0, drag: 0, ahead: 0, aside: 0, damping: M.cloth.damping as number, floor: undefined as number | undefined };
+const STANCE = newHumanPose(), AIR = { wind: 0, drag: 0, ahead: 0, aside: 0, damping: M.cloth.damping as number, floor: undefined as number | undefined, most: 1.2 };
 /**
  * One Ranger's frame: the stance, the shared motion on it (`humanMotion` with `RANGER_STYLE`), the bow arm, the cloth's chains, then
  * the acts (shoot, melee, cast: `RANGER_ACT`), then the bones into `bones` (`placeHuman`; the gear's slots are `placeGear`'s).
@@ -167,26 +177,34 @@ export function rangerPose(s: BuiltIn, dt: number, m: RangerMotion, ranged: 'bow
   if (!mv.held) {
     const a = pose.arm, g = mv.gait, C = M.cloth, t = m.human.t;
     // the bow arm goes forward and bent, and swings less: the bow stays clear of the legs
+    // (off its feet the arms are the row's: swimming, falling and lying it does not carry the bow so)
+    const wet = mv.afloat, fl = mv.fall, lie = mv.lie, feet = (1 - mv.loose) * g;
     if (bow) {
-      const sw = Math.cos(TAU * mv.phase + 0.3) * g * (0.5 + 0.5 * Math.min(1, mv.speed / HUMAN_MOTION.pace)) * (1 - M.bowSwing);
-      for (let i = 0; i < 7; i++) a[i] += g * (M.bowArm[i] - HUMAN_MOTION.arm[i]);
+      const sw = Math.cos(TAU * mv.phase + 0.3) * feet * (0.5 + 0.5 * Math.min(1, mv.speed / HUMAN_MOTION.pace)) * (1 - M.bowSwing);
+      for (let i = 0; i < 7; i++) a[i] += feet * (M.bowArm[i] - HUMAN_MOTION.arm[i]);
       a[1] += RANGER_STYLE.armSwing * sw; a[3] += HUMAN_MOTION.elbow * sw;
     }
-    // the cloth: it trails the way the body goes and a turn, flutters with the steps, sways standing, and is thrown by a blow
+    // the cloth: it trails the way the body goes and a turn, flutters with the steps, sways standing, and is thrown by a blow;
+    // in the water it floats up off the back and waves slowly, in a fall it streams upward, lying it is spread on the floor
     const cdt = first ? 1 : dt, jy = C.jolt * mv.hurt * mv.hurtAside - C.turn * mv.turn, jp = C.jolt * mv.hurt * mv.hurtAhead;
-    AIR.drag = C.drag; AIR.ahead = mv.ahead; AIR.aside = mv.aside; AIR.floor = C.floor;
+    const free = wet > 0.5 || fl > 0.5 || lie > 0.5, X = M.off;
+    // (a swimmer goes head first: what trails behind it lies along its back already, so the way ahead lifts no cloth off it)
+    AIR.drag = C.drag * (1 + X.drag * wet); AIR.ahead = mv.ahead * (1 - wet); AIR.aside = mv.aside; AIR.floor = free ? undefined : C.floor; AIR.most = 1.2 + (X.most - 1.2) * fl;
     for (let c = 0; c < m.cape.length; c++) {
-      AIR.wind = C.wind[0] * Math.sin(t * C.wind[1] + c * 1.3);
-      clothStep(m.cape[c], m.capeV[c], jy, jp + C.flutter * g * Math.sin(2 * TAU * mv.phase + c * 0.9), C.cape, cdt, AIR);
+      AIR.wind = C.wind[0] * (1 + X.wave * wet) * Math.sin(t * C.wind[1] + c * 1.3);
+      const up = wet * (X.float + X.swell * Math.sin(t * 1.7 + c * 0.8)) + fl * (X.up + X.flap * Math.sin(t * 14 + c * 1.9)) + lie * X.spread[c];
+      clothStep(m.cape[c], m.capeV[c], jy + lie * X.drape[c], jp + up + C.flutter * feet * Math.sin(2 * TAU * mv.phase + c * 0.9), C.cape, cdt, AIR);
     }
-    AIR.wind = 0; AIR.drag = C.drag * 0.5; AIR.floor = undefined;
-    clothStep(m.hair, m.hairV, jy, jp * 0.6, C.hair, cdt, AIR);
+    AIR.wind = C.wind[0] * X.wave * wet * Math.sin(t * 1.3); AIR.drag = C.drag * 0.5 * (1 + X.drag * wet); AIR.floor = undefined;
+    clothStep(m.hair, m.hairV, jy, jp * 0.6 + wet * X.float * 2 + fl * (X.up + X.flap * Math.sin(t * 12)), C.hair, cdt, AIR);
+    AIR.most = 1.2;
     // the skirt's panels go with the thighs: the front one with the thigh that is forward, the back one with the one behind
     const fore = Math.max(0, m.thigh[0], m.thigh[1]), aft = Math.max(0, -m.thigh[0], -m.thigh[1]);
     AIR.drag = 0;
     clothStep(m.skirt[0], m.skirtV[0], 0, g * (-(C.skirtBy * fore + C.skirtOff) - S.skirt[0][0]), C.skirt, cdt, AIR);
     clothStep(m.skirt[1], m.skirtV[1], 0, g * (C.skirtBy * aft + C.skirtOff - S.skirt[1][0]), C.skirt, cdt, AIR);
     acting = actBody(s, dt, first, m.act, mv, wrap(m.human.aim - mv.face), pose, ranged, blade);
+    m.act.back = wet; m.act.ground = lie;
   }
   pose.extra = extra;
   if (acting) {
@@ -212,7 +230,9 @@ const SIN = Math.sin(HUMAN.armOut), COS = Math.cos(HUMAN.armOut);
 /** The holds' base frames (column-major 3x3, builder frame, bind pose): the part's x, y and z. */
 const BASE_GRIP = new Float64Array([COS, SIN, 0, 0, 0, 1, SIN, -COS, 0]), BASE_HAND = new Float64Array([COS, -SIN, 0, 0, 0, 1, -SIN, -COS, 0]);
 const BASE_SHEATH = new Float64Array([-1, 0, 0, 0, -1, 0, 0, 0, 1]), BASE_QUIVER = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-const ROT = new Float64Array(9), HELD = new Float64Array(16), BOW_M = new Float32Array(6 * 16);
+/** Slung on the back: the bow flat on it, its upper limb to the left shoulder (the quiver is on the right one). */
+const BASE_BACK = new Float64Array([0, 0, -1, 0.45, 0.893, 0, 0.893, -0.45, 0]);
+const ROT = new Float64Array(9), HELD = new Float64Array(16), WAS = new Float64Array(16), BOW_M = new Float32Array(6 * 16);
 const SLOT = GEAR_SLOT;
 /** The left hand's palm point in the bind pose (builder units, on the `handL` bone): where the hold puts the bow's grip. */
 export const PALM_L: V = [RIG.bs.at[B.bowGrip * 3], RIG.bs.at[B.bowGrip * 3 + 1], RIG.bs.at[B.bowGrip * 3 + 2]];
@@ -240,13 +260,26 @@ function put(bones: Float32Array, slot: number, m: Float32Array | null, o: numbe
  * `arrow` says so (not given: while `draw` is over 0), the blade and its own sheath always. `draw` 0 to 1 bends the bow and pulls the string (`bowBones`). The blade lies
  * in its sheath, or in the right hand when `inHand`. With no ranged weapon the bow's six slots are left as they are (nothing shows them).
  */
-export function placeGear(rig: HumanRig, bones: Float32Array, o: { ranged: 'bow' | 'longbow' | null; blade: 'rapier' | 'knife'; draw: number; inHand: boolean; arrow?: boolean }): number {
+export function placeGear(rig: HumanRig, bones: Float32Array, o: { ranged: 'bow' | 'longbow' | null; blade: 'rapier' | 'knife'; draw: number; inHand: boolean; arrow?: boolean; /** 0..1: the bow slung on the back; on the floor beside the hand. */ back?: number; ground?: number }): number {
   const at = rig.bs.at, palm = rig.B.bowGrip * 3;
   let show = GEAR_BIT[o.blade] | (o.blade === 'rapier' ? GEAR_BIT.rapierSheath : GEAR_BIT.knifeSheath);
   if (o.ranged) {
     const draw = Math.min(1, Math.max(0, o.draw));
     bowBones(o.ranged, draw, BOW_M);
     hold(bones, rig.B.handL, BASE_GRIP, S.grip, at[palm], at[palm + 1], at[palm + 2]);
+    const back = o.back ?? 0, ground = o.ground ?? 0;
+    // shortcut: the bow's frame is blended entry by entry on its way from the hand (a slight shear for a moment), upgrade if the change is ever seen slowly
+    if (back > 0 || ground > 0) {
+      WAS.set(HELD);
+      if (back > 0) { hold(bones, rig.B.chest, BASE_BACK, S.slung, 0, 0, 0); for (let i = 0; i < 16; i++) WAS[i] += (HELD[i] - WAS[i]) * back; }
+      if (ground > 0) {
+        // flat on the floor ahead of where the hand lies (the model's frame: front +x, up +y), along the body
+        const G = S.dropped, c = Math.cos(G.turn), sn = Math.sin(G.turn), x = WAS[12] + G.ahead, z = WAS[14];
+        HELD.fill(0); HELD[1] = 1; HELD[4] = c; HELD[6] = sn; HELD[8] = sn; HELD[10] = -c; HELD[12] = x; HELD[13] = G.up; HELD[14] = z; HELD[15] = 1;
+        for (let i = 0; i < 16; i++) WAS[i] += (HELD[i] - WAS[i]) * ground;
+      }
+      HELD.set(WAS);
+    }
     for (let s = 0; s <= SLOT.arrow; s++) put(bones, s, BOW_M, s * 16);
     show |= GEAR_BIT[o.ranged] | GEAR_BIT.string | GEAR_BIT.quiver | ((o.arrow ?? draw > 0) ? GEAR_BIT.arrow : 0);
   }
@@ -307,9 +340,11 @@ const A = RANGER_ACT, NEVER = 99;
  * blade), `glow` (the cast's level, 0 to 1). `fight`, `armed`, `casting`, `thrust`: this frame's weights of the three acts' poses
  * and of the blow's body.
  */
-export interface RangerActs { shot: number; blow: number; cast: number; lastAnim: number; lastAnimT: number; draw: number; arrow: boolean; inHand: boolean; glow: number; fight: number; armed: number; casting: number; thrust: number }
+export interface RangerActs { shot: number; blow: number; cast: number; lastAnim: number; lastAnimT: number; draw: number; arrow: boolean; inHand: boolean; glow: number; fight: number; armed: number; casting: number; thrust: number;
+  /** Where the bow is when not in the hand, 0..1 each: slung on the `back` (in deep water), on the `ground` beside the hand (lying). */
+  back: number; ground: number }
 export function newRangerActs(): RangerActs {
-  return { shot: NEVER, blow: NEVER, cast: NEVER, lastAnim: ANIM.Idle, lastAnimT: 0, draw: 0, arrow: false, inHand: false, glow: 0, fight: 0, armed: 0, casting: 0, thrust: 0 };
+  return { shot: NEVER, blow: NEVER, cast: NEVER, lastAnim: ANIM.Idle, lastAnimT: 0, draw: 0, arrow: false, inHand: false, glow: 0, fight: 0, armed: 0, casting: 0, thrust: 0, back: 0, ground: 0 };
 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
@@ -340,8 +375,11 @@ function actBody(s: BuiltIn, dt: number, first: boolean, a: RangerActs, mv: Huma
   a.casting = smooth(0, A.castIn, a.cast) * (1 - smooth(A.cast + A.castOut * A.castHold, A.cast + A.castOut, a.cast));
   a.glow = smooth(0, A.cast, a.cast) * (1 - smooth(A.cast, A.cast + A.castOut, a.cast));
   a.thrust = thrustOut(a.blow) * (1 - thrustBack(a.blow));
-  a.inHand = a.blow < put;
-  if (a.fight <= 0) { a.draw = 0; a.arrow = false; }
+  // off its feet (swimming, falling, lying) no act has the arms: the blade is in its sheath, no arrow on the string
+  const feet = 1 - mv.loose;
+  a.fight *= feet; a.armed *= feet; a.casting *= feet; a.thrust *= feet;
+  a.inHand = a.blow < put && feet > 0.5;
+  if (a.fight <= 0 || feet <= 0.5) { a.draw = 0; a.arrow = false; }
 
   const sp = pose.spine, hd = pose.head, h = pose.hips, dx = -Math.sin(tw), dz = Math.cos(tw);
   // shooting, the chest stands side-on to the aim (the bow arm's shoulder leads) and the head turns back to it

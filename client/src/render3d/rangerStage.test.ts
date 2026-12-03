@@ -13,7 +13,8 @@ import { buildRangerSkin } from './ranger/body';
 import { setRangerSkin } from './ranger/skinFile';
 import { buildGearSkin } from './gear/shapes';
 import { setGearSkin } from './gear/skinFile';
-import { BUILT_ACTS } from './rangerScript';
+import { BUILT_ACTS, RANGER_PLACES } from './rangerScript';
+import { HALL_CENTRE } from './lichStage';
 import { TERRAIN } from '../game/terrain-layers';
 import type { FrameInput } from './view';
 import { BONES } from './ranger/body';
@@ -88,6 +89,11 @@ describe('the ?r3d=ranger stage', () => {
     const count = (t: number): number => m.tiles.filter((x) => x === t).length;
     expect(count(TERRAIN.Deep)).toBe(16);
     expect(count(TERRAIN.Chasm)).toBe(16);
+    expect(count(TERRAIN.Shallow)).toBe(18);
+    // the acts off its feet are played on those tiles (`RANGER_PLACES`, off the hall's middle)
+    const tileAt = (p: { x: number; z: number }): number => m.get(Math.floor(HALL_CENTRE.x + p.x), Math.floor(HALL_CENTRE.z + p.z));
+    expect([tileAt(RANGER_PLACES.pool), tileAt(RANGER_PLACES.chasm), tileAt(RANGER_PLACES.wade)]).toEqual([TERRAIN.Deep, TERRAIN.Chasm, TERRAIN.Shallow]);
+    for (const dx of [-4, 4]) expect(tileAt({ x: RANGER_PLACES.wade.x + dx - 0.01, z: RANGER_PLACES.wade.z })).toBe(TERRAIN.Shallow);
     expect(make('?r3d=ranger').stage.world.taken!.lights.filter((l) => l.kind === LIGHT_KIND.Torch)).toHaveLength(4);
   });
 
@@ -148,11 +154,10 @@ describe('the ?r3d=ranger stage', () => {
     expect(r.buttons.find((b) => b.name === 'No bow')!.pressed!()).toBe(true);
   });
 
-  it('shows a button for each built act, the weapons and the work light, and nothing for an act not built yet', () => {
+  it('shows a button for each act, the weapons and the work light', () => {
     const r = make('?r3d=ranger&act=swim');
     expect(r.buttons.map((b) => b.name)).toEqual([...BUILT_ACTS, 'Bow', 'Longbow', 'No bow', 'Rapier', 'Knife', 'Hood', 'Work light']);
-    // an act that is not built plays as `stand`
-    expect(r.buttons.find((b) => b.name === 'stand')!.pressed!()).toBe(true);
+    expect(r.buttons.find((b) => b.name === 'swim')!.pressed!()).toBe(true);
   });
 
   it('with nothing forced the buttons show the default loadout (bow, Rapier) as pressed, and a forced weapon moves the mark', () => {

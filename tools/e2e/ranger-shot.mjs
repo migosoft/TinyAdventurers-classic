@@ -47,6 +47,12 @@ Object.assign(STRIPS, {
   melee: [0.02, 0.08, 0.14, 0.3, 0.95, 2.88], 'melee-side': [0.02, 0.08, 0.14, 0.3, 0.95, 2.88], 'melee-knife': [0.02, 0.08, 0.14, 0.95], 'melee-nobow': [0.08, 0.95],
   cast: [0.35, 0.45, 0.55, 0.7, 0.85, 1.0], 'cast-side': [0.45, 0.55, 0.7, 0.85],
 });
+// the acts of stage 4, off its feet: wading the shallow lane, the stroke's cycle and treading water, the dive, a drowning (struggle, then limp),
+// the fall into the chasm (the last ones after its entity has left: the kept faller), lying (it goes down, lies, fades, stands up)
+Object.assign(STRIPS, {
+  wade: [1.0, 1.1, 1.2, 1.3, 2.5, 4.5], swim: [0.6, 0.85, 1.05, 1.25, 1.45, 4.5], 'swim-side': [0.6, 0.85, 1.05, 1.25, 1.45, 4.5], dive: [0.8, 0.95, 1.1, 4.5], 'dive-side': [0.8, 0.95, 1.1, 4.5],
+  drown: [0.4, 0.7, 1.0, 1.6, 2.4, 3.5], fall: [0.5, 0.7, 0.85, 1.0, 1.15, 1.25], lying: [0.7, 0.9, 1.1, 2, 4.9, 5.7], 'lying-back': [2],
+});
 const STRIP_Q = { side: '&face=0', back: '&face=270', longbow: '&face=0&ranged=longbow', knife: '&face=0&melee=knife', nobow: '&face=0&ranged=none' };
 for (const [name, at] of Object.entries(STRIPS)) at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${name.split('-')[0]}&at=${s}${STRIP_Q[name.split('-')[1]] ?? '&face=90'}&light=work`, zoom: '16' }));
 shots.push({ name: 'act-walk-game', q: `&act=walk&at=1.2` });

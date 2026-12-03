@@ -6,7 +6,11 @@
 // The look spike's page works in linear light and shows a colour through a film curve (three's ACES) and the sRGB curve; the view shows a
 // colour as it is. `shown` is that curve, so a spike's numbers stay as they are.
 import { Fn, If, Loop, abs, attribute, cos, cross, dFdx, dFdy, dot, faceDirection, float, floor, fract, max, mix, normalize, pow, select, sign, sin, smoothstep, sqrt, step, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { DoubleSide, MeshBasicNodeMaterial } from 'three/webgpu';
 import { ACES } from '../film';
+import { vertexOf, type LichUniforms } from '../lich/nodes';
+import { keepOf, type FigureShared } from '../models/nodes';
+import type { Sight } from '../sightNodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -120,3 +124,18 @@ export const vineOf = (name: string, W: VineLook): ((...a: N[]) => N) => fn(name
   const leaf: N = under(lb, wide, px).mul(step(abs(la), half)).toVar();
   return vec2(max(stem, leaf), under(lb, W.rib, px).mul(leaf));
 });
+
+// ---------------------------------------------------------------- the sun's pass (#486)
+/**
+ * A skinned owner's material for the sun's pass: the figure's own vertex stage (its bone matrices and uniforms), depth only, both sides,
+ * as `figureMaterials`' `sun` is. A figure the hero cannot see casts no shadow (the stipple by sight) and a faint one casts none (alpha under 0.5).
+ */
+export function sunSkinMaterial(o: { shared: FigureShared; sight: Sight; u: LichUniforms; bones: UniformArrayNode }): MeshBasicNodeMaterial {
+  const m = new MeshBasicNodeMaterial();
+  const p = vertexOf(o.shared, o.u as never, m, false, skinned(o.bones));
+  m.colorNode = vec4(0, 0, 0, select(keepOf(p, o.sight, { bySight: false }), float(1), float(0)));
+  m.colorWrite = false;
+  m.alphaTest = 0.5;
+  m.side = DoubleSide;
+  return m;
+}

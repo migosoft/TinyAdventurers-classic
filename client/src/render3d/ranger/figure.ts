@@ -48,9 +48,8 @@ function newMem(): RangerMem {
 function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   const m = memory as RangerMem, d = m.drawn, a = d.anchors, b = m.bones;
   const { ranged, blade } = weaponsDrawn(s.weapon, s.meleeWeapon);
-  // shortcut: stand, walk, the jolt, the held states and the acts (shoot, melee, cast) so far; the water comes with its task
   const mv = rangerPose(s, dt, m.motion, ranged, blade, b), act = m.motion.act;
-  m.gear.ranged = ranged; m.gear.blade = blade; m.gear.draw = act.draw; m.gear.arrow = act.arrow; m.gear.inHand = act.inHand;
+  m.gear.ranged = ranged; m.gear.blade = blade; m.gear.draw = act.draw; m.gear.arrow = act.arrow; m.gear.inHand = act.inHand; m.gear.back = act.back; m.gear.ground = act.ground;
   d.paint![PAINT_OF.cast] = act.glow;
   d.show = placeGear(RIG, b, m.gear) | (RANGER_DEV.hood ? HOOD_BIT : 0);
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
@@ -75,7 +74,7 @@ function rest(): BuiltBuf {
 }
 
 export const RANGER_FIGURE: BuiltFigure = {
-  key: 'ranger', picture: null, unit: RANGER.unit, top: RANGER.top, hem: RANGER.hem,
+  key: 'ranger', picture: null, unit: RANGER.unit, top: RANGER.top, hem: RANGER.hem, fallenRow: true,
   newMem, draw, rest,
   // starts loading both skin files (once each) and says when both are there
   ready: () => { const body = rangerSkin(), gear = gearSkin(); return body !== null && gear !== null; },

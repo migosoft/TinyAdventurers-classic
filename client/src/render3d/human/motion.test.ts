@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ANIM, CONST, EFFECT, FLAG } from '../../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, MOVE_MODE } from '../../generated/defs';
 import type { BuiltIn } from '../built';
 import { onBone } from '../skin/bones';
-import { HUMAN_MOTION, humanMotion, newHumanMem, type HumanMem } from './motion';
-import { humanRig, newHumanPose, placeHuman, restHuman, type HumanPose, type Proportions } from './skeleton';
+import { HUMAN_MOTION, freeLegs, humanMotion, newHumanMem, type HumanMem } from './motion';
+import { HUMAN_BONES, humanRig, newHumanPose, placeHuman, restHuman, type HumanPose, type Proportions } from './skeleton';
 import type { HumanStyle } from './style';
 
 const PROPS: Proportions = { crown: 1.8, hip: 1, hipWidth: 0.2, spine: 0.17, chest: 0.22, neck: 0.09, head: 0.2, shoulderWidth: 0.4, upperArm: 0.29, foreArm: 0.25, hand: 0.2, thigh: 0.46, shin: 0.43, ankle: 0.07, foot: 0.25 };
@@ -256,5 +256,139 @@ describe('humanMotion', () => {
     expect(step(w, 0.05).clock).toBeCloseTo(0.1 + HUMAN_MOTION.seen, 9);
     w.s.animT = 0.2;
     expect(step(w, 0.05).clock).toBeCloseTo(0.2, 9);
+  });
+});
+
+describe('humanMotion off its feet (#486 stage 4)', () => {
+  /** What the snapshot says in each row; `v`: units/s it travels. */
+  const ROWS: Record<string, { o: Partial<BuiltIn>; v: number }> = {
+    wade: { o: { depth: 0.6 }, v: 4 }, swim: { o: { mode: MOVE_MODE.Swim, swim: 1, depth: 0.8 }, v: 4 }, tread: { o: { mode: MOVE_MODE.Swim, swim: 1, depth: 0.8 }, v: 0 },
+    dive: { o: { mode: MOVE_MODE.Under, swim: 1, depth: 1.3 }, v: 4 }, drown: { o: { mode: MOVE_MODE.Ground, swim: 0.5, depth: 1 }, v: 0 },
+    fall: { o: { falling: true }, v: 0 }, lying: { o: { fallen: true }, v: 0 },
+  };
+  /** Bone `name`'s pivot in the model's frame (builder units; y up), read off the placed bones. */
+  const at = (w: Sim, name: string): [number, number, number] => {
+    placeHuman(RIG, w.pose, w.bones);
+    const b = B[name], a = RIG.bs.at;
+    return onBone(w.bones, b, [a[b * 3], a[b * 3 + 1], a[b * 3 + 2]], [0, 0, 0]);
+  };
+  const legs = (p: HumanPose): number[] => [...p.leg];
+
+  for (const fps of [60, 30]) {
+    it(`no joint snaps at ${fps} fps in any row, nor on the way into it from standing and back`, () => {
+      for (const [name, r] of Object.entries(ROWS)) {
+        // (it comes into the row as it goes: on its way already, or standing)
+        const w = sim();
+        run(w, 0.8, fps, r.v);
+        let last: number[] | null = null, most = 0, where = '';
+        const watch = (i: number): void => {
+          // (a kick and a runner's knee are fast: the legs' own angles may turn 0.6 rad a frame)
+          const now = [...angles(w.pose), ...(w.pose.legFree[0] ? legs(w.pose).map((a) => (a * 0.35) / 0.6) : [])];
+          expect(finite(w.pose) && legs(w.pose).every(Number.isFinite), name).toBe(true);
+          // (the feet's yaw and pitch are told another way while the legs go by angles: not compared across that change)
+          if (last && last.length === now.length) for (let k = 0; k < now.length; k++) if (Math.abs(now[k] - last[k]) > most) { most = Math.abs(now[k] - last[k]); where = `angle ${k} in frame ${i}`; }
+          last = now;
+        };
+        Object.assign(w.s, r.o);
+        run(w, 3, fps, r.v, 0, watch);
+        Object.assign(w.s, { mode: MOVE_MODE.Ground, swim: null, depth: 0, falling: false, fallen: false });
+        run(w, 2.5, fps, r.v, 0, watch);
+        expect(most, `${name}: ${where}`).toBeLessThan(0.35);
+        expect(w.m.out.loose, name).toBe(0);
+        expect(w.pose.legFree[0], name).toBe(0);
+      }
+    });
+  }
+
+  it('first seen in a row it shows that row whole', () => {
+    for (const name of ['swim', 'dive', 'drown', 'fall', 'lying']) {
+      const w = sim(ROWS[name].o), out = step(w, 1 / 60);
+      expect(out.row, name).toBe(name);
+      expect(out.loose, name).toBe(1);
+      expect(w.pose.legFree[0] && w.pose.legFree[1], name).toBe(1);
+    }
+    expect(step(sim(ROWS.wade.o), 1 / 60).row).toBe('wade');
+    expect(step(sim(ROWS.lying.o), 1 / 60).lie).toBe(1);
+    expect(step(sim(ROWS.fall.o), 1 / 60).fall).toBe(1);
+    expect(step(sim(ROWS.swim.o), 1 / 60).afloat).toBe(1);
+  });
+
+  it('a swimmer\'s head is over its chest and its feet trail behind; a diver\'s head is under its chest', () => {
+    const s = sim(ROWS.swim.o);
+    run(s, 2, 60, 4);
+    expect(at(s, 'head')[1]).toBeGreaterThan(at(s, 'chest')[1]);
+    // (the model's front is +x)
+    expect(at(s, 'footL')[0]).toBeLessThan(at(s, 'hips')[0] - 0.4);
+    // the head's pivot is at the water: the snapshot's depth over the foot, in units
+    expect(at(s, 'head')[1]).toBeGreaterThan(0.8 * U - 0.05);
+    const d = sim(ROWS.dive.o);
+    run(d, 2, 60, 4);
+    expect(at(d, 'head')[1]).toBeLessThan(at(d, 'chest')[1]);
+    for (const b of HUMAN_BONES) expect(at(d, b)[1], b).toBeLessThan(1.3 * U);
+  });
+
+  it('still in the water a swimmer treads it upright', () => {
+    const w = sim(ROWS.tread.o);
+    run(w, 2, 60);
+    expect(at(w, 'head')[1] - at(w, 'hips')[1]).toBeGreaterThan(0.5);
+    expect(Math.abs(at(w, 'head')[0] - at(w, 'hips')[0])).toBeLessThan(0.3);
+  });
+
+  it('lying, every bone of the body is near the floor and none far under it', () => {
+    const w = sim(ROWS.lying.o);
+    run(w, 1, 60);
+    for (const b of HUMAN_BONES) { const y = at(w, b)[1]; expect(y, b).toBeLessThan(0.5); expect(y, b).toBeGreaterThan(-0.08); }
+  });
+
+  it('a head that went under from the ground\'s mode drowns, one that went under from swimming dives', () => {
+    const w = sim(ROWS.drown.o);
+    run(w, 0.5, 60);
+    w.s.mode = MOVE_MODE.Under;
+    expect(step(w, 1 / 60).row).toBe('drown');
+    const d = sim(ROWS.swim.o);
+    run(d, 0.5, 60);
+    d.s.mode = MOVE_MODE.Under;
+    expect(step(d, 1 / 60).row).toBe('dive');
+  });
+
+  it('drowning it fights, then goes limp: the arms come down', () => {
+    const w = sim({ ...ROWS.drown.o, swim: 0.3 });
+    run(w, 1, 60);
+    const fighting = Math.max(at(w, 'handL')[1], at(w, 'handR')[1]);
+    w.s.swim = 3;
+    run(w, 1.5, 60);
+    expect(Math.max(at(w, 'handL')[1], at(w, 'handR')[1])).toBeLessThan(fighting);
+  });
+
+  it('Frozen under water, and in a fall, holds every value and goes on without a jump', () => {
+    for (const name of ['swim', 'fall']) {
+      const w = sim(ROWS[name].o);
+      run(w, 1, 60, ROWS[name].v);
+      const before = [...all(w.pose), ...legs(w.pose)], was = [...angles(w.pose), ...legs(w.pose)];
+      w.s.effects = bit(EFFECT.Frozen);
+      for (let i = 0; i < 30; i++) expect(step(w, 1 / 60).held).toBe(true);
+      expect([...all(w.pose), ...legs(w.pose)]).toEqual(before);
+      w.s.effects = 0;
+      step(w, 1 / 60);
+      const after = [...angles(w.pose), ...legs(w.pose)];
+      for (let k = 0; k < after.length; k++) expect(Math.abs(after[k] - was[k]), `${name} ${k}`).toBeLessThan(0.35);
+    }
+  });
+
+  it('a frame of no time and a long frame leave no NaN in any row', () => {
+    for (const [name, r] of Object.entries(ROWS)) {
+      const w = sim(r.o);
+      for (const dt of [1 / 60, 0, 0.5, 1 / 60, NaN, 1 / 60]) { step(w, dt); expect(finite(w.pose) && legs(w.pose).every(Number.isFinite), `${name} ${dt}`).toBe(true); }
+    }
+  });
+
+  it('freeLegs: the legs by angles stand where their foot points had them', () => {
+    for (const v of [0, 5]) {
+      const w = sim();
+      run(w, 0.7, 60, v);
+      const before = ['shinL', 'footL', 'toeL', 'shinR', 'footR', 'toeR'].map((b) => at(w, b));
+      freeLegs(RIG, w.pose);
+      ['shinL', 'footL', 'toeL', 'shinR', 'footR', 'toeR'].forEach((b, i) => { const p = at(w, b); expect(Math.hypot(p[0] - before[i][0], p[1] - before[i][1], p[2] - before[i][2]), `${b} at ${v}`).toBeLessThan(0.08); });
+    }
   });
 });

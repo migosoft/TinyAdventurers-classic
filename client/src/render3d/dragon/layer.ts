@@ -4,7 +4,7 @@
 import type { Mesh } from 'three/webgpu';
 import type { Scene } from 'three/webgpu';
 import { FIGURE_ORDER } from '../models/nodes';
-import { SkinLayer, geometryOf } from '../skin/layer';
+import { SkinLayer, geometryOf, type SunSkin } from '../skin/layer';
 import { BONES, PARTS } from './body';
 import type { DragonKind } from './look';
 import type { DragonMats } from './nodes';
@@ -13,7 +13,7 @@ import { dragonSkin } from './skinFile';
 export { PARTS as SKIN_PARTS } from './body';
 
 export class DragonLayer extends SkinLayer<DragonMats> {
-  constructor(scene: Scene, kind: DragonKind, make: () => DragonMats) {
+  constructor(scene: Scene, kind: DragonKind, make: () => DragonMats, sun: SunSkin | null = null) {
     super(scene, {
       bones: BONES,
       skin: () => dragonSkin(kind),
@@ -22,6 +22,6 @@ export class DragonLayer extends SkinLayer<DragonMats> {
       meshes: (mats, geoms, add) => PARTS.map((part, k): Mesh => add(geoms[k], mats[part], FIGURE_ORDER)),
       // `PAINT_OF` (figure.ts): three uniforms of four floats
       paint: (mats, p) => { const pose = mats.u.pose; pose.life.value.fromArray(p, 0); pose.glow.value.fromArray(p, 4); pose.gaze.value.fromArray(p, 8); },
-    });
+    }, sun);
   }
 }

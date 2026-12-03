@@ -15,18 +15,22 @@
 // - The trunk and the arms are the stance, going over to a runner's carriage with the gait's weight, with the cycle's bob, sway and
 //   counter-turns on top; standing it breathes, shifts its weight now and then and its head wanders.
 // - On top: the head follows `look`; the jolt of a blow (`FLAG.HURT`, the way the blow travelled); Entangled (the feet are held, the
-//   body strains) and Sleep (slumped on its feet); last the hips sink as far as a planted foot needs to stay in the leg's reach.
+//   body strains) and Sleep (slumped on its feet); then the hips sink as far as a planted foot needs to stay in the leg's reach.
+// - Last, off its feet: wading (the arms are carried over the water), and the rows whose legs go by angles, not by foot points:
+//   drowning (the drowning state without a swimmer's mode), swimming (`MOVE_MODE.Swim`), diving (`Under`), falling and lying (a
+//   fallen hero). Each has its own eased weight and is laid whole over the pose (`lay`); the body is set by the water's height over
+//   the foot (`BuiltIn.depth`), which the view eases.
 // The arms are written as the rest of the pose; a figure's own act overwrites them afterwards.
 //
 // Frames: the world is tiles (x east, z south), a heading is world rad (the model's front goes to (cos, sin)); the pose is the
 // skeleton's (skeleton.ts: builder units, left +x, up +y, front +z; a turn + to the figure's right).
-import { ANIM, CONST, EFFECT, FLAG } from '../../generated/defs';
+import { ANIM, CONST, EFFECT, FLAG, MOVE_MODE } from '../../generated/defs';
 import { has } from '../../game/effectBits';
 import type { BuiltIn } from '../built';
 import { HUMAN, type HumanPose, type HumanRig } from './skeleton';
 import type { HumanStyle } from './style';
 
-/** The rows a human figure can be in. Only `stand`, `walk`, `entangled` and `sleep` are built so far; the water, fall and lying rows come with their task (#486 stage 4). */
+/** The rows a human figure can be in: what `HumanMoved.row` names. The rows off its feet (`wade` to `lying`) are laid over the others by their own weights. */
 export type HumanRow = 'stand' | 'walk' | 'entangled' | 'sleep' | 'wade' | 'swim' | 'dive' | 'drown' | 'fall' | 'lying';
 
 /**
@@ -52,6 +56,17 @@ export type HumanRow = 'stand' | 'walk' | 'entangled' | 'sleep' | 'wade' | 'swim
  * - `breath`: a breath's rate (rad/s). `shift`: the weight's shift (`x` the hips' way, `roll`, `yaw`, `dip` on the way). `wander`: the head's own slow turn and nod [rad, rad/s].
  * - `hurt`: the jolt: `for` s long, risen in `in`; the chest's, spine's and head's lean, the hips' `dip` and `push`, the arms' fling.
  * - `ease`: how fast Entangled and Sleep come and go. `tangle`, `sleep`: those rows' numbers.
+ * - Off its feet. `off`: how fast each such row comes and goes (it is there or gone in 2 / rate s). `afloat`, `under`: the water over the foot of a swimmer and of a
+ *   diver, in crowns, where the snapshot's `depth` is not told. An arm is `HumanPose.arm`'s seven, a leg (raise, swing, knee).
+ * - `wade`: `deep` [from, to] units of water over the foot the arms rise through; their `raise`, `elbow`, and the `swing` they hold (by `hold`).
+ * - `swim`: the head's pivot `chin` over the water; the trunk's `lean` (less by `lift` as the hands come in); the hips' place `ahead`
+ *   and their `surge` back; `neck`: the neck's share of the head's turn back up; `rate` [still, fast] cycles/s, `fast` units/s; `at`:
+ *   the cycle's points (the glide ends, the hands are out, the hands are in); the arms `reach`, `out`, `in`; the legs' `glide` and
+ *   `tuck` (raise, swing, knee, the foot's pitch) and how wide they `whip`; `tread`: still in the water (the arms' `scull`, the legs' `kick` [swing, knee], `rate` rad/s, `bob`).
+ * - `dive`: the trunk's `lean` going and `still`; the hips `under` the surface but no lower than `low` over the foot; the arms' `reach`; the legs' `kick`, `knee` [bend, more with the kick], `rate` rad/s, `toes`.
+ * - `drown`: `deep` [from, to] crowns of water it starts to struggle through; `limp` [from, to] s into the state; the trunk `back`,
+ *   the head thrown back (`gasp`), then the `slump` and the `nod`; the arms fighting (`arm`) and hanging (`hang`).
+ * - `fall`: the trunk `back`, the head, the arms' middle. `lie`: the hips' place (`y` over the floor) and turns, the `spine`, `head`, arms, `leg` (left, right) and `foot` (yaw, pitch, toe each).
  */
 export const HUMAN_MOTION = {
   maxDt: 0.1, seen: 0.25,
@@ -69,11 +84,29 @@ export const HUMAN_MOTION = {
   ease: 7,
   tangle: { x: 0.03, z: 0.02, drop: 0.035, tug: 0.02, yaw: 0.1, lean: 0.1, strain: 0.08, roll: 0.07, turn: 0.08, arms: 0.22, elbow: 0.25, heel: 0.3, knee: 0.08 },
   sleep: { drop: 0.03, hips: -0.04, spine: 0.16, chest: 0.2, neck: 0.3, nod: 0.5, tilt: 0.12, arm: [-0.42, 0.04, 0.1, 0.22, 0, 0.2, 0.35], arms: 0.85, sway: 0.012, breath: 1.8, slow: 0.55 },
+  off: { wade: 4, drown: 5, swim: 3.2, dive: 3.2, fall: 6, lie: 5 }, afloat: 0.7, under: 1.13,
+  wade: { deep: [0.3, 0.8], raise: 0.4, swing: 0.2, hold: 0.5, elbow: 0.55 },
+  swim: {
+    chin: 0.02, lean: 1.2, lift: 0.12, ahead: 0.12, surge: 0.05, neck: 0.65, rate: [0.7, 1.05], fast: 3.5, at: [0.3, 0.52, 0.72],
+    reach: [-0.55, 2.65, 0, 0.08, 0, 0, 0.1], out: [0.5, 2.6, -0.3, 0.45, 0, 0, 0.15], in: [0, 1.75, 1, 1.7, 0.2, 0, 0.3],
+    glide: [0.05, -0.08, 0.06, 0.9], tuck: [0.5, 0.6, 1.7, -0.15], whip: 0.35,
+    tread: { lean: 0.3, arm: [0.7, 0.9, 0.3, 0.75, 0, 0, 0.2], scull: 0.15, leg: [0.3, 0.75, 1.1], kick: [0.3, 0.4], rate: 5, bob: 0.02 },
+  },
+  dive: { lean: 1.72, still: 1.15, under: 0.8, low: 0.45, reach: [-0.5, 2.85, 0, 0.12, 0, 0, 0.1], kick: 0.32, knee: [0.2, 0.3], rate: 9, toes: 0.95, neck: -0.25, sway: 0.05 },
+  drown: { deep: [0.45, 0.65], limp: [1.3, 2], back: -0.12, gasp: -0.5, slump: 0.22, nod: 0.55, arm: [0.9, 2.2, 0, 0.6, 0, 0, 0.1], hang: [0.75, 0.5, 0.2, 0.5, 0.2, 0, 0.3] },
+  fall: { back: -0.3, neck: -0.3, arm: [1.2, 1.2, 0, 0.5, 0, 0, 0.05] },
+  lie: {
+    x: 0.08, y: 0.19, yaw: 0, lean: 0.05, roll: 1.45, spine: [0, 0.12, 0.03, 0.1, 0.15, 0.05, 0, 0.2, 0.25], head: [0.1, 0.1, 0.2],
+    armL: [-0.75, 0.9, 0.2, 0.9, 0.2, 0, 0.4], armR: [-0.78, 1.5, 0, 0.3, 0, 0, 0.4],
+    leg: [-0.15, 0.75, 1, -0.08, 0.25, 0.45], foot: [0, 0.5, 0, 0, 0.6, 0],
+  },
 } as const;
 const P = HUMAN_MOTION;
 
 /** What `humanMotion` hands back (the memory's own object). `face`: the legs' heading, the figure's yaw (world rad). `clock`: the anim's seconds, run on between snapshots. `speed`: units/s. `twist`: rad the trunk is turned from the legs toward the aim (+ to its right). For a figure's cloth: `turn` (rad/s the legs' heading turns), `ahead`, `aside` (units/s it travels forward and to its right), `gait` (0 standing, 1 going), `phase` (the cycle, 0..1: 0 the left foot lands), `hurt` (the jolt's level, 0..1) and its way `hurtAhead`, `hurtAside` (unit, the figure's frame). */
-export interface HumanMoved { row: HumanRow; held: boolean; face: number; clock: number; speed: number; twist: number; turn: number; ahead: number; aside: number; gait: number; phase: number; hurt: number; hurtAhead: number; hurtAside: number }
+export interface HumanMoved { row: HumanRow; held: boolean; face: number; clock: number; speed: number; twist: number; turn: number; ahead: number; aside: number; gait: number; phase: number; hurt: number; hurtAhead: number; hurtAside: number;
+  /** 0..1: how far it is off its feet (the most of the next three and of drowning); `afloat`: drowning, swimming or diving; `fall`; `lie`. */
+  loose: number; afloat: number; fall: number; lie: number }
 
 /**
  * What one figure keeps between frames. `px`: game px per builder unit. The feet, [left, right]: `down`; `plant`, where it stands or
@@ -83,9 +116,11 @@ export interface HumanMem {
   px: number; started: boolean; t: number;
   aim: number; aimV: number; face: number; faceV: number; head: number; headV: number;
   lastX: number; lastZ: number; vx: number; vz: number; moving: boolean; back: boolean; gait: number; phase: number;
-  down: Uint8Array; plant: Float64Array; swing: Float64Array; high: Float64Array; rested: number;
+  down: Uint8Array; plant: Float64Array; swing: Float64Array; high: Float64Array; rested: number; /** The feet's pitch of the last frame, as they stood on their points. */ pitch: Float64Array;
   shift: number; shiftTo: number; shiftAt: number; shifts: number; seed: number;
   hurtT: number; hurtDir: number; lastHurt: boolean; tangled: number; asleep: number;
+  /** The weights of the rows off its feet (wade, drown, swim, dive, fall, lie) and the swim stroke's cycle (0..1). */
+  rows: Float64Array; stroke: number; /** It came into the deep on the ground's mode (it cannot swim, or is held): under water it drowns, it does not dive. */ sunk: boolean;
   lastAnim: number; lastAnimT: number; seen: number;
   out: HumanMoved;
 }
@@ -94,11 +129,11 @@ export function newHumanMem(px: number): HumanMem {
   return {
     px, started: false, t: 0, aim: 0, aimV: 0, face: 0, faceV: 0, head: 0, headV: 0,
     lastX: 0, lastZ: 0, vx: 0, vz: 0, moving: false, back: false, gait: 0, phase: 0,
-    down: new Uint8Array(2), plant: new Float64Array(8), swing: new Float64Array(2), high: new Float64Array(2), rested: 0,
+    down: new Uint8Array(2), plant: new Float64Array(8), swing: new Float64Array(2), high: new Float64Array(2), rested: 0, pitch: new Float64Array(2),
     shift: 0, shiftTo: 0, shiftAt: 0, shifts: 0, seed: 0,
-    hurtT: -1, hurtDir: 0, lastHurt: false, tangled: 0, asleep: 0,
+    hurtT: -1, hurtDir: 0, lastHurt: false, tangled: 0, asleep: 0, rows: new Float64Array(6), stroke: 0, sunk: false,
     lastAnim: ANIM.Idle, lastAnimT: 0, seen: 0,
-    out: { row: 'stand', held: false, face: 0, clock: 0, speed: 0, twist: 0, turn: 0, ahead: 0, aside: 0, gait: 0, phase: 0, hurt: 0, hurtAhead: 0, hurtAside: 0 },
+    out: { row: 'stand', held: false, face: 0, clock: 0, speed: 0, twist: 0, turn: 0, ahead: 0, aside: 0, gait: 0, phase: 0, hurt: 0, hurtAhead: 0, hurtAside: 0, loose: 0, afloat: 0, fall: 0, lie: 0 },
   };
 }
 
@@ -119,6 +154,139 @@ function spring(x: number, v: number, rate: number, dt: number): void {
 
 /** A foot's place under the body this frame (scratch): world x, z, heading. */
 const HOME = new Float64Array(6);
+
+// ---------------------------------------------------------------- off its feet
+/** The rows' places in `HumanMem.rows`. */
+const WADE = 0, DROWN = 1, SWIM = 2, DIVE = 3, FALL = 4, LIE = 5;
+/** A row's weight goes to `to` at an even pace (`rate` / 2 a second: no first step larger than the others); what is laid is its smoothstep (`LAID`). */
+function ease(r: Float64Array, i: number, to: number, rate: number, step: number, jump: boolean): void {
+  const most = 0.5 * rate * step, d = to - r[i];
+  r[i] = jump || Math.abs(d) <= most ? to : r[i] + Math.sign(d) * most;
+  LAID[i] = r[i] * r[i] * (3 - 2 * r[i]);
+}
+const LAID = new Float64Array(6);
+
+/** A row's pose (scratch): the hips, spine, head and arms as `HumanPose`'s, the legs by angles (`HumanPose.leg`), the feet's (yaw, pitch, toe). */
+const ROW = { hips: new Float64Array(6), spine: new Float64Array(9), head: new Float64Array(3), arm: new Float64Array(14), leg: new Float64Array(6), foot: new Float64Array(6) };
+function clearRow(): void { ROW.hips.fill(0); ROW.spine.fill(0); ROW.head.fill(0); ROW.arm.fill(0); ROW.leg.fill(0); ROW.foot.fill(0); }
+/** `ROW` laid over `pose` (whose legs go by angles) with the weight `w`. */
+function lay(pose: HumanPose, w: number): void {
+  for (let i = 0; i < 6; i++) pose.hips[i] += (ROW.hips[i] - pose.hips[i]) * w;
+  for (let i = 0; i < 9; i++) pose.spine[i] += (ROW.spine[i] - pose.spine[i]) * w;
+  for (let i = 0; i < 3; i++) pose.head[i] += (ROW.head[i] - pose.head[i]) * w;
+  for (let i = 0; i < 14; i++) pose.arm[i] += (ROW.arm[i] - pose.arm[i]) * w;
+  for (let i = 0; i < 6; i++) pose.leg[i] += (ROW.leg[i] - pose.leg[i]) * w;
+  for (let k = 0; k < 2; k++) for (let i = 0; i < 3; i++) pose.foot[k * 6 + 3 + i] += (ROW.foot[k * 3 + i] - pose.foot[k * 6 + 3 + i]) * w;
+  pose.kneeOut[0] *= 1 - w; pose.kneeOut[1] *= 1 - w;
+}
+/** One arm of `ROW` from a table of seven (`HumanPose.arm`'s order). */
+function armOf(k: number, t: readonly number[]): void { for (let i = 0; i < 7; i++) ROW.arm[k * 7 + i] = t[i]; }
+/** `a` going over to `b`, to `c` and back to `a` by the three steps `u1`, `u2`, `u3` (each 0..1, one after the other). */
+const round3 = (a: number, b: number, c: number, u1: number, u2: number, u3: number): number => a + (b - a) * u1 + (c - b) * u2 + (a - c) * u3;
+
+/**
+ * Makes the legs of `pose` go by angles (`legFree`) in the attitude their foot points gave them: the thigh's raise and swing and the
+ * knee's bend from the way hip to ankle, in the hips' frame, and the foot's yaw and pitch on top of the shin. Close, not exact (the
+ * knee's turn out and the hips' roll are left out): the rows blend on from here.
+ */
+export function freeLegs(rig: HumanRig, pose: HumanPose): void {
+  const h = pose.hips, hw = rig.p.hipWidth / 2, l1 = rig.p.thigh, l2 = rig.p.shin, ank = rig.p.ankle, ball = (HUMAN.ball - HUMAN.heel) * rig.p.foot;
+  const legTop = ank + l2 + l1, cy = Math.cos(h[3]), sy = Math.sin(h[3]), cl = Math.cos(h[4]), sl = Math.sin(h[4]);
+  for (let k = 0; k < 2; k++) {
+    const side = k ? -1 : 1, f = k * 6, p = pose.foot[f + 4], yw = pose.foot[f + 3];
+    const backBy = ball * Math.cos(p) - ank * Math.sin(p), up = ank * Math.cos(p) + ball * Math.sin(p);
+    const vx = pose.foot[f] + backBy * Math.sin(yw) - (h[0] + side * hw * cy), vy = pose.foot[f + 1] + up - (legTop + h[1] + side * hw * h[5]), vz = pose.foot[f + 2] - backBy * Math.cos(yw) - (h[2] + side * hw * sy);
+    // the way hip to ankle in the hips' frame: to its left, up, ahead
+    const vl = vx * cy + vz * sy, vf = -vx * sy + vz * cy, vu = vy * cl + vf * sl, va = -vy * sl + vf * cl;
+    const d = clamp(Math.hypot(vl, vu, va), Math.abs(l1 - l2) + 1e-6, l1 + l2);
+    const knee = Math.PI - Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
+    const swing = Math.atan2(va, -vu) + Math.acos(clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
+    pose.legFree[k] = 1;
+    pose.leg[k * 3] = Math.asin(clamp((side * vl) / d, -1, 1)); pose.leg[k * 3 + 1] = swing; pose.leg[k * 3 + 2] = knee;
+    pose.foot[f + 3] = wrap(yw - h[3]); pose.foot[f + 4] = p - h[4] + swing - knee;
+  }
+}
+
+/** The head pivot over the hips' in the bind pose: the trunk's length. */
+const trunk = (rig: HumanRig): number => rig.p.crown - rig.p.head - rig.p.hip;
+
+/** Swimming (`MOVE_MODE.Swim`): going, a breaststroke with the body near level and the head up; still, it treads water upright. `surf`: the water over its foot (units). */
+function swimRow(t: number, c: number, g: number, surf: number, rig: HumanRig): void {
+  const W = P.swim, T = W.tread;
+  clearRow();
+  // the stroke: the hands sweep out, come in under the chest and shoot ahead; the legs draw up as the hands come in and kick as they shoot
+  const u1 = S(W.at[0], W.at[1], c), u2 = S(W.at[1], W.at[2], c), u3 = S(W.at[2], 1, c), tuck = u2 - u3, whip = Math.sin(Math.PI * u3);
+  const lean = mix(T.lean, W.lean - W.lift * tuck, g), back = lean - 0.05;
+  ROW.hips[1] = surf + W.chin - rig.p.hip - trunk(rig) * Math.cos(lean) + mix(T.bob * Math.sin(t * T.rate), W.lift * 0.3 * tuck, g);
+  ROW.hips[2] = W.ahead * g - W.surge * g * tuck; ROW.hips[4] = lean; ROW.hips[5] = (1 - g) * 0.04 * Math.sin(t * T.rate * 0.5);
+  ROW.spine[1] = 0.05; ROW.spine[4] = -0.1 * g; ROW.spine[7] = -W.neck * back; ROW.head[1] = -(1 - W.neck) * back + 0.1 * g;
+  for (let k = 0; k < 2; k++) {
+    const q = t * T.rate + k * Math.PI, j = k * 7, l = k * 3;
+    for (let i = 0; i < 7; i++) ROW.arm[j + i] = mix(T.arm[i], round3(W.reach[i], W.out[i], W.in[i], u1, u2, u3), g);
+    ROW.arm[j] += (1 - g) * T.scull * Math.sin(q * 0.5 + 1); ROW.arm[j + 1] += (1 - g) * T.scull * Math.cos(q * 0.5 + 1); ROW.arm[j + 3] += (1 - g) * T.scull * Math.sin(q * 0.5);
+    ROW.leg[l] = mix(T.leg[0], mix(W.glide[0], W.tuck[0], tuck) + W.whip * whip, g);
+    ROW.leg[l + 1] = mix(T.leg[1] + T.kick[0] * Math.sin(q), mix(W.glide[1], W.tuck[1], tuck), g);
+    ROW.leg[l + 2] = mix(T.leg[2] + T.kick[1] * Math.cos(q), mix(W.glide[2], W.tuck[2], tuck), g);
+    ROW.foot[l] = -0.35 * tuck * g; ROW.foot[l + 1] = mix(0.5, mix(W.glide[3], W.tuck[3], tuck), g);
+  }
+}
+
+/** Diving (`MOVE_MODE.Under`): head down, the arms ahead, the legs kick; still, it hangs level in the water. */
+function diveRow(t: number, g: number, surf: number, rig: HumanRig): void {
+  const D = P.dive, T = P.swim.tread, lean = mix(D.still, D.lean, g);
+  clearRow();
+  ROW.hips[1] = Math.max(D.low, surf - D.under) - rig.p.hip + 0.02 * Math.sin(t * 1.7); ROW.hips[2] = 0.1 * g; ROW.hips[4] = lean;
+  ROW.hips[5] = D.sway * g * Math.sin(t * D.rate * 0.5);
+  ROW.spine[1] = 0.05; ROW.spine[4] = -0.08; ROW.spine[7] = D.neck; ROW.head[1] = D.neck * 0.5;
+  for (let k = 0; k < 2; k++) {
+    const q = t * mix(T.rate, D.rate, g) + k * Math.PI, j = k * 7, l = k * 3, kick = mix(0.45, 1, g);
+    for (let i = 0; i < 7; i++) ROW.arm[j + i] = mix(T.arm[i], D.reach[i], g);
+    ROW.arm[j] += (1 - g) * T.scull * Math.sin(q * 0.5 + 1) + 0.06 * g * Math.sin(q); ROW.arm[j + 1] += (1 - g) * T.scull * Math.cos(q * 0.5 + 1);
+    ROW.leg[l] = 0.06; ROW.leg[l + 1] = D.kick * kick * Math.sin(q); ROW.leg[l + 2] = D.knee[0] + D.knee[1] * kick * (0.5 + 0.5 * Math.sin(q - 1.2));
+    ROW.foot[l + 1] = D.toes; ROW.foot[l + 2] = 0;
+  }
+}
+
+/** Drowning (the drowning state without a swimmer's mode): upright, it fights for the surface, and goes limp `P.drown.limp` s into the state (`at`). */
+function drownRow(t: number, at: number): void {
+  const D = P.drown, limp = S(D.limp[0], D.limp[1], at), wild = 1 - limp, slow = Math.sin(t * 0.9);
+  clearRow();
+  ROW.hips[0] = 0.03 * wild * Math.sin(t * 5.1) + 0.015 * limp * slow; ROW.hips[3] = 0.15 * wild * Math.sin(t * 3.3); ROW.hips[4] = mix(D.back, D.slump * 0.4, limp); ROW.hips[5] = 0.08 * wild * Math.sin(t * 4.3) + 0.05 * limp * slow;
+  ROW.spine[1] = mix(-0.05, D.slump, limp); ROW.spine[4] = mix(-0.1, D.slump, limp); ROW.spine[3] = 0.2 * wild * Math.sin(t * 6.1);
+  ROW.spine[7] = mix(D.gasp * 0.5, D.slump, limp); ROW.head[1] = mix(D.gasp * 0.5, D.nod, limp); ROW.head[2] = 0.15 * limp;
+  for (let k = 0; k < 2; k++) {
+    const j = k * 7, l = k * 3, q = k * Math.PI;
+    for (let i = 0; i < 7; i++) ROW.arm[j + i] = mix(D.arm[i], D.hang[i], limp);
+    ROW.arm[j] += wild * 0.45 * Math.sin(t * 9 + q) + limp * 0.06 * Math.sin(t * 0.7 + q); ROW.arm[j + 1] += wild * 0.5 * Math.sin(t * 7 + q * 0.6 + 1); ROW.arm[j + 3] += wild * 0.4 * Math.sin(t * 11 + q + 2);
+    ROW.leg[l] = mix(0.15, 0.1, limp); ROW.leg[l + 1] = mix(0.2 + 0.4 * Math.sin(t * 8 + q), k ? 0.12 : 0.3, limp); ROW.leg[l + 2] = mix(0.7 + 0.4 * Math.sin(t * 8 + q + 1), k ? 0.35 : 0.6, limp);
+    ROW.foot[l + 1] = mix(0.3, 0.7, limp);
+  }
+}
+
+/** Falling: it goes down on its back, the arms and legs flail. */
+function fallRow(t: number): void {
+  const F = P.fall;
+  clearRow();
+  ROW.hips[3] = 0.2 * Math.sin(t * 2.3); ROW.hips[4] = F.back + 0.1 * Math.sin(t * 3.1); ROW.hips[5] = 0.14 * Math.sin(t * 3.7);
+  ROW.spine[1] = -0.08; ROW.spine[4] = -0.12; ROW.spine[3] = 0.18 * Math.sin(t * 5.3); ROW.spine[7] = F.neck; ROW.head[1] = F.neck * 0.5; ROW.head[0] = 0.2 * Math.sin(t * 4.1);
+  for (let k = 0; k < 2; k++) {
+    const j = k * 7, l = k * 3, q = k * Math.PI;
+    armOf(k, F.arm);
+    ROW.arm[j] += 0.5 * Math.sin(t * 10 + q); ROW.arm[j + 1] += 0.65 * Math.sin(t * 8 + q * 0.7 + 1.3); ROW.arm[j + 3] += 0.4 * Math.sin(t * 12 + q + 2);
+    ROW.leg[l] = 0.2 + 0.1 * Math.sin(t * 6 + q); ROW.leg[l + 1] = 0.35 + 0.6 * Math.sin(t * 9 + q); ROW.leg[l + 2] = 0.85 + 0.5 * Math.sin(t * 9 + q + 1.2);
+    ROW.foot[l + 1] = 0.4;
+  }
+}
+
+/** Lying (a fallen hero): on its right side, the right arm out ahead of it on the floor, the left one fallen across the chest, the upper knee drawn up. Still. */
+function lieRow(rig: HumanRig): void {
+  const Y = P.lie;
+  clearRow();
+  ROW.hips[0] = Y.x; ROW.hips[1] = Y.y - rig.p.hip; ROW.hips[3] = Y.yaw; ROW.hips[4] = Y.lean; ROW.hips[5] = Y.roll;
+  ROW.spine.set(Y.spine); ROW.head.set(Y.head);
+  armOf(0, Y.armL); armOf(1, Y.armR);
+  ROW.leg.set(Y.leg); ROW.foot.set(Y.foot);
+}
 
 /**
  * One frame. Reads `stance` (the figure's own standing pose, whole: its feet's points are their places under the body) and writes
@@ -210,7 +378,7 @@ export function humanMotion(s: BuiltIn, dt: number, m: HumanMem, style: HumanSty
     } else if (m.down[k]) {
       const off = Math.hypot(pl[w] - tx, pl[w + 2] - tz);
       // going: its share of the cycle is over, or the body has left it behind
-      if (moving && (c >= duty || off > 1.6 * over)) { m.down[k] = 0; m.swing[k] = 0; m.high[k] = mix(P.stepUp[0], P.stepUp[1], Math.min(1, q)); pl[w + 3] = pose.foot[f + 4]; }
+      if (moving && (c >= duty || off > 1.6 * over)) { m.down[k] = 0; m.swing[k] = 0; m.high[k] = mix(P.stepUp[0], P.stepUp[1], Math.min(1, q)); pl[w + 3] = m.pitch[k]; }
       else if (!moving && !bound) { const e = off + SH.turn * Math.abs(wrap(pl[w + 1] - hyaw)); if (e > far) { far = e; worst = k; } }
     } else if (moving) {
       if (c < duty) { m.down[k] = 1; pl[w] = tx - ux * c * stride; pl[w + 1] = hyaw; pl[w + 2] = tz - uz * c * stride; m.rested = 0; }
@@ -222,7 +390,7 @@ export function humanMotion(s: BuiltIn, dt: number, m: HumanMem, style: HumanSty
     HOME[k * 3] = tx; HOME[k * 3 + 1] = hyaw; HOME[k * 3 + 2] = tz;
   }
   // standing: the foot that is furthest from its place steps back to it, one foot at a time
-  if (worst >= 0 && m.down[0] && m.down[1] && m.rested >= SH.rest) { m.down[worst] = 0; m.swing[worst] = 0; m.high[worst] = SH.up + 0.08 * Math.min(1, far); m.plant[worst * 4 + 3] = pose.foot[worst * 6 + 4]; }
+  if (worst >= 0 && m.down[0] && m.down[1] && m.rested >= SH.rest) { m.down[worst] = 0; m.swing[worst] = 0; m.high[worst] = SH.up + 0.08 * Math.min(1, far); m.plant[worst * 4 + 3] = m.pitch[worst]; }
   // (the heel kicks up only as far as it runs the way its legs head: going sideways the feet stay low)
   const fwd = Math.pow(Math.max(0, ux * cL + uz * sL), 2) * g;
   for (let k = 0; k < 2; k++) {
@@ -338,10 +506,44 @@ export function humanMotion(s: BuiltIn, dt: number, m: HumanMem, style: HumanSty
     if (pass === 0 && k === 1) { drop = clamp(drop, 0, P.give); h[1] -= drop; }
   }
 
+  // (the pitch a foot shows on the floor is kept: off its feet the pose's own is told on top of the shin)
+  m.pitch[0] = pose.foot[4]; m.pitch[1] = pose.foot[10];
+  // off its feet (wading, drowning, swimming, diving, falling, lying): each row is laid over the pose by its own eased weight
+  const RW = m.rows, R = LAID, crown = rig.p.crown, deep = s.depth === undefined ? -1 : s.depth * U;
+  const lying = s.fallen === true, falling = !lying && s.falling === true, wet = !lying && !falling;
+  const swims = wet && s.mode === MOVE_MODE.Swim, under = wet && s.mode === MOVE_MODE.Under;
+  // a head that went under from the ground's mode is a drowner's (the server sends `Under` for it too), one from swimming a diver's
+  if (swims || !wet || (!under && s.swim == null)) m.sunk = false; else if (!under) m.sunk = true;
+  const dives = under && !m.sunk;
+  // (a figure in the drowning state stands on the bed while the water is shallow: it struggles once it floats)
+  const drowns = under && m.sunk ? 1 : wet && !swims && !dives && s.swim != null ? (deep < 0 ? 1 : S(P.drown.deep[0] * crown, P.drown.deep[1] * crown, deep)) : 0;
+  const wades = wet && !swims && !dives && deep > 0 ? S(P.wade.deep[0], P.wade.deep[1], deep) * (1 - drowns) : 0;
+  ease(RW, WADE, wades, P.off.wade, step, jump); ease(RW, DROWN, drowns, P.off.drown, step, jump); ease(RW, SWIM, swims ? 1 : 0, P.off.swim, step, jump);
+  ease(RW, DIVE, dives ? 1 : 0, P.off.dive, step, jump); ease(RW, FALL, falling ? 1 : 0, P.off.fall, step, jump); ease(RW, LIE, lying ? 1 : 0, P.off.lie, step, jump);
+  const loose = Math.max(R[DROWN], R[SWIM], R[DIVE], R[FALL], R[LIE]);
+  // the stroke's cycle runs with the way it swims
+  m.stroke = frac(m.stroke + step * mix(P.swim.rate[0], P.swim.rate[1], Math.min(1, speed / P.swim.fast)));
+  if (R[WADE] > 1e-4) {
+    // the arms are carried over the water and swing less
+    const w = R[WADE], A = P.wade;
+    for (let k = 0; k < 2; k++) { const j = k * 7; a[j] += w * A.raise; a[j + 1] = mix(a[j + 1], A.swing, w * A.hold); a[j + 3] += w * A.elbow; }
+  }
+  if (loose > 1e-4) {
+    // the legs go by angles from here on: first what they showed on their feet, then each row over it
+    freeLegs(rig, pose);
+    const surf = deep >= 0 ? deep : -1;
+    if (R[DROWN] > 1e-4) { drownRow(m.t, s.swim ?? 0); lay(pose, R[DROWN]); }
+    if (R[SWIM] > 1e-4) { swimRow(m.t, m.stroke, g, surf >= 0 ? surf : P.afloat * crown, rig); lay(pose, R[SWIM]); }
+    if (R[DIVE] > 1e-4) { diveRow(m.t, g, surf >= 0 ? surf : P.under * crown, rig); lay(pose, R[DIVE]); }
+    if (R[FALL] > 1e-4) { fallRow(m.t + m.seed * 9); lay(pose, R[FALL]); }
+    if (R[LIE] > 1e-4) { lieRow(rig); lay(pose, R[LIE]); }
+  }
+
   // a row's clock runs on by the client's own time between two snapshots
   m.seen = jump || s.anim !== m.lastAnim || s.animT !== m.lastAnimT ? 0 : Math.min(P.seen, m.seen + step);
   m.lastAnim = s.anim; m.lastAnimT = s.animT; m.started = true;
-  out.row = asleep ? 'sleep' : tangled ? 'entangled' : moving ? 'walk' : 'stand';
+  out.row = lying ? 'lying' : falling ? 'fall' : dives ? 'dive' : swims ? 'swim' : drowns > 0.5 ? 'drown' : wades > 0.5 ? 'wade' : asleep ? 'sleep' : tangled ? 'entangled' : moving ? 'walk' : 'stand';
+  out.loose = loose; out.afloat = Math.max(R[DROWN], R[SWIM], R[DIVE]); out.fall = R[FALL]; out.lie = R[LIE];
   out.face = L; out.clock = s.animT + m.seen; out.speed = speed; out.twist = twist; out.turn = step > 0 ? wrap(L - faced) / step : 0;
   out.ahead = ahead; out.aside = aside; out.gait = g; out.phase = m.phase;
   return out;

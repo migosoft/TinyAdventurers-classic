@@ -15,7 +15,7 @@ import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
 import { TERRAIN } from '../game/terrain-layers';
 import type { EntState } from '../game/world';
-import type { PictureEv } from '../run/view';
+import type { PictureEv, RunFrame } from '../run/view';
 import { snap } from '../run/testing';
 import { TILE } from '../sim/map';
 import { atlasBounds } from './atlasBounds';
@@ -127,7 +127,7 @@ export interface HallBoss {
    * The boss's entities at page time `t` (`moveT`: the seconds the page has run, for a walk's frames) and the drain list a snapshot would
    * carry. `events`: what a run would send with this step (the dragon page's `Died`); they go to the figures and the effects before the frame.
    */
-  ents(t: number, moveT: number): { ents: EntState[]; drain: [number, number][] | null; events?: PictureEv[] };
+  ents(t: number, moveT: number): { ents: EntState[]; drain: [number, number][] | null; events?: PictureEv[]; /** The revivable fallen of this step (#221; the Ranger page's lying act). */ fallen?: RunFrame['fallen'] };
   /** The label's text at page time `clock`. */
   label(clock: number): string;
   /** The page's buttons; `now` is the page time. */
@@ -204,6 +204,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
     const ents: EntState[] = [...torches, fxEnt(KNIGHT_ID, KIND.Paladin, knight.x, knight.z, { side: SIDE.Friendly, aim: knight.aim, anim: knight.moving ? ANIM.Move : ANIM.Idle, animMs: moveT * 1000 }), ...mine.ents];
     const frame = galleryFrame(ents, t, dt);
     if (mine.drain) frame.snap = snap({ drain: mine.drain, lights: [] }) as unknown as Snapshot;
+    if (mine.fallen) frame.fallen = mine.fallen;
     const t0 = performance.now();
     const fo = figures.frame(frame, cam, { ambient, dark: c.params.dark, oval: 1, models: { kit, is: () => true } });
     const ms = performance.now() - t0;

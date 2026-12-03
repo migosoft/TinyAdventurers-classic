@@ -4,7 +4,7 @@
 // drawn before every figure (`HULL_FIRST`, nodes.ts). No id pass. A view built after a lost device makes its own layer and geometry.
 import type { Mesh, Scene } from 'three/webgpu';
 import { FIGURE_ORDER } from '../models/nodes';
-import { SkinLayer, geometryOf } from '../skin/layer';
+import { SkinLayer, geometryOf, type SunSkin } from '../skin/layer';
 import { gearGeometry, gearSkin } from '../gear/skinFile';
 import { GEAR_BIT, GEAR_PARTS } from '../gear/table';
 import { BONES, GEAR_BASE, HOOD_BIT, type RangerSkin } from './body';
@@ -14,7 +14,7 @@ import { SKIN_PARTS, rangerSkin } from './skinFile';
 export { SKIN_PARTS } from './skinFile';
 
 export class RangerLayer extends SkinLayer<RangerMats> {
-  constructor(scene: Scene, make: () => RangerMats) {
+  constructor(scene: Scene, make: () => RangerMats, sun: SunSkin | null = null) {
     super(scene, {
       bones: BONES,
       // both files are there, or nothing is drawn
@@ -48,6 +48,6 @@ export class RangerLayer extends SkinLayer<RangerMats> {
           if (hulls) meshes[all + n + k].visible = on;
         }
       },
-    });
+    }, sun);
   }
 }
