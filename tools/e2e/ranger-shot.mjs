@@ -35,6 +35,13 @@ for (const [name, w] of [['longbow', 'ranged=longbow'], ['nobow', 'ranged=none']
   shots.push({ name: `gear-${name}-front`, q: `&face=90&${w}${T}`, zoom: '16' });
   shots.push({ name: `gear-${name}-back`, q: `&face=270&${w}${T}`, zoom: '16' });
 }
+// the shared motion's acts, each a strip of six pinned instants of its loop (`&at=<s>` pins the act's clock; the page replays up to it)
+const STRIPS = {
+  walk: [6.2, 6.28, 6.36, 6.44, 6.52, 6.6], 'walk-aside': [3.5, 4.3, 5.1, 5.9, 4.38, 4.46], hurt: [0.05, 0.12, 0.25, 0.97, 1.87, 2.77],
+  frozen: [1.1, 1.3, 2.9, 3.02, 3.1, 3.3], stone: [1.1, 1.3, 2.9, 3.02, 3.1, 3.3], entangled: [0.45, 0.8, 1.3, 1.8, 2.3, 3.7], sleep: [0.45, 0.9, 1.5, 3, 4.9, 5.4],
+};
+for (const [name, at] of Object.entries(STRIPS)) at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${name.split('-')[0]}&at=${s}&face=90&light=work`, zoom: '16' }));
+shots.push({ name: 'act-walk-game', q: `&act=walk&at=1.2` });
 shots.push({ name: 'four', q: `&four=1&face=0${T}`, zoom: '12', built: 4 });
 shots.push({ name: 'four-game', q: `&four=1&face=0${T}`, built: 4 });
 

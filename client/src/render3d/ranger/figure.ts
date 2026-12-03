@@ -7,24 +7,23 @@ import { newBuiltBuf, type BuiltBuf, type BuiltDrawn, type BuiltFigure, type Bui
 import { gearSkin } from '../gear/skinFile';
 import { BOW } from '../gear/shapes';
 import { bladeGear, rangedGear } from '../gear/table';
-import { newHumanPose, placeHuman, type HumanPose } from '../human/skeleton';
+import { placeHuman, type HumanPose } from '../human/skeleton';
 import { onBone } from '../skin/bones';
 import { restBuf } from '../skin/rest';
 import { B, BONES, FACE, GEAR_BASE, HOOD_BIT, RANGER_TOP, RANGER_UNIT, RIG, buildRangerSkin } from './body';
 import { PAINT_OF } from './paint';
-import { PALM_L, placeGear, standStance } from './pose';
+import { PALM_L, newRangerMotion, placeGear, rangerPose, standStance, type RangerMotion } from './pose';
 import { rangerSkin } from './skinFile';
 
 /** `unit`: game px per builder unit (the crown is 18 px); `top`, `hem`: game px; `outline`: game px the dev page's hull stands out. */
 export const RANGER = { unit: RANGER_UNIT, top: RANGER_TOP, hem: 6, outline: 0.5 } as const;
-/** What the dev page forces until `BuiltIn` carries the weapons: the ranged weapon (null: none), the blade, the hull (`&outline=1`) and the hood, worn up unless `&hood=0`. Undefined: the default loadout (bow and Rapier). */
+/** What the dev page forces over the weapons `BuiltIn` carries: the ranged weapon (null: none), the blade, the hull (`&outline=1`) and the hood, worn up unless `&hood=0`. Undefined: the default loadout (bow and Rapier). */
 export const RANGER_DEV: { outline: boolean; hood: boolean; ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined } = { outline: false, hood: true, ranged: undefined, melee: undefined };
-const LOADOUT = { ranged: rangedGear('weapon_bow', 'weapon_duel_sword'), blade: bladeGear('weapon_duel_sword') };
-const DRAWN: { ranged: 'bow' | 'longbow' | null; blade: 'rapier' | 'knife' } = { ranged: LOADOUT.ranged, blade: LOADOUT.blade };
-/** The weapons a Ranger is drawn with now: what the dev page forces, else the default loadout (the object is reused). */
-export function weaponsDrawn(): typeof DRAWN {
-  DRAWN.ranged = RANGER_DEV.ranged === undefined ? LOADOUT.ranged : RANGER_DEV.ranged;
-  DRAWN.blade = RANGER_DEV.melee ?? LOADOUT.blade;
+const DRAWN: { ranged: 'bow' | 'longbow' | null; blade: 'rapier' | 'knife' } = { ranged: 'bow', blade: 'rapier' };
+/** The weapons a Ranger is drawn with: what the dev page forces, else what its weapon frames say (`BuiltIn.weapon`, `.meleeWeapon`; the defaults are the class's own loadout, bow and Rapier). The object is reused. */
+export function weaponsDrawn(weapon: string | undefined = 'weapon_bow', melee: string | undefined = 'weapon_duel_sword'): typeof DRAWN {
+  DRAWN.ranged = RANGER_DEV.ranged === undefined ? rangedGear(weapon, melee) : RANGER_DEV.ranged;
+  DRAWN.blade = RANGER_DEV.melee ?? bladeGear(melee);
   return DRAWN;
 }
 
@@ -34,7 +33,7 @@ const v3 = (): V3 => [0, 0, 0];
 const HAND = at('handR'), CHEST = at('chest'), EYES: V3 = [0, FACE.eyeL[1], FACE.eyeL[2]];
 
 /** What one Ranger keeps between frames: its pose, bone matrices and what `draw` hands back (`paint`: `PAINT_OF`). */
-interface RangerMem { pose: HumanPose; bones: Float32Array; drawn: BuiltDrawn; t: number; gear: Parameters<typeof placeGear>[2] }
+interface RangerMem { motion: RangerMotion; pose: HumanPose; bones: Float32Array; drawn: BuiltDrawn; t: number; gear: Parameters<typeof placeGear>[2] }
 
 function newMem(): RangerMem {
   const bones = new Float32Array(BONES * 16);
@@ -42,23 +41,25 @@ function newMem(): RangerMem {
     body: newBuiltBuf(0, 0), glow: null, levels: [0, 0, 0, 0], yaw: 0, bones, paint: Float32Array.of(0, 1, 0, 0), show: 0,
     anchors: { hand: v3(), eyes: v3(), chest: v3(), muzzle: v3() }, halos: [], magic: { gem: 0, flare: 0 },
   };
-  return { pose: newHumanPose(), bones, drawn, t: 0, gear: { ranged: null, blade: 'rapier', draw: 0, inHand: false } };
+  const motion = newRangerMotion();
+  return { motion, pose: motion.pose, bones, drawn, t: 0, gear: { ranged: null, blade: 'rapier', draw: 0, inHand: false } };
 }
 
 function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   const m = memory as RangerMem, d = m.drawn, a = d.anchors, b = m.bones;
-  const { ranged, blade } = weaponsDrawn();
-  // shortcut: only the standing stance for now; the walk, the blows and the rest come with their tasks
-  standStance(m.pose, ranged !== null);
-  placeHuman(RIG, m.pose, b);
+  const { ranged, blade } = weaponsDrawn(s.weapon, s.meleeWeapon);
+  // shortcut: stand, walk, the jolt and the held states so far; the blows and the water come with their tasks
+  const mv = rangerPose(s, dt, m.motion, ranged !== null, b);
   m.gear.ranged = ranged; m.gear.blade = blade;
   d.show = placeGear(RIG, b, m.gear) | (RANGER_DEV.hood ? HOOD_BIT : 0);
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
   // the muzzle is the bow's arrow rest; with no ranged weapon the bow's slots are not placed, so it is the left palm point on the hand (the shoot task decides what it is then)
   if (ranged) onBone(b, GEAR_BASE, BOW[ranged].rest, a.muzzle!); else onBone(b, B.handL, PALM_L, a.muzzle!);
-  m.t += dt;
+  // frozen or stone: the paint's clock holds with the pose
+  if (!mv.held) m.t += dt;
   d.paint![PAINT_OF.clock] = m.t;
-  d.yaw = s.aim;
+  // the figure's yaw is its legs' heading; the trunk turns from it to the aim
+  d.yaw = mv.face;
   return d;
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ANIM, KIND } from '../../generated/defs';
+import { ANIM, EFFECT, KIND } from '../../generated/defs';
 import { builtOf, type BuiltIn } from '../built';
 import { BOW, buildGearSkin } from '../gear/shapes';
 import { setGearSkin } from '../gear/skinFile';
@@ -74,6 +74,50 @@ describe('the Ranger figure', () => {
     RANGER_DEV.ranged = null;
     expect(show() & (GEAR_BIT.bow | GEAR_BIT.longbow | GEAR_BIT.string | GEAR_BIT.arrow | GEAR_BIT.quiver)).toBe(0);
     expect(show() & GEAR_BIT.knife).not.toBe(0);
+  });
+
+  it('the weapon frames of the snapshot decide the gear: the longbow, the Knife, a melee-only loadout has no bow, an unknown frame is the bow and the Rapier', () => {
+    const show = (weapon?: string, meleeWeapon?: string): number => RANGER_FIGURE.draw(idle({ weapon, meleeWeapon }), 0.016, RANGER_FIGURE.newMem()).show!;
+    const bowBits = GEAR_BIT.bow | GEAR_BIT.longbow | GEAR_BIT.string | GEAR_BIT.quiver;
+    expect(show('weapon_bow_2', 'weapon_knife')).toBe(GEAR_BIT.longbow | GEAR_BIT.string | GEAR_BIT.quiver | GEAR_BIT.knife | GEAR_BIT.knifeSheath);
+    expect(show('weapon_knife', 'weapon_knife')).toBe(GEAR_BIT.knife | GEAR_BIT.knifeSheath);
+    expect(show('weapon_double_axe', 'weapon_big_hammer')).toBe(GEAR_BIT.bow | GEAR_BIT.string | GEAR_BIT.quiver | GEAR_BIT.rapier | GEAR_BIT.rapierSheath);
+    // the dev page's choice goes over the snapshot's
+    RANGER_DEV.ranged = null;
+    expect(show('weapon_bow_2', 'weapon_knife') & bowBits).toBe(0);
+  });
+
+  /** A Ranger run east for `secs` at 60 fps, 72 px/s. */
+  const ran = (secs: number, m = RANGER_FIGURE.newMem(), s = idle()) => {
+    let d = RANGER_FIGURE.draw(s, 1 / 60, m);
+    for (let i = 0; i < secs * 60; i++) { s.x += 72 / 60 / 16; d = RANGER_FIGURE.draw(s, 1 / 60, m); }
+    return { d, m, s };
+  };
+  /** The cape's hem at the spine and the chest, in the model frame (front +x, up +y). */
+  const hem = (b: Float32Array) => { const at = RIG.bs.at, c = B.cape23 * 3, h = B.chest * 3; return { hem: onBone(b, B.cape23, [at[c], at[c + 1] - 0.3, at[c + 2]], [0, 0, 0]), chest: onBone(b, B.chest, [at[h], at[h + 1], at[h + 2]], [0, 0, 0]) }; };
+
+  it('running, the cape trails behind and the figure\'s yaw is the way its legs head', () => {
+    const still = hem(RANGER_FIGURE.draw(idle(), 0.016, RANGER_FIGURE.newMem()).bones!), { d } = ran(1.5), going = hem(d.bones!);
+    expect(going.hem[0] - going.chest[0]).toBeLessThan(still.hem[0] - still.chest[0] - 0.15);
+    expect(d.yaw).toBeCloseTo(0, 2);
+    expect(d.bones!.every(Number.isFinite)).toBe(true);
+    // it aims north while it runs east: the legs head between, the trunk turns the rest
+    const north = ran(1.5, RANGER_FIGURE.newMem(), idle({ aim: -Math.PI / 2 })).d;
+    expect(north.yaw).toBeGreaterThan(-Math.PI / 2 + 0.5);
+    expect(north.yaw).toBeLessThan(-0.3);
+  });
+
+  it('Frozen holds the bones, the cloth and the paint\'s clock, and two Rangers\' cloth is their own', () => {
+    const { d, m, s } = ran(0.7), bones = Float32Array.from(d.bones!), clock = d.paint![PAINT_OF.clock];
+    // another Ranger is drawn between its frames (the module's scratch is shared)
+    const other = RANGER_FIGURE.newMem();
+    s.effects = 1 << EFFECT.Frozen;
+    for (let i = 0; i < 10; i++) { RANGER_FIGURE.draw(idle({ aim: 2, x: 9 }), 1 / 60, other); RANGER_FIGURE.draw(s, 1 / 60, m); }
+    expect(Array.from(d.bones!)).toEqual(Array.from(bones));
+    expect(d.paint![PAINT_OF.clock]).toBe(clock);
+    // the standing one's cape hangs still
+    const o = hem(RANGER_FIGURE.draw(idle({ aim: 2, x: 9 }), 1 / 60, other).bones!), rest = hem(RANGER_FIGURE.draw(idle(), 0.016, RANGER_FIGURE.newMem()).bones!);
+    expect(o.hem[0] - o.chest[0]).toBeCloseTo(rest.hem[0] - rest.chest[0], 1);
   });
 
   it('the anchors ride the bones: eyes at the head, chest on the trunk, the muzzle at the bow\'s arrow rest, all in the model frame', () => {

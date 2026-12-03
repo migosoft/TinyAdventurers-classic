@@ -1220,6 +1220,17 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
         expect(owned(cards.cards, 10) + owned(cards.ghosts, 10)).toBeGreaterThan(0);
       } finally { vi.unstubAllGlobals(); setRangerSkin(null); setGearSkin(null); }
     });
+
+    it('a built figure is told its movement mode, whether it falls or is under water, and its def\'s weapon frames', () => {
+      setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin());
+      const draw = vi.spyOn(RANGER_FIGURE, 'draw');
+      try {
+        built();
+        const s = draw.mock.calls[0][0], d = FIGURES[KIND.ElvenRanger];
+        expect(s).toMatchObject({ mode: MOVE_MODE.Ground, under: false, falling: false, weapon: d.weapon, meleeWeapon: d.meleeWeapon });
+        expect(d.weapon).toBe('weapon_bow');
+      } finally { draw.mockRestore(); setRangerSkin(null); setGearSkin(null); }
+    });
   });
 
   describe('the demon as a built figure (#379)', () => {

@@ -30,7 +30,7 @@ import { drownOf } from '../wire';
 import { opensWalls } from './openers';
 import type { DrawnFig, MimicCue, StuckShot } from './fx/types';
 import type { MV3 } from './fx/shapes';
-import { BUILT_AS, builtOf, builtPoint, haloFade, type BuiltFigure, type BuiltInst } from './built';
+import { BUILT_AS, builtOf, builtPoint, haloFade, type BuiltFigure, type BuiltIn, type BuiltInst } from './built';
 import type { FigureInst } from './models/instances';
 import type { FigureKit } from './models/kit';
 import { BONES, weaponBoneOf } from './models/bones';
@@ -1129,6 +1129,7 @@ export class Figures3d {
     const mem = (fig.built ??= b.newMem());
     const bin = this.builtIn;
     bin.anim = s.anim; bin.animT = s.animT; bin.effects = s.effects ?? 0; bin.flags = s.flags ?? 0; bin.aim = s.aim; bin.look = look; bin.hurtDir = s.hurtDir; bin.x = x; bin.z = z;
+    bin.mode = mode; bin.under = !!foot.under; bin.falling = falling; bin.weapon = d.weapon; bin.meleeWeapon = d.meleeWeapon;
     const dr = b.draw(bin, f.dt, mem);
 
     const scale = (b.unit * sc) / TILE;
@@ -1210,7 +1211,7 @@ export class Figures3d {
   }
 
   /** The scratch input of a built figure's draw (reused: the figure reads it before the next figure is drawn). */
-  private readonly builtIn = { anim: 0, animT: 0, effects: 0, flags: 0, aim: 0, look: null as number | null, hurtDir: undefined as number | null | undefined, x: 0, z: 0 };
+  private readonly builtIn = { anim: 0, animT: 0, effects: 0, flags: 0, aim: 0, look: null as number | null, hurtDir: undefined as number | null | undefined, x: 0, z: 0 } as BuiltIn;
 
   /**
    * What an attack or a channel adds round a model figure (#338): the swoosh of a melee swing at the shoulder, the wolf's fangs in front

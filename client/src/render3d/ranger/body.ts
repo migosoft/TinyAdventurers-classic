@@ -750,7 +750,11 @@ export function buildRangerSkin(cell: number = BUILD.cell): RangerSkin {
   const hairP = hairPrims(), clothP = clothPrims(), torsoP = torsoPrims(), bootP = bootPrims(), bracerP = sides.map(([side, s]) => bracerPrims(side, s));
   const leatherD = fieldOf([...torsoP, ...bracerP[0], ...bracerP[1], ...bootP]), clothD = fieldOf(clothP), hairD = fieldOf(hairP);
 
-  const limbs = meshed(bodyPrims(), [[-0.56, 0.26, -0.16], [0.56, 1.56, 0.16]], cell * c.body, reach, alongBody);
+  // Each leg and each boot is meshed by itself: meshed together, the two legs' skins melt into one where they touch (the thighs, the
+  // boots' shafts), and that web stretches between them as soon as they part in a stride. A leg's top then ends inside the pelvis.
+  const legOf = (p: Prim): number => ([B.thighL, B.shinL, B.footL, B.toeL].includes(p.bone) ? 1 : [B.thighR, B.shinR, B.footR, B.toeR].includes(p.bone) ? -1 : 0);
+  const bodyP = bodyPrims(), legs = [1, -1].map((s) => bodyP.filter((p) => legOf(p) === s));
+  const limbs = join([meshed(bodyP.filter((p) => legOf(p) === 0), [[-0.56, 0.26, -0.16], [0.56, 1.56, 0.16]], cell * c.body, reach, alongBody), ...legs.map((ps) => meshed(ps, boxOf(ps), cell * c.body, reach, alongBody))]);
   const fingers = sides.map(([side, s]) => { const ps = fingerPrims(side, s); return meshed(ps, boxOf(ps), cell * c.fingers, 0.02, alongBody); });
   // what its own leather hides of the body: the forearm in the bracer, the shin in the boot (the same bones). Across bones: the
   // forearm's end in the glove (the hand's bone) and the fingers' roots in it, kept unless 0.006 deep, which a bent wrist does not uncover
@@ -769,7 +773,7 @@ export function buildRangerSkin(cell: number = BUILD.cell): RangerSkin {
   const isMetal = (p: Prim) => p.tag[1] === 4, soft = (ps: Prim[]) => ps.filter((p) => !isMetal(p)), metalP = [...torsoP, ...bracerP[0], ...bracerP[1], ...bootP].filter(isMetal);
   const torso = uncovered(meshed(soft(torsoP), [[-0.26, 0.9, -0.2], [0.26, 1.56, 0.2]], cell * c.torso, reach, alongBody), clothD, 0.006);
   // the yoke is a sheet: the leather's paint reads no uv
-  const leather = join([{ ...yk.part(), uv: null }, torso, ...bracerP.map((ps) => meshed(soft(ps), boxOf(ps), cell * c.arms, reach, alongBody)), meshed(soft(bootP), [[-0.2, -0.03, -0.12], [0.2, 0.52, 0.24]], cell * c.boots, reach, alongBody),
+  const leather = join([{ ...yk.part(), uv: null }, torso, ...bracerP.map((ps) => meshed(soft(ps), boxOf(ps), cell * c.arms, reach, alongBody)), ...[1, -1].map((s) => { const ps = soft(bootP).filter((p) => legOf(p) === s || (p.sub === true && legOf(p) === 0)); return meshed(ps, boxOf(ps), cell * c.boots, reach, alongBody); }),
     meshed(metalP, boxOf(metalP), cell * c.metal, 0.02, alongBody)]);
   return { body, head, hair, cloth, leather, cape: cp.part(), hairUp, hood: hd.part() };
 }

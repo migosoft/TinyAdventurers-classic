@@ -1,7 +1,7 @@
 // The stage of the ?r3d=ranger page (#486): the built Elven Ranger on the game's own code, no server. The boss hall of the demon's page
 // (`createHallStage`: the torches on the pillars, the knight on WASD, the frame loop and the pinned replay) with a deep pool and a chasm, and the
 // Ranger an entity of `KIND.ElvenRanger` whose state is what a run would send (`rangerAct`, rangerScript.ts). It looks at the knight, or at `&face=`.
-// Query: `&act=` (rangerScript.ts; only `stand` is built so far, another falls back to it), `&at=<s>` (pins the act's clock), `&face=<deg>` (a
+// Query: `&act=` (rangerScript.ts: `stand|walk|hurt|frozen|stone|entangled|sleep` are built, another falls back to `stand`), `&at=<s>` (pins the act's clock), `&face=<deg>` (a
 // fixed aim), `&t=<s>` (pins the page's clock), `&zoom=`, `&light=work|game`, `&slow=<n>`, `&px=&pz=` (the Ranger's place, tiles),
 // `&ranged=bow|longbow|none` and `&melee=rapier|knife` (the weapons the dev page forces, `RANGER_DEV`), `&four=1` (four Rangers side by side,
 // each a quarter turn on), `&outline=1` (the hull on every Ranger drawn), `&hood=0` (without the hood, which is worn up otherwise). Readouts: `window.__r3d.built` and `window.__r3d.rangerMs`.
@@ -51,7 +51,8 @@ export function parseRanger(search: string): RangerOpts {
 export function createRangerStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setPageButtons' | 'syncPageButtons' | 'params' | 'setParams'>): Stage {
   const opts = parseRanger(search);
   RANGER_DEV.ranged = opts.ranged; RANGER_DEV.melee = opts.melee; RANGER_DEV.outline = opts.outline; RANGER_DEV.hood = opts.hood;
-  const ranger = { x: opts.px ?? HALL_CENTRE.x, z: opts.pz ?? HALL_CENTRE.z, aim: opts.face ?? FACE };
+  /** Where it is (the act may move it off its place `home`; the camera follows it) and its aim. */
+  const home = { x: opts.px ?? HALL_CENTRE.x, z: opts.pz ?? HALL_CENTRE.z }, ranger = { ...home, aim: opts.face ?? FACE };
   const state = { act: playable(opts.act), origin: 0 };
   // `&at=` without `&t=` pins the page too (at 3 s).
   const pin = opts.pinned ?? (opts.at !== null ? 3 : null);
@@ -71,12 +72,14 @@ export function createRangerStage(assets: Assets, p: R3dParams, search: string, 
       { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },
     ],
     sim(_dt, t, knight): void {
-      // it looks at the knight unless the page fixes its aim
-      ranger.aim = (opts.face ?? Math.atan2(knight.z - ranger.z, knight.x - ranger.x)) + rangerDev(state.act, actClock(t)).turn;
+      // it looks at the knight unless the page or the act fixes its aim; the act may move it over the floor
+      const dev = rangerDev(state.act, actClock(t));
+      ranger.x = home.x + dev.x; ranger.z = home.z + dev.z;
+      ranger.aim = (dev.aim ?? opts.face ?? Math.atan2(knight.z - ranger.z, knight.x - ranger.x)) + dev.turn;
     },
     ents(t) {
-      const act = rangerAct(state.act, actClock(t));
-      const one = (id: number, dx: number, aim: number): EntState => fxEnt(id, KIND.ElvenRanger, ranger.x + dx, ranger.z, { side: SIDE.Hostile, aim, ...act });
+      const { blow, ...act } = rangerAct(state.act, actClock(t));
+      const one = (id: number, dx: number, aim: number): EntState => fxEnt(id, KIND.ElvenRanger, ranger.x + dx, ranger.z, { side: SIDE.Hostile, aim, hurtDir: blow === null ? null : aim + blow, ...act });
       // a figure's record, paint and lights are kept per entity id: the Rangers after the first get ids of their own (the knight is 2)
       const ents = opts.four ? [0, 1, 2, 3].map((i) => one(i === 0 ? BOSS_ID : FOUR_ID + i, (i - 1.5) * GAP, ranger.aim + (i * Math.PI) / 2)) : [one(BOSS_ID, 0, ranger.aim)];
       return { ents, drain: null };

@@ -115,7 +115,8 @@ describe('the ?r3d=ranger stage', () => {
     await r.wait(() => { last = r.step(1)[0]; return built(last) === 4; });
     const b = last!.models!.built!;
     expect(new Set(b.map((x) => x.owner)).size).toBe(4);
-    expect(b.map((x) => x.yaw).sort((p, q) => p - q).map((y) => +(y / (Math.PI / 2)).toFixed(6))).toEqual([0, 1, 2, 3]);
+    // (a figure's yaw is wrapped to -pi..pi: three quarter turns are minus one)
+    expect(b.map((x) => (x.yaw + 2 * Math.PI) % (2 * Math.PI)).sort((p, q) => p - q).map((y) => +(y / (Math.PI / 2)).toFixed(6))).toEqual([0, 1, 2, 3]);
     expect(new Set(b.map((x) => x.x)).size).toBe(4);
   });
 
@@ -148,7 +149,7 @@ describe('the ?r3d=ranger stage', () => {
   });
 
   it('shows a button for each built act, the weapons and the work light, and nothing for an act not built yet', () => {
-    const r = make('?r3d=ranger&act=walk');
+    const r = make('?r3d=ranger&act=swim');
     expect(r.buttons.map((b) => b.name)).toEqual([...BUILT_ACTS, 'Bow', 'Longbow', 'No bow', 'Rapier', 'Knife', 'Hood', 'Work light']);
     // an act that is not built plays as `stand`
     expect(r.buttons.find((b) => b.name === 'stand')!.pressed!()).toBe(true);
