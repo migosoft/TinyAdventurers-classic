@@ -5,9 +5,10 @@
 // front +z); `tail` is the first child's head, or for a leaf a short stub along the parent's direction. Another figure: add one line to RIGS.
 import fs from 'node:fs';
 import { RIG as ranger } from '../../src/render3d/ranger/body';
+import { RIG as paladin } from '../../src/render3d/paladin/body';
 import type { HumanRig } from '../../src/render3d/human/skeleton';
 
-const RIGS: Record<string, HumanRig> = { ranger };
+const RIGS: Record<string, HumanRig> = { ranger, paladin };
 const STUB = 0.05;
 
 export function rigJson(rig: HumanRig) {

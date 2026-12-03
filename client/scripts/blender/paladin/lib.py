@@ -5,10 +5,13 @@ STEEL, DARK, RIVET, LEATHER, IVORY, RED, SLIT = range(7)
 VIEWCOL = [(0.62,0.64,0.67,1),(0.22,0.23,0.26,1),(0.80,0.80,0.78,1),(0.40,0.24,0.13,1),(0.85,0.80,0.66,1),(0.6,0.07,0.07,1),(0.02,0.02,0.02,1)]
 
 class Part:
-    """verts, faces (index tuples), tags per vert, uv per vert (optional)"""
-    def __init__(s): s.v=[]; s.f=[]; s.t=[]
+    """verts, faces (index tuples), tags per vert; optional per vert (padded by `pad`): q = info (y, z, w), b = {bone: weight}, uv"""
+    def __init__(s): s.v=[]; s.f=[]; s.t=[]; s.q=[]; s.b=[]; s.uv=[]
+    def pad(s):
+        n=len(s.v); s.q+=[(0,0,0)]*(n-len(s.q)); s.b+=[None]*(n-len(s.b)); s.uv+=[(0,0)]*(n-len(s.uv)); return s
     def add(s, other):
-        o=len(s.v); s.v+=other.v; s.t+=other.t; s.f+=[tuple(i+o for i in f) for f in other.f]; return s
+        s.pad(); other.pad()
+        o=len(s.v); s.v+=other.v; s.t+=other.t; s.q+=other.q; s.b+=other.b; s.uv+=other.uv; s.f+=[tuple(i+o for i in f) for f in other.f]; return s
 
 def grid(P, close_u=False, tag=STEEL, thick=0.0, inner_tag=DARK, out_from=None, flip=None):
     """P: rows of Vector or None. Builds quads; optional thickness (offset against the normal), rim closed."""
@@ -93,7 +96,9 @@ def dent(part, centre, radius, depth, toward):
         d=(v-centre).length
         if d<radius*2.5: part.v[i]=v+(toward-v).normalized()*depth*math.exp(-(d/radius)**2)
 
-def make_object(name, part, coll, uv=None, sharp_deg=24, bone=None, crease=()):
+def make_object(name, part, coll, uv=None, sharp_deg=24, bone=None, crease=(), scale=TAG, viewcol=VIEWCOL):
+    """uv: a function of a vertex's place, or True for the part's own `uv` list. scale: info R per tag. Vertex groups come from the part's `b`."""
+    part.pad()
     old=bpy.data.objects.get(name)
     if old:
         m=old.data; bpy.data.objects.remove(old); bpy.data.meshes.remove(m)
@@ -111,12 +116,15 @@ def make_object(name, part, coll, uv=None, sharp_deg=24, bone=None, crease=()):
     info=mesh.color_attributes.new('info','FLOAT_COLOR','POINT')
     view=mesh.color_attributes.new('view','FLOAT_COLOR','POINT')
     for i,t in enumerate(part.t):
-        info.data[i].color=(t*TAG,0,0,0); view.data[i].color=VIEWCOL[t]
+        info.data[i].color=(t*scale,*part.q[i]); view.data[i].color=viewcol[t]
     mesh.color_attributes.active_color=view; mesh.color_attributes.render_color_index=list(mesh.color_attributes).index(view)
     if uv:
         l=mesh.uv_layers.new(name='uv')
-        for lp in mesh.loops: l.data[lp.index].uv=uv(mesh.vertices[lp.vertex_index].co)
+        for lp in mesh.loops: l.data[lp.index].uv=part.uv[lp.vertex_index] if uv is True else uv(mesh.vertices[lp.vertex_index].co)
     o=bpy.data.objects.new(name, mesh); coll.objects.link(o)
+    for i,w in enumerate(part.b):
+        for n,x in (w or {}).items():
+            if x>0: (o.vertex_groups.get(n) or o.vertex_groups.new(name=n)).add([i], x, 'REPLACE')
     if bone: o['ta_bone']=bone
     return o
 
