@@ -21,7 +21,8 @@ import type { SkinMats } from '../skin/layer';
 import { metalPaint } from '../skin/metal';
 import { bumped, shown, skinned } from '../skin/nodes';
 import { BONES, PALADIN_UNIT as UNIT, type SKIN_PARTS } from './body';
-import { PALADIN_PAINT, paintCloth, paintGearPlain, paintHair, paintHead, paintMail, paintPlate, paintPlume, rgbOf, type PaladinPainted } from './paint';
+import { paintGear } from '../gear/paint';
+import { PALADIN_PAINT, gearRunes, paintCloth, paintHair, paintHead, paintMail, paintPlate, paintPlume, rgbOf, type PaladinPainted } from './paint';
 
 export { PAINT_OF, PALADIN_PAINT } from './paint';
 
@@ -42,7 +43,7 @@ export interface PaladinMats extends SkinMats {
   plume: MeshBasicNodeMaterial;
   /** The bare head. */
   skin: MeshBasicNodeMaterial; hair: MeshBasicNodeMaterial;
-  /** Every gear part: a plain colour until the gear has its paint (Task 5). */
+  /** Every gear part, with the shared gear's paint (../gear/paint.ts) and its layer for the swords and the shield: their steel takes the metal paint, the shield's rim the rune lines. */
   gear: MeshBasicNodeMaterial;
   /** The outline hull (`outline`): the skin's back faces pushed out along the normal, dark and unlit. Null without it. */
   hull: MeshBasicNodeMaterial | null;
@@ -80,8 +81,12 @@ export function paladinMaterials(o: { lighting: Lighting; sight: Sight; shared: 
       const side: N = normalize(p.N).mul(faceDirection).toVar();
       // how wide a pixel is on the resting skin (builder units): what the paint fades its fine patterns by
       const px: N = max(length(dFdx(rest)), length(dFdy(rest))).toVar('paladinPx');
+      const gear = (): PaladinPainted => {
+        const g = paintGear(info, uv(), px, { rune: gearRunes(life) });
+        return { albedo: g.albedo, h: g.h, wet: g.wet, emit: g.emit, metal: { scratch: g.scratch, recess: g.recess, share: g.metal } };
+      };
       const s: PaladinPainted = part === 'plate' ? paintPlate(rest, info, px, life) : part === 'mail' ? paintMail(rest, info, px) : part === 'cloth' ? paintCloth(rest, info, uv(), px)
-        : part === 'plume' ? paintPlume(rest, info, uv(), px) : part === 'skin' ? paintHead(rest, px) : part === 'hair' ? paintHair(rest, px) : paintGearPlain();
+        : part === 'plume' ? paintPlume(rest, info, uv(), px) : part === 'skin' ? paintHead(rest, px) : part === 'hair' ? paintHair(rest, px) : gear();
       // the relief's height in the world's measure, and its steps to the next pixel
       const h: N = s.h ? s.h.mul(scale).toVar('paladinRelief') : null;
       const Nn: N = (h ? bumped(side, p.P, dFdx(h).toVar(), dFdy(h).toVar()) : side).toVar('paladinNormal');
@@ -94,10 +99,12 @@ export function paladinMaterials(o: { lighting: Lighting; sight: Sight; shared: 
       const painted: N = s.albedo.mul(mix(1, PALADIN_PAINT.wet, s.wet ? wet.mul(s.wet) : wet)).toVar();
       // as the models: the tint multiplies the albedo, a stone albedo is its luminance and untinted
       const finished: N = lighting.finish(select(isStone, vec3(lum(painted)), painted.mul(tint.xyz)), lit).toVar();
-      // steel mirrors; a stone Paladin's is stone
-      const lit1: N = s.metal
-        ? select(isStone, finished, metalPaint({ base: finished, nrm: Nn, view: o.toward, pos: p.P, scratch: s.metal.scratch, recess: s.metal.recess, env: mirrorSky(), lighting, sun: o.sun })).toVar()
-        : finished;
+      // steel mirrors (on the gear by its share of the point); a stone Paladin's is stone
+      const mirrored = (m: NonNullable<PaladinPainted['metal']>): N => {
+        const steel: N = metalPaint({ base: finished, nrm: Nn, view: o.toward, pos: p.P, scratch: m.scratch, recess: m.recess, env: mirrorSky(), lighting, sun: o.sun });
+        return m.share ? mix(finished, steel, m.share) : steel;
+      };
+      const lit1: N = s.metal ? select(isStone, finished, mirrored(s.metal)).toVar() : finished;
       let colour: N = lit1;
       if (s.emit) {
         // a stone Paladin has no rune lines

@@ -23,7 +23,19 @@
 // serving (the wrapped middle), steel 0 on the blade's ridge or spine to 1 at its edge, leather 1 on a tooled panel (the paint sews a
 // seam where it passes 0.5), feather 0 at the quill to 1 at the vane's rim; z along the sweep (0 to 1); w 1, less on a dark inside
 // (the quiver's mouth). uv: (across the section, along the sweep), both in builder units.
+//
+// The swords, the scabbard and the kite shield (#493) are modelled in Blender (client/scripts/blender/paladin/gear.py builds
+// client/assets-src/gear/gear.blend, export-skin.py writes gear.json); `buildGearSkin` reads them from that file when it is handed in.
+// - knightSword, goldenSword, rustySword: the Rapier's frame (`SWORD`). On `blade`.
+// - scabbard: round the blade in the blade's frame, as the other sheaths; its mouth at y `GEAR_BUILD.sword.mouth`. On `sheath`.
+// - kiteShield: the forearm strap at the origin, the forearm along x (the hand toward -x), the face to +z, the round top +y (`SHIELD`).
+//   On `shield`.
+// Their `info`: x the material as above; y on `blade` and `rust` 0 on the ridge to 1 at the edge, on `shieldRim` 1 on the rune band;
+// z 1 on the Golden Sword's warmer blade; w as above (the scabbard's mouth is dark). uv: a sword and the scabbard (across, along) in
+// builder units; the shield its place in the outline's box (0 to 1 both ways; the lion is drawn by it), but on the rim's rune band
+// (across: 0 inside to 1 at the rim; along: 0 to 1 round the outline, clockwise seen from the front).
 import { Vector3 } from 'three/webgpu';
+import { partFromBlend, type BlendFile } from '../skin/blendPart';
 import { Buf, type SkinPart, type Wt } from '../skin/mesh';
 import { cross, dot, norm, type V } from '../skin/sdf';
 import { GEAR_SLOT } from './slots';
@@ -33,7 +45,13 @@ export type { SkinPart } from '../skin/mesh';
 export type GearSkin = Record<GearPart, SkinPart>;
 
 /** The paint's materials: `info.x` is one of these times `GEAR_BUILD.tag`. `wood` the bow's, `yew` the longbow's, `wrap` a dark grip leather, `band` a light one. */
-export const GEAR_MAT = { wood: 0, yew: 1, wrap: 2, band: 3, horn: 4, string: 5, steel: 6, leather: 7, feather: 8, brass: 9, shaft: 10 } as const;
+export const GEAR_MAT = {
+  wood: 0, yew: 1, wrap: 2, band: 3, horn: 4, string: 5, steel: 6, leather: 7, feather: 8, brass: 9, shaft: 10,
+  // The sword's and the shield's materials (#493) lie 0.2 or 0.4 beside a whole number: a holder whose material does not know them
+  // (the Ranger's, whose shader stays as it was) rounds them to that one (steel, leather, brass, the string's pale cord), and the
+  // file's bytes (steps of 0.044) still tell them apart.
+  shieldFace: 5.2, shieldRim: 5.6, guard: 5.8, blade: 6.2, rust: 6.4, scabbard: 7.2, shieldBack: 7.4, gilt: 9.2,
+} as const;
 const M = GEAR_MAT;
 
 /** The build's own measures (builder units): what the shapes, the bow's bones, the paint and the tests agree on. */
@@ -60,7 +78,22 @@ export const GEAR_BUILD = {
   quiver: { mouth: 0.2, length: 0.5, nocks: [0.11, 0.16], panel: [-0.21, 0.14] },
   /** The blades: where the sheath's mouth is, where the blade ends (so its length is `tip` less `from`). */
   rapier: { mouth: 0.078, from: 0.07, tip: 0.925 }, knife: { mouth: 0.066, from: 0.064, tip: 0.346 },
+  /** The three swords (gear.py's measures): the scabbard's mouth, the blade's ends. */
+  sword: { mouth: 0.084, from: 0.078, tip: 0.93 },
 } as const;
+
+/**
+ * A sword's working measures in the blade's frame (the hilt at the origin, the blade along +y; gear.py's numbers): the blade's length,
+ * the grip's, the cross guard's width; `tip` and `base` the blade's ends (anchors, the swoosh). The Rusty Sword's broken point ends 0.02 short.
+ */
+export const SWORD: { length: number; grip: number; guard: number; tip: V; base: V } = { length: 0.852, grip: 0.119, guard: 0.22, tip: [0, 0.93, 0], base: [0, 0.078, 0] };
+/**
+ * The kite shield's working measures in its frame (the forearm strap at the origin, the face to +z; shield.py's numbers): the top's and
+ * the point's y, the width, the middle of the forearm's strap and of the hand's (the forearm lies along x, the hand toward -x).
+ */
+export const SHIELD: { top: number; point: number; width: number; strap: V; grip: V } = { top: 0.4235, point: -0.405, width: 0.457, strap: [0, 0, 0], grip: [-0.135, 0.022, -0.01] };
+/** The parts read from the Blender file, and the slot each hangs on. */
+export const BLEND_PARTS = { knightSword: 'blade', goldenSword: 'blade', rustySword: 'blade', scabbard: 'sheath', kiteShield: 'shield' } as const;
 const BUILD = GEAR_BUILD, N = BUILD.round;
 
 /**
@@ -363,8 +396,11 @@ function knifeSheath(b: Buf): void {
 /**
  * Every gear part. `cell`: the fineness (the game's is `GEAR_BUILD.cell`; tests 0.05): the rings along a curved sweep are as many
  * more or fewer as `cell` is finer or coarser. Skin indices are slot numbers (`GEAR_SLOTS`).
+ * `file`: the parsed client/assets-src/gear/gear.json, which holds the swords, the scabbard and the shield (`BLEND_PARTS`; no `cell`:
+ * they are meshes already). It is handed in, never imported, so the game's bundle does not hold it; without it those five are empty.
  */
-export function buildGearSkin(cell: number = BUILD.cell): GearSkin {
+export function buildGearSkin(cell: number = BUILD.cell, file?: BlendFile): GearSkin {
+  const blend = (k: keyof typeof BLEND_PARTS): SkinPart => (file ? partFromBlend(file, k, SLOT) : new Buf().part());
   const k = (n: number) => Math.max(1, Math.round((n * BUILD.cell) / cell));
   const PR = BUILD.proud;
   const made = (f: (b: Buf) => void): SkinPart => { const b = new Buf(); f(b); return b.part(); };
@@ -379,7 +415,6 @@ export function buildGearSkin(cell: number = BUILD.cell): GearSkin {
     rapierSheath: made(rapierSheath),
     knife: made((b) => knife(b, k(3))),
     knifeSheath: made(knifeSheath),
-    // #493 builds these (Blender exports); until then they are empty and never shown
-    knightSword: made(() => {}), goldenSword: made(() => {}), rustySword: made(() => {}), scabbard: made(() => {}), kiteShield: made(() => {}),
+    knightSword: blend('knightSword'), goldenSword: blend('goldenSword'), rustySword: blend('rustySword'), scabbard: blend('scabbard'), kiteShield: blend('kiteShield'),
   };
 }

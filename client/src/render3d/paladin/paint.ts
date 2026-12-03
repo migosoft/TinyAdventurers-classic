@@ -34,8 +34,6 @@ export const PALADIN_PAINT = {
     skin: 0xd0a083, skinWarm: 0xc2846c, stubble: 0x937a6a, lip: 0xa97262, mouth: 0x4b2924, brow: 0x2f2118,
     eyeWhite: 0xe4dfd6, iris: 0x4b3725, pupil: 0x0a0a0a, lid: 0x2a1a12, eyeFar: 0x2c1f18,
     hair: 0x3e2b1d, hairDark: 0x21150e, hairLight: 0x5e452f,
-    // the gear's stand-in until its own paint (Task 5)
-    gear: 0x8a8c90,
     hull: 0x14100c,
   },
   /** How much darker wet mail, leather, cloth, plume and hair are. */
@@ -133,7 +131,7 @@ const is = (tag: N, t: number): N => step(t - 0.5, tag).mul(step(tag, t + 0.5));
  * `keep` under 0.5 where the cloth is torn away, `wet` how much of a wet Paladin's darkening the point takes (absent: all of it), and
  * for steel what skin/metal.ts takes: `scratch` (0..1, 0.5 none) and `recess` (0..1).
  */
-export interface PaladinPainted { albedo: N; h?: N; emit?: N; keep?: N; wet?: N; metal?: { scratch: N; recess: N } }
+export interface PaladinPainted { albedo: N; h?: N; emit?: N; keep?: N; wet?: N; metal?: { scratch: N; recess: N; /** How much of the point is steel (the gear's parts mix materials); absent: all of it. */ share?: N } }
 
 let strip: DataTexture | null = null;
 /** The runes as a distance strip (`strokeField`), one cell per rune side by side: made once, shared by every Paladin. */
@@ -148,12 +146,12 @@ export function runeStrip(): Texture {
 
 // ---------------------------------------------------------------- steel, the rune lines
 /**
- * How much of a rune line the point is (0..1): on a band (`info.y` 1), runes in a row along it (`info.z`), read across by `info.w`,
+ * How much of a rune line the point is (0..1): on a band (`on` 1), `n` runes in a row `along` it (0 to 1), read `across` it (0 to 1),
  * over a thin line; from afar one faint line.
  */
-function runeMask(p: N, info: N, px: N): N {
-  const U = R.rune, w: N = info.w, n: N = mix(float(U.count[0]), float(U.count[1]), step(U.breast[0], p.y).mul(step(p.y, U.breast[1])).mul(step(abs(p.x), U.breast[2]))).toVar();
-  const s: N = info.z.mul(n).toVar(), k: N = floor(s), fu: N = fract(s).sub(0.5).toVar(), fw: N = w.sub(0.5).toVar();
+function runeBand(along: N, across: N, n: N, on: N, px: N): N {
+  const U = R.rune, w: N = across;
+  const s: N = along.mul(n).toVar(), k: N = floor(s), fu: N = fract(s).sub(0.5).toVar(), fw: N = w.sub(0.5).toVar();
   const inside: N = step(abs(fu), U.fill[0] / 2).mul(step(abs(fw), U.fill[1] / 2)).toVar();
   const glyph: N = min(floor(hash1(vec3(k, n, 7.3)).mul(RUNES.length)), RUNES.length - 1);
   const at: N = vec2(glyph.add(clamp(fu.div(U.fill[0]).add(0.5), 0, 1)).div(RUNES.length), clamp(float(0.5).sub(fw.div(U.fill[1])), 0, 1));
@@ -163,7 +161,12 @@ function runeMask(p: N, info: N, px: N): N {
   const unit = (U.band * U.fill[1]) / RUNE_STRIP.box[1];
   const near: N = max(under(d, U.half, px.div(unit)).mul(inside), under(abs(w.sub(U.line[0])).mul(U.band), U.line[1], px));
   const far: N = step(abs(fw), U.fill[1] / 2).mul(U.farShow);
-  return mix(near, far, smoothstep(U.far[0], U.far[1], px)).mul(step(0.98, info.y));
+  return mix(near, far, smoothstep(U.far[0], U.far[1], px)).mul(step(0.98, on));
+}
+/** The plates' rune lines: on a band (`info.y` 1), along it by `info.z`, across by `info.w`; more runes along the breastplate's long rim. */
+function runeMask(p: N, info: N, px: N): N {
+  const U = R.rune, n: N = mix(float(U.count[0]), float(U.count[1]), step(U.breast[0], p.y).mul(step(p.y, U.breast[1])).mul(step(abs(p.x), U.breast[2]))).toVar();
+  return runeBand(info.z, info.w, n, info.y, px);
 }
 
 /** The rune's light where `mask` is: a slow pulse that travels along the band, brighter through a cast. `life`: `PAINT_OF`. */
@@ -171,6 +174,15 @@ function runeLight(mask: N, along: N, life: N): N {
   const U = R.rune, pulse: N = pow(sin(along.mul(TAU * U.runs).sub(life.x.mul(U.speed))).mul(0.5).add(0.5), U.sharp);
   return v3(U.colour).mul(mask.mul(mix(U.rest, 1, pulse)).mul(U.peak).mul(clamp(life.y, 0, 1)).mul(clamp(life.z, 0, 1).add(1)));
 }
+
+/**
+ * The Paladin's rune lines for the shared gear's paint (`GearArms.rune` of ../gear/paint.ts; the shield's rim): the same strip, pulse
+ * and groove as on the plates. `life`: `PAINT_OF`.
+ */
+export const gearRunes = (life: N) => (along: N, across: N, count: number, on: N, px: N): { groove: N; emit: N } => {
+  const m: N = runeBand(along, across, float(count), on, px).toVar();
+  return { groove: m.mul(clamp(life.y, 0, 1)).mul(R.rune.groove), emit: runeLight(m, along, life) };
+};
 
 /** The plates' and the helmet's paint: aged steel with scuffed patches, dents and pits, the dark recesses, bosses and rivets, the black sight slit, the rune lines. */
 export function paintPlate(p: N, info: N, px: N, life: N): PaladinPainted {
@@ -290,6 +302,3 @@ export function paintHair(p: N, px: N): PaladinPainted {
   const t: N = fine.mul(H.show[0]).add(lock.mul(H.show[1])).add(0.5);
   return { albedo: mix(mix(col('hairDark'), col('hair'), smoothstep(0.2, 0.5, t)), col('hairLight'), smoothstep(0.6, 0.95, t)), h: fine.mul(H.depth[0]).add(lock.mul(H.depth[1])) };
 }
-
-/** The gear's stand-in until its own paint. */
-export const paintGearPlain = (): PaladinPainted => ({ albedo: col('gear') });

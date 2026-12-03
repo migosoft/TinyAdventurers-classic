@@ -10,7 +10,10 @@ import { fragment, fragmentTextures, readsInBranches, vertex, type Builder } fro
 import { makeFigureShared } from '../models/nodes';
 import { geometryOf } from '../skin/layer';
 import { METAL } from '../skin/metal';
-import { BONES, SKIN_PARTS, buildPaladinSkin } from './body';
+import { lionTexture } from '../gear/paint';
+import { buildGearSkin } from '../gear/shapes';
+import { gearGeometry } from '../gear/skinFile';
+import { BONES, GEAR_BASE, SKIN_PARTS, buildPaladinSkin } from './body';
 import { PAINT_OF, PALADIN_PAINT, materialOf, mirrorSky, paladinMaterials } from './nodes';
 import { rgbOf, runeStrip } from './paint';
 
@@ -110,13 +113,15 @@ describe('the Paladin\'s materials', () => {
   });
 
   const skin = buildPaladinSkin(JSON.parse(readFileSync(new URL('../../../assets-src/paladin/body.json', import.meta.url), 'utf8')));
+  const gear = buildGearSkin(0.05, JSON.parse(readFileSync(new URL('../../../assets-src/gear/gear.json', import.meta.url), 'utf8')));
   for (const [name, B] of [['GLSL', GLSLNodeBuilder], ['WGSL', WGSLNodeBuilder]] as [string, Builder][]) {
     describe(name, () => {
       const m = make({ outline: 0.5 });
-      // every part with its own material, and the gear's stand-in on a part without uv
-      const built = [...SKIN_PARTS.map((k) => ({ k: k as string, g: geometryOf(skin[k]), mat: materialOf(m, k) })), { k: 'gear', g: geometryOf(skin.hair), mat: m.gear }]
+      // every part with its own material, and the gear's on the shield
+      const built = [...SKIN_PARTS.map((k) => ({ k: k as string, g: geometryOf(skin[k]), mat: materialOf(m, k) })), { k: 'gear', g: gearGeometry(gear.kiteShield, GEAR_BASE), mat: m.gear }]
         .map(({ k, g, mat }) => ({ k, f: fragment(B, mat, { compare: true, geometry: g }), v: vertex(B, mat, { compare: true, geometry: g }), tex: fragmentTextures(B, mat, { compare: true, geometry: g }) }));
-      const STEEL = ['plate', 'helm'];
+      // the gear's swords and the shield's rim are steel too, with the rim's rune lines
+      const STEEL = ['plate', 'helm', 'gear'];
 
       it('every material builds; the bones are a uniform buffer', () => {
         for (const { k, f, v } of built) {
@@ -131,11 +136,15 @@ describe('the Paladin\'s materials', () => {
         expect(hull.f).not.toMatch(/lightAmbient|metalSky|demonFbm/);
       });
 
-      it('only the steel reads pictures of its own: the mirrored sky and the rune strip, each once', () => {
+      it('only the steel reads pictures of its own: the mirrored sky and the rune strip, each once; the gear the shield\'s lion too', () => {
         const plain = built.find((b) => b.k === 'hair')!.tex;
         for (const { k, tex } of built) {
           const own = tex.filter((t) => !plain.includes(t));
-          if (STEEL.includes(k)) { expect(own.filter((t) => t === mirrorSky()), k).toHaveLength(1); expect(own.filter((t) => t === runeStrip()), k).toHaveLength(1); expect(own, k).toHaveLength(2); }
+          if (STEEL.includes(k)) {
+            expect(own.filter((t) => t === mirrorSky()), k).toHaveLength(1); expect(own.filter((t) => t === runeStrip()), k).toHaveLength(1);
+            expect(own.filter((t) => t === lionTexture()), k).toHaveLength(k === 'gear' ? 1 : 0);
+            expect(own, k).toHaveLength(k === 'gear' ? 3 : 2);
+          }
           else expect(own, k).toEqual([]);
         }
       });
@@ -146,14 +155,14 @@ describe('the Paladin\'s materials', () => {
           expect(inBranch.filter((l) => DERIVATIVE.test(l)), k).toEqual([]);
           // the lighting's own lava read under its `darkOnly` switch is the only read the heuristic reports
           expect(inBranch.length, k).toBeLessThanOrEqual(1);
-          // taken once for every painted part; the gear's stand-in is a plain colour
-          expect(f.split('\n').filter((l) => /^\s*paladinPx = /.test(l)).length, k).toBe(k === 'gear' ? 0 : 1);
+          // taken once for every painted part
+          expect(f.split('\n').filter((l) => /^\s*paladinPx = /.test(l)).length, k).toBe(1);
         }
       });
 
-      it('the paint is cheap: at most one fbm, no cells', () => {
+      it('the paint is cheap: at most one fbm (the gear two: the shared paint\'s and its layer for swords and shield), no cells', () => {
         for (const { k, f } of built) {
-          expect(calls(f, 'demonFbm'), k).toBeLessThanOrEqual(1);
+          expect(calls(f, 'demonFbm'), k).toBeLessThanOrEqual(k === 'gear' ? 2 : 1);
           expect(f, k).not.toMatch(/demonVoro/);
           expect(f.length, k).toBeLessThan(120000);
         }

@@ -160,6 +160,14 @@ describe('the Ranger\'s materials', () => {
         expect(calls(built.find((b) => b.k === 'hair')!.f, 'demonFbm')).toBe(0);
       });
 
+      it('the gear\'s shader is the one from before the swords and the shield (#493): it has no layer for them, no metal, no rune lines, no picture', () => {
+        const gear = built.find((b) => b.k === 'gear')!;
+        // the built shader's length as it was before #493's Task 5: the Ranger's look must not change with the Paladin's gear
+        expect(gear.f.length).toBe(B === WGSLNodeBuilder ? 44327 : 43157);
+        expect(gear.f).not.toMatch(/metalSky|metalGlint|paladinGlow/);
+        expect(gear.tex.filter((t) => !built.find((b) => b.k === 'hair')!.tex.includes(t))).toEqual([]);
+      });
+
       it('the last step of every material blacks out a colour that is not finite or too large', () => {
         for (const { k, f } of built) {
           const block = before(f, /^\s*rangerSafe = (\w+);/);

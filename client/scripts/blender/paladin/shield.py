@@ -1,6 +1,7 @@
 # The Blender source of the Paladin's kite shield for the comparison of #514 (#493): built as parametric surfaces in Python inside Blender,
 # run in the open Blender (MCP) or headless: blender --background client/assets-src/paladin/<file>.blend --python <this file>, then
 # export with client/scripts/blender/export-skin.py. The .blend holds only the result; this script is the real source.
+# The game's shield is this shape with the gear's tags, uv and rune band: gear.py runs this file with AS_GEAR set (#493).
 import bpy, bmesh, math
 from mathutils import Vector
 import os
@@ -46,7 +47,7 @@ def ring_pts(d): return [inward(i,d) for i in range(NO)]
 field_rings=[]
 # the board: front (ivory) and back (dark), a grid over x by rows
 def board(tagf, tagb):
-    C=14; rows=[]
+    C=10; rows=[]
     for z in zs:
         h=hw(z)
         rows.append([Vector((h*math.sin(pi/2*(m/C)) if True else h*m/C, 0, z)) for m in range(-C,C+1)])
@@ -68,6 +69,7 @@ for i in range(NO):
     rows.append(row)
 rows=list(map(list,zip(*rows)))   # rows = profile steps, cols = round the outline
 rim=grid(rows, close_u=True, tag=STEEL, flip=None, out_from=None)
+RIM_ROWS=rows   # [profile step][outline point], before the nicks: gear.py finds the rune band by them
 # orientation: make the front band face -Y
 import mathutils
 def fix(part, probe):
@@ -86,13 +88,14 @@ shield.add(rim)
 acc=0; last=None; step=0.062
 per=[ (Vector(O[i])-Vector(O[i-1])).length for i in range(NO)]
 tot=sum(per); n=round(tot/step); step=tot/n; t=step/2
+RIVETS=n
 for i in range(NO):
     seg=per[i]
     while t<=seg:
         a=Vector(O[i-1]); b=Vector(O[i]); f=t/seg
         qa=inward(i-1,INSET*0.5); qb=inward(i,INSET*0.5); q=qa.lerp(qb,f)
         nrm=Vector((q.x/RC,-1,0)).normalized()
-        if q.y>ZBOT+0.05: shield.add(rivet(P3(q,-0.0052), nrm, 0.0042))
+        if q.y>ZBOT+0.05: shield.add(rivet(P3(q,-0.0052), nrm, 0.0042, seg=6))
         t+=step
     t-=seg
 # ---- straps on the back
@@ -146,8 +149,9 @@ for j in range(9):
 shield.add(grid(padrows, tag=LEATHER, out_from=Vector((0,-1,0))))
 for (x,z) in ((PX0+0.008,PZ0+0.008),(PX1-0.008,PZ0+0.008),(PX0+0.008,PZ1-0.008),(PX1-0.008,PZ1-0.008)):
     shield.add(rivet(Vector((x,yf(x)+TH+0.001,z)), Vector((0,1,0)), 0.0032))
-coll=setup_scene()
 uv=lambda co: ((co.x+W)/(2*W), (co.z-ZBOT)/(ZTOP-ZBOT))
-o=make_object('kiteShield', shield, coll, uv=uv, bone='shield', sharp_deg=30)
+if not globals().get('AS_GEAR'):   # the spike's own file (#514); gear.py takes the Part `shield` and makes the game's object itself
+    coll=setup_scene()
+    o=make_object('kiteShield', shield, coll, uv=uv, bone='shield', sharp_deg=30)
 xs=[v.x for v in shield.v]; ys=[v.y for v in shield.v]; zz=[v.z for v in shield.v]
 result={'verts':len(shield.v),'faces':len(shield.f),'x':(min(xs),max(xs)),'y':(min(ys),max(ys)),'z':(min(zz),max(zz))}

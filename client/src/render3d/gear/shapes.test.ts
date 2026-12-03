@@ -1,15 +1,18 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { encodeSkin } from '../skin/file';
+import { decodeSkin, encodeSkin } from '../skin/file';
 import { GEAR_SLOTS } from './slots';
-import { BOW, GEAR_BUILD, GEAR_MAT, bowBones, buildGearSkin, type GearSkin } from './shapes';
+import { BLEND_PARTS, BOW, GEAR_BUILD, GEAR_MAT, SHIELD, SWORD, bowBones, buildGearSkin, type GearSkin } from './shapes';
 import { GEAR_PARTS, type GearPart } from './table';
 
+/** The Blender export with the swords, the scabbard and the shield (#493): the build script hands it in, and so do these tests. */
+const FILE = JSON.parse(readFileSync(new URL('../../../assets-src/gear/gear.json', import.meta.url), 'utf8'));
 let s: GearSkin;
-beforeAll(() => { s = buildGearSkin(); });
+beforeAll(() => { s = buildGearSkin(undefined, FILE); });
 const points = (k: GearPart) => s[k].position.length / 3;
-/** The parts of #493 that have no shape yet (Task 5 of that issue builds them): empty until then. */
-const EMPTY: GearPart[] = ['knightSword', 'goldenSword', 'rustySword', 'scabbard', 'kiteShield'];
-const SHAPED = GEAR_PARTS.filter((k) => !EMPTY.includes(k));
+/** The parts read from the Blender file (meshes of their own kind: split points at hard edges, fractional materials), and the ones built here. */
+const BLEND = Object.keys(BLEND_PARTS) as (keyof typeof BLEND_PARTS)[];
+const SHAPED = GEAR_PARTS.filter((k) => !(BLEND as GearPart[]).includes(k));
 const SLOT = Object.fromEntries(GEAR_SLOTS.map((k, i) => [k, i])) as Record<(typeof GEAR_SLOTS)[number], number>;
 /** The extent of a part along an axis: [least, most]. */
 function span(k: GearPart, axis: number, only: (v: number) => boolean = () => true): [number, number] {
@@ -25,10 +28,174 @@ const through = (m: Float32Array, slot: number, p: readonly number[]): number[] 
 };
 const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+describe('the swords, the scabbard and the shield from Blender', () => {
+  const tag = (k: GearPart, v: number) => s[k].info[v * 4] / GEAR_BUILD.tag;
+  const has = (k: GearPart, m: number) => Array.from({ length: points(k) }, (_, v) => v).filter((v) => Math.abs(tag(k, v) - m) < 0.05);
+
+  it('every point hangs on its part\'s one slot; the parts are whole and face outward', () => {
+    for (const k of BLEND) {
+      const p = s[k], nv = points(k), slot = SLOT[BLEND_PARTS[k]];
+      expect(nv, k).toBeGreaterThan(300);
+      for (let v = 0; v < nv; v++) {
+        expect([p.skinIndex[v * 4], p.skinWeight[v * 4], p.skinWeight[v * 4 + 1], p.skinWeight[v * 4 + 2], p.skinWeight[v * 4 + 3]], `${k} ${v}`).toEqual([slot, 1, 0, 0, 0]);
+        expect(Math.hypot(p.normal[v * 3], p.normal[v * 3 + 1], p.normal[v * 3 + 2]), `${k} ${v}`).toBeCloseTo(1, 3);
+      }
+      expect(Math.max(...p.index), k).toBeLessThan(nv);
+      expect(p.index.length % 3, k).toBe(0);
+      expect(p.uv!.length, k).toBe(nv * 2);
+      expect([...p.position, ...p.uv!, ...p.info].every(Number.isFinite), k).toBe(true);
+      let vol = 0;
+      for (let t = 0; t < p.index.length; t += 3) {
+        const [a, b, c] = [p.index[t], p.index[t + 1], p.index[t + 2]].map((v) => [p.position[v * 3], p.position[v * 3 + 1], p.position[v * 3 + 2]]);
+        vol += a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+      }
+      expect(vol, k).toBeGreaterThan(0);
+    }
+  });
+
+  it('without the file they are empty, and the other parts are the same', () => {
+    const bare = buildGearSkin();
+    for (const k of BLEND) expect([bare[k].position.length, bare[k].index.length], k).toEqual([0, 0]);
+    for (const k of SHAPED) expect(bare[k].position, k).toEqual(s[k].position);
+  });
+
+  it('every material is one of `GEAR_MAT`, a triangle never mixes two, and the file\'s bytes keep them', () => {
+    const known = Object.values(GEAR_MAT) as number[];
+    const back = decodeSkin(encodeSkin(s, 1), GEAR_PARTS) as GearSkin;
+    for (const k of BLEND) {
+      const p = s[k];
+      for (let v = 0; v < points(k); v++) {
+        const m = known.find((n) => Math.abs(n - tag(k, v)) < 1e-3);
+        expect(m, `${k} ${v}: ${tag(k, v)}`).toBeDefined();
+        expect(Math.abs(back[k].info[v * 4] / GEAR_BUILD.tag - m!), `${k} ${v}`).toBeLessThan(0.05);
+      }
+      for (let t = 0; t < p.index.length; t += 3) expect(new Set([0, 1, 2].map((e) => Math.round(tag(k, p.index[t + e]) * 10))).size, `${k} ${t}`).toBe(1);
+      expect(back[k].position, k).toEqual(p.position);
+      expect(back[k].index, k).toEqual(p.index);
+      expect(back[k].uv, k).toEqual(p.uv);
+      expect(back[k].skinIndex, k).toEqual(p.skinIndex);
+    }
+    const mats = (k: GearPart) => [...new Set(Array.from({ length: points(k) }, (_, v) => Math.round(tag(k, v) * 10) / 10))].sort((a, b) => a - b);
+    expect(mats('knightSword')).toEqual([GEAR_MAT.wrap, GEAR_MAT.guard, GEAR_MAT.blade]);
+    expect(mats('goldenSword')).toEqual([GEAR_MAT.wrap, GEAR_MAT.blade, GEAR_MAT.gilt]);
+    expect(mats('rustySword')).toEqual([GEAR_MAT.wrap, GEAR_MAT.rust]);
+    expect(mats('scabbard')).toEqual([GEAR_MAT.wrap, GEAR_MAT.guard, GEAR_MAT.scabbard]);
+    expect(mats('kiteShield')).toEqual([GEAR_MAT.shieldFace, GEAR_MAT.shieldRim, GEAR_MAT.leather, GEAR_MAT.shieldBack]);
+    // the Golden Sword's blade is the warmer one; the scabbard's mouth is dark inside
+    expect(has('goldenSword', GEAR_MAT.blade).every((v) => s.goldenSword.info[v * 4 + 2] === 1)).toBe(true);
+    expect(has('knightSword', GEAR_MAT.blade).every((v) => s.knightSword.info[v * 4 + 2] === 0)).toBe(true);
+    const dark = Array.from({ length: points('scabbard') }, (_, v) => v).filter((v) => s.scabbard.info[v * 4 + 3] < 0.5);
+    expect(dark.length).toBeGreaterThan(8);
+    for (const v of dark) expect(s.scabbard.position[v * 3 + 1]).toBeLessThan(GEAR_BUILD.sword.mouth + 0.02);
+    for (const k of ['knightSword', 'goldenSword', 'rustySword', 'kiteShield'] as const) for (let v = 0; v < points(k); v++) expect(s[k].info[v * 4 + 3], `${k} ${v}`).toBe(1);
+  });
+
+  it('`SWORD` holds the blade: its ends, its length, the grip a hand closes round, the guard\'s width', () => {
+    for (const k of ['knightSword', 'goldenSword'] as const) {
+      const steel = (v: number) => Math.abs(tag(k, v) - GEAR_MAT.blade) < 0.05;
+      expect(span(k, 1, steel)[1], k).toBeCloseTo(SWORD.tip[1], 3);
+      // the blade starts inside the guard, under `base`
+      expect(span(k, 1, steel)[0], k).toBeLessThan(SWORD.base[1]);
+      expect(span(k, 1, steel)[0], k).toBeGreaterThan(SWORD.base[1] - 0.02);
+      // along +y, its width along z, thin along x
+      expect(span(k, 2, steel)[1] - span(k, 2, steel)[0], k).toBeGreaterThan(0.05);
+      expect(span(k, 0, steel)[1] - span(k, 0, steel)[0], k).toBeLessThan(0.025);
+      // bold enough to show edge-on at game size (the Rapier's blade is 0.012 thick)
+      expect(span(k, 0, steel)[1] - span(k, 0, steel)[0], k).toBeGreaterThan(0.015);
+    }
+    expect(SWORD.tip[1] - SWORD.base[1]).toBeCloseTo(SWORD.length, 6);
+    expect([SWORD.base[1], SWORD.tip[1]]).toEqual([GEAR_BUILD.sword.from, GEAR_BUILD.sword.tip]);
+    const grip = (v: number) => Math.abs(tag('knightSword', v) - GEAR_MAT.wrap) < 0.05;
+    expect(span('knightSword', 1, grip)[1] - span('knightSword', 1, grip)[0]).toBeCloseTo(SWORD.grip, 2);
+    expect(span('knightSword', 1, grip)[0]).toBeLessThan(-0.05); expect(span('knightSword', 1, grip)[1]).toBeGreaterThan(0.05);
+    for (const axis of [0, 2]) { const [lo, hi] = span('knightSword', axis, grip); expect(hi - lo).toBeLessThan(0.05); expect(hi - lo).toBeGreaterThan(0.02); }
+    const guard = (v: number) => Math.abs(tag('knightSword', v) - GEAR_MAT.guard) < 0.05;
+    expect(span('knightSword', 2, guard)[1] - span('knightSword', 2, guard)[0]).toBeCloseTo(SWORD.guard, 3);
+  });
+
+  it('the Rusty Sword is notched in its shape: its outline is not the Knight Sword\'s, and its point is broken off', () => {
+    const edge = (k: GearPart, y: number, m: number) => span(k, 2, (v) => Math.abs(tag(k, v) - m) < 0.05 && Math.abs(s[k].position[v * 3 + 1] - y) < 1e-4);
+    // at a notch (gear.py: y 0.31 on the +z side of Blender's y, the game's -z) the edge is cut in by a good part of the half width
+    const whole = edge('knightSword', 0.31, GEAR_MAT.blade);
+    expect(points('rustySword')).not.toBe(points('knightSword'));
+    const cut = edge('rustySword', 0.31, GEAR_MAT.rust);
+    expect(cut[0]).toBeGreaterThan(-0.03); expect(cut[0]).toBeLessThan(0);
+    expect(cut[0] - (-0.0305)).toBeGreaterThan(0.006);
+    // (the Knight Sword has no section at that height: its edge runs straight past it)
+    expect(whole[0]).toBe(1e9);
+    expect(span('rustySword', 1)[1]).toBeLessThan(SWORD.tip[1] - 0.015);
+    // the same hilt and the same blade otherwise: one scabbard fits both
+    expect(span('rustySword', 1)[0]).toBeCloseTo(span('knightSword', 1)[0], 4);
+  });
+
+  it('the scabbard holds every sword: from its mouth, just over the guard, to past the point', () => {
+    expect(span('scabbard', 1)[0]).toBeCloseTo(GEAR_BUILD.sword.mouth, 3);
+    expect(GEAR_BUILD.sword.mouth).toBeGreaterThanOrEqual(GEAR_BUILD.sword.from);
+    expect(span('scabbard', 1)[1]).toBeGreaterThan(SWORD.tip[1]);
+    // wider and thicker than the blade at the mouth
+    const mouth = (v: number) => s.scabbard.position[v * 3 + 1] < GEAR_BUILD.sword.mouth + 0.05;
+    const base = (v: number) => Math.abs(tag('knightSword', v) - GEAR_MAT.blade) < 0.05 && s.knightSword.position[v * 3 + 1] < 0.15;
+    for (const axis of [0, 2]) expect(span('scabbard', axis, mouth)[1], `axis ${axis}`).toBeGreaterThan(span('knightSword', axis, base)[1]);
+  });
+
+  it('the kite shield: `SHIELD`\'s frame, shoulder to knee, wider at the top, the face to +z with uv, straps on the back', () => {
+    expect(span('kiteShield', 1)[1]).toBeCloseTo(SHIELD.top, 3);
+    expect(span('kiteShield', 1)[0]).toBeCloseTo(SHIELD.point, 3);
+    expect(span('kiteShield', 0)[1] - span('kiteShield', 0)[0]).toBeCloseTo(SHIELD.width, 3);
+    expect(SHIELD.top - SHIELD.point).toBeGreaterThanOrEqual(0.75);
+    const wide = (y0: number, y1: number) => { const [lo, hi] = span('kiteShield', 0, (v) => s.kiteShield.position[v * 3 + 1] > y0 && s.kiteShield.position[v * 3 + 1] < y1); return hi - lo; };
+    expect(wide(0.15, 0.25)).toBeGreaterThan(0.4);
+    expect(wide(0.15, 0.25)).toBeGreaterThan(wide(-0.25, -0.15) * 1.4);
+    expect(wide(-0.4, -0.35)).toBeLessThan(0.1);
+    // the face: in front (+z; curved, so its edges lie a little behind the strap's plane), its normals forward, its uv the place in the outline's box
+    const face = has('kiteShield', GEAR_MAT.shieldFace), P = s.kiteShield;
+    expect(face.length).toBeGreaterThan(300);
+    expect(Math.max(...face.map((v) => P.position[v * 3 + 2]))).toBeGreaterThan(0.025);
+    for (const v of face) {
+      expect(P.position[v * 3 + 2], `${v}`).toBeGreaterThan(-0.02);
+      expect(P.normal[v * 3 + 2], `${v}`).toBeGreaterThan(0.8);
+      expect(P.uv![v * 2], `${v}`).toBeCloseTo((P.position[v * 3] + 0.225) / 0.45, 3);
+      expect(P.uv![v * 2 + 1], `${v}`).toBeCloseTo((P.position[v * 3 + 1] + 0.4) / 0.82, 3);
+    }
+    // the straps: leather behind the board, the forearm's round the origin, the hand's at `grip`
+    const strap = has('kiteShield', GEAR_MAT.leather);
+    for (const v of strap) expect(P.position[v * 3 + 2], `${v}`).toBeLessThan(0.022);
+    const round = (c: readonly number[], r: number) => strap.filter((v) => Math.hypot(P.position[v * 3] - c[0], P.position[v * 3 + 1] - c[1]) < r);
+    expect(round(SHIELD.strap, 0.03).length).toBeGreaterThan(10);
+    expect(round(SHIELD.grip, 0.03).length).toBeGreaterThan(10);
+    // an arm passes between board and strap at the origin: the strap arches behind it, the board lies before it
+    expect(Math.min(...round(SHIELD.strap, 0.03).map((v) => P.position[v * 3 + 2]))).toBeLessThan(-0.01);
+    expect(SHIELD.grip[0]).toBeLessThan(-0.1);
+  });
+
+  it('the rim carries the rune band: its front, all round, with its own uv (across, along)', () => {
+    const P = s.kiteShield, band = has('kiteShield', GEAR_MAT.shieldRim).filter((v) => P.info[v * 4 + 1] === 1);
+    expect(band.length).toBeGreaterThan(200);
+    const along = new Set<number>();
+    for (const v of band) {
+      // on the front: before the board's back, and not facing backward (the inner lip's step faces sideways)
+      expect(P.position[v * 3 + 2], `${v}`).toBeGreaterThan(-0.015);
+      expect(P.normal[v * 3 + 2], `${v}`).toBeGreaterThanOrEqual(0);
+      expect(P.uv![v * 2], `${v}`).toBeGreaterThanOrEqual(0); expect(P.uv![v * 2], `${v}`).toBeLessThanOrEqual(1);
+      expect(P.uv![v * 2 + 1], `${v}`).toBeGreaterThanOrEqual(0); expect(P.uv![v * 2 + 1], `${v}`).toBeLessThanOrEqual(1);
+      along.add(Math.floor(Math.min(P.uv![v * 2 + 1], 0.9999) * 16));
+    }
+    expect(along.size).toBe(16);
+    // no triangle of the band runs back across the seam
+    for (let t = 0; t < P.index.length; t += 3) {
+      const tri = [P.index[t], P.index[t + 1], P.index[t + 2]];
+      if (!tri.every((v) => P.info[v * 4 + 1] === 1)) continue;
+      const a = tri.map((v) => P.uv![v * 2 + 1]);
+      expect(Math.max(...a) - Math.min(...a), `${t}`).toBeLessThan(0.1);
+    }
+    // only the rim has a band
+    for (let v = 0; v < points('kiteShield'); v++) if (P.info[v * 4 + 1] !== 0) expect(Math.abs(tag('kiteShield', v) - GEAR_MAT.shieldRim), `${v}`).toBeLessThan(0.05);
+  });
+});
+
 describe('the gear skin', () => {
-  it('has every part in order, the five of #493 still empty', () => {
+  it('has every part in order', () => {
     expect(Object.keys(s)).toEqual([...GEAR_PARTS]);
-    for (const k of EMPTY) expect([points(k), s[k].index.length], k).toEqual([0, 0]);
   });
 
   it('every point hangs on its part\'s own slots, with weights that add to 1', () => {
@@ -170,10 +337,13 @@ describe('the gear skin', () => {
 
   it('a coarser cell gives fewer points; the game\'s skin stays small', () => {
     const coarse = buildGearSkin(0.05);
-    const count = (g: GearSkin) => GEAR_PARTS.reduce((n, k) => n + g[k].position.length / 3, 0);
+    // the parts built here (the Blender ones are meshes already: no `cell`)
+    const count = (g: GearSkin) => SHAPED.reduce((n, k) => n + g[k].position.length / 3, 0);
     expect(count(coarse)).toBeLessThan(count(s) * 0.7);
     expect(count(s)).toBeLessThan(11000);
-    expect(encodeSkin(s).byteLength).toBeLessThan(500_000);
+    expect(encodeSkin(buildGearSkin()).byteLength).toBeLessThan(500_000);
+    // with the swords, the scabbard and the shield the file stays under 1 MB (#493)
+    expect(encodeSkin(s).byteLength).toBeLessThan(1_000_000);
   });
 });
 
