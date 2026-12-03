@@ -162,6 +162,20 @@ describe('humanMotion', () => {
     }
   });
 
+  it('a leap is no run: moved six tiles in one frame, or pushed while frozen, it stands where it lands', () => {
+    const w = sim();
+    run(w, 0.3, 60);
+    w.s.x += 6;
+    expect(step(w, 1 / 60).row).toBe('stand');
+    expect(w.m.down[0] + w.m.down[1]).toBe(2);
+    w.s.effects = bit(EFFECT.Frozen);
+    for (let i = 0; i < 5; i++) { w.s.x += 0.5; step(w, 1 / 60); }
+    w.s.effects = 0;
+    const r = step(w, 1 / 60);
+    expect(r.row).toBe('stand');
+    expect(r.speed).toBeLessThan(0.1);
+  });
+
   it('a blow throws the trunk the way it travelled: one from the east leans it west', () => {
     const head = (w: Sim): [number, number, number] => { placeHuman(RIG, w.pose, w.bones); const at = RIG.bs.at, i = B.head * 3; const p = onBone(w.bones, B.head, [at[i], at[i + 1], at[i + 2]], [0, 0, 0]); const c = Math.cos(w.m.face), s = Math.sin(w.m.face); return [c * p[0] - s * p[2], p[1], s * p[0] + c * p[2]]; };
     for (const aim of [0, 1.3, -2]) {

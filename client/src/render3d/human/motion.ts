@@ -128,7 +128,12 @@ const HOME = new Float64Array(6);
 export function humanMotion(s: BuiltIn, dt: number, m: HumanMem, style: HumanStyle, rig: HumanRig, stance: HumanPose, pose: HumanPose): HumanMoved {
   const out = m.out, first = !m.started;
   // frozen or stone: every clock of the figure stands still
-  if (!first && (has(s.effects, EFFECT.Frozen) || has(s.effects, EFFECT.Petrified))) { m.aimV = m.faceV = m.headV = 0; out.held = true; out.turn = 0; return out; }
+  if (!first && (has(s.effects, EFFECT.Frozen) || has(s.effects, EFFECT.Petrified))) {
+    // (its place and the blow's flag are still followed: a push or a blow while it is held is no run and no late jolt afterwards)
+    m.aimV = m.faceV = m.headV = 0; m.lastX = (s.x * CONST.TILE) / m.px; m.lastZ = (s.z * CONST.TILE) / m.px; m.lastHurt = (s.flags & FLAG.HURT) !== 0;
+    out.held = true; out.turn = 0;
+    return out;
+  }
   out.held = false;
   // the first sight and a long frame (the tab was away) show the pose at once: no spring, no step under way
   const jump = first || !(dt <= P.maxDt), step = jump || !(dt > 0) ? 0 : dt;
@@ -146,7 +151,8 @@ export function humanMotion(s: BuiltIn, dt: number, m: HumanMem, style: HumanSty
   } else if (step > 0) {
     const dx = X - m.lastX, dz = Z - m.lastZ, e = 1 - Math.exp(-step * P.velRate);
     went = Math.hypot(dx, dz);
-    m.vx += (dx / step - m.vx) * e; m.vz += (dz / step - m.vz) * e;
+    // a leap or a blink is no run: its way is not counted as speed
+    if (went > P.lost) went = 0; else { m.vx += (dx / step - m.vx) * e; m.vz += (dz / step - m.vz) * e; }
   }
   m.lastX = X; m.lastZ = Z;
   const speed = Math.hypot(m.vx, m.vz), was = m.moving;
@@ -326,8 +332,8 @@ export function humanMotion(s: BuiltIn, dt: number, m: HumanMem, style: HumanSty
     const flat = Math.hypot(ax - jx, az - jz);
     if (pass === 0) drop = Math.max(drop, jy - ay - Math.sqrt(Math.max(0, legLen * legLen - flat * flat)));
     else {
-      const d = Math.hypot(flat, jy - drop - ay);
-      if (d > legLen) { const r = legLen / d; pose.foot[f] += (jx - ax) * (1 - r); pose.foot[f + 1] += (jy - drop - ay) * (1 - r); pose.foot[f + 2] += (jz - az) * (1 - r); }
+      const d = Math.hypot(flat, jy - ay);
+      if (d > legLen) { const r = legLen / d; pose.foot[f] += (jx - ax) * (1 - r); pose.foot[f + 1] += (jy - ay) * (1 - r); pose.foot[f + 2] += (jz - az) * (1 - r); }
     }
     if (pass === 0 && k === 1) { drop = clamp(drop, 0, P.give); h[1] -= drop; }
   }
