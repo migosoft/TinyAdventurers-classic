@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { LIGHT_KIND } from '../generated/defs';
+import { EFFECT, LIGHT_KIND } from '../generated/defs';
 import { isR3dDemo, r3dPage } from '../r3dFlag';
 import { parseParams, type R3dParams } from './params';
 import { renderPlan } from './quality';
@@ -80,6 +80,8 @@ describe('the ?r3d=ranger stage', () => {
     expect(parseRanger('?ranged=none').ranged).toBeNull();
     expect(parseRanger('?none=1').none).toBe(true);
     expect(parseRanger('?r3d=ranger').none).toBe(false);
+    expect(parseRanger('?fx=accelerated,Burning,bogus').fx).toBe((1 << EFFECT.Accelerated) | (1 << EFFECT.Burning));
+    expect(parseRanger('?r3d=ranger').fx).toBe(0);
     expect(parseRanger('?face=90').face).toBeCloseTo(Math.PI / 2, 9);
     expect(parseRanger('?act=bogus&slow=0&ranged=sling&melee=axe')).toMatchObject({ act: 'stand', slow: 1, ranged: undefined, melee: undefined });
     expect(parseRanger('?act=walk').act).toBe('walk');
