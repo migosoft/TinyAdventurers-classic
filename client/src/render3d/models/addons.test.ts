@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { armMesh, band, hatCone, hull, legMesh, ring, shell, spike } from './addons';
+import { armMesh, hatCone, hull, legMesh, ring, shell, spike } from './addons';
 import type { SpikeDesc } from './desc';
 import type { Mesh3, PartRow } from './part';
 
@@ -75,10 +75,9 @@ describe('spike', () => {
 });
 
 describe('pieces round the base', () => {
-  it('shell, ring and band give valid meshes', () => {
+  it('shell and ring give valid meshes', () => {
     sane(shell(ROWS, 8, 1, { thick: 0.6, from: 6, cover: [0.7, 0.7, 0.7] }));
     sane(ring(ROWS, 8, 1, { row: 20, like: 7, out: 1, thick: 0.3, high: 0.3 }));
-    sane(band(ROWS, 8, 1, { row: 20, like: 7, gap: 40, back: 2, tip: 1, tilt: 20, thick: 0.2 }));
   });
 
   it('puts a ring at the row asked for', () => {

@@ -6,6 +6,8 @@ import { DEMON_FIGURE, ICE_DEMON_FIGURE } from './demon/figure';
 import type { FigureKit } from './models/kit';
 import { LICH_FIGURE } from './lich/figure';
 import { DRAGON_FIGURES } from './dragon/figure';
+import { RANGER_FIGURE } from './ranger/figure';
+import { MODEL_OF_KIND } from './models/table';
 
 export type V3 = [number, number, number];
 
@@ -48,11 +50,20 @@ export interface BuiltInst {
   temper?: 1 | -1;
   /** `BuiltDrawn.paint`: what the builder's own paint reads this frame. */
   paint?: Float32Array;
+  /** `BuiltDrawn.show`. */
+  show?: number;
   sight: { hard: number; soft: number }; reach: number;
 }
 
 /** What a built figure reads of its entity this frame. `x`, `z`: the foot, tiles; `aim`, `look`: world rad (`look`: what the head follows, or null). */
-export interface BuiltIn { anim: number; animT: number; effects: number; flags: number; aim: number; look: number | null; /** The way the last blow travelled (world rad); null: none (no flinch); undefined: not told (the plain flinch). */ hurtDir?: number | null; /** Foot, tiles. */ x: number; z: number }
+export interface BuiltIn { anim: number; animT: number; effects: number; flags: number; aim: number; look: number | null; /** The way the last blow travelled (world rad); null: none (no flinch); undefined: not told (the plain flinch). */ hurtDir?: number | null; /** Foot, tiles. */ x: number; z: number;
+  /**
+   * What small figures read (#486), all optional (the bosses read none): the movement mode (`MOVE_MODE`), the head under water, in a
+   * fall, and the def's weapon frames (`FigureDef.weapon`, `.meleeWeapon`). `swim`: the seconds in the drowning state (the foot's own
+   * eased clock; null: not in it). `depth`: tiles of liquid over the drawn foot (0: none), in the figure's own measure: where the surface cuts its body as drawn (the view draws its height stretched by 1 / cos(pitch)). `fallen`: a fallen hero in its revive
+   * window (#221), told only to a figure with `BuiltFigure.fallenRow`.
+   */
+  mode?: number; under?: boolean; falling?: boolean; weapon?: string; meleeWeapon?: string; swim?: number | null; depth?: number; fallen?: boolean }
 
 /** What a built figure hands back: its buffers (owned by its memory, valid until its next `draw`), levels, yaw and the points the view lights and tags. */
 export interface BuiltDrawn {
@@ -63,6 +74,8 @@ export interface BuiltDrawn {
   temper?: 1 | -1;
   /** What the figure's own paint reads this frame (the demon: `PAINT_OF` in demon/figure.ts); the layer copies it into its uniforms. */
   paint?: Float32Array;
+  /** A bit per mesh group of the layer that draws it (the Ranger's gear parts); absent: all. */
+  show?: number;
   /** A large breather's size (the dragon's: its body's size): its wind-up smoke and its air effects (`fx/dragonFx.ts`) scale by it. Absent: unscaled. */
   breath?: number;
   /** The air effects its body bears (`fx/demonFx.ts`: the demons' flames, embers and smoke, or mist, fog and snow, by `temper`; `fx/dragonFx.ts`: a dragon's smoke from `anchors.vents`, or the fog falling from its mouth). Absent: none. */
@@ -93,6 +106,10 @@ export interface BuiltFigure {
    * of a skull (`Figures3d.event`). Absent: a dead one is not drawn and leaves the skull.
    */
   lies?: boolean;
+  /** Its pose has a lying row: a fallen hero in its revive window (#221) is drawn through `draw` with `BuiltIn.fallen`, lying, not standing and dimmed. Its own mechanism beside `lies`. */
+  fallenRow?: boolean;
+  /** It leaves images as cards and models do (behind a dash, while Accelerated, where it vanished): the small skin figures. The bosses leave none (their approved look), and a figure without `bones` could not: its buffers are rewritten each frame. */
+  images?: boolean;
   /** Its blows sweep the floor (a four-legged figure's paw and tail): the melee swoosh lies on the floor, not at the hand's height (#483). */
   floorSwing?: boolean;
   newMem(): unknown;
@@ -103,12 +120,16 @@ export interface BuiltFigure {
   ready(kit: FigureKit): boolean;
 }
 
-/** The built figures by entity kind: the lich (#358) and the demons (#379, #442). */
+/** The built figures by entity kind: the lich (#358), the demons (#379, #442), the dragons (#377) and the Ranger (#486; a run draws cards, #355). */
 export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = {
   [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: ICE_DEMON_FIGURE,
-  [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white,
+  [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white, [KIND.ElvenRanger]: RANGER_FIGURE,
 };
 export const builtOf = (kind: number): BuiltFigure | null => BUILT_OF_KIND[kind] ?? null;
+/** The kinds a models page draws as a figure of their own, ascending: the ones with a model description and the Ranger, which is built (#486). */
+export const MODEL_KINDS: readonly number[] = [...new Set([...Object.keys(MODEL_OF_KIND).map(Number), KIND.ElvenRanger])].sort((a, b) => a - b);
+/** The key a models page draws a kind under, as `Figures3d` chooses: its built figure's, else its model's; null: none. */
+export const figureKeyOf = (kind: number): string | null => BUILT_OF_KIND[kind]?.key ?? MODEL_OF_KIND[kind] ?? null;
 /** Dev pages: entity ids drawn as another built figure than their kind's (the dragon page's gold dragon, which has no kind). Empty in a run. */
 export const BUILT_AS = new Map<number, BuiltFigure>();
 /** The built figure of a key (`BuiltFigure.key`); the gold dragon has no kind and is found here only. */

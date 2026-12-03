@@ -15,7 +15,7 @@ import type { Snapshot } from '../generated/Snapshot';
 import { LightField } from '../game/light';
 import { TERRAIN } from '../game/terrain-layers';
 import type { EntState } from '../game/world';
-import type { PictureEv } from '../run/view';
+import type { PictureEv, RunFrame } from '../run/view';
 import { snap } from '../run/testing';
 import { TILE } from '../sim/map';
 import { atlasBounds } from './atlasBounds';
@@ -127,7 +127,7 @@ export interface HallBoss {
    * The boss's entities at page time `t` (`moveT`: the seconds the page has run, for a walk's frames) and the drain list a snapshot would
    * carry. `events`: what a run would send with this step (the dragon page's `Died`); they go to the figures and the effects before the frame.
    */
-  ents(t: number, moveT: number): { ents: EntState[]; drain: [number, number][] | null; events?: PictureEv[] };
+  ents(t: number, moveT: number): { ents: EntState[]; drain: [number, number][] | null; events?: PictureEv[]; /** The revivable fallen of this step (#221; the Ranger page's lying act). */ fallen?: RunFrame['fallen'] };
   /** The label's text at page time `clock`. */
   label(clock: number): string;
   /** The page's buttons; `now` is the page time. */
@@ -204,6 +204,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
     const ents: EntState[] = [...torches, fxEnt(KNIGHT_ID, KIND.Paladin, knight.x, knight.z, { side: SIDE.Friendly, aim: knight.aim, anim: knight.moving ? ANIM.Move : ANIM.Idle, animMs: moveT * 1000 }), ...mine.ents];
     const frame = galleryFrame(ents, t, dt);
     if (mine.drain) frame.snap = snap({ drain: mine.drain, lights: [] }) as unknown as Snapshot;
+    if (mine.fallen) frame.fallen = mine.fallen;
     const t0 = performance.now();
     const fo = figures.frame(frame, cam, { ambient, dark: c.params.dark, oval: 1, models: { kit, is: () => true } });
     const ms = performance.now() - t0;
@@ -262,7 +263,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
       label.textContent = boss.label(clock);
       const r = window.__r3d as unknown as Record<string, unknown> | undefined;
       if (r) {
-        r.built = fo.built.length; r[`${boss.name}Ms`] = meanMs; r.figures = figures.count; r.lights = { list: lights.length, inView: lights.length }; r.casters = casters.length;
+        r.built = fo.built.reduce((n, i) => n + (i.owner >= 0 ? 1 : 0), 0); /* the figures, not their images (owners below 0) */ r[`${boss.name}Ms`] = meanMs; r.figures = figures.count; r.lights = { list: lights.length, inView: lights.length }; r.casters = casters.length;
         r.fx = { records: fx.records, tris: pass.triCount, dropped: pass.droppedTotal };
         r.models = readout(c.view.figuresDrawn ?? { figures: 0, draws: 0 }, clock);
         r.builtDrawn = c.view.builtDrawn ?? 0;

@@ -26,7 +26,8 @@ import { LIGHT_CAP, WORK_AMBIENT, dungeonAmbient } from './light';
 import { assignSkips,CASTER_CAP, footprint, lightView, viewTop, selectCasters, selectLights, staticCands, torchOf } from './lights';
 import type { FigureKit } from './models/kit';
 import { SMOKE_TONES } from './models/tubeDesc';
-import { MODEL_OF_KIND, OBJECT_MODEL, floats, objectModelOf, type ModelKey } from './models/table';
+import { OBJECT_MODEL, floats, objectModelOf, type ModelKey } from './models/table';
+import { MODEL_KINDS, figureKeyOf } from './built';
 import { seenOpeners } from './openers';
 import { seeLook } from './seeThrough';
 import { createStageKit, modelsReadouter } from './stageKit';
@@ -69,7 +70,7 @@ export const STATES: [string, number][] = [
   ['land', ANIM.Land],
 ];
 
-export const GALLERY = layoutOf(Object.keys(FIGURES).length, Object.keys(MODEL_OF_KIND).length);
+export const GALLERY = layoutOf(Object.keys(FIGURES).length, MODEL_KINDS.length);
 
 /** Entity ids by part of the stage. */
 export const ID = {
@@ -137,7 +138,7 @@ export function parseGallery(search: string): GalleryOpts {
   const start = Number(q.get('t') ?? 0);
   const crowd = Math.floor(Number(q.get('crowd') ?? 0));
   // The kinds of the named models, in the order named; unknown keys are dropped.
-  const crowdKinds = (q.get('crowdKinds') ?? '').split(',').flatMap((key) => MODEL_KINDS.filter((k) => MODEL_OF_KIND[k] === key));
+  const crowdKinds = (q.get('crowdKinds') ?? '').split(',').flatMap((key) => MODEL_KINDS.filter((k) => figureKeyOf(k) === key));
   const atRaw = q.get('at') ?? '';
   // `at=x,z` in tiles, or the foot of a figure of the model block: `model:<kind>`, `effect:<row>,<col>`, `dying:<i>`, `crowd:<i>`.
   const named = /^(model|effect|dying|crowd|variety|lineup|object|spectre):(\d+)(?:,(\d+))?$/.exec(atRaw);
@@ -201,12 +202,12 @@ const VARIETY_KINDS = [KIND.Stag, KIND.Deer, KIND.Boar, KIND.Bunny, KIND.GoblinA
  * The size line-up (#356, `&focus=lineup`): every model key once, shortest left, by the built model's `baseHeight` (a test builds them and
  * checks the order). Each stands for the first kind that wears it; the line is one row at equal depth, idle, facing right.
  */
-export const LINEUP_KEYS: readonly ModelKey[] = [
-  'bunny', 'boar', 'imp', 'chest', 'mimic', 'goblin', 'skelet', 'wolf', 'deer', 'wizard', 'dwarf', 'shade', 'knight', 'barrel', 'ogre', 'stag', 'elf',
-  'npcKnight', 'ghost', 'necromancer', 'summoner', 'disciple', 'chort', 'orc',
+export const LINEUP_KEYS: readonly (ModelKey | 'ranger')[] = [
+  'bunny', 'boar', 'imp', 'chest', 'mimic', 'goblin', 'skelet', 'wolf', 'deer', 'wizard', 'dwarf', 'shade', 'knight', 'barrel', 'ogre', 'stag',
+  'npcKnight', 'ghost', 'ranger', 'necromancer', 'summoner', 'disciple', 'chort', 'orc',
 ];
 /** The kind that stands for a model key in the line-up (the objects' kinds from `OBJECT_MODEL`, #317). */
-export const lineupKind = (key: ModelKey): number => Number(Object.keys({ ...MODEL_OF_KIND, ...OBJECT_MODEL }).find((k) => (MODEL_OF_KIND[Number(k)] ?? OBJECT_MODEL[Number(k)]) === key));
+export const lineupKind = (key: ModelKey | 'ranger'): number => Number([...MODEL_KINDS, ...Object.keys(OBJECT_MODEL).map(Number)].find((k) => (figureKeyOf(k) ?? OBJECT_MODEL[k]) === key));
 /** The server's hit circle of a kind in game px: a monster's exported radius; a hero's `PLAYER_RADIUS` (the Dire Wolf's `WOLF_RADIUS` on the server is the same 5). */
 export const circleOf = (kind: number): number => HITBOX[kind]?.r ?? CONST.PLAYER_RADIUS;
 const RING: readonly [number, number, number] = [1, 0.9, 0.2];
@@ -217,10 +218,8 @@ export function lineupCircles(T: FxTris): void {
     groundRing(T, p.x, p.z, 0.03, r - 0.5 / TILE, r, RING, 1, 1);
   });
 }
-/** The kinds with a model, in the order of the model rows. */
-const MODEL_KINDS = Object.keys(MODEL_OF_KIND).map(Number);
-/** The model key each model row wears, in row order: published as `__r3d.models.rows` so the check shots can verify their own list of rows. */
-const MODEL_ROWS = MODEL_KINDS.map((k) => MODEL_OF_KIND[k] as string);
+/** The model key each model row wears (`MODEL_KINDS` order), the Ranger's the built figure's: published as `__r3d.models.rows` so the check shots can verify their own list of rows. */
+const MODEL_ROWS = MODEL_KINDS.map((k) => figureKeyOf(k) as string);
 /** A figure of the dying row lives this many seconds of every `DIE_PERIOD`, then dies (and leaves its skull). */
 const DIE_PERIOD = 6;
 const DIE_AT = 3;

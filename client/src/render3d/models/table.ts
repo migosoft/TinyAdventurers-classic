@@ -1,7 +1,6 @@
 import { KIND } from '../../generated/defs';
 import type { FigureDesc } from './desc';
 import { dwarf } from './descs/dwarf';
-import { elf } from './descs/elf';
 import { knight } from './descs/knight';
 import { ogre } from './descs/ogre';
 import { skelet } from './descs/skelet';
@@ -23,7 +22,7 @@ import { disciple, necromancer, summoner } from './descs/robed';
 import { wolf } from './descs/wolf';
 import type { TubeDesc } from './tubeDesc';
 
-export type DescKey = 'elf' | 'knight' | 'wizard' | 'dwarf' | 'skelet' | 'ogre' | 'wolf';
+export type DescKey = 'knight' | 'wizard' | 'dwarf' | 'skelet' | 'ogre' | 'wolf';
 
 export type TubeKey = 'stag' | 'deer' | 'boar' | 'bunny' | 'goblin' | 'orc' | 'npcKnight' | 'necromancer' | 'summoner' | 'disciple' | 'imp' | 'chort' | 'chest' | 'mimic' | 'barrel' | 'ghost' | 'shade';
 export type ModelKey = DescKey | TubeKey;
@@ -31,14 +30,14 @@ export type ModelKey = DescKey | TubeKey;
 /** The models built from tubes and balls: the woodland animals (#357) and the two-legged creatures (#356). */
 export const TUBE_DESCS: Record<TubeKey, TubeDesc> = { stag, deer, boar, bunny, goblin, orc, npcKnight, necromancer, summoner, disciple, imp, chort, chest, mimic, barrel, ghost, shade };
 
-export const DESCS: Record<DescKey, FigureDesc> = { elf, knight, wizard, dwarf, skelet, ogre, wolf };
+export const DESCS: Record<DescKey, FigureDesc> = { knight, wizard, dwarf, skelet, ogre, wolf };
 
 /** The game kinds that have a 3D model, and the description each one wears. */
 export const MODEL_OF_KIND: Partial<Record<number, ModelKey>> = {
   [KIND.Wizard]: 'wizard',
   [KIND.Paladin]: 'knight',
   [KIND.Barbarian]: 'dwarf',
-  [KIND.ElvenRanger]: 'elf',
+  // The Elven Ranger is built, not a model: `BUILT_OF_KIND` (built.ts) draws it (#486).
   [KIND.SkeletonWarrior]: 'skelet',
   [KIND.SkeletonArcher]: 'skelet',
   [KIND.RaisedSkeleton]: 'skelet',
@@ -84,7 +83,6 @@ export const FIT_KIND: Record<DescKey, number> = {
   wizard: KIND.Wizard,
   knight: KIND.Paladin,
   dwarf: KIND.Barbarian,
-  elf: KIND.ElvenRanger,
   skelet: KIND.SkeletonWarrior,
   ogre: KIND.Ogre,
   wolf: KIND.DireWolf,

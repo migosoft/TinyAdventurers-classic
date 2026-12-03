@@ -4,7 +4,7 @@
 // crystals. No hull, no id pass. A view built after a lost device makes its own layer and geometry.
 import type { Mesh, MeshBasicNodeMaterial, Scene } from 'three/webgpu';
 import { FIGURE_ORDER, SEE_DEPTH_ORDER, SEE_ORDER } from '../models/nodes';
-import { SkinLayer, geometryOf, rangeOf } from '../skin/layer';
+import { SkinLayer, geometryOf, rangeOf, type SunSkin } from '../skin/layer';
 import { BONES, type DemonSkin } from './body';
 import type { DemonMats } from './nodes';
 import { SKIN_PARTS, demonSkin } from './skinFile';
@@ -25,7 +25,7 @@ export const CRYSTAL_ORDER = { depth: SEE_DEPTH_ORDER, colour: SEE_ORDER } as co
 
 export class DemonLayer extends SkinLayer<DemonMats> {
   /** `seeLayer`: the camera layer the see-through crystals go on (the view's layer of translucent things). */
-  constructor(scene: Scene, make: (kind: 'fire' | 'ice') => DemonMats, seeLayer: number) {
+  constructor(scene: Scene, make: (kind: 'fire' | 'ice') => DemonMats, seeLayer: number, sun: SunSkin | null = null) {
     super(scene, {
       bones: BONES,
       skin: demonSkin,
@@ -47,6 +47,6 @@ export class DemonLayer extends SkinLayer<DemonMats> {
         return meshes;
       },
       paint: (mats, p) => { const pose = mats.u.pose; pose.life.value.fromArray(p, 0); pose.beat.value.fromArray(p, 4); pose.gaze.value.fromArray(p, 8); },
-    });
+    }, sun);
   }
 }

@@ -5,6 +5,7 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Mesh, type MeshBasicNodeMaterial, type Scene } from 'three/webgpu';
 import type { BuiltInst } from '../built';
 import { packLook } from '../models/instances';
+import { FIGURE_ORDER } from '../models/nodes';
 import type { BuiltLayer } from '../lich/layer';
 import type { LichUniforms } from '../lich/nodes';
 import type { Skin, SkinPart } from './mesh';
@@ -15,6 +16,9 @@ const GONE_FRAMES = 300;
 
 /** What a layer needs of an owner's materials: the shared uniforms, the bone matrices, and freeing. */
 export interface SkinMats { u: LichUniforms; bones: UniformArrayNode; dispose(): void }
+
+/** The sun's pass (#486): its scene, and one owner's depth-only material (`sunSkinMaterial`, skin/nodes.ts). Null: no sun. */
+export interface SunSkin { scene: Scene; material(m: SkinMats): MeshBasicNodeMaterial }
 
 export interface SkinLayerConfig<M extends SkinMats> {
   /** How many bones the skeleton has. */
@@ -29,10 +33,14 @@ export interface SkinLayerConfig<M extends SkinMats> {
   meshes(mats: M, geoms: BufferGeometry[], add: (g: BufferGeometry, mat: MeshBasicNodeMaterial, order: number) => Mesh): Mesh[];
   /** `BuiltInst.paint` into the owner's own uniforms. */
   paint?(mats: M, paint: Float32Array): void;
+  /** Which of the owner's meshes show, from `BuiltInst.show`; called each frame after they are made visible, only for an instance that has `show`. */
+  shown?(meshes: Mesh[], show: number): void;
 }
 
 interface Res<M> {
   mats: M; meshes: Mesh[]; mats4: Matrix4[];
+  /** The sun's pass: the owner's depth-only material and, for each of its opaque meshes, a twin (null for the others), in `meshes`' order. */
+  sun: MeshBasicNodeMaterial | null; twins: (Mesh | null)[];
   /** Frames since the owner was last drawn; `stamp`: the frame it last was. */
   gone: number; stamp: number;
 }
@@ -67,7 +75,7 @@ export class SkinLayer<M extends SkinMats> implements BuiltLayer {
   private geoms: BufferGeometry[] | null = null;
   private frames = 0;
 
-  constructor(private readonly scene: Scene, private readonly o: SkinLayerConfig<M>) {}
+  constructor(private readonly scene: Scene, private readonly o: SkinLayerConfig<M>, private readonly sun: SunSkin | null = null) {}
 
   /** The figure's geometries, shared by every owner; null until the skin file is loaded. */
   private geometries(): BufferGeometry[] | null {
@@ -100,11 +108,15 @@ export class SkinLayer<M extends SkinMats> implements BuiltLayer {
       const src = i.bones;
       for (let b = 0; b < bones; b++) { const e = r.mats4[b].elements; for (let k = 0; k < 16; k++) e[k] = src[b * 16 + k]; }
       for (const m of r.meshes) m.visible = true;
+      if (i.show !== undefined) this.o.shown?.(r.meshes, i.show);
+      // a twin casts only what its mesh shows (a gear part the owner does not carry casts nothing)
+      r.twins.forEach((t, k) => { if (t) t.visible = r.meshes[k].visible; });
       drawn++;
     }
     for (const [owner, r] of this.owners) {
       if (r.stamp === stamp) continue;
       for (const m of r.meshes) m.visible = false;
+      for (const t of r.twins) if (t) t.visible = false;
       if (++r.gone >= GONE_FRAMES) { this.free(r); this.owners.delete(owner); }
     }
     this.drawn = drawn;
@@ -131,7 +143,18 @@ export class SkinLayer<M extends SkinMats> implements BuiltLayer {
       };
       const meshes = this.o.meshes(mats, geoms, add);
       // the uniform array's own matrices: written each frame, uploaded by the node
-      r = { mats, meshes, mats4: mats.bones.array as Matrix4[], gone: 0, stamp: 0 };
+      r = { mats, meshes, mats4: mats.bones.array as Matrix4[], sun: null, twins: [], gone: 0, stamp: 0 };
+      // the sun's twins: the opaque meshes (not the outline hull nor the see-through crystals, which draw in other orders) again, depth only
+      if (this.sun) {
+        const mat = (r.sun = this.sun.material(mats));
+        r.twins = meshes.map((m) => {
+          if (m.renderOrder !== FIGURE_ORDER) return null;
+          const t = new Mesh(m.geometry, mat);
+          t.frustumCulled = false;
+          this.sun!.scene.add(t);
+          return t;
+        });
+      }
       this.owners.set(i.owner, r);
     }
     return r;
@@ -139,6 +162,8 @@ export class SkinLayer<M extends SkinMats> implements BuiltLayer {
 
   private free(r: Res<M>): void {
     for (const m of r.meshes) this.scene.remove(m);
+    for (const t of r.twins) if (t) this.sun!.scene.remove(t);
+    r.sun?.dispose();
     r.mats.dispose();
   }
 }

@@ -19,8 +19,8 @@ function seeOf() {
   return seeMaterials({ sight: makeSight(), rows: rowsTexture(), shared: makeFigureShared(), stands: ghost.stands!, peak: spec.seeThrough!.peak, eyes: spec.eyes });
 }
 
-// The cheapest figure with bends is the elf (a quiff or a plume); the skeleton is the cheapest without. Built once.
-const elf: FigureModel = buildFigure('elf', DESCS.elf);
+// The cheapest figure with bends is the knight (a plume); the skeleton is the cheapest without. Built once.
+const bent: FigureModel = buildFigure('knight', DESCS.knight);
 const skelet: FigureModel = buildFigure('skelet', DESCS.skelet);
 
 function rowsTexture(): DataTexture {
@@ -85,7 +85,7 @@ describe('the see-through draw', () => {
 
 describe('the geometry of a model', () => {
   it('needs 7 vertex buffers: position, normal, uv, skin, look, origin and the instance row (WebGPU takes 8)', () => {
-    for (const m of [elf, skelet]) {
+    for (const m of [bent, skelet]) {
       const g = geometryOf(m);
       expect(Object.keys(g.attributes).sort()).toEqual(['look', 'normal', 'origin', 'position', 'row', 'skin', 'uv']);
       expect(Object.keys(g.attributes).length).toBeLessThanOrEqual(8);
@@ -93,13 +93,13 @@ describe('the geometry of a model', () => {
   });
 
   it('gives a bending vertex the origin of its bend and every other vertex 0', () => {
-    const b = modelBuffers(elf);
-    expect(elf.bends.length).toBeGreaterThan(0);
+    const b = modelBuffers(bent);
+    expect(bent.bends.length).toBeGreaterThan(0);
     let bending = 0;
-    for (let i = 0; i < elf.skin.length / 4; i++) {
-      const k = elf.skin[i * 4 + 2];
+    for (let i = 0; i < bent.skin.length / 4; i++) {
+      const k = bent.skin[i * 4 + 2];
       const o = [0, 1, 2].map((c) => b.origin.array[i * 3 + c]);
-      if (k >= 0) { expect(o).toEqual(elf.bends[k].origin.map((v) => Math.fround(v))); bending++; } else expect(o).toEqual([0, 0, 0]);
+      if (k >= 0) { expect(o).toEqual(bent.bends[k].origin.map((v) => Math.fround(v))); bending++; } else expect(o).toEqual([0, 0, 0]);
     }
     expect(bending).toBeGreaterThan(0);
   });
@@ -122,8 +122,8 @@ describe('the geometry of a model', () => {
       return agree / total;
     };
     let piece = 0, line = 0, pieces = 0, lines = 0;
-    for (const r of elf.ranges) {
-      const s = sideOf(elf, r.start, r.count);
+    for (const r of bent.ranges) {
+      const s = sideOf(bent, r.start, r.count);
       if (r.line) { line += s; lines++; } else { piece += s; pieces++; }
     }
     expect(piece / pieces).toBeGreaterThan(0.9);   // counter-clockwise: the piece is drawn by FrontSide
@@ -143,7 +143,7 @@ for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
         const list = [[mats.piece, 'all'], [mats.line, 'line'], [mats.id, 'piece'], [mats.sun, 'piece']] as const;
         for (const [m, which] of list) {
           if (!m) continue;
-          const g = geometryOf(elf, which);
+          const g = geometryOf(bent, which);
           expect(fragment(B, m, { compare: true, geometry: g }).length).toBeGreaterThan(0);
           expect(vertex(B, m, { compare: true, geometry: g }).length).toBeGreaterThan(0);
         }
@@ -183,9 +183,9 @@ for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
 
     it('the line reads the id target and the shared switch; the id writes no light, no paint and has no switch', () => {
       const { mats } = make(true);
-      const line = fragment(B, mats.line, { compare: true, geometry: geometryOf(elf, 'line') });
+      const line = fragment(B, mats.line, { compare: true, geometry: geometryOf(bent, 'line') });
       expect(line).toMatch(/figIdOn/);
-      const id = fragment(B, mats.id, { compare: true, geometry: geometryOf(elf, 'piece') });
+      const id = fragment(B, mats.id, { compare: true, geometry: geometryOf(bent, 'piece') });
       expect(id).not.toMatch(/lightAmbient/);
       expect(id).not.toMatch(/figPaint|figStone|figSky/);
       expect(id).not.toMatch(/figIdOn/);
@@ -196,14 +196,14 @@ for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
       // These patterns match the text TSL generates today: re-read them when three.js is updated.
       // The fetch of a texture at the fragment's own pixel: `texelFetch` of an `ivec2` of `gl_FragCoord`, or `textureLoad` at `fragCoord.xy`.
       const own = wgsl ? /textureLoad\(\s*\w+,\s*vec2<i32>\(\s*fragCoord\.xy\s*\)/ : /ivec2\(\s*vec2\(\s*gl_FragCoord\.xy\.x[^;]*;[\s\S]*?texelFetch\(/;
-      expect(fragment(B, mats.line, { compare: true, geometry: geometryOf(elf, 'line') })).toMatch(own);
-      expect(fragment(B, mats.piece, { compare: true, geometry: geometryOf(elf, 'piece') })).not.toMatch(own);
+      expect(fragment(B, mats.line, { compare: true, geometry: geometryOf(bent, 'line') })).toMatch(own);
+      expect(fragment(B, mats.piece, { compare: true, geometry: geometryOf(bent, 'piece') })).not.toMatch(own);
     });
 
     it('the id leaves out what the world hides, by the figure\'s own height (the row\'s fourth flag float), not by a constant 0; the piece keeps only its cut rule', () => {
       const { mats } = make(true);
-      const id = fragment(B, mats.id, { compare: true, geometry: geometryOf(elf, 'piece') });
-      const piece = fragment(B, mats.piece, { compare: true, geometry: geometryOf(elf, 'piece') });
+      const id = fragment(B, mats.id, { compare: true, geometry: geometryOf(bent, 'piece') });
+      const piece = fragment(B, mats.piece, { compare: true, geometry: geometryOf(bent, 'piece') });
       // The fragment's true height against the flags' fourth float (a flat varying of the row), and the cut rule's own test against 0.
       const against = /figPos\.y >= figFlags\.w/g, cutRule = /figPos\.y >= 0\.0/g;
       const n = (src: string, re: RegExp): number => (src.match(re) ?? []).length;
@@ -215,7 +215,7 @@ for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
 
     it('the id and the piece share one vertex stage: the rows texture read and the stretch by cos(pitch)', () => {
       const { mats } = make(true);
-      const g = geometryOf(elf, 'piece');
+      const g = geometryOf(bent, 'piece');
       for (const m of [mats.id, mats.piece]) {
         const v = vertex(B, m, { compare: true, geometry: g });
         expect(v).toMatch(wgsl ? /textureLoad\(/ : /texelFetch\(/);
@@ -225,7 +225,7 @@ for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
 
     it('the piece reads the rows texture in the vertex stage, one instance row for every read', () => {
       const { mats } = make(true);
-      const g = geometryOf(elf);
+      const g = geometryOf(bent);
       const v = vertex(B, mats.piece, { compare: true, geometry: g });
       expect(v).toMatch(wgsl ? /textureLoad\(/ : /texelFetch\(/);
       // The row index comes from the instanced attribute.
@@ -236,15 +236,15 @@ for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
 
     it('the fragment shader of the piece reads no row (it takes the instance data as flat varyings)', () => {
       const { mats } = make(true);
-      const g = geometryOf(elf);
+      const g = geometryOf(bent);
       const f = fragment(B, mats.piece, { compare: true, geometry: g });
       expect(f).toMatch(/flat/);
     });
 
     it('the line shader is not lit: no light uniforms, only the sight step on the outline colour', () => {
       const { mats } = make(true);
-      const g = geometryOf(elf, 'line');
-      const piece = fragment(B, mats.piece, { compare: true, geometry: geometryOf(elf) });
+      const g = geometryOf(bent, 'line');
+      const piece = fragment(B, mats.piece, { compare: true, geometry: geometryOf(bent) });
       const line = fragment(B, mats.line, { compare: true, geometry: g });
       expect(line.length).toBeLessThan(piece.length / 3);
       const shadowMap = wgsl ? /texture_depth_2d|textureSampleCompare/ : /uniform sampler2DShadow/;
@@ -254,7 +254,7 @@ for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
 
     it('the outline is dimmed by the ambient light alone, so it is no brighter than the dark ground where nothing lights the figure (#338)', () => {
       const { mats } = make(true);
-      const line = fragment(B, mats.line, { compare: true, geometry: geometryOf(elf, 'line') });
+      const line = fragment(B, mats.line, { compare: true, geometry: geometryOf(bent, 'line') });
       expect(line).toMatch(/lightAmbient/);
       // ... and still no lamp: no light list, no lava texture read.
       expect(line).not.toMatch(/lightPos|lightCol|lava/i);
@@ -262,29 +262,29 @@ for (const B of [GLSLNodeBuilder, WGSLNodeBuilder] as Builder[]) {
 
     it('the unlit look (the seams) is dimmed by the ambient alone too: the piece finishes its flat colour with the ambient (#338)', () => {
       const { mats } = make(false);
-      const f = fragment(B, mats.piece, { compare: true, geometry: geometryOf(elf) });
+      const f = fragment(B, mats.piece, { compare: true, geometry: geometryOf(bent) });
       // lightAt reads the ambient once; the unlit branch's own finish reads it again (the outline's finish is in the line shader).
       expect((f.match(/lightAmbient/g) ?? []).length).toBeGreaterThanOrEqual(3);
     });
 
     it('the glowing look (3: a tube model\'s eyes) is told from the unlit one by the look value 2.5 (#356)', () => {
       const { mats } = make(false);
-      const f = fragment(B, mats.piece, { compare: true, geometry: geometryOf(elf) });
+      const f = fragment(B, mats.piece, { compare: true, geometry: geometryOf(bent) });
       expect(f).toMatch(/2\.5/);
       // The hull has no looks: it never glows.
-      expect(fragment(B, mats.line, { compare: true, geometry: geometryOf(elf, 'line') })).not.toMatch(/2\.5/);
+      expect(fragment(B, mats.line, { compare: true, geometry: geometryOf(bent, 'line') })).not.toMatch(/2\.5/);
     });
 
     it('the piece without a sun carries no shadow-map sampler', () => {
       const { mats } = make(false);
       const shadowMap = wgsl ? /texture_depth_2d|textureSampleCompare/ : /uniform sampler2DShadow/;
-      expect(fragment(B, mats.piece, { compare: true, geometry: geometryOf(elf) })).not.toMatch(shadowMap);
+      expect(fragment(B, mats.piece, { compare: true, geometry: geometryOf(bent) })).not.toMatch(shadowMap);
     });
 
     it('the sun\'s pass carries no stretch: its vertex shader never reads the view\'s cos(pitch)', () => {
       const { mats } = make(true);
-      const sunV = vertex(B, mats.sun!, { compare: true, geometry: geometryOf(elf, 'piece') });
-      const pieceV = vertex(B, mats.piece, { compare: true, geometry: geometryOf(elf) });
+      const sunV = vertex(B, mats.sun!, { compare: true, geometry: geometryOf(bent, 'piece') });
+      const pieceV = vertex(B, mats.piece, { compare: true, geometry: geometryOf(bent) });
       // The camera passes divide y by the shared cosP uniform; the sun's pass does not have it.
       expect(pieceV.length).toBeGreaterThan(0);
       expect(sunV).not.toMatch(/cosP|figCosP/);

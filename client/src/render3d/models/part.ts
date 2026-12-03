@@ -50,7 +50,7 @@ interface Sheet {
   rows: PartRow[];
 }
 
-function sheet(inside: Uint8Array, cx: number, raise: (u: number, v: number) => number, pow: number, taper: { from: number; to: number } | undefined, paintFrom: number | undefined, open: boolean | undefined): Sheet {
+function sheet(inside: Uint8Array, cx: number, pow: number, taper: { from: number; to: number } | undefined, paintFrom: number | undefined, open: boolean | undefined): Sheet {
   const yMax = paintFrom === undefined ? FH : FH - paintFrom - 0.4;   // a part that reaches up into another takes its colours from its own rows
   const xOf = (X: number): number => (X - PAD + 0.5) / U - cx;
   // Rings around the part, one per row, so the front and the back are as finely modelled as the sides.
@@ -93,16 +93,10 @@ function sheet(inside: Uint8Array, cx: number, raise: (u: number, v: number) => 
   pos.push(xOf((r1.a + r1.b) / 2 - 0.5), yOf(r1.Y), 0); us.push(0.5);
   for (let j = 0; j < SEG; j++) { idx.push(top, (j + 1) % SEG, j); const o = (rows.length - 1) * SEG; idx.push(top + 1, o + j, o + (j + 1) % SEG); }
   const p = new Float32Array(pos), index = new Uint32Array(idx);
-  let nr = vertexNormals(p, index);
+  const nr = vertexNormals(p, index);
   // The colour is read a little below a surface that faces up, so a top takes the part's pixels and not the row above it.
   const uv = new Float32Array(us.length * 2);
   for (let i = 0; i < us.length; i++) { uv[i * 2] = Math.min(0.999, Math.max(0.001, us[i])); uv[i * 2 + 1] = Math.min(0.999, Math.max(0.001, Math.min(yMax, p[i * 3 + 1] - 0.7 * nr[i * 3 + 1]) / FH)); }
-  // Raised materials (hair) stand out along the surface's normal.
-  for (let i = 0; i < us.length; i++) {
-    const h = raise(uv[i * 2], uv[i * 2 + 1]);
-    if (h) { p[i * 3] += nr[i * 3] * h; p[i * 3 + 1] += nr[i * 3 + 1] * h; p[i * 3 + 2] += nr[i * 3 + 2] * h; }
-  }
-  nr = vertexNormals(p, index);
   return { position: p, normal: nr, uv, index, rows };
 }
 
@@ -154,7 +148,7 @@ export function buildPart(desc: FigureDesc, i: 0 | 1): { mesh: Mesh3; rows: Part
   if (!rows) throw new Error(`${d.name}: part ${i} has no rows`);
   const f = field(al, rows[0], rows[1]), inside = new Uint8Array(GW * GH);
   for (let k = 0; k < f.length; k++) if (f[k] > 0.5) inside[k] = 1;
-  const s = sheet(inside, cx, pt.raise, i ? bpow : pow, p.taper, p.paintFrom, p.open);
+  const s = sheet(inside, cx, i ? bpow : pow, p.taper, p.paintFrom, p.open);
   let { position, normal } = s;
   if (lie) {
     // rotateZ(-90 degrees) for positions and normals (x, y) -> (y, -x), then the move.

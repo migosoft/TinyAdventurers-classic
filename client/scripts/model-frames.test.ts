@@ -81,7 +81,7 @@ describe('buildModelOutlines, the built figures (#358)', () => {
   it('has model_lich, as tall as the figure at rest, with the collar or skull on top and the hem on the bottom row', () => {
     const f = frames['model_lich'];
     expect(f).toBeDefined();
-    expect(Object.keys(frames).length).toBe(keys.length + 3);   // the lich, the demon and the dragon (white and gold share the red one's)
+    expect(Object.keys(frames).length).toBe(keys.length + 4);   // the lich, the demon, the dragon (white and gold share the red one's) and the Ranger (#486)
     expect(f.h).toBe(Math.ceil(LICH_TOP * LICH.unit));
     expect(f.w % 2).toBe(0);
     expect(f.w).toBeGreaterThanOrEqual(11);

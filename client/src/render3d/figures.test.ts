@@ -11,6 +11,11 @@ import { BUILT_OF_KIND, builtPoint } from './built';
 import { DEMON, DEMON_FIGURE } from './demon/figure';
 import { buildDemonSkin } from './demon/body';
 import { setDemonSkin } from './demon/skinFile';
+import { buildRangerSkin } from './ranger/body';
+import { RANGER_FIGURE } from './ranger/figure';
+import { setRangerSkin } from './ranger/skinFile';
+import { buildGearSkin } from './gear/shapes';
+import { setGearSkin } from './gear/skinFile';
 import { BONES as BONES_DRAGON, buildDragonSkin } from './dragon/body';
 import { DRAGON_FIGURES } from './dragon/figure';
 import { LOOKS } from './dragon/look';
@@ -820,7 +825,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     return { w, h, data };
   };
   let kit: FigureKit;
-  const BUILT = ['elf', 'weapon_bow', 'skull', 'knight', 'wolf', 'wizard', 'dwarf', 'skelet', 'ogre', 'stag', 'boar', 'deer', 'bunny', 'goblin', 'necromancer', 'summoner', 'disciple', 'imp', 'chort', 'weapon_red_magic_staff', 'weapon_green_magic_staff', 'chest', 'mimic', 'barrel', 'ghost', 'shade'];
+  const BUILT = ['weapon_bow', 'weapon_bow_2','weapon_knight_sword', 'skull', 'knight', 'wolf', 'wizard', 'dwarf', 'skelet', 'ogre', 'stag', 'boar', 'deer', 'bunny', 'goblin', 'necromancer', 'summoner', 'disciple', 'imp', 'chort', 'weapon_red_magic_staff', 'weapon_green_magic_staff', 'chest', 'mimic', 'barrel', 'ghost', 'shade'];
   beforeAll(async () => {
     kit = createKit(sprite, directRunner);
     // The lamp outlines are the atlas's own rects (the fake frames above stand in for the cards only).
@@ -834,17 +839,19 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
 
   const look = (models?: { kit: FigureKit; is(e: EntState): boolean }) => ({ ambient: AMBIENT, dark: 'shape' as const, oval: 1, models });
   const all = { is: () => true };
-  const ranger = (o: Partial<EntState> = {}) => ent(10, KIND.ElvenRanger, o);
+  /** The Ranger is built (the one that is drawn as a model is the paladin: a hero, a model and a weapon). */
+  const rangerE = (o: Partial<EntState> = {}) => ent(10, KIND.ElvenRanger, o);
+  const paladin = (o: Partial<EntState> = {}) => ent(10, KIND.Paladin, o);
   const owned = (b: CardBuf, id: number): number => b.owner.filter((v) => v === id).length;
   /** The kit with the lich's picture not ready, and with it ready (a stand-in image: `drawBuilt` only asks whether it exists). */
   const noPicture = (): FigureKit => ({ ...kit, picture: () => null });
   const withPicture = (): FigureKit => ({ ...kit, picture: (k) => (k === 'lich' ? { w: 512, h: 512, data: new Uint8Array(4) } : null) });
   const unbuilt: FigureKit = { get: () => null, picture: () => null, known: () => true, times: new Map(), version: 0, dispose: () => {} };
 
-  it('gives a built figure one body and one bow instance, no card, one caster, one shadow and the model height as anchor', () => {
+  it('gives a model figure one body and one weapon instance, no card, one caster, one shadow and the model height as anchor', () => {
     const fg = make();
-    const out = fg.frame(frame([ranger()]), cam(), look({ kit, ...all }));
-    expect(out.models.map((m) => [m.owner, m.model, m.bone])).toEqual([[10, 'elf', -1], [10, 'weapon_bow', BONES.indexOf('weaponL')]]);
+    const out = fg.frame(frame([paladin()]), cam(), look({ kit, ...all }));
+    expect(out.models.map((m) => [m.owner, m.model, m.bone])).toEqual([[10, 'knight', -1], [10, 'weapon_knight_sword', BONES.indexOf('weaponR')]]);
     expect(owned(out.cards, 10) + owned(out.ghosts, 10)).toBe(0);
     expect(total(out)).toBe(0);
     expect(out.casters.length).toBe(1);
@@ -852,7 +859,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     expect(out.shadows.n).toBe(1);
     expect(out.openers[0].mid).toBeCloseTo(fg.anchors.get(10)!.head / 2 / 16, 6);
     // the model's own scale, not the pose's fall shrink
-    expect(out.models[0].scale).toBe(kit.get('elf')!.scale);
+    expect(out.models[0].scale).toBe(kit.get('knight')!.scale);
   });
 
   describe('the spectres on the model path (#359)', () => {
@@ -1036,16 +1043,16 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   });
 
   it('draws the card when the model is not built, or the kind has no description: the same output as without models', () => {
-    const plain = make().frame(frame([ranger(), ent(11, KIND.Lich, { x: at(1) })]), cam(), look());
-    const a = make().frame(frame([ranger(), ent(11, KIND.Lich, { x: at(1) })]), cam(), look({ kit: unbuilt, ...all }));
+    const plain = make().frame(frame([paladin(), ent(11, KIND.Lich, { x: at(1) })]), cam(), look());
+    const a = make().frame(frame([paladin(), ent(11, KIND.Lich, { x: at(1) })]), cam(), look({ kit: unbuilt, ...all }));
     expect(a).toEqual(plain);
     expect(a.models).toEqual([]);
     // the lich has no model key, and its built figure waits for its picture: the cards, as without models
     const b = make().frame(frame([ent(11, KIND.Lich)]), cam(), look({ kit: noPicture(), ...all }));
     expect(b).toEqual(make().frame(frame([ent(11, KIND.Lich)]), cam(), look()));
     // not chosen: cards, and the kit is not asked
-    const c = make().frame(frame([ranger()]), cam(), look({ kit, is: () => false }));
-    expect(c).toEqual(make().frame(frame([ranger()]), cam(), look()));
+    const c = make().frame(frame([paladin()]), cam(), look({ kit, is: () => false }));
+    expect(c).toEqual(make().frame(frame([paladin()]), cam(), look()));
   });
 
   describe('the lich as a built figure (#358)', () => {
@@ -1109,7 +1116,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     it('a lich that is gone the next frame leaves nothing built', () => {
       const fg = make();
       expect(built([lich()], withPicture(), fg).built.length).toBe(1);
-      expect(built([ranger()], withPicture(), fg).built).toEqual([]);
+      expect(built([paladin()], withPicture(), fg).built).toEqual([]);
     });
 
     it('lifts each halo toward the camera by 0.45 builder units (the spike\'s offset), as the glow quads say', () => {
@@ -1184,6 +1191,148 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       const stretch = 1 / Math.cos(Math.PI / 4), b = at0.built[0];
       expect(builtPoint([dx / b.scale, 0, 0], foot.x, foot.z, 0, 0, b.scale, stretch, [0, 0, 0])[0]).toBeCloseTo(g0[0], 6);
       expect(g0[1] - foot.foot).toBeGreaterThan(0);
+    });
+  });
+
+  describe('the Ranger as a built figure (#486)', () => {
+    const built = (fg = make()) => fg.frame(frame([rangerE()]), cam(), look({ kit, ...all }));
+    afterAll(() => { setRangerSkin(null); setGearSkin(null); });
+
+    it('a Ranger is the card or model it was until both skin files are loaded; without models it is never built', () => {
+      expect(BUILT_OF_KIND[KIND.ElvenRanger]).toBe(RANGER_FIGURE);
+      const rangerSkin = buildRangerSkin(0.2), gearSkin = buildGearSkin();
+      setRangerSkin(null); setGearSkin(null);
+      vi.stubGlobal('fetch', () => new Promise(() => {}));
+      try {
+        const plain = built();
+        expect(plain.built).toEqual([]);
+        setRangerSkin(rangerSkin);
+        expect(built()).toEqual(plain);
+        setRangerSkin(null); setGearSkin(gearSkin);
+        expect(built()).toEqual(plain);
+        setRangerSkin(rangerSkin);
+        const out = built();
+        expect(out.built.length).toBe(1);
+        expect(out.built[0]).toMatchObject({ key: 'ranger', owner: 10 });
+        expect(out.built[0].show).toBeGreaterThan(0);
+        expect(out.models).toEqual([]);
+        // a stage that chose no models draws the cards even with both files loaded: a run changes nothing
+        const cards = make().frame(frame([rangerE()]), cam(), look());
+        expect(cards.built).toEqual([]);
+        expect(owned(cards.cards, 10) + owned(cards.ghosts, 10)).toBeGreaterThan(0);
+      } finally { vi.unstubAllGlobals(); setRangerSkin(null); setGearSkin(null); }
+    });
+
+    it('a built figure is told its movement mode, whether it falls or is under water, and its def\'s weapon frames', () => {
+      setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin());
+      const draw = vi.spyOn(RANGER_FIGURE, 'draw');
+      try {
+        built();
+        const s = draw.mock.calls[0][0], d = FIGURES[KIND.ElvenRanger];
+        expect(s).toMatchObject({ mode: MOVE_MODE.Ground, under: false, falling: false, weapon: d.weapon, meleeWeapon: d.meleeWeapon });
+        expect(d.weapon).toBe('weapon_bow');
+      } finally { draw.mockRestore(); setRangerSkin(null); setGearSkin(null); }
+    });
+
+    describe('the gaps of the built path (#486)', () => {
+      // the fire demon stands for any built figure: its skin is the one thing the gaps need
+      beforeAll(() => { setDemonSkin(buildDemonSkin(0.2)); });
+      afterAll(() => { setDemonSkin(null); });
+      const demon = (o: Partial<EntState> = {}) => ent(10, KIND.FireDemon, o);
+      const l = () => look({ kit, ...all });
+      const fallen = (o: Partial<EntState> = {}) => demon({ flags: FLAG.DEAD, side: SIDE.Friendly, extra: 20000, ...o });
+      const window = { fallen: new Map([[10, { ms: 20000, ritual: 0, lit: false }]]) };
+
+      it('a built figure that falls goes on falling after its entity is gone: the same bones in an array of its own, lower, then gone', () => {
+        const fg = dipFigs();
+        const e = demon({ x: sp(2, 4)[0], y: sp(2, 4)[1] });
+        fg.event({ t: 'Sink', id: 10, x: e.x, y: e.y, how: 0 });
+        let o = fg.frame(frame([e]), cam(), l());
+        for (let i = 0; i < 20; i++) o = fg.frame(frame([e]), cam(), l());
+        const was = o.built[0];
+        const bones = Float32Array.from(was.bones!);
+        fg.event({ t: 'Died', id: 10, x: e.x, y: e.y, kind: KIND.FireDemon });
+        const after = fg.frame(frame([]), cam(), l());
+        expect(after.built.length).toBe(1);
+        expect(after.built[0].owner).toBe(10);
+        expect(after.built[0].lift).toBeLessThan(was.lift);
+        expect(Array.from(after.built[0].bones!)).toEqual(Array.from(bones));
+        expect(after.built[0].bones).not.toBe(was.bones);
+        expect(after.casters).toEqual([]);
+        let last = after;
+        for (let i = 0; i < 120; i++) last = fg.frame(frame([]), cam(), l());
+        expect(last.built).toEqual([]);
+        expect(fg.fallers).toBe(0);
+      });
+
+      it('a fallen hero with a lying row is drawn through the figure with `fallen` set, dimmed, lying on the ground, with no caster and no opener', () => {
+        const draw = vi.spyOn(DEMON_FIGURE, 'draw');
+        // the lying row is the figure's own (the Ranger's); the demon takes it for the test
+        DEMON_FIGURE.fallenRow = true;
+        try {
+          const standing = make().frame(frame([demon({ side: SIDE.Friendly })]), cam(), l());
+          const fg = make();
+          const out = fg.frame(frame([fallen()], window), cam(), l());
+          expect(draw.mock.calls.at(-1)![0]).toMatchObject({ fallen: true, anim: ANIM.Idle });
+          expect(out.built.length).toBe(1);
+          expect(out.built[0].tint[0]).toBeLessThan(standing.built[0].tint[0]);
+          expect(out.casters).toEqual([]);
+          expect(out.openers).toEqual([]);
+          expect(standing.casters.length).toBe(1);
+          expect(fg.anchors.get(10)).toBeDefined();
+        } finally { draw.mockRestore(); DEMON_FIGURE.fallenRow = undefined; }
+      });
+
+      it('an Accelerated built figure that leaves images: golden copies under owners of their own, fading out; one that does not leaves none (#486)', () => {
+        const fast = () => [demon({ effects: 1 << EFFECT.Accelerated })];
+        const owners = (fg: Figures3d, ents: EntState[], now: number) => fg.frame(frame(ents, { dt: 0.016, now }), cam(), l()).built.map((b) => b.owner);
+        // the bosses leave none
+        expect(owners(make(), fast(), 1)).toEqual([10]);
+        // the images are the figure's own choice (the Ranger's); the demon takes it for the test
+        DEMON_FIGURE.images = true;
+        try {
+          const fg = make();
+          const first = fg.frame(frame(fast(), { dt: 0.016, now: 1 }), cam(), l()).built;
+          expect(first.map((b) => b.owner)).toEqual([10, -1_000_000]);
+          expect(first[1].alpha).toBeLessThan(first[0].alpha);
+          expect(first[1].bones).not.toBe(first[0].bones);
+          expect(first[1].levels).not.toBe(first[0].levels);
+          // a second image is due 0.08 s later, under the next owner; then the figure slows and the images fade away
+          let out: number[] = [];
+          for (let i = 1; i < 7; i++) out = owners(fg, fast(), 1 + i * 0.016);
+          expect(out).toEqual([10, -1_000_000, -1_000_001]);
+          for (let i = 0; i < 20; i++) out = owners(fg, [demon()], 2 + i * 0.016);
+          expect(out).toEqual([10]);
+          // with none live the owners start again from the first
+          expect(owners(fg, fast(), 3)).toEqual([10, -1_000_000]);
+        } finally { DEMON_FIGURE.images = undefined; }
+      });
+
+      it('a built figure without a lying row is drawn standing as before: `fallen` stays false', () => {
+        const d = vi.spyOn(LICH_FIGURE, 'draw');
+        try {
+          const out = make().frame(frame([ent(11, KIND.Lich, { flags: FLAG.DEAD, side: SIDE.Friendly, extra: 20000 })], { fallen: new Map([[11, { ms: 20000, ritual: 0, lit: false }]]) }), cam(), look({ kit: withPicture(), ...all }));
+          expect(out.built.length).toBe(1);
+          expect(d.mock.calls.at(-1)![0].fallen).toBeFalsy();
+          expect(d.mock.calls.at(-1)![0].anim).toBe(ANIM.Idle);
+        } finally { d.mockRestore(); }
+      });
+
+      it('a built figure is told the liquid over its foot and its drowning clock: none on dry floor, some in the water', () => {
+        const draw = vi.spyOn(DEMON_FIGURE, 'draw');
+        try {
+          const told = (tx: number, tz: number, o: Partial<EntState> = {}) => {
+            const fg = dipFigs();
+            for (let i = 0; i < 90; i++) fg.frame(frame([demon({ ...at2(tx, tz), ...o })], { dt: 1 / 60, now: 10 + i / 60 }), cam(), l());
+            const s = draw.mock.calls.at(-1)![0];
+            return { swim: s.swim, depth: s.depth };
+          };
+          expect(told(8, 5)).toEqual({ swim: null, depth: 0 });
+          const wet = told(1, 1);
+          expect(wet.depth).toBeGreaterThan(0);
+          expect(told(3, 1, { drown: drownByte(0.5), mode: MOVE_MODE.Swim }).swim).toBeGreaterThan(0);
+        } finally { draw.mockRestore(); }
+      });
     });
   });
 
@@ -1504,9 +1653,9 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   });
 
   it('scales the weapon by the model weaponScale', () => {
-    const body = kit.get('elf')!;
-    const scaled: FigureKit = { ...kit, get: (k) => (k === 'elf' ? { ...body, weaponScale: 1.5 } : kit.get(k)) };
-    const sword = (k: FigureKit) => make().frame(frame([ranger()]), cam(), look({ kit: k, ...all })).models.find((m) => m.bone >= 0)!;
+    const body = kit.get('knight')!;
+    const scaled: FigureKit = { ...kit, get: (k) => (k === 'knight' ? { ...body, weaponScale: 1.5 } : kit.get(k)) };
+    const sword = (k: FigureKit) => make().frame(frame([paladin()]), cam(), look({ kit: k, ...all })).models.find((m) => m.bone >= 0)!;
     const plain = sword(kit), big = sword(scaled);
     expect(plain.boneScale).toBeGreaterThan(0);
     expect(big.boneScale).toBeCloseTo(plain.boneScale * 1.5, 6);
@@ -1588,7 +1737,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   });
 
   it('a sleeping model in lava floats at the surface too (#352)', () => {
-    const sleeper = (tx: number, tz: number) => ent(10, KIND.ElvenRanger, { ...at2(tx, tz), effects: 1 << EFFECT.Sleep });
+    const sleeper = (tx: number, tz: number) => ent(10, KIND.Paladin, { ...at2(tx, tz), effects: 1 << EFFECT.Sleep });
     const body = dipFigs().frame(frame([sleeper(6, 1)]), cam(), look({ kit, ...all })).models[0];
     expect(body.lift).toBeCloseTo(LAVA_LEVEL - (1 - Math.cos(cam().pitch)) * walkBedAt(dm, 6.5, 1.5), 6);
     expect(dipFigs().frame(frame([sleeper(8, 5)]), cam(), look({ kit, ...all })).models[0].lift).toBeCloseTo(0, 6);
@@ -1606,8 +1755,8 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
 
   it('tells the id pass what the world hides: 0 on the floor, the lava surface in lava, nothing in water or over the chasm (body and weapon alike)', () => {
     const groundOf = (tx: number, tz: number): number[] => {
-      const out = dipFigs().frame(frame([ent(10, KIND.ElvenRanger, at2(tx, tz))]), cam(), look({ kit, ...all }));
-      expect(out.models.length, 'body and bow').toBe(2);
+      const out = dipFigs().frame(frame([ent(10, KIND.Paladin, at2(tx, tz))]), cam(), look({ kit, ...all }));
+      expect(out.models.length, 'body and sword').toBe(2);
       return out.models.map((m) => m.groundY);
     };
     expect(groundOf(8, 5)).toEqual([0, 0]);                           // floor
@@ -1654,7 +1803,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   });
 
   it('fits every description to the standing height of its card, from the real atlas pixels', () => {
-    const want: Record<DescKey, number> = { elf: 19, knight: 20, wizard: 19, dwarf: 21, skelet: 14, ogre: 26, wolf: 17 };
+    const want: Record<DescKey, number> = { knight: 20, wizard: 19, dwarf: 21, skelet: 14, ogre: 26, wolf: 17 };
     for (const key of Object.keys(FIT_KIND) as DescKey[]) {
       const d = FIGURES[FIT_KIND[key]], card = cardHeight(d, sprite(`${d.idle}0`)!), m = kit.get(key)!;
       expect(card, `${key} card`).toBe(want[key]);
@@ -1667,25 +1816,44 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   });
 
   it('fits the body to its card and draws the weapon at the size the card path gives it (the game\'s weapon scale x the figure\'s)', () => {
-    const out = make().frame(frame([ranger()]), cam(), look({ kit, ...all }));
-    const [body, bow] = out.models, elf = kit.get('elf')!, d = FIGURES[KIND.ElvenRanger];
+    const out = make().frame(frame([paladin()]), cam(), look({ kit, ...all }));
+    const [body, bow] = out.models, elf = kit.get('knight')!, d = FIGURES[KIND.Paladin];
     const card = cardHeight(d, sprite(`${d.idle}0`)!);
     let top = 0;
     for (let i = 1; i < elf.position.length; i += 3) top = Math.max(top, elf.position[i]);
     expect(top * body.scale).toBeCloseTo(card! * elf.size, 3);
     expect(body.scale).not.toBe(1);
     expect(elf.size).toBe(0.87);
-    // the weapon shrinks with the figure: the card's weapon size times the figure's size
-    expect(bow.boneScale * bow.scale).toBeCloseTo(0.48 * (d.scale ?? 1) * elf.size, 6);
+    // the weapon shrinks with the figure: the card's weapon size (0.6 of a drawn-small weapon) times the figure's size
+    expect(bow.boneScale * bow.scale).toBeCloseTo(0.6 * (d.scale ?? 1) * elf.size, 6);
   });
 
-  it('hangs the bow on the wielder\'s hand: its origin lands on the weaponL pivot', () => {
-    const out = make().frame(frame([ranger()]), cam(), look({ kit, ...all }));
+  it('hangs the bow on the Skeleton Archer\'s left hand: on the weaponL pivot, at the card\'s bow size times the figure\'s', () => {
+    const out = make().frame(frame([ent(10, KIND.SkeletonArcher)]), cam(), look({ kit, ...all }));
     const [body, bow] = out.models;
-    const elf = kit.get('elf')!, hand = BONES.indexOf('weaponL');
+    const sk = kit.get('skelet')!, hand = BONES.indexOf('weaponL'), d = FIGURES[KIND.SkeletonArcher];
+    expect(bow.model).toBe('weapon_bow_2');
+    expect(bow.bone).toBe(hand);
+    expect(bow.pivot).toEqual([sk.pivots[hand * 3], sk.pivots[hand * 3 + 1], sk.pivots[hand * 3 + 2]]);
+    expect(bow.pivot![0] !== 0 || bow.pivot![1] !== 0).toBe(true);
+    expect(bow.boneScale * bow.scale).toBeCloseTo(d.weaponScale! * 0.6 * (d.scale ?? 1) * sk.size, 6);   // the card's bow scale (0.6) x the 0.6 of a drawn-small weapon, times the figure's size
+    expect(bow.scale).toBe(sk.scale);
+    const row = new Float32Array(ROW_TEXELS * 4);
+    packInstance(row, 0, bow, 0, 0);
+    const o = ROW.bones * 4;
+    const origin = [row[o + 3], row[o + 7], row[o + 11]];
+    const M = body.pose.bones, b = hand * 12, p = bow.pivot!;
+    const want = [0, 1, 2].map((r) => M[b + r * 4] * p[0] + M[b + r * 4 + 1] * p[1] + M[b + r * 4 + 2] * p[2] + M[b + r * 4 + 3]);
+    for (let i = 0; i < 3; i++) expect(origin[i]).toBeCloseTo(want[i], 4);
+  });
+
+  it('hangs the sword on the wielder\'s hand: its origin lands on the weaponR pivot', () => {
+    const out = make().frame(frame([paladin()]), cam(), look({ kit, ...all }));
+    const [body, bow] = out.models;
+    const elf = kit.get('knight')!, hand = BONES.indexOf('weaponR');
     expect(bow.pivot).toEqual([elf.pivots[hand * 3], elf.pivots[hand * 3 + 1], elf.pivots[hand * 3 + 2]]);
     expect(bow.pivot![0] !== 0 || bow.pivot![1] !== 0).toBe(true);
-    expect(bow.boneScale * bow.scale).toBeCloseTo(0.48 * elf.size, 6);   // the game's weapon scale for the ranger's bow (0.8 x the 0.6 of a drawn-small weapon) times the figure's size, whatever the body's fit
+    expect(bow.boneScale * bow.scale).toBeCloseTo(0.6 * elf.size, 6);   // the game's weapon scale (0.6 of a drawn-small weapon) times the figure's size, whatever the body's fit
     expect(bow.scale).toBe(elf.scale);
     const row = new Float32Array(ROW_TEXELS * 4);
     packInstance(row, 0, bow, 0, 0);
@@ -1696,7 +1864,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     const want = [0, 1, 2].map((r) => M[b + r * 4] * p[0] + M[b + r * 4 + 1] * p[1] + M[b + r * 4 + 2] * p[2] + M[b + r * 4 + 3]);
     for (let i = 0; i < 3; i++) expect(origin[i]).toBeCloseTo(want[i], 4);
     // and that is at the hand: within a few sprite px of where the hand bone's own pivot goes
-    const h = BONES.indexOf('handL'), hb = h * 12;
+    const h = BONES.indexOf('handR'), hb = h * 12;
     const hp = [elf.pivots[h * 3], elf.pivots[h * 3 + 1], elf.pivots[h * 3 + 2]];
     const handAt = [0, 1, 2].map((r) => M[hb + r * 4] * hp[0] + M[hb + r * 4 + 1] * hp[1] + M[hb + r * 4 + 2] * hp[2] + M[hb + r * 4 + 3]);
     expect(Math.hypot(origin[0] - handAt[0], origin[1] - handAt[1], origin[2] - handAt[2])).toBeLessThan(6);
@@ -1704,16 +1872,16 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
 
   it('lays a sleeping model figure on the ground cover, and hangs its anchor from the body on the floor', () => {
     const ground = (_x: number, _z: number, r: number): number => (r === 0.3 ? 0.2 : 0);
-    const asleep = make().frame(frame([ranger({ effects: 1 << EFFECT.Sleep })]), cam(), { ...look({ kit, ...all }), ground });
+    const asleep = make().frame(frame([paladin({ effects: 1 << EFFECT.Sleep })]), cam(), { ...look({ kit, ...all }), ground });
     expect(asleep.models[0].lift).toBeCloseTo(0.2, 6);
-    const standing = make().frame(frame([ranger()]), cam(), { ...look({ kit, ...all }), ground });
+    const standing = make().frame(frame([paladin()]), cam(), { ...look({ kit, ...all }), ground });
     expect(standing.models[0].lift).toBeCloseTo(0, 6);
     const fg = make(), fs = make();
-    fg.frame(frame([ranger()]), cam(), look({ kit, ...all }));
-    fs.frame(frame([ranger({ effects: 1 << EFFECT.Sleep })]), cam(), look({ kit, ...all }));
+    fg.frame(frame([paladin()]), cam(), look({ kit, ...all }));
+    fs.frame(frame([paladin({ effects: 1 << EFFECT.Sleep })]), cam(), look({ kit, ...all }));
     // as the card path: only `head` is the body's thickness ((2 - LIE_SINK) times its side reach); the bar and the name stay at the standing height
     expect(fs.anchors.get(10)!.head).toBeLessThan(fg.anchors.get(10)!.head);
-    expect(fs.anchors.get(10)!.head).toBeCloseTo((2 - LIE_SINK) * sideReach(kit.get('elf')!) * kit.get('elf')!.scale, 6);
+    expect(fs.anchors.get(10)!.head).toBeCloseTo((2 - LIE_SINK) * sideReach(kit.get('knight')!) * kit.get('knight')!.scale, 6);
     expect(fs.anchors.get(10)!.height).toBe(fg.anchors.get(10)!.height);
     expect(fs.anchors.get(10)!.tag).toBe(fg.anchors.get(10)!.tag);
     expect(fs.anchors.get(10)!.cx).toBe(0);
@@ -1721,9 +1889,9 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
 
   it('keeps the tint figurePose chose for a stone figure in a wind-up, and drops the red flash for a living one', () => {
     const slow = 1 << EFFECT.Slowed;
-    const living = make().frame(frame([ranger({ anim: ANIM.Windup, effects: slow })]), cam(), look({ kit, ...all }));
+    const living = make().frame(frame([paladin({ anim: ANIM.Windup, effects: slow })]), cam(), look({ kit, ...all }));
     expect(living.models[0].tint).toEqual([1, 1, 1]);   // the figure's own tint (none), not the slowed blue or the red flash
-    const stone = make().frame(frame([ranger({ anim: ANIM.Windup, effects: slow | (1 << EFFECT.Petrified) })]), cam(), look({ kit, ...all }));
+    const stone = make().frame(frame([paladin({ anim: ANIM.Windup, effects: slow | (1 << EFFECT.Petrified) })]), cam(), look({ kit, ...all }));
     expect(stone.models[0].tint[0]).toBeCloseTo(0xa0 / 255, 6);
     expect(stone.models[0].stone).toBe(true);
   });
@@ -2078,11 +2246,11 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   // The swoosh, fangs and swirl of the model figures (#338) are drawn by the effects system from Task 10 of #308 on (`models/fx.ts` keeps the shapes).
   it('figs lists each drawn figure once, as a card and as a model, and a hidden one too', () => {
     const e = (id: number, kind: number, tx: number) => ent(id, kind, { x: at(tx) });
-    const cards = make().frame(frame([e(10, KIND.ElvenRanger, 0), e(11, KIND.Paladin, 1)], { dark: new Set([11]) }), cam(), look());
-    expect(cards.figs.map((f) => [f.id, f.kind, f.model])).toEqual([[10, KIND.ElvenRanger, false], [11, KIND.Paladin, false]]);
+    const cards = make().frame(frame([e(10, KIND.Wizard, 0), e(11, KIND.Paladin, 1)], { dark: new Set([11]) }), cam(), look());
+    expect(cards.figs.map((f) => [f.id, f.kind, f.model])).toEqual([[10, KIND.Wizard, false], [11, KIND.Paladin, false]]);
     expect(cards.figs[0].top).toBeGreaterThan(0.5);
     expect(cards.figs[0].x).toBeCloseTo(at(0) / TILE);
-    const models = make().frame(frame([e(10, KIND.ElvenRanger, 0), e(11, KIND.Paladin, 1)]), cam(), look({ kit, ...all }));
+    const models = make().frame(frame([e(10, KIND.Wizard, 0), e(11, KIND.Paladin, 1)]), cam(), look({ kit, ...all }));
     expect(models.figs.map((f) => [f.id, f.model])).toEqual([[10, true], [11, true]]);
     expect(models.figs[1].def).toBe(FIGURES[KIND.Paladin]);
   });
@@ -2091,13 +2259,13 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     it('leaves the sleeper\'s Z to the overlay: no float of its own', () => {
       const fg = make();
       let floats = 0;
-      for (let i = 0; i < 4; i++) floats += fg.frame(frame([ranger({ effects: 1 << EFFECT.Sleep })], { dt: 0.5 }), cam(), look({ kit, ...all })).floats.length;
+      for (let i = 0; i < 4; i++) floats += fg.frame(frame([paladin({ effects: 1 << EFFECT.Sleep })], { dt: 0.5 }), cam(), look({ kit, ...all })).floats.length;
       expect(floats).toBe(0);
     });
   });
 
   it('gives a model figure the sight reach its card gets for the same entity', () => {
-    for (const e of [ranger(), ranger({ effects: 1 << EFFECT.Sleep }), ent(11, KIND.Paladin)]) {
+    for (const e of [paladin(), paladin({ effects: 1 << EFFECT.Sleep }), ent(11, KIND.Paladin)]) {
       const card = make().frame(frame([e]), cam(), look());
       const [body, ...rest] = make().frame(frame([e]), cam(), look({ kit, ...all })).models;
       expect(body.reach).toBeCloseTo(card.cards.foot[2] ?? card.decals.foot[2], 6);
@@ -2108,8 +2276,8 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   it('leaves a skull instance, no decal, when a model figure dies; every skull has the fitted skeleton\'s scale', () => {
     const fg = make();
     const l = look({ kit, ...all });
-    fg.frame(frame([ranger()]), cam(), l);
-    fg.event({ t: 'Died', id: 10, x: at(1), y: 8, kind: KIND.ElvenRanger });
+    fg.frame(frame([paladin()]), cam(), l);
+    fg.event({ t: 'Died', id: 10, x: at(1), y: 8, kind: KIND.Paladin });
     const out = fg.frame(frame([]), cam(), l);
     expect(out.decals.n).toBe(0);
     expect(out.models.map((m) => m.model)).toEqual(['skull']);
@@ -2127,17 +2295,17 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     }
     expect([...sizes]).toEqual([skelScale]);
     // two skulls never share an owner (each skull has its own owner number in the id pass), and every owner is negative
-    fg.frame(frame([ent(11, KIND.ElvenRanger), ent(12, KIND.ElvenRanger)]), cam(), l);
-    fg.event({ t: 'Died', id: 11, x: at(1), y: 8, kind: KIND.ElvenRanger });
-    fg.event({ t: 'Died', id: 12, x: at(1), y: 8, kind: KIND.ElvenRanger });
+    fg.frame(frame([ent(11, KIND.Paladin), ent(12, KIND.Paladin)]), cam(), l);
+    fg.event({ t: 'Died', id: 11, x: at(1), y: 8, kind: KIND.Paladin });
+    fg.event({ t: 'Died', id: 12, x: at(1), y: 8, kind: KIND.Paladin });
     const two = fg.frame(frame([]), cam(), l).models.filter((m) => m.model === 'skull').map((m) => m.owner);
     expect(two.length).toBeGreaterThanOrEqual(2);
     expect(new Set(two).size).toBe(two.length);
     expect(two.every((o) => o < 0)).toBe(true);
     // a card figure still leaves the decal
     const cards = make();
-    cards.frame(frame([ranger()]), cam(), look());
-    cards.event({ t: 'Died', id: 10, x: at(1), y: 8, kind: KIND.ElvenRanger });
+    cards.frame(frame([paladin()]), cam(), look());
+    cards.event({ t: 'Died', id: 10, x: at(1), y: 8, kind: KIND.Paladin });
     const c = cards.frame(frame([]), cam(), look({ kit, ...all }));
     expect(c.decals.n).toBe(1);
     expect(c.models).toEqual([]);
@@ -2148,7 +2316,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   it('does the same for a model figure: the instance follows the faller, is never cut and outlives the entity (#324)', () => {
     const fg = dipFigs();
     const l = look({ kit, ...all });
-    const e = ranger({ x: sp(2, 4)[0], y: sp(2, 4)[1] });
+    const e = paladin({ x: sp(2, 4)[0], y: sp(2, 4)[1] });
     fg.event({ t: 'Sink', id: 10, x: e.x, y: e.y, how: 0 });
     const lifts: number[] = [];
     let last = fg.frame(frame([e]), cam(), l);
@@ -2159,11 +2327,11 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     }
     expect(Math.abs(lifts[29] + 1.75)).toBeLessThan(0.2);
     expect(last.models.every((m) => m.cut === false)).toBe(true);
-    expect(last.models[0].tint[0]).toBeCloseTo(depthFade(lifts[29]) * make().frame(frame([ranger()]), cam(), l).models[0].tint[0], 6);
+    expect(last.models[0].tint[0]).toBeCloseTo(depthFade(lifts[29]) * make().frame(frame([paladin()]), cam(), l).models[0].tint[0], 6);
     expect(last.casters).toEqual([]);
     expect(last.shadows.n).toBe(0);
     expect(last.openers).toEqual([]);
-    fg.event({ t: 'Died', id: 10, x: e.x, y: e.y, kind: KIND.ElvenRanger });
+    fg.event({ t: 'Died', id: 10, x: e.x, y: e.y, kind: KIND.Paladin });
     let after = fg.frame(frame([]), cam(), l);
     expect(after.models.length).toBeGreaterThan(0);
     expect(after.models[0].lift / Math.cos(Math.PI / 4)).toBeLessThan(lifts[29]);
@@ -2176,10 +2344,10 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   it('leaves a fading copy of a model figure that went invisible, and dash copies tinted with its base colour', () => {
     const fg = make();
     const l = look({ kit, ...all });
-    fg.frame(frame([ranger()]), cam(), l);
+    fg.frame(frame([paladin()]), cam(), l);
     fg.event({ t: 'Effect', id: 10, kind: EFFECT.Invisible, on: true, look: 0 });
     const gone = fg.frame(frame([], { dt: 0.1, now: 10.1 }), cam(), l);
-    expect(gone.models.map((m) => m.model)).toEqual(['elf', 'weapon_bow']);
+    expect(gone.models.map((m) => m.model)).toEqual(['knight', 'weapon_knight_sword']);
     expect(gone.models[0].alpha).toBeGreaterThan(0.3);
     expect(gone.ghosts.n).toBe(0);
     const later = fg.frame(frame([], { dt: VANISH_SECS / 2, now: 10.2 }), cam(), l);
@@ -2187,10 +2355,10 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     expect(later.models[0].alpha).toBeGreaterThan(0);
     fg.frame(frame([], { dt: VANISH_SECS, now: 10.5 }), cam(), l);
     expect(fg.frame(frame([], { dt: 0.016, now: 10.52 }), cam(), l).models).toEqual([]);
-    const dash = make().frame(frame([ranger({ anim: ANIM.Dash })]), cam(), l);
+    const dash = make().frame(frame([paladin({ anim: ANIM.Dash })]), cam(), l);
     const copies = dash.models.filter((m) => m.alpha === 0.5);
     expect(copies.length).toBeGreaterThan(0);
-    const base = FIGURES[KIND.ElvenRanger].base;
+    const base = FIGURES[KIND.Paladin].base;
     expect(copies[0].tint[0]).toBeCloseTo(((base >> 16) & 255) / 255, 6);
     expect(dash.models.some((m) => m.alpha === 1)).toBe(true);
   });
@@ -2591,7 +2759,7 @@ describe('Figures3d on the bed of a dip (#324)', () => {
   });
 
   it('a sleeper in lava floats at the surface (card path); on the floor it lies at 0 (#352)', () => {
-    const sleeper = (tx: number, tz: number) => ent(10, KIND.ElvenRanger, { ...at2(tx, tz), effects: 1 << EFFECT.Sleep });
+    const sleeper = (tx: number, tz: number) => ent(10, KIND.Paladin, { ...at2(tx, tz), effects: 1 << EFFECT.Sleep });
     const card = dipFigs().frame(frame([sleeper(6, 1)]), cam());
     expect(card.decals.n).toBe(1);
     for (const y of ys(card.decals)) expect(y).toBeCloseTo(LIE_Y + LAVA_LEVEL, 6);

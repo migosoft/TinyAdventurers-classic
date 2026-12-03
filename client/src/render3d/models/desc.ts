@@ -78,18 +78,6 @@ export interface ShellDesc {
   line?: number;
 }
 
-/** A turned-up collar: it starts on the shirt (`row`), is open at the front by `gap` degrees to each side. */
-export interface CollarDesc {
-  colour: ColourKey;
-  row: number;
-  like: number;
-  gap: number;
-  back: number;
-  tip: number;
-  tilt: number;
-  thick: number;
-}
-
 export interface SeamDesc {
   row: number;
   like: number;
@@ -166,13 +154,10 @@ export interface FigureDesc {
   side: readonly string[];
   /** Head, then body. */
   parts: readonly [PartDesc, PartDesc];
-  /** Colours (by key) lightened by this much on raised parts. */
-  raised?: Readonly<Record<ColourKey, number>>;
   eyes?: EyesDesc;
   visor?: VisorDesc;
   hair?: HairDesc;
   shells?: readonly ShellDesc[];
-  collar?: CollarDesc;
   seams?: readonly SeamDesc[];
   rings?: readonly RingDesc[];
   hat?: HatDesc;

@@ -5,8 +5,12 @@
 //
 // The look spike's page works in linear light and shows a colour through a film curve (three's ACES) and the sRGB curve; the view shows a
 // colour as it is. `shown` is that curve, so a spike's numbers stay as they are.
-import { Fn, If, Loop, abs, attribute, cross, dFdx, dFdy, dot, faceDirection, float, floor, fract, max, mix, normalize, pow, select, sign, sin, smoothstep, sqrt, step, uniformArray, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, abs, attribute, cos, cross, dFdx, dFdy, dot, faceDirection, float, floor, fract, max, mix, normalize, pow, select, sign, sin, smoothstep, sqrt, step, uniformArray, vec2, vec3, vec4 } from 'three/tsl';
+import { DoubleSide, MeshBasicNodeMaterial } from 'three/webgpu';
 import { ACES } from '../film';
+import { vertexOf, type LichUniforms } from '../lich/nodes';
+import { keepOf, type FigureShared } from '../models/nodes';
+import type { Sight } from '../sightNodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -89,4 +93,49 @@ export function skinned(bones: UniformArrayNode): { P: N; N: N; rest: N; turn(v:
   const weight: N = raw.div(raw.x.add(raw.y).add(raw.z).add(raw.w).max(1e-6));
   const by = (v4: N): N => (['x', 'y', 'z', 'w'] as const).reduce((sum: N, k) => sum.add((bones.element(index[k]) as N).mul(v4).xyz.mul(weight[k])), vec3(0));
   return { P: by(vec4(rest, 1)), N: by(vec4(normal, 0)), rest, turn: (v) => by(vec4(v, 0)) };
+}
+
+// ---------------------------------------------------------------- a painted figure's small tools (#486): no look of their own
+/** A hex colour as three floats. */
+export const rgbOf = (hex: number): [number, number, number] => [(hex >> 16) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+export const sq = (x: N): N => x.mul(x);
+export const one = (x: N): N => float(1).sub(x);
+/** 1 where `d` is under `w`, 0 over it, the edge one pixel (`px`) wide. */
+export const under = (d: N, w: N | number, px: N): N => one(smoothstep(px.mul(-0.5), px.mul(0.5).add(1e-5), d.sub(w)));
+/** How much of a pattern of the wavelength `lam` a pixel of the width `px` still shows. */
+export const seen = (lam: number, px: N): N => one(smoothstep(lam * 0.3, lam * 0.8, px));
+
+/** A vine's own numbers: the stem's half width, where a leaf sits in its bend (a share of the swing), its length (a share of the swing's length), its width (a share of the swing), its tilt (rad), the midrib's half width. */
+export interface VineLook { stem: number; leafIn: number; leafLen: number; leafWide: number; tilt: number; rib: number }
+/**
+ * A vine along a band as a shader function of the name `name`, with a figure's own numbers `W`: `ph` the phase along it (a bend every
+ * pi), `c` the place across it, `amp` how far it swings, `lam` a full swing's length, `px` a pixel's width. x: how much of stem or
+ * leaf the point is, y: of a leaf's midrib.
+ */
+export const vineOf = (name: string, W: VineLook): ((...a: N[]) => N) => fn(name, 'vec2', [['ph', 'float'], ['c', 'float'], ['amp', 'float'], ['lam', 'float'], ['px', 'float']], ([ph, c, amp, lam, px]) => {
+  const s: N = sin(ph).toVar(), slope: N = amp.mul(2 * Math.PI).div(lam).mul(cos(ph));
+  const stem: N = under(abs(c.sub(amp.mul(s))).div(sqrt(sq(slope).add(1))), W.stem, px);
+  // a leaf in every bend, on the bend's inner side, leaning along the vine
+  const k: N = ph.div(Math.PI).sub(0.5).toVar(), along: N = k.sub(floor(k.add(0.5))).mul(lam).mul(0.5).toVar();
+  const across: N = c.mul(sign(s)).add(amp.mul(W.leafIn)).toVar();
+  const ct = Math.cos(W.tilt), st = Math.sin(W.tilt);
+  const la: N = along.mul(ct).add(across.mul(st)).toVar(), lb: N = abs(across.mul(ct).sub(along.mul(st))).toVar();
+  const half: N = lam.mul(W.leafLen).toVar(), wide: N = max(one(sq(la.div(half))), 0).mul(amp).mul(W.leafWide);
+  const leaf: N = under(lb, wide, px).mul(step(abs(la), half)).toVar();
+  return vec2(max(stem, leaf), under(lb, W.rib, px).mul(leaf));
+});
+
+// ---------------------------------------------------------------- the sun's pass (#486)
+/**
+ * A skinned owner's material for the sun's pass: the figure's own vertex stage (its bone matrices and uniforms), depth only, both sides,
+ * as `figureMaterials`' `sun` is. A figure the hero cannot see casts no shadow (the stipple by sight) and a faint one casts none (alpha under 0.5).
+ */
+export function sunSkinMaterial(o: { shared: FigureShared; sight: Sight; u: LichUniforms; bones: UniformArrayNode }): MeshBasicNodeMaterial {
+  const m = new MeshBasicNodeMaterial();
+  const p = vertexOf(o.shared, o.u as never, m, false, skinned(o.bones));
+  m.colorNode = vec4(0, 0, 0, select(keepOf(p, o.sight, { bySight: false }), float(1), float(0)));
+  m.colorWrite = false;
+  m.alphaTest = 0.5;
+  m.side = DoubleSide;
+  return m;
 }

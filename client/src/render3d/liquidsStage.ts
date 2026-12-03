@@ -26,7 +26,7 @@ import { assignSkips,CASTER_CAP, footprint, lavaTexels, lightView, viewTop, sele
 import { LIQUIDS_TORCHES, liquidsMap } from './liquidsMap';
 import { BACK_TIME, SLIDE_TIME, SWIM_TIME, liquidsScript, PUSHES, type Push } from './liquidsScript';
 import type { FigureKit } from './models/kit';
-import { MODEL_OF_KIND } from './models/table';
+import { MODEL_KINDS, figureKeyOf } from './built';
 import { seenOpeners } from './openers';
 import { reflects, shimmers, type R3dParams } from './params';
 import { blooms } from './params';
@@ -57,10 +57,9 @@ const ALL_VISIBLE = { isVisible: (): boolean => true };
 const REPLAY = 6;
 const STEP = 1 / 60;
 
-/** The kind `&models=<key>` names: the first kind, in ascending kind order, whose `MODEL_OF_KIND` entry is `key`; null for any other text. */
+/** The kind `&models=<key>` names: the first kind, in ascending kind order, drawn under `key` (`figureKeyOf`: the Ranger's is `ranger`, built); null for any other text. */
 export function modelKindOf(key: string): number | null {
-  for (const k of Object.keys(MODEL_OF_KIND).map(Number)) if (MODEL_OF_KIND[k] === key) return k;
-  return null;
+  return MODEL_KINDS.find((k) => figureKeyOf(k) === key) ?? null;
 }
 
 export interface LiquidsOpts {

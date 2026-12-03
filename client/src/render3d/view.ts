@@ -76,9 +76,14 @@ import { builtWithKey, type BuiltInst } from './built';
 import { LichLayer, type BuiltLayer } from './lich/layer';
 import { lichMaterials } from './lich/nodes';
 import { DemonLayer } from './demon/layer';
+import { sunSkinMaterial } from './skin/nodes';
+import type { SunSkin } from './skin/layer';
 import { DragonLayer } from './dragon/layer';
 import { dragonMaterials } from './dragon/nodes';
 import { demonMaterials } from './demon/nodes';
+import { RANGER, RANGER_DEV } from './ranger/figure';
+import { RangerLayer } from './ranger/layer';
+import { rangerMaterials } from './ranger/nodes';
 import type { RenderPlan } from './quality';
 import type { FrameTimer } from '../game/frameTimer';
 import type { R3dSystem } from './stats';
@@ -846,13 +851,17 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   // key (#377, #379) is one more entry here. A view built after a lost device makes its own layers and pictures from the kit.
   // The lich's picture keeps its mip levels.
   // The fire and the ice demon (#442) share one layer, so they share the skin's geometry; their instances differ in their key.
+  // The skin figures' share of the sun's pass (#486): one depth-only twin material per owner, with the owner's bones.
+  const skinSun: SunSkin | null = hasSun ? { scene: sunScene, material: (m) => sunSkinMaterial({ shared: figures.shared, sight, u: m.u, bones: m.bones }) } : null;
   const builtFactories: Record<string, (paint: Texture | null) => BuiltLayer> = {
     lich: (paint) => new LichLayer(scene, () => lichMaterials({ lighting, sight, shared: figures.shared, paint: paint! }), AIR_SKIP_LAYER),
-    demon: () => new DemonLayer(scene, (kind) => demonMaterials({ lighting, sight, shared: figures.shared, kind }), AIR_SKIP_LAYER),
+    demon: () => new DemonLayer(scene, (kind) => demonMaterials({ lighting, sight, shared: figures.shared, kind }), AIR_SKIP_LAYER, skinSun),
+    // the Elven Ranger (#486); the dev page's `&outline=1` adds the hull
+    ranger: () => new RangerLayer(scene, () => rangerMaterials({ lighting, sight, shared: figures.shared, outline: RANGER_DEV.outline ? RANGER.outline : 0 }), skinSun),
     // the dragons (#377): each kind has its own skin, so its own layer
-    dragon: () => new DragonLayer(scene, 'red', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'red' })),
-    whiteDragon: () => new DragonLayer(scene, 'white', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'white' })),
-    goldDragon: () => new DragonLayer(scene, 'gold', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'gold' })),
+    dragon: () => new DragonLayer(scene, 'red', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'red' }), skinSun),
+    whiteDragon: () => new DragonLayer(scene, 'white', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'white' }), skinSun),
+    goldDragon: () => new DragonLayer(scene, 'gold', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'gold' }), skinSun),
   };
   const layerOf = (key: string): string => (key === 'iceDemon' ? 'demon' : key);
   const builtLayers = new Map<string, { layer: BuiltLayer; paint: Texture | null }>();

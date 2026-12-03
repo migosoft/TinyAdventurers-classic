@@ -17,14 +17,14 @@ const rgb = (p: { w: number; data: Uint8Array }, x: number, y: number): number =
 };
 
 describe('paint', () => {
-  it('sets the elf\'s eyes near the front with skin beside them', () => {
-    const d = DESCS.elf, { grid, alpha } = baseOf(d), p = paintOf(d, grid, alpha, 1);
-    const y = Math.round(15.5 * 6);
+  it('sets the barbarian\'s eyes near the front with skin beside them', () => {
+    const d = DESCS.dwarf, { grid, alpha } = baseOf(d), p = paintOf(d, grid, alpha, 1);
+    const y = Math.round(18.5 * 6);
     const eye = [];
-    for (let x = 0; x < p.w; x++) if (rgb(p, x, y) === 0x5698cc) eye.push(x);
+    for (let x = 0; x < p.w; x++) if (rgb(p, x, y) === d.eyes!.colour) eye.push(x);
     expect(eye.length).toBeGreaterThan(2);
     expect(eye[0]).toBeGreaterThan(p.w * 0.7);
-    expect(rgb(p, eye[0] - 3, y)).toBe(0xfccba3);
+    expect(rgb(p, eye[0] - 3, y)).toBe(d.colours.s);
   });
 
   it('paints the knight\'s visor with three slits of equal width', () => {
@@ -41,13 +41,6 @@ describe('paint', () => {
     expect(runs[1]).toBeGreaterThanOrEqual(2);
   });
 
-  it('raises only the materials the description lists', () => {
-    const d = DESCS.elf, { grid, alpha } = baseOf(d), p = paintOf(d, grid, alpha, 1);
-    expect(p.raise(0.5, 1 - 24 / FH)).toBe(0);
-    let max = 0;
-    for (let v = 0; v < 1; v += 0.02) for (let u = 0; u < 1; u += 0.02) max = Math.max(max, p.raise(u, v));
-    expect(max).toBeGreaterThan(0.1);
-  });
 });
 
 describe('stonePaint', () => {
