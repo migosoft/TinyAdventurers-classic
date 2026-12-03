@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANIM, EFFECT, KIND } from '../../generated/defs';
-import { builtOf, type BuiltIn, type V3 } from '../built';
+import { builtOf, builtWithKey, figureKeyOf, type BuiltIn, type V3 } from '../built';
 import { SWORD } from '../gear/shapes';
 import { GEAR_SLOT } from '../gear/slots';
 import { setGearSkin } from '../gear/skinFile';
@@ -25,7 +25,10 @@ const bind = (name: string): V3 => { const at = RIG.bs.at, i = B[name] * 3; retu
 
 describe('the Paladin figure', () => {
   it('is the figure of the Paladin kind: 18 px tall, no picture, key paladin', () => {
-    expect(builtOf(KIND.Paladin)).toBe(PALADIN_FIGURE);
+    // found by its key, in no kind's slot until it has motion (#493): the other pages keep the model
+    expect(builtWithKey('paladin')).toBe(PALADIN_FIGURE);
+    expect(builtOf(KIND.Paladin)).toBeNull();
+    expect(figureKeyOf(KIND.Paladin)).toBe('knight');
     expect(PALADIN_FIGURE).toMatchObject({ key: 'paladin', picture: null, unit: PALADIN.unit, top: 18, hem: 6 });
     expect(PALADIN.unit).toBeCloseTo(10, 12);
   });

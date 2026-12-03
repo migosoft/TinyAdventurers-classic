@@ -13,7 +13,6 @@ import { setPaladinSkin } from './paladin/skinFile';
 import { testGearSkin, testPaladinSkin } from './paladin/skins.testutil';
 import { setGearSkin } from './gear/skinFile';
 import { BUILT_ACTS } from './paladinScript';
-import { KNIGHT_ID } from './lichStage';
 import { TERRAIN } from '../game/terrain-layers';
 import type { FrameInput } from './view';
 import { BONES, HELM_BIT } from './paladin/body';
@@ -65,8 +64,8 @@ function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: 
   return { stage, buttons, step, wait };
 }
 
-/** The page's own Paladins: the built figures but the knight of the hall (which is a Paladin too). */
-const mine = (f: FrameInput) => (f.models?.built ?? []).filter((b) => b.owner !== KNIGHT_ID);
+/** The page's own Paladins: every built figure (the hall's knight, a Paladin too, stays a model). */
+const mine = (f: FrameInput) => [...(f.models?.built ?? [])];
 
 describe('the ?r3d=paladin stage', () => {
   it('is a dev page of its own', () => {
@@ -106,8 +105,8 @@ describe('the ?r3d=paladin stage', () => {
     expect(b.bones!.length).toBe(BONES * 16);
     expect(b.show! & HELM_BIT).toBe(HELM_BIT);
     expect(b.show! & GEAR_BIT.knightSword).not.toBe(0);
-    // the knight of the hall is one more built figure
-    expect((window as unknown as { __r3d: { built: number; paladinMs: number } }).__r3d.built).toBe(2);
+    // the knight of the hall stays a model: only the page's own Paladin is built
+    expect((window as unknown as { __r3d: { built: number; paladinMs: number } }).__r3d.built).toBe(1);
     expect((window as unknown as { __r3d: { paladinMs: number } }).__r3d.paladinMs).toBeGreaterThanOrEqual(0);
   });
 

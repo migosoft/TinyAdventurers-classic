@@ -2,8 +2,8 @@
 // the work light, the bare head (`&helmet=0`), the helmeted and the bare head side by side (`&two=1`), no shield, each sword, no rune lines,
 // the four three-quarter views (zoom 16, QZOOM), the hull (`&outline=1`), four Paladins side by side, and a lost device (the built layer's drawn count before and after equal). Every page is
 // pinned (`&t=3`), so a shot is the same picture every time. Fails on a console error, a "3D model <key>: ..." / "built figure <key>: ..."
-// warning, a device-lost warning (but in the `lose` run) and a page whose `window.__r3d.built` stays below the expected count (the hall's
-// knight is a built Paladin too, so a count is a least).
+// warning, a device-lost warning (but in the `lose` run) and a page whose `window.__r3d.built` is not the expected count (only the page's own
+// Paladins are built figures; the hall's knight is a model).
 // Usage: node paladin-shot.mjs [baseUrl] [outDir] [mode]     mode: webgl (default) or webgpu
 // Env: BROWSER (the executable), GPU=1 (a visible window on the real GPU with the notebook's start line, gpu.mjs), HEADED=1,
 //      READBACK=1 (also saves <name>-readback.png: the frame re-drawn off-screen and read back; a WebGPU canvas capture may be black),
@@ -92,7 +92,7 @@ for (const s of shots) {
     await snap(p, s.name);
     const r = await p.evaluate(() => ({ built: window.__r3d.built, paladinMs: window.__r3d.paladinMs, draws: window.__r3d.models?.draws, fx: window.__r3d.fx }));
     console.log(`${s.name}: ${((Date.now() - t0) / 1000).toFixed(1)} s, built ${r.built}, paladinMs ${r.paladinMs?.toFixed(2)}, draws ${r.draws}, fx tris ${r.fx?.tris} dropped ${r.fx?.dropped}`);
-    if (!(r.built >= (s.built ?? 1))) errs.push(`${s.name}: ${r.built} built Paladins, ${s.built ?? 1} expected`);
+    if (r.built !== (s.built ?? 1)) errs.push(`${s.name}: ${r.built} built Paladins, ${s.built ?? 1} expected`);
     errs.push(...p._mine.splice(0));
   } catch (e) {
     errs.push(`${s.name}: ${e.message}`);

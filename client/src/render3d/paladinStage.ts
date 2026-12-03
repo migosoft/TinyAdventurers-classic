@@ -5,11 +5,11 @@
 // `&light=work|game`, `&slow=<n>`, `&px=&pz=` (the Paladin's place, tiles), `&helmet=0` (the bare head), `&shield=kite|none`,
 // `&melee=knight|golden|rusty` (the sword), `&runes=0` (no rune lines), `&two=1` (a helmeted and a bare-headed Paladin side by side),
 // `&four=1` (four Paladins side by side, each a quarter turn on), `&outline=1` (the hull on every Paladin drawn), `&none=1` (no Paladin: the hall alone).
-// Readouts: `window.__r3d.built` (every built figure drawn: the knight of the hall is one too) and `window.__r3d.paladinMs`.
+// Readouts: `window.__r3d.built` (every built figure drawn: the page's Paladins; the hall's knight is a model) and `window.__r3d.paladinMs`.
 // `&at=` without `&t=` pins the page at 3 s.
 import { KIND, SIDE } from '../generated/defs';
-import { builtOf } from './built';
-import { PALADIN_DEV } from './paladin/figure';
+import { BUILT_AS } from './built';
+import { PALADIN_DEV, PALADIN_FIGURE } from './paladin/figure';
 import { BUILT_ACTS, PALADIN_ACTS, actPeriod, paladinAct, paladinDev, playable, type PaladinAct } from './paladinScript';
 import type { BladeKey } from './gear/table';
 import type { EntState } from '../game/world';
@@ -62,11 +62,14 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
   if (opts.two) PALADIN_DEV.helmetBelow = home.x;
   const sword = (name: string, key: BladeKey) => ({ name, pressed: () => (PALADIN_DEV.melee ?? 'knightSword') === key, press: () => { PALADIN_DEV.melee = key; } });
 
-  return createHallStage(assets, p, withHall(withHeight(paladinMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), search, {
-    name: 'paladin', ready: builtOf(KIND.Paladin)!.ready, at: look, pin, slow: opts.slow,
+  // the built Paladin has no motion yet (#493): only this page's Paladins (the hall's knight stays a model) are drawn as it
+  const ids = [BOSS_ID, MORE_ID, MORE_ID + 1, MORE_ID + 2, MORE_ID + 3];
+  for (const id of ids) BUILT_AS.set(id, PALADIN_FIGURE);
+  const stage = createHallStage(assets, p, withHall(withHeight(paladinMap(), wallhParam(new URLSearchParams(search))), hallhParam(new URLSearchParams(search)), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), search, {
+    name: 'paladin', ready: PALADIN_FIGURE.ready, at: look, pin, slow: opts.slow,
     buttons: (now) => [
       ...BUILT_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),
-      { name: 'Helmet', pressed: () => PALADIN_DEV.helmet ?? true, press: () => { PALADIN_DEV.helmet = !(PALADIN_DEV.helmet ?? true); } },
+      { name: 'Helmet', pressed: () => PALADIN_DEV.helmet ?? true, press: () => { PALADIN_DEV.helmet = !(PALADIN_DEV.helmet ?? true); PALADIN_DEV.helmetBelow = undefined; } },
       { name: 'Shield', pressed: () => PALADIN_DEV.shield !== null, press: () => { PALADIN_DEV.shield = PALADIN_DEV.shield === null ? 'kiteShield' : null; } },
       sword('Knight sword', 'knightSword'), sword('Golden sword', 'goldenSword'), sword('Rusty sword', 'rustySword'),
       { name: 'Runes', pressed: () => PALADIN_DEV.runes, press: () => { PALADIN_DEV.runes = !PALADIN_DEV.runes; } },
@@ -90,4 +93,5 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
     },
     label: (clock) => `paladin (#493): ${state.act}; act ${actClock(clock).toFixed(2)} of ${actPeriod(state.act).toFixed(2)} s; t ${clock.toFixed(2)} s; WASD moves the knight`,
   }, host);
+  return { ...stage, dispose(): void { for (const id of ids) BUILT_AS.delete(id); stage.dispose(); } };
 }

@@ -201,6 +201,8 @@ interface Fig {
   apart?: boolean;
   /** The built figure's memory (`BuiltFigure.newMem`, #358), made on its first built frame. */
   built?: unknown;
+  /** The built figure was in a Channel last frame: when it ends, the announced length (`castLen`) is dropped, as the model path does. */
+  builtChan?: boolean;
   /** The entity a built figure that shows its own death (`BuiltFigure.lies`) was last drawn from: what its body is made of when it dies. */
   lain?: EntState;
 }
@@ -1151,7 +1153,8 @@ export class Figures3d {
     // (in the figure's own measure: its height is drawn stretched by 1 / cos(pitch), so the surface lies that much lower on its body)
     bin.depth = falling || foot.d ? 0 : Math.max(0, surfaceAt(this.map, x, z) - y) * this.cp;
     bin.fallen = down;
-    bin.castLen = s.anim === ANIM.Channel ? castLenFor(this.castLen.get(e.id), s.animT, this.now) : undefined;
+    if (s.anim === ANIM.Channel) bin.castLen = castLenFor(this.castLen.get(e.id), s.animT, this.now); else { bin.castLen = undefined; if (fig.builtChan) this.castLen.delete(e.id); }
+    fig.builtChan = s.anim === ANIM.Channel;
     const dr = b.draw(bin, f.dt, mem);
 
     const scale = (b.unit * sc) / TILE;

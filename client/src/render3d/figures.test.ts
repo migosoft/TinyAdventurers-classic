@@ -7,7 +7,7 @@ import { ROW, ROW_TEXELS, packInstance } from './models/instances';
 import { cardHeight, createKit, directRunner, type FigureKit } from './models/kit';
 import { BONES } from './models/model';
 import { LICH, LICH_TOP } from './lich/shape';
-import { BUILT_OF_KIND, builtPoint } from './built';
+import { BUILT_AS, BUILT_OF_KIND, builtPoint } from './built';
 import { DEMON, DEMON_FIGURE } from './demon/figure';
 import { buildDemonSkin } from './demon/body';
 import { setDemonSkin } from './demon/skinFile';
@@ -1200,8 +1200,9 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   describe('the Paladin as a built figure (#493)', () => {
     afterAll(() => { setPaladinSkin(null); setGearSkin(null); });
 
-    it('a Paladin is a model until both skin files are loaded; a stage that chose no models never builds it', () => {
-      expect(BUILT_OF_KIND[KIND.Paladin]).toBe(PALADIN_FIGURE);
+    it('a Paladin is a model unless a page draws its id as the built figure (BUILT_AS), and then until both skin files are loaded; a stage that chose no models never builds it', () => {
+      expect(BUILT_OF_KIND[KIND.Paladin]).toBeUndefined();
+      BUILT_AS.set(10, PALADIN_FIGURE);
       const body = testPaladinSkin(), gear = testGearSkin(), built = (fg = make(), cards = true) => fg.frame(frame([paladin()]), cam(), look(cards ? { kit, ...all } : undefined));
       setPaladinSkin(null); setGearSkin(null);
       vi.stubGlobal('fetch', () => new Promise(() => {}));
@@ -1221,7 +1222,9 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
         expect(out.models).toEqual([]);
         // a run (no models) draws the cards even with both files loaded
         expect(built(make(), false).built).toEqual([]);
-      } finally { vi.unstubAllGlobals(); setPaladinSkin(null); setGearSkin(null); }
+        // another Paladin id stays a model
+        expect(make().frame(frame([ent(11, KIND.Paladin, { side: SIDE.Friendly })]), cam(), look({ kit, ...all })).built).toEqual([]);
+      } finally { BUILT_AS.delete(10); vi.unstubAllGlobals(); setPaladinSkin(null); setGearSkin(null); }
     });
   });
 
@@ -1279,6 +1282,8 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
         expect(told(fg, ANIM.Channel, 10.3)).toBe(5);
         expect(told(fg, ANIM.Idle, 10.4)).toBeUndefined();
         expect(told(make(), ANIM.Channel, 10.3)).toBeUndefined();
+        // a later Channel with no fresh Cast is not told the old length
+        expect(told(fg, ANIM.Channel, 11)).toBeUndefined();
       } finally { draw.mockRestore(); setRangerSkin(null); setGearSkin(null); }
     });
 
