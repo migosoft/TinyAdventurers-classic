@@ -14,6 +14,7 @@ import {
   NoColorSpace,
   NoToneMapping,
   NodeMaterial,
+  type Object3D,
   OrthographicCamera,
   PerspectiveCamera,
   QuadMesh,
@@ -49,7 +50,7 @@ import { CASTER_CAP, footprint, type ShadowCaster } from './lights';
 import { cardSightData, figureSight, fxSightData, glowSightData, shadowSightData, smokeUpload, type SmokeArrays } from './sightAttrs';
 import type { FxBuf } from './models/fx';
 import type { SmokeBuf } from './fx/smoke';
-import { makeSight, SIGHT_OFF, type SightFrame } from './sightNodes';
+import { makeSight, SIGHT_OFF, type Sight, type SightFrame } from './sightNodes';
 import { makeCoverShared } from './cover/coverRead';
 import { bushelMaterial, coverSheetMaterial } from './cover/coverNodes';
 import { CoverLayer, type CoverFrame } from './cover/coverLayer';
@@ -71,7 +72,8 @@ import type { Brusher } from './brush';
 import type { FigureInst } from './models/instances';
 import type { FigureKit } from './models/kit';
 import { FigureLayer, figureLooks, imageTexture } from './models/layer';
-import { figureMaterials, seeMaterials } from './models/nodes';
+import { figureMaterials, seeMaterials, type FigureShared } from './models/nodes';
+import type { Lighting } from './lightNodes';
 import { builtWithKey, type BuiltInst } from './built';
 import { LichLayer, type BuiltLayer } from './lich/layer';
 import { lichMaterials } from './lich/nodes';
@@ -300,12 +302,17 @@ class DynMesh {
 /** Whether the frame draws the plant shadow tiles: asked for, with the Wall shadows switch on. */
 const plantShadowsOn = (f: FrameInput): boolean => !!f.plantShadows && f.shadows;
 
+/** What a dev page's own object is built with (#514): the view's light, sight and shared figure uniforms, and the unit vector toward the camera. */
+export interface DevKit { lighting: Lighting; sight: Sight; shared: FigureShared; toward: ReturnType<typeof viewTowardUniform> }
+
 export interface View {
   readonly backend: 'WebGPU' | 'WebGL2 fallback';
   /** Device px. */
   setSize(w: number, h: number): void;
   /** Draws one frame and returns its draw calls; `timer` gets the laps 'upload' (buffers and lights), 'scene' and, with the copy, 'present'. */
   draw(f: FrameInput, timer?: FrameTimer<R3dSystem>): number;
+  /** A dev page's own object (#514), built with the view's own light; added to the scene and gone with the view. */
+  attach?(make: (k: DevKit) => Object3D): void;
   /** Whether the backend has a way to fail on purpose (unlike `forceLoss`, true also after the view was lost). */
   readonly canForceLoss: boolean;
   /** The device's largest texture side (px): the sun's map is fitted at no more than this. */
@@ -1115,6 +1122,9 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
 
   return {
     chunks,
+    attach(make) {
+      if (!disposed && !lost) scene.add(make({ lighting, sight, shared: figures.shared, toward }));
+    },
     get meshes() {
       return scene.children.length;
     },
