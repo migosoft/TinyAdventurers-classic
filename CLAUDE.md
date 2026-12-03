@@ -21,7 +21,7 @@ Read the issue, its comments and any spec or plan it links before starting. Move
 
 **Stopping before an issue is done:** leave a comment on the issue: the branch, what is done (commits), what is next, open questions, and links to the spec and plan. The next session starts from that comment.
 
-**Finishing:** before an issue is closed, always update the technical documentation ([docs/TECHNICAL.md](docs/TECHNICAL.md)) and the player documentation ([docs/PLAYER_GUIDE.md](docs/PLAYER_GUIDE.md)) to match the finished work, and commit the update with it. If one of them needs no change, say so in the closing comment. The closing comment names the commits, the verification run, and whether it is merged, pushed and deployed. Leftovers become new issues ("Follow-up of #N"). Then release what it blocked (below).
+**Finishing:** before an issue is closed, always update the technical documentation ([docs/TECHNICAL.md](docs/TECHNICAL.md)) and the player documentation ([docs/PLAYER_GUIDE.md](docs/PLAYER_GUIDE.md)) to match the finished work, and commit the update with it. If one of them needs no change, say so in the closing comment. The closing comment names the commits, the verification run, and whether it is merged, pushed and deployed. Leftovers become new issues ("Follow-up of #N"). Clean up what the work left: no stash entry (`git reflog show refs/stash` lists none), no stray Vite or browser processes, its worktree removed once merged (its `node_modules` and `.env` symlinks first). Then release what it blocked (below).
 
 **Blocked work** (the user, 2026-11-21): a card that cannot start until another issue is closed goes to **Waiting**, and the dependency is recorded with GitHub's issue dependencies, so the blocker knows what it blocks:
 - Record: `gh api -X POST repos/migosoft/TinyAdventurers/issues/<blocked>/dependencies/blocked_by -F issue_id=$(gh api repos/migosoft/TinyAdventurers/issues/<blocker> --jq .id)` (the blocker's database id, not its number). Add a comment on the blocked issue naming what it waits for. Needing Fable is not a block: that is the `fable` label.
@@ -111,6 +111,8 @@ Lasting rules that are not one issue's business. Feature-specific decisions live
 7. Fingerprint tests (`level_setup_is_unchanged`, `simulation_is_unchanged_after_waking_the_boss`, `plan_3a_fight_is_pinned`) must pass unchanged unless the change is meant to alter the simulation; then re-record them once and say so.
 
 ## Gotchas
+
+- **Never `git stash`** (the user, 2026-12-03, #514): all worktrees share one stash list, so a `pop` or `apply` can take another branch's entry (a subagent's `stash; pop` on a clean tree did exactly that). To set work aside, make a WIP commit; to check whether a failure already existed before a change, run it in a clean worktree of `main`. A hook (`.claude/hooks/no-git-stash.py`, set in `.claude/settings.json`) refuses every `git stash` command.
 
 - **Generated client files:** never edit `client/src/generated/*` by hand. Change Rust and regenerate.
 - **Snapshots and inputs are arrays on the wire** (`wire.rs`, `wire.ts`). When you add a field to `Snapshot`, `SelfState`, `EntSnap`, `BossBar`, `Ev` or `InputMsg`, add it to the wire type, both converters and `sample_snapshots`; the fixture test fails otherwise. Test scripts that read the WebSocket must decode arrays (`m[3][3]` is the own x).
