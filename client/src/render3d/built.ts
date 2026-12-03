@@ -7,6 +7,7 @@ import type { FigureKit } from './models/kit';
 import { LICH_FIGURE } from './lich/figure';
 import { DRAGON_FIGURES } from './dragon/figure';
 import { RANGER_FIGURE } from './ranger/figure';
+import { MODEL_OF_KIND } from './models/table';
 
 export type V3 = [number, number, number];
 
@@ -123,6 +124,10 @@ export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = {
   [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white, [KIND.ElvenRanger]: RANGER_FIGURE,
 };
 export const builtOf = (kind: number): BuiltFigure | null => BUILT_OF_KIND[kind] ?? null;
+/** The kinds a models page draws as a figure of their own, ascending: the ones with a model description and the Ranger, which is built (#486). */
+export const MODEL_KINDS: readonly number[] = [...new Set([...Object.keys(MODEL_OF_KIND).map(Number), KIND.ElvenRanger])].sort((a, b) => a - b);
+/** The key a models page draws a kind under, as `Figures3d` chooses: its built figure's, else its model's; null: none. */
+export const figureKeyOf = (kind: number): string | null => BUILT_OF_KIND[kind]?.key ?? MODEL_OF_KIND[kind] ?? null;
 /** Dev pages: entity ids drawn as another built figure than their kind's (the dragon page's gold dragon, which has no kind). Empty in a run. */
 export const BUILT_AS = new Map<number, BuiltFigure>();
 /** The built figure of a key (`BuiltFigure.key`); the gold dragon has no kind and is found here only. */

@@ -78,6 +78,8 @@ describe('the ?r3d=ranger stage', () => {
     expect(parseRanger('?r3d=ranger')).toMatchObject({ act: 'stand', at: null, pinned: null, face: null, slow: 1, ranged: undefined, melee: undefined, four: false, outline: false, hood: true });
     expect(parseRanger('?act=stand&at=1.3&t=2&px=5&pz=6&face=90&slow=4&ranged=longbow&melee=knife&four=1&outline=1&hood=0')).toMatchObject({ at: 1.3, pinned: 2, px: 5, pz: 6, slow: 4, ranged: 'longbow', melee: 'knife', four: true, outline: true, hood: false });
     expect(parseRanger('?ranged=none').ranged).toBeNull();
+    expect(parseRanger('?none=1').none).toBe(true);
+    expect(parseRanger('?r3d=ranger').none).toBe(false);
     expect(parseRanger('?face=90').face).toBeCloseTo(Math.PI / 2, 9);
     expect(parseRanger('?act=bogus&slow=0&ranged=sling&melee=axe')).toMatchObject({ act: 'stand', slow: 1, ranged: undefined, melee: undefined });
     expect(parseRanger('?act=walk').act).toBe('walk');

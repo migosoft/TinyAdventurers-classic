@@ -4,7 +4,7 @@
 // Query: `&act=` (rangerScript.ts: every act of `RANGER_ACTS`; the ones off its feet are played in the shallows, the pool and the chasm), `&at=<s>` (pins the act's clock), `&face=<deg>` (a
 // fixed aim), `&t=<s>` (pins the page's clock), `&zoom=`, `&light=work|game`, `&slow=<n>`, `&px=&pz=` (the Ranger's place, tiles),
 // `&ranged=bow|longbow|none` and `&melee=rapier|knife` (the weapons the dev page forces, `RANGER_DEV`), `&four=1` (four Rangers side by side,
-// each a quarter turn on), `&outline=1` (the hull on every Ranger drawn), `&hood=0` (without the hood, which is worn up otherwise). Readouts: `window.__r3d.built` and `window.__r3d.rangerMs`.
+// each a quarter turn on), `&outline=1` (the hull on every Ranger drawn), `&hood=0` (without the hood, which is worn up otherwise), `&none=1` (no Ranger: the hall alone). Readouts: `window.__r3d.built` and `window.__r3d.rangerMs`.
 // `&at=` without `&t=` pins the page at 3 s.
 import { KIND, SIDE } from '../generated/defs';
 import { TERRAIN } from '../game/terrain-layers';
@@ -40,6 +40,8 @@ export interface RangerOpts {
   act: RangerAct; at: number | null; pinned: number | null; face: number | null; px: number | null; pz: number | null; slow: number;
   /** undefined: not forced; null: no ranged weapon. */
   ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined; four: boolean; outline: boolean; hood: boolean;
+  /** No Ranger at all: the hall alone (the cost script's baseline). */
+  none: boolean;
 }
 
 export function parseRanger(search: string): RangerOpts {
@@ -50,7 +52,7 @@ export function parseRanger(search: string): RangerOpts {
     act: RANGER_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'), face: face === null ? null : (face * Math.PI) / 180,
     px: num('px'), pz: num('pz'), slow: slow !== null && slow > 0 ? slow : 1,
     ranged: !RANGED.includes(ranged) ? undefined : ranged === 'none' ? null : ranged, melee: MELEE.includes(melee) ? melee : undefined,
-    four: q.get('four') === '1', outline: q.get('outline') === '1', hood: q.get('hood') !== '0',
+    four: q.get('four') === '1', outline: q.get('outline') === '1', hood: q.get('hood') !== '0', none: q.get('none') === '1',
   };
 }
 
@@ -97,7 +99,7 @@ export function createRangerStage(assets: Assets, p: R3dParams, search: string, 
       if (fate.back || fate.sink) events.push({ t: 'Sink', id: BOSS_ID, x: ranger.x * CONST.TILE, y: ranger.z * CONST.TILE, how: fate.sink ? 0 : 2 });
       fallen.clear();
       if (fate.fallen !== null) fallen.set(BOSS_ID, { ms: fate.fallen, ritual: 0, lit: false });
-      if (fate.gone) return { ents: [], drain: null, events, fallen };
+      if (fate.gone || opts.none) return { ents: [], drain: null, events, fallen };
       const one = (id: number, dx: number, aim: number): EntState => fxEnt(id, KIND.ElvenRanger, ranger.x + dx, ranger.z, { side: SIDE.Hostile, aim, hurtDir: blow === null ? null : aim + blow, ...act });
       // a figure's record, paint and lights are kept per entity id: the Rangers after the first get ids of their own (the knight is 2)
       const ents = opts.four ? [0, 1, 2, 3].map((i) => one(i === 0 ? BOSS_ID : FOUR_ID + i, (i - 1.5) * GAP, ranger.aim + (i * Math.PI) / 2)) : [one(BOSS_ID, 0, ranger.aim)];

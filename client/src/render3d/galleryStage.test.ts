@@ -24,7 +24,8 @@ import { FxTris } from './fx/tris';
 import { LINEUP_MAX, OBJECT_PLACES, SPECTRE_PITCH, SPECTRE_PLACES } from './galleryMap';
 import { buildJob } from './models/build';
 import { createKit, directRunner } from './models/kit';
-import { MODEL_OF_KIND, OBJECT_MODEL, floats, modelKeyOf, objectModelOf } from './models/table';
+import { OBJECT_MODEL, floats, objectModelOf, type ModelKey } from './models/table';
+import { MODEL_KINDS, builtWithKey, figureKeyOf } from './built';
 import type { FrameRects } from './worldMesh';
 import type { Cam } from './camera';
 
@@ -56,7 +57,7 @@ const cam = (yaw = 0): Cam => ({ x: 10, z: 10, pitch: Math.PI / 4, yaw });
 const make = () => new Figures3d(galleryInit(), frames, bounds);
 const inRange = (id: number, a: number, n: number) => id >= a && id < a + n;
 /** How many game kinds have a 3D model: the model block, the dying row and the lit block have one figure of each. */
-const KINDS = Object.keys(MODEL_OF_KIND).length;
+const KINDS = MODEL_KINDS.length;
 
 describe('the gallery stage', () => {
   const kinds = Object.keys(FIGURES).map(Number);
@@ -171,7 +172,7 @@ describe('the gallery stage', () => {
   it('&circles=1 draws the hit circle of every line-up figure: a monster its server radius, a hero the player radius', () => {
     expect(parseGallery('?focus=lineup&circles=1').circles).toBe(true);
     expect(parseGallery('?focus=lineup&circles=0').circles).toBe(false);
-    expect(LINEUP_KEYS.map((k) => circleOf(lineupKind(k)))).toEqual([4, 4, 4, 6, 6, 4, 5, 5, 4, 5, 5, 4, 5, 6, 10, 5, 5, 4, 4, 4, 4, 4, 4, 4]);
+    expect(LINEUP_KEYS.map((k) => circleOf(lineupKind(k)))).toEqual([4, 4, 4, 6, 6, 4, 5, 5, 4, 5, 5, 4, 5, 6, 10, 5, 4, 4, 5, 4, 4, 4, 4, 4]);
     const T = new FxTris(4096);
     lineupCircles(T);
     expect(T.n).toBe(LINEUP_KEYS.length * 64);
@@ -229,9 +230,9 @@ describe('the gallery stage', () => {
     expect(KINDS).toBeGreaterThanOrEqual(15);
     expect(rows.map((e) => e.id)).toEqual(Array.from({ length: KINDS }, (_, i) => 4000 + i));
     expect(ID.model).toBe(4000);
-    expect(rows.map((e) => modelKeyOf(e.kind)).every((k) => k !== null)).toBe(true);
-    expect(new Set(rows.map((e) => modelKeyOf(e.kind))).size).toBe(new Set(Object.values(MODEL_OF_KIND)).size);
-    expect(rows.map((e) => e.kind).sort((a, b) => a - b)).toEqual(Object.keys(MODEL_OF_KIND).map(Number).sort((a, b) => a - b));
+    expect(rows.map((e) => figureKeyOf(e.kind)).every((k) => k !== null)).toBe(true);
+    expect(rows.map((e) => e.kind).sort((a, b) => a - b)).toEqual([...MODEL_KINDS]);
+    expect(rows.some((e) => e.kind === KIND.ElvenRanger && figureKeyOf(e.kind) === 'ranger')).toBe(true);
     const anim = (t: number, s: string | null) => galleryEnts(t, s).find((e) => e.id === ID.model)!.anim;
     expect(anim(0.1, null)).toBe(ANIM.Idle);
     expect(anim(1.3, null)).toBe(ANIM.Move);
@@ -316,13 +317,14 @@ describe('the gallery stage', () => {
     const line = (): ReturnType<typeof galleryEnts> => galleryEnts(1.7, null).filter((e) => inRange(e.id, ID.lineup, 100));
 
     it('shows every distinct model key, creatures and objects, exactly once', () => {
-      const keys = new Set([...Object.values(MODEL_OF_KIND), ...Object.values(OBJECT_MODEL)]);
-      const keyOf = (kind: number) => modelKeyOf(kind) ?? objectModelOf(kind);
+      const keyOf = (kind: number) => figureKeyOf(kind) ?? objectModelOf(kind);
+      // the Ranger is built: its key is the built figure's, which `figureKeyOf` names before the model table's (#486)
+      const keys = new Set([...MODEL_KINDS, ...Object.keys(OBJECT_MODEL).map(Number)].map(keyOf));
       expect(LINEUP_KEYS).toHaveLength(24);
       expect(LINEUP_MAX).toBe(24);
       expect(new Set(LINEUP_KEYS)).toEqual(keys);
       expect(line().map((e) => keyOf(e.kind))).toEqual([...LINEUP_KEYS]);
-      for (const k of keys) expect(keyOf(lineupKind(k!)), String(k)).toBe(k);
+      for (const k of keys) expect(keyOf(lineupKind(k as ModelKey)), String(k)).toBe(k);
     });
 
     it('stands them idle, facing right, on one line at equal depth, on floor and inside the map', () => {
@@ -340,7 +342,8 @@ describe('the gallery stage', () => {
     });
 
     it('is ordered by the built height, shortest first, and every figure is a model', () => {
-      const h = LINEUP_KEYS.map((k) => buildJob(k, null).baseHeight);
+      // a built key is as tall as its figure's `top` (game px, the card's measure)
+      const h = LINEUP_KEYS.map((k) => builtWithKey(k)?.top ?? buildJob(k as ModelKey, null).baseHeight);
       expect(h).toEqual([...h].sort((a, b) => a - b));
       const is = modelsOf(parseGallery(''));
       expect(line().every(is)).toBe(true);
@@ -355,7 +358,7 @@ describe('the gallery stage', () => {
   });
 
   it('opens the models block on the middle of the first kind row, however many kinds it has', () => {
-    const n = Object.keys(MODEL_OF_KIND).length;
+    const n = MODEL_KINDS.length;
     expect(GALLERY.focus.models.x).toBeCloseTo((GALLERY.model(0).x + GALLERY.model(Math.min(n, MODEL_PER_ROW) - 1).x) / 2, 9);
     expect(GALLERY.focus.models.z).toBe(GALLERY.model(0).z);
   });
@@ -430,7 +433,7 @@ describe('the gallery stage', () => {
     expect(galleryEnts(0, null).some((e) => e.id >= ID.crowd)).toBe(false);
     const c = galleryEnts(1, null, 40).filter((e) => e.id >= ID.crowd);
     expect(c).toHaveLength(40);
-    expect(c.every((e) => e.anim === ANIM.Move && modelKeyOf(e.kind) !== null)).toBe(true);
+    expect(c.every((e) => e.anim === ANIM.Move && figureKeyOf(e.kind) !== null)).toBe(true);
     const home = GALLERY.crowd(5);
     expect(Math.abs(c[5].x / 16 - home.x)).toBeLessThan(1);
     expect(GALLERY.crowd(1).x - GALLERY.crowd(0).x).toBe(2);
