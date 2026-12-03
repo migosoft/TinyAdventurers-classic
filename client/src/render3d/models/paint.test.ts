@@ -41,13 +41,6 @@ describe('paint', () => {
     expect(runs[1]).toBeGreaterThanOrEqual(2);
   });
 
-  it('raises only the materials the description lists', () => {
-    const d = { ...DESCS.knight, raised: { v: 0.2 } }, { grid, alpha } = baseOf(d), p = paintOf(d, grid, alpha, 1);
-    expect(p.raise(0.5, 1 - 24 / FH)).toBe(0);
-    let max = 0;
-    for (let v = 0; v < 1; v += 0.02) for (let u = 0; u < 1; u += 0.02) max = Math.max(max, p.raise(u, v));
-    expect(max).toBeGreaterThan(0.1);
-  });
 });
 
 describe('stonePaint', () => {

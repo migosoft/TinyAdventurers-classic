@@ -9,8 +9,6 @@ export interface Paint {
   h: number;
   /** RGBA bytes, `w * h` pixels, row 0 on top. */
   data: Uint8Array;
-  /** How far a "raised" material (hair) stands out at a texture coordinate. */
-  raise(u: number, v: number): number;
 }
 
 const setKey = (a: Uint8ClampedArray, i: number, k: number): void => {
@@ -18,11 +16,11 @@ const setKey = (a: Uint8ClampedArray, i: number, k: number): void => {
 };
 
 /**
- * The paint and the raised height, PS times enlarged. Every row of the side view is stretched to the full width
+ * The paint, PS times enlarged. Every row of the side view is stretched to the full width
  * (0 = back, 1 = front); colour borders are rounded; the eyes are set on the front.
  */
 export function paintOf(d: FigureDesc, grid: Int32Array, alpha: Uint8Array, pow: number): Paint {
-  const w = FW * PS, h = FH * PS, big = new Int32Array(w * h).fill(-1), up = new Float32Array(w * h);
+  const w = FW * PS, h = FH * PS, big = new Int32Array(w * h).fill(-1);
   const rows: ({ from: number; span: number } | null)[] = [];
   for (let y = 0; y < FH; y++) {
     let best: [number, number] | null = null, s = -1;
@@ -47,9 +45,7 @@ export function paintOf(d: FigureDesc, grid: Int32Array, alpha: Uint8Array, pow:
     blur(m, w, h, 2);
     for (let i = 0; i < w * h; i++) if (m[i] > best[i]) { best[i] = m[i]; lab[i] = k; }
   }
-  const raisedBy = new Map(Object.entries(d.raised ?? {}).map(([c, v]) => [d.colours[c], v]));
-  for (let i = 0; i < w * h; i++) { setKey(out, i, lab[i]); up[i] = raisedBy.get(lab[i]) || 0; }
-  blur(up, w, h, 1);
+  for (let i = 0; i < w * h; i++) setKey(out, i, lab[i]);
   const e = d.eyes, r = e && rows[Math.floor(e.rows[0])];   // an eye's rows may be fractions of a sprite row
   if (e && r) {
     // The eye's place is given as seen from the front: its distance from the middle of the face. On the squarer shape
@@ -76,8 +72,7 @@ export function paintOf(d: FigureDesc, grid: Int32Array, alpha: Uint8Array, pow:
       for (let k = 0; k * each < V.half - each / 2; k++) { const a = k ? Math.round(w * (1 - k * each / 180)) - n : w - n; if (X >= a && X < a + 2 * n) setKey(out, Y * w + X, V.slit); }
     }
   }
-  const raise = (u: number, v: number): number => up[Math.min(h - 1, Math.max(0, Math.floor((1 - v) * h))) * w + Math.min(w - 1, Math.floor(u * w))];
-  return { w, h, data: new Uint8Array(out.buffer), raise };
+  return { w, h, data: new Uint8Array(out.buffer) };
 }
 
 /** Plain RGBA bytes of a picture, `w * h` pixels, row 0 on top. */

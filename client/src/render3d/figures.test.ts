@@ -825,7 +825,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     return { w, h, data };
   };
   let kit: FigureKit;
-  const BUILT = ['weapon_bow', 'weapon_knight_sword', 'skull', 'knight', 'wolf', 'wizard', 'dwarf', 'skelet', 'ogre', 'stag', 'boar', 'deer', 'bunny', 'goblin', 'necromancer', 'summoner', 'disciple', 'imp', 'chort', 'weapon_red_magic_staff', 'weapon_green_magic_staff', 'chest', 'mimic', 'barrel', 'ghost', 'shade'];
+  const BUILT = ['weapon_bow', 'weapon_bow_2','weapon_knight_sword', 'skull', 'knight', 'wolf', 'wizard', 'dwarf', 'skelet', 'ogre', 'stag', 'boar', 'deer', 'bunny', 'goblin', 'necromancer', 'summoner', 'disciple', 'imp', 'chort', 'weapon_red_magic_staff', 'weapon_green_magic_staff', 'chest', 'mimic', 'barrel', 'ghost', 'shade'];
   beforeAll(async () => {
     kit = createKit(sprite, directRunner);
     // The lamp outlines are the atlas's own rects (the fake frames above stand in for the cards only).
@@ -1113,20 +1113,6 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect(out.figs.find((g) => g.id === 11)!.gem).not.toBe(out.figs.find((g) => g.id === 13)!.gem);
     });
 
-    it('an Accelerated built figure leaves golden images: copies under owners of their own, fading out (#486)', () => {
-      const fg = make(), fast = () => [ent(11, KIND.Lich, { x: at(1), effects: 1 << EFFECT.Accelerated })];
-      const first = built(fast(), withPicture(), fg).built;
-      expect(first.map((b) => b.owner)).toEqual([11, -1_000_000]);
-      expect(first[1].alpha).toBeLessThan(first[0].alpha);
-      expect(first[1].stone).toBe(false);
-      // a second image is due 0.08 s later, under the next owner; then the figure slows and the images fade away
-      let out = first;
-      for (let i = 0; i < 6; i++) out = fg.frame(frame(fast(), { dt: 0.016, now: 1 + i * 0.016 }), cam(), look({ kit: withPicture(), ...all })).built;
-      expect(out.map((b) => b.owner)).toEqual([11, -1_000_000, -1_000_001]);
-      for (let i = 0; i < 20; i++) out = fg.frame(frame([lich()], { dt: 0.016, now: 2 + i * 0.016 }), cam(), look({ kit: withPicture(), ...all })).built;
-      expect(out.map((b) => b.owner)).toEqual([11]);
-    });
-
     it('a lich that is gone the next frame leaves nothing built', () => {
       const fg = make();
       expect(built([lich()], withPicture(), fg).built.length).toBe(1);
@@ -1295,6 +1281,31 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
           expect(standing.casters.length).toBe(1);
           expect(fg.anchors.get(10)).toBeDefined();
         } finally { draw.mockRestore(); DEMON_FIGURE.fallenRow = undefined; }
+      });
+
+      it('an Accelerated built figure that leaves images: golden copies under owners of their own, fading out; one that does not leaves none (#486)', () => {
+        const fast = () => [demon({ effects: 1 << EFFECT.Accelerated })];
+        const owners = (fg: Figures3d, ents: EntState[], now: number) => fg.frame(frame(ents, { dt: 0.016, now }), cam(), l()).built.map((b) => b.owner);
+        // the bosses leave none
+        expect(owners(make(), fast(), 1)).toEqual([10]);
+        // the images are the figure's own choice (the Ranger's); the demon takes it for the test
+        DEMON_FIGURE.images = true;
+        try {
+          const fg = make();
+          const first = fg.frame(frame(fast(), { dt: 0.016, now: 1 }), cam(), l()).built;
+          expect(first.map((b) => b.owner)).toEqual([10, -1_000_000]);
+          expect(first[1].alpha).toBeLessThan(first[0].alpha);
+          expect(first[1].bones).not.toBe(first[0].bones);
+          expect(first[1].levels).not.toBe(first[0].levels);
+          // a second image is due 0.08 s later, under the next owner; then the figure slows and the images fade away
+          let out: number[] = [];
+          for (let i = 1; i < 7; i++) out = owners(fg, fast(), 1 + i * 0.016);
+          expect(out).toEqual([10, -1_000_000, -1_000_001]);
+          for (let i = 0; i < 20; i++) out = owners(fg, [demon()], 2 + i * 0.016);
+          expect(out).toEqual([10]);
+          // with none live the owners start again from the first
+          expect(owners(fg, fast(), 3)).toEqual([10, -1_000_000]);
+        } finally { DEMON_FIGURE.images = undefined; }
       });
 
       it('a built figure without a lying row is drawn standing as before: `fallen` stays false', () => {
@@ -1815,6 +1826,25 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     expect(elf.size).toBe(0.87);
     // the weapon shrinks with the figure: the card's weapon size (0.6 of a drawn-small weapon) times the figure's size
     expect(bow.boneScale * bow.scale).toBeCloseTo(0.6 * (d.scale ?? 1) * elf.size, 6);
+  });
+
+  it('hangs the bow on the Skeleton Archer\'s left hand: on the weaponL pivot, at the card\'s bow size times the figure\'s', () => {
+    const out = make().frame(frame([ent(10, KIND.SkeletonArcher)]), cam(), look({ kit, ...all }));
+    const [body, bow] = out.models;
+    const sk = kit.get('skelet')!, hand = BONES.indexOf('weaponL'), d = FIGURES[KIND.SkeletonArcher];
+    expect(bow.model).toBe('weapon_bow_2');
+    expect(bow.bone).toBe(hand);
+    expect(bow.pivot).toEqual([sk.pivots[hand * 3], sk.pivots[hand * 3 + 1], sk.pivots[hand * 3 + 2]]);
+    expect(bow.pivot![0] !== 0 || bow.pivot![1] !== 0).toBe(true);
+    expect(bow.boneScale * bow.scale).toBeCloseTo(d.weaponScale! * 0.6 * (d.scale ?? 1) * sk.size, 6);   // the card's bow scale (0.6) x the 0.6 of a drawn-small weapon, times the figure's size
+    expect(bow.scale).toBe(sk.scale);
+    const row = new Float32Array(ROW_TEXELS * 4);
+    packInstance(row, 0, bow, 0, 0);
+    const o = ROW.bones * 4;
+    const origin = [row[o + 3], row[o + 7], row[o + 11]];
+    const M = body.pose.bones, b = hand * 12, p = bow.pivot!;
+    const want = [0, 1, 2].map((r) => M[b + r * 4] * p[0] + M[b + r * 4 + 1] * p[1] + M[b + r * 4 + 2] * p[2] + M[b + r * 4 + 3]);
+    for (let i = 0; i < 3; i++) expect(origin[i]).toBeCloseTo(want[i], 4);
   });
 
   it('hangs the sword on the wielder\'s hand: its origin lands on the weaponR pivot', () => {

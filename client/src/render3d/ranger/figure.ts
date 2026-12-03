@@ -74,7 +74,7 @@ function rest(): BuiltBuf {
 }
 
 export const RANGER_FIGURE: BuiltFigure = {
-  key: 'ranger', picture: null, unit: RANGER.unit, top: RANGER.top, hem: RANGER.hem, fallenRow: true,
+  key: 'ranger', picture: null, unit: RANGER.unit, top: RANGER.top, hem: RANGER.hem, fallenRow: true, images: true,
   newMem, draw, rest,
   // starts loading both skin files (once each) and says when both are there
   ready: () => { const body = rangerSkin(), gear = gearSkin(); return body !== null && gear !== null; },

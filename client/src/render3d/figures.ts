@@ -785,10 +785,10 @@ export class Figures3d {
     const key = this.models && FIGURES[e.kind] && this.models.is(e) ? modelKeyOf(e.kind) : null;
     const m = key ? this.models!.kit.get(key) : null;
     // A built figure's memory (cloth, pose clock) is stale after frames drawn another way (cards or a model): its next built frame is a first sight.
-    if (key && m) { const drawn = this.drawModel(e, f, cam, out, key, m, this.models!.kit); const fg = this.figs.get(e.id); if (fg) fg.built = undefined; return drawn; }
+    if (key && m) { const drawn = this.drawModel(e, f, cam, out, key, m, this.models!.kit); const fg = this.figs.get(e.id); if (fg) { fg.built = undefined; fg.builtLast = null; } return drawn; }
     const drawn = this.drawFigure(e, f, cam, out);
     const fig = this.figs.get(e.id);
-    if (fig) { fig.last = null; fig.model = false; fig.built = undefined; }
+    if (fig) { fig.last = null; fig.model = false; fig.built = undefined; fig.builtLast = null; }
     return drawn;
   }
 
@@ -1175,9 +1175,12 @@ export class Figures3d {
     }
 
     // The images the cards and the models leave too: behind a dash, behind an Accelerated figure, and (in `frame`) where it vanished.
-    fig.builtLast = inst;
-    if (pose.afterimage && !falling) this.builtImage(inst, rgbOf(d.base), AFTER_ALPHA * k, AFTER_SECS);
-    if (this.accelDue(fig, s, f.dt) && !falling) this.builtImage(inst, rgbOf(ACCEL_TINT), ACCEL_ALPHA * pose.alpha * k, ACCEL_SECS);
+    // Only a figure that asks for them (`BuiltFigure.images`): the bosses leave none.
+    if (b.images) {
+      fig.builtLast = inst;
+      if (pose.afterimage && !falling) this.builtImage(inst, rgbOf(d.base), AFTER_ALPHA * k, AFTER_SECS);
+      if (this.accelDue(fig, s, f.dt) && !falling) this.builtImage(inst, rgbOf(ACCEL_TINT), ACCEL_ALPHA * pose.alpha * k, ACCEL_SECS);
+    }
 
     // The shadow caster: the figure's side outline at the foot (the rest pose's, baked into the atlas); a faller casts none.
     if (pose.alpha >= 1 && this.shadowed(e.id) && !falling && !lying && !down) {
@@ -1447,8 +1450,10 @@ export class Figures3d {
    */
   private builtImage(i: BuiltInst, tint: [number, number, number], alpha: number, secs: number): void {
     // shortcut: an image past the pool reuses a live image's owner and the layer draws only the first of the two; a larger pool when more than about four heroes dash at once.
+    // with no image live the count starts again: the same few owners serve every dash, so the layer keeps their meshes and materials
+    if (!this.builtImages.length) this.builtImageN = 0;
     const owner = BUILT_IMAGE_OWNER - (this.builtImageN++ % BUILT_IMAGE_OWNERS);
-    this.builtImages.push({ inst: { ...i, owner, tint: [tint[0], tint[1], tint[2]], stone: false, alpha, bones: i.bones?.slice(), paint: i.paint?.slice(), sight: { hard: 0, soft: 0 } }, secs, left: secs });
+    this.builtImages.push({ inst: { ...i, owner, tint: [tint[0], tint[1], tint[2]], stone: false, alpha, levels: [...i.levels], bones: i.bones?.slice(), paint: i.paint?.slice(), sight: { hard: 0, soft: 0 } }, secs, left: secs });
   }
 
   /** The stuck shots of the frame and their fade. Every shot, flying or stuck, is drawn by the effects (`fx/shots.ts`, `fx/frameShots.ts`). */

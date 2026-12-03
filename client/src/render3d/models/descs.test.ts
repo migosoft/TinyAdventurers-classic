@@ -16,12 +16,10 @@ describe('figure descriptions', () => {
       expect(d.parts.length).toBe(2);
       if (d.hair) known(d.hair.colour);
       if (d.hat) { known(d.hat.colour); known(d.hat.band); }
-      if (d.collar) known(d.collar.colour);
       for (const r of d.rings ?? []) known(r.colour);
       for (const s of d.shells ?? []) known(s.colour);
       if (d.legs) known(d.legs.colour);
       if (d.arms) { known(d.arms.colour); known(d.arms.hand); }
-      for (const k of Object.keys(d.raised ?? {})) known(k);
       for (const s of d.spikes ?? []) {
         known(s.colour);
         if (s.on !== undefined) expect(['head', 'body']).toContain(s.on);

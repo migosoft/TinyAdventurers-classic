@@ -76,27 +76,6 @@ export function ring(rows: readonly PartRow[], cx: number, pow: number, s: { row
   return meshOf(pos, idx);
 }
 
-/** A flat collar: a thin band from the neck outwards and down, open at the front, widest at its two points. */
-export function band(rows: readonly PartRow[], cx: number, pow: number, s: { row: number; like: number; gap: number; back: number; tip: number; tilt: number; thick: number }): Mesh3 {
-  const K = 64, M = 10, pos: number[] = [], idx: number[] = [], g = s.gap * Math.PI / 180, tl = s.tilt * Math.PI / 180, r = rowLike(rows, s.like);
-  const x0 = (r.c - PAD + 0.5) / U - cx, y = FH - s.row;
-  for (let k = 0; k < K; k++) {
-    const th = g + (2 * Math.PI - 2 * g) * k / (K - 1), cs = Math.cos(th), sn = Math.sin(th);
-    const px = (r.rc / U + 0.05) * Math.sign(cs) * Math.pow(Math.abs(cs), pow), pz = (r.deep + 0.05) * Math.sign(sn) * Math.pow(Math.abs(sn), pow), l = Math.hypot(px, pz) || 1;
-    // The width: from the back it grows towards the points, then falls to nothing at the opening.
-    const fromGap = Math.max(0, Math.min(th - g, 2 * Math.PI - g - th)), rise = Math.min(1, fromGap / 0.5), far = Math.min(1, fromGap / 1.6);
-    const a = 0.5 * Math.max(0.12, Math.sqrt(rise) * (s.tip + (s.back - s.tip) * far * far * (3 - 2 * far)));
-    for (let m = 0; m < M; m++) {
-      const ph = 2 * Math.PI * m / M, e1 = a + a * Math.cos(ph), e2 = s.thick * Math.sin(ph);
-      const out = e1 * Math.cos(tl) + e2 * Math.sin(tl), up = -e1 * Math.sin(tl) + e2 * Math.cos(tl);
-      pos.push(x0 + px + px / l * out, y + up, pz + pz / l * out);
-    }
-  }
-  for (let k = 0; k < K - 1; k++) for (let m = 0; m < M; m++) { const p = k * M + m, b = k * M + (m + 1) % M, c = (k + 1) * M + m, d = (k + 1) * M + (m + 1) % M; idx.push(p, b, c, b, d, c); }
-  for (let m = 1; m < M - 1; m++) { idx.push(0, m + 1, m); const o = (K - 1) * M; idx.push(o, o + m, o + m + 1); }
-  return meshOf(pos, idx);
-}
-
 /** A plume: thin where it is fixed, then thicker, then thinning to a point, along a line that waves in the side view. */
 function waveMesh(R: number, L: number, sink: number, wave: number): Mesh3 {
   const N = 22, K = 16, pos: number[] = [], idx: number[] = [];

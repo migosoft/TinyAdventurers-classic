@@ -263,7 +263,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
       label.textContent = boss.label(clock);
       const r = window.__r3d as unknown as Record<string, unknown> | undefined;
       if (r) {
-        r.built = fo.built.length; r[`${boss.name}Ms`] = meanMs; r.figures = figures.count; r.lights = { list: lights.length, inView: lights.length }; r.casters = casters.length;
+        r.built = fo.built.reduce((n, i) => n + (i.owner >= 0 ? 1 : 0), 0); /* the figures, not their images (owners below 0) */ r[`${boss.name}Ms`] = meanMs; r.figures = figures.count; r.lights = { list: lights.length, inView: lights.length }; r.casters = casters.length;
         r.fx = { records: fx.records, tris: pass.triCount, dropped: pass.droppedTotal };
         r.models = readout(c.view.figuresDrawn ?? { figures: 0, draws: 0 }, clock);
         r.builtDrawn = c.view.builtDrawn ?? 0;

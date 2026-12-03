@@ -3,7 +3,7 @@
 // that moves it, and `pivots` / `parents` say where the bones turn, so the pose can rebuild the page's scene graph from them.
 // Plain typed arrays (no three.js objects), so it runs in a Web Worker and under node.
 
-import { armMesh, band, hatParts, hull, legMesh, ring, shell, spike } from './addons';
+import { armMesh, hatParts, hull, legMesh, ring, shell, spike } from './addons';
 import type { FigureDesc, PartRef } from './desc';
 import { skelet } from './descs/skelet';
 import { FH } from './grid';
@@ -162,7 +162,6 @@ function figurePieces(d: FigureDesc): { pieces: Piece[]; bends: BendDef[]; pivot
   }
   // Further layers round the head, like a beard along the jaw.
   for (const s of d.shells || []) add('hair', shell(head.rows, cx, pow, s), s.line || 0.4, 'head', onHead, col(s.colour));
-  if (d.collar) add('collar', band(body.rows, cx, pow, d.collar), 0.3, 'body', none, col(d.collar.colour));
   // A dark line between two parts of the base is a thin ring of its own, unlit, in the outline colour (a hull only draws round a piece's outer edge).
   for (const s of d.seams || []) {
     pieces.push({ stage: stageOf('collar'), bone: boneOf('body'), at: none, flat: rgb(d.outline), paint: 0, steel: false, unlit: true, bend: -1, robe: false, line: false, mesh: ring(body.rows, cx, pow, { row: s.row, like: s.like, out: -0.1, thick: 0.4, high: 0.35 }) });

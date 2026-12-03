@@ -108,6 +108,8 @@ export interface BuiltFigure {
   lies?: boolean;
   /** Its pose has a lying row: a fallen hero in its revive window (#221) is drawn through `draw` with `BuiltIn.fallen`, lying, not standing and dimmed. Its own mechanism beside `lies`. */
   fallenRow?: boolean;
+  /** It leaves images as cards and models do (behind a dash, while Accelerated, where it vanished): the small skin figures. The bosses leave none (their approved look), and a figure without `bones` could not: its buffers are rewritten each frame. */
+  images?: boolean;
   /** Its blows sweep the floor (a four-legged figure's paw and tail): the melee swoosh lies on the floor, not at the hand's height (#483). */
   floorSwing?: boolean;
   newMem(): unknown;
