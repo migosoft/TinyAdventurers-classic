@@ -89,10 +89,14 @@ describe('run and render3d imports', () => {
     expect(folder('render3d/skin/x.ts', '../lightNodes')).toBeUndefined();
     expect(folder('render3d/skin/x.ts', '../../../generated/defs')).toBeUndefined();
     expect(folder('render3d/skin/x.ts', 'three/webgpu')).toBeUndefined();
-    const figures = ['demon', 'dragon', 'lich', 'ranger', 'models', 'gear'];
+    const figures = ['demon', 'dragon', 'lich', 'ranger', 'paladin', 'models', 'gear'];
     for (const f of files('render3d/human')) expect(froms(f).filter((s) => figures.includes(folder(f, s) ?? '')), f).toEqual([]);
     for (const f of files('render3d/gear')) expect(froms(f).filter((s) => { const d = folder(f, s); return d !== undefined && d !== 'skin' && d !== 'gear'; }), f).toEqual([]);
-    for (const f of files('render3d/skin')) expect(froms(f).filter((s) => ['human', 'gear', 'ranger'].includes(folder(f, s) ?? '')), f).toEqual([]);
+    for (const f of files('render3d/skin')) expect(froms(f).filter((s) => ['human', 'gear', 'ranger', 'paladin'].includes(folder(f, s) ?? '')), f).toEqual([]);
+    // the two heroes stand apart (#493): what they share is in human/, gear/ and skin/
+    expect(files('render3d/paladin')).toContain('render3d/paladin/body.ts');
+    for (const f of files('render3d/paladin')) expect(froms(f).filter((s) => folder(f, s) === 'ranger'), f).toEqual([]);
+    for (const f of files('render3d/ranger')) expect(froms(f).filter((s) => folder(f, s) === 'paladin'), f).toEqual([]);
   });
   it('render3d/dragon/, dragonStage.ts and dragonScript.ts import nothing from the demon (its folder, stage or script), type imports included', () => {
     const files = [...walkTs('render3d/dragon'), 'render3d/dragonStage.ts', 'render3d/dragonScript.ts'];
