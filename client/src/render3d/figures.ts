@@ -1139,7 +1139,8 @@ export class Figures3d {
     bin.mode = mode; bin.under = !!foot.under; bin.falling = falling; bin.weapon = d.weapon; bin.meleeWeapon = d.meleeWeapon;
     // what small figures read of the water (#486): the foot's eased drowning clock, and the liquid over it (the scratch is reused: set every frame)
     bin.swim = foot.d ? null : (this.motions.get(e.id)?.sw ?? null);
-    bin.depth = falling || foot.d ? 0 : Math.max(0, surfaceAt(this.map, x, z) - y);
+    // (in the figure's own measure: its height is drawn stretched by 1 / cos(pitch), so the surface lies that much lower on its body)
+    bin.depth = falling || foot.d ? 0 : Math.max(0, surfaceAt(this.map, x, z) - y) * this.cp;
     bin.fallen = down;
     const dr = b.draw(bin, f.dt, mem);
 

@@ -59,7 +59,7 @@ export interface BuiltIn { anim: number; animT: number; effects: number; flags: 
   /**
    * What small figures read (#486), all optional (the bosses read none): the movement mode (`MOVE_MODE`), the head under water, in a
    * fall, and the def's weapon frames (`FigureDef.weapon`, `.meleeWeapon`). `swim`: the seconds in the drowning state (the foot's own
-   * eased clock; null: not in it). `depth`: tiles of liquid over the drawn foot (0: none). `fallen`: a fallen hero in its revive
+   * eased clock; null: not in it). `depth`: tiles of liquid over the drawn foot (0: none), in the figure's own measure: where the surface cuts its body as drawn (the view draws its height stretched by 1 / cos(pitch)). `fallen`: a fallen hero in its revive
    * window (#221), told only to a figure with `BuiltFigure.fallenRow`.
    */
   mode?: number; under?: boolean; falling?: boolean; weapon?: string; meleeWeapon?: string; swim?: number | null; depth?: number; fallen?: boolean }
