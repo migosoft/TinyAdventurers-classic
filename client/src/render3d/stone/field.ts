@@ -4,7 +4,6 @@ import { TILE_ID } from '../../generated/defs';
 import type { TileMap } from '../../sim/map';
 import { tilesSeed } from '../cover/moss';
 import { heightAt } from '../heights';
-import type { RockLean } from './shape';
 
 /** Stone pixels per tile in the stone sheets (a page is one chunk, 512 by 512 px). */
 export const STONE_PX = 32;
@@ -21,13 +20,13 @@ export const DOOR_CLEAR = 1.5;
 /** Beyond `DOOR_CLEAR`, the rock comes back over this distance (tiles). */
 export const DOOR_FADE = 1;
 
-export interface StoneField { w: number; h: number; kinds: Uint8Array; seed: number; /** How a rock wall leans above 2 tiles (#450). */ lean: RockLean }
+export interface StoneField { w: number; h: number; kinds: Uint8Array; seed: number }
 
-/** `kinds` null, undefined or of the wrong length: all laid. `seed` defaults to `tilesSeed(map)`, `lean` to `spread`. */
-export function stoneField(map: TileMap, kinds?: Uint8Array | null, seed?: number, lean: RockLean = 'spread'): StoneField {
+/** `kinds` null, undefined or of the wrong length: all laid. `seed` defaults to `tilesSeed(map)`. */
+export function stoneField(map: TileMap, kinds?: Uint8Array | null, seed?: number): StoneField {
   const n = map.w * map.h;
   const ok = kinds != null && kinds.length === n;
-  return { w: map.w, h: map.h, kinds: ok ? kinds : new Uint8Array(n), seed: seed ?? tilesSeed(map), lean };
+  return { w: map.w, h: map.h, kinds: ok ? kinds : new Uint8Array(n), seed: seed ?? tilesSeed(map) };
 }
 
 /** The kind of cell (x, z), clamped to the map. */

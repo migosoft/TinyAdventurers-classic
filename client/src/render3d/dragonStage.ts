@@ -120,7 +120,7 @@ export function createDragonStage(assets: Assets, p: R3dParams, search: string, 
   const pin = opts.pinned ?? (opts.at !== null ? 3 : null);
   const actClock = (t: number): number => (opts.at !== null ? opts.at - (pin! - t) : t - state.origin);
 
-  const stage = createHallStage(assets, p, withHall(withHeight(dragonMap(), wallhParam(q)), hallhParam(q), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), {
+  const stage = createHallStage(assets, p, withHall(withHeight(dragonMap(), wallhParam(q)), hallhParam(q), { x: WALL, z: WALL, w: HALL_W, h: HALL_H }), search, {
     name: 'dragon', ready: (kit) => shown().every((k) => DRAGON_FIGURES[k].ready(kit)), at, pin, slow: opts.slow,
     buttons: (now) => [
       ...DRAGON_ACTS.map((a) => ({ name: a, pressed: () => state.act === a, press: () => { state.act = a; state.origin = now(); } })),

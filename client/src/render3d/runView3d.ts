@@ -579,7 +579,7 @@ export class RunView3d implements RunView {
     c.timer.renderStart();
     this.drawCalls = view.draw(
       {
-        cam: drawCam, ground: this.ground, warm: this.warm, fx: { tris: this.fxPass.blend, lit: this.fxPass.lit, smoke: this.fxPass.smoke }, field: this.fieldIn(c.now), plan: c.plan, dynamic, lights, ambient, lava, lavaVersion: this.lavaVersion, darkvision, casters, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, t: c.now,
+        cam: drawCam, ground: this.ground, warm: this.warm, fx: { tris: this.fxPass.blend, lit: this.fxPass.lit, smoke: this.fxPass.smoke }, field: this.fieldIn(c.now), plan: c.plan, dynamic, lights, ambient, lava, lavaVersion: this.lavaVersion, darkvision, casters, bloom: blooms(c.params), shadows: c.params.shadows, smooth: c.params.smooth, rockShade: c.params.rockshade, t: c.now,
         see: { openers: this.seen, look: seeLook(c.params) }, sight, sun, cracks, top, shafts: c.params.shafts, air, brush, ...(this.forest ? { trees: this.forest.frame({ wind: c.params.wind, t: c.now }) } : {}), cover: { on: c.params.cover, gh: c.params.gh, wind: c.params.wind, t: c.now }, water: wi, lavaPool: li, ...(li.heat ? { figureHeat: figureHeat(fo.figs, this.hidden, this.heats, c.now) } : {}), wallLights: this.wallLightsIn(c.now), plantShadows: this.plantShadowsIn(c.params),
       },
       c.timer,

@@ -97,6 +97,11 @@ describe('planSheets', () => {
     expect(plan.facesOf(0, 0).filter((f) => plan.slotOf(f).layer === 0).length).toBe(128);
   });
 
+  it('a chunk of only Void lifted above the wall top has a ground layer', () => {
+    const map = new TileMap(CHUNK, CHUNK, new Uint8Array(CHUNK * CHUNK).fill(TILE_ID.Void), new Uint8Array(CHUNK * CHUNK).fill(12 * 16));
+    expect(planSheets(map).groundOf(0, 0)).toBe(0);
+  });
+
   it('a chunk of only Void has ground layer -1, one with floor or Wall has a layer', () => {
     const map = filled(CHUNK * 2, CHUNK, TILE_ID.Void);
     map.set(CHUNK + 3, 3, TILE_ID.Floor);

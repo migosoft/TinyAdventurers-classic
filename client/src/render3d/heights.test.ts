@@ -94,7 +94,8 @@ describe('withHall (#454)', () => {
   it('lifts the hall\'s ring and filler and leaves the floor', () => {
     const m = withHall(hallMap([]), 12, hall);
     expect(m.maxTop).toBe(192);
-    expect(heightAt(m, 0, 0)).toBe(12);
+    expect(heightAt(m, 1, 1)).toBe(12); // 4 tiles from the hall: the filler's edge; the wall's outermost tile (5) stays 2
+    expect(heightAt(m, 0, 0)).toBe(2);
     expect(heightAt(m, 1, 10)).toBe(12);
     expect(heightAt(m, WALL + HALL_W, 10)).toBe(12);
     expect(heightAt(m, 10, 10)).toBe(0);

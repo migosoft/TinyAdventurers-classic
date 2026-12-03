@@ -8,7 +8,7 @@ import type { TileMap } from '../../sim/map';
 import { wallBlockAt } from './blocks';
 import { STONE_PX, hash, type StoneField } from './field';
 import { FLAG } from './format';
-import { CAP, CRACK, MORTAR, MOSS_CREEP, SPAN, dampAt, dipMask, groove, keyAt, planeSeed, put, relief, tones, type GroundCtx } from './paintLaid';
+import { CAP, CRACK, MORTAR, MOSS_CREEP, SPAN, dampAt, dipMask, groove, keyAt, planeSeed, put, relief, tones, wallDamp, type GroundCtx } from './paintLaid';
 import { onPiece, type Marks } from './place';
 import { columnPx, type Face } from './plan';
 import { PUDDLE_LEVEL, floorHeight, stoneHeight } from './shape';
@@ -225,7 +225,7 @@ export function rockGroundPx(c: GroundCtx, l: RockLines, u: number, v: number, o
  * the face's lower tile as if it were the ground of the wall's cell folded up along the wall's foot, so a crevice that meets a wall is black on both.
  */
 export function rockFacePx(f: StoneField, map: TileMap, l: RockLines, face: Face, dampCol: readonly boolean[], u: number, v: number, out: Uint8Array, at: number): void {
-  const pu = (face.side < 2 ? face.x : face.z) * STONE_PX + u, seed = planeSeed(f.seed, face), damp = dampCol[u] ? (v / columnPx(map, face)) ** 2 : 0;
+  const pu = (face.side < 2 ? face.x : face.z) * STONE_PX + u, seed = planeSeed(f.seed, face), damp = dampCol[u] ? wallDamp(v, columnPx(map, face)) : 0;
   if (wallBlockAt(f, map, face, pu - 1, v) || (v > 0 && wallBlockAt(f, map, face, pu, v - 1))) return groove(out, at, seed, pu, v, MORTAR, damp);
   const up = columnPx(map, face) - 1 - v, s = face.side;
   // (only within the wall's own cell: beyond it lies whatever is behind the wall, another room's floor perhaps)

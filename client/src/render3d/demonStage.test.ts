@@ -79,7 +79,7 @@ describe('the ?r3d=demon stage', () => {
 
   it('is the hall with a lava pool and a chasm, four torches and a light on every lava tile', () => {
     const m = demonMap();
-    expect([m.w, m.h]).toEqual([30, 24]);
+    expect([m.w, m.h]).toEqual([36, 30]);
     const count = (t: number): number => m.tiles.filter((x) => x === t).length;
     expect(count(TERRAIN.Lava)).toBe(16);
     expect(count(TERRAIN.Chasm)).toBe(16);

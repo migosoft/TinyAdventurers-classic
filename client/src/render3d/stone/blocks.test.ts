@@ -187,6 +187,20 @@ describe('walls of any height (#450)', () => {
     }
   });
 
+  it('a hall wall\'s lowest 2 tiles are an ordinary wall\'s courses, with a second frieze (#455)', () => {
+    const c = coursesOf(384), from = c.indexOf(320);
+    expect(c.slice(from).map((v) => v - 320)).toEqual(coursesOf(64));
+    for (let i = 1; i < c.length; i++) { expect(c[i] - c[i - 1]).toBeGreaterThanOrEqual(8); expect(c[i] - c[i - 1]).toBeLessThanOrEqual(12 + 7); }
+    // a 5-tile wall is no hall's
+    expect(coursesOf(160).indexOf(96)).toBe(-1);
+    const t = new Uint8Array(W * H).fill(TILE_ID.Floor), tops = new Uint8Array(W * H);
+    t[5 * W + 6] = TILE_ID.Wall; tops[5 * W + 6] = 192;
+    const map = new TileMap(W, H, t, tops), f = stoneField(map, null, 7), face: Face = { x: 6, z: 5, side: 0 };
+    const friezes = new Set<number>();
+    for (let v = 0; v < 384; v++) if (wallBlockAt(f, map, face, 6 * STONE_PX + 5, v)!.frieze) friezes.add(wallBlockAt(f, map, face, 6 * STONE_PX + 5, v)!.v0);
+    expect([...friezes]).toEqual([21, 320 + 21]);
+  });
+
   it('wall block ids stay unique when tall', () => {
     const t = new Uint8Array(1024 * 1024).fill(TILE_ID.Wall), tall = new TileMap(1024, 1024, t, new Uint8Array(1024 * 1024).fill(255)); // the planes' cells must lie in the map: a face's column height is read there
     const f = stoneField(tall, null, 7), cs = coursesOf(510), ids = new Set<number>();

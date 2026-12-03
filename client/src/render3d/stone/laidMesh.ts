@@ -16,13 +16,15 @@ import { onPiece, piecesOf, type Marks } from './place';
 import { columnPx, slotZ, type Face, type SheetPlan } from './plan';
 
 export type Vec3 = [number, number, number];
-/** A vertex: position, the three sheet coordinates, and the offset to where light and sight are read. */
-export interface Corner { p: Vec3; sheet: Vec3; a: Vec3; b: Vec3; push?: [number, number] }
+/** A vertex: position, the three sheet coordinates, the offset to where light and sight are read, and (tall rock only, #509) how dark the form shades it, 0..1. */
+export interface Corner { p: Vec3; sheet: Vec3; a: Vec3; b: Vec3; push?: [number, number]; dark?: number }
 /** Where the mesh goes: vertices by number, shared by the triangles of one flat piece (they have one normal). */
 export interface Out {
   vert(c: Corner, n: Vec3, kind: number): number;
   /** A triangle of three vertices; it is wound to the first one's normal. */
   tri(a: number, b: number, c: number): void;
+  /** The same, wound so that its geometric normal faces up (a heightfield's rock); a level triangle follows the first vertex's normal. */
+  triUp(a: number, b: number, c: number): void;
 }
 export const NONE: Vec3 = [0, 0, -1];
 
