@@ -64,6 +64,9 @@ const AFTER_ALPHA = 0.5;
 const ACCEL_EVERY = 0.08;
 const ACCEL_SECS = 0.2;
 const ACCEL_ALPHA = 0.35;
+/** The owner ids of built figures' images: the first, counting down, and how many (a dash leaves about 9 at once, Accelerated 3). */
+const BUILT_IMAGE_OWNER = -1_000_000;
+const BUILT_IMAGE_OWNERS = 48;
 /** The dying Shade's body fades over this long (s). */
 export const SHADE_FADE = 0.3;
 /**
@@ -192,6 +195,8 @@ interface Fig {
   accelT?: number;
   model?: boolean;
   last?: FigureInst[] | null;
+  /** The built path's instance of the last frame (a vanish image copies it). */
+  builtLast?: BuiltInst | null;
   /** The last model frame's parts float apart (`FigureModel.apart`): its dying copy sinks. */
   apart?: boolean;
   /** The built figure's memory (`BuiltFigure.newMem`, #358), made on its first built frame. */
@@ -301,6 +306,9 @@ export class Figures3d {
   private readonly figs = new Map<number, Fig>();
   private images: Image[] = [];
   private modelImages: ModelImage[] = [];
+  /** The images of built figures (#486): each a copy with arrays and an owner of its own, so the layer draws it beside its figure. */
+  private builtImages: { inst: BuiltInst; secs: number; left: number }[] = [];
+  private builtImageN = 0;
   /** The `DrawnFig` objects, reused every frame, and how many this frame used. */
   private readonly figPool: DrawnFig[] = [];
   /** The rig objects of the smoke bodies, by figure slot (`figUsed`), reused every frame. */
@@ -500,6 +508,7 @@ export class Figures3d {
       const vanished = this.states.takeVanish(id, f.now);
       if (vanished && fig.body) this.images.push({ card: fig.body, alpha0: fig.body.alpha, secs: VANISH_SECS, left: VANISH_SECS });
       else if (vanished && fig.last) this.modelImages.push({ insts: this.copied(fig.last), secs: VANISH_SECS, left: VANISH_SECS });
+      else if (vanished && fig.builtLast) this.builtImage(fig.builtLast, fig.builtLast.tint, fig.builtLast.alpha, VANISH_SECS);
       this.figs.delete(id);
     }
     // An entity that is gone: a falling one lives on with the pieces it was last drawn from, a drowning one is dropped.
@@ -1165,6 +1174,11 @@ export class Figures3d {
       this.parts.set(e.id, { cards: [], insts: [], dark, built: [{ base: { ...inst, tint: undimmed, bones: own(inst.bones, prev?.bones), paint: own(inst.paint, prev?.paint) }, ox: 0, oz: 0, dl: inst.lift - this.lifted(y) }] });
     }
 
+    // The images the cards and the models leave too: behind a dash, behind an Accelerated figure, and (in `frame`) where it vanished.
+    fig.builtLast = inst;
+    if (pose.afterimage && !falling) this.builtImage(inst, rgbOf(d.base), AFTER_ALPHA * k, AFTER_SECS);
+    if (this.accelDue(fig, s, f.dt) && !falling) this.builtImage(inst, rgbOf(ACCEL_TINT), ACCEL_ALPHA * pose.alpha * k, ACCEL_SECS);
+
     // The shadow caster: the figure's side outline at the foot (the rest pose's, baked into the atlas); a faller casts none.
     if (pose.alpha >= 1 && this.shadowed(e.id) && !falling && !lying && !down) {
       const card: Card = { frame: outlineFrame(b.outline ?? b.key), x, z, lift: this.lifted(y), flip: pose.left, originX: 0.5, footY: 1, scale: sc * (b.outlineScale ?? 1), tint: [1, 1, 1], mode: 0, alpha: 1 };   // the outline is baked in game px (the builder's unit is in it): only the pose's scale
@@ -1417,6 +1431,24 @@ export class Figures3d {
       if (im.left > 0) keepModels.push(im);
     }
     this.modelImages = keepModels;
+    const built = this.builtImages;
+    let n = 0;
+    for (const im of built) {
+      out.built.push({ ...im.inst, alpha: im.inst.alpha * (im.left / im.secs) });
+      im.left -= dt;
+      if (im.left > 0) built[n++] = im;
+    }
+    built.length = n;
+  }
+
+  /**
+   * Leaves an image of a built figure: a copy that keeps its pose (bones and paint of its own) under one of `BUILT_IMAGE_OWNERS` owner
+   * ids of its own, which no entity has, so a skin layer draws it beside the figure it came from (a layer draws an owner once).
+   */
+  private builtImage(i: BuiltInst, tint: [number, number, number], alpha: number, secs: number): void {
+    // shortcut: an image past the pool reuses a live image's owner and the layer draws only the first of the two; a larger pool when more than about four heroes dash at once.
+    const owner = BUILT_IMAGE_OWNER - (this.builtImageN++ % BUILT_IMAGE_OWNERS);
+    this.builtImages.push({ inst: { ...i, owner, tint: [tint[0], tint[1], tint[2]], stone: false, alpha, bones: i.bones?.slice(), paint: i.paint?.slice(), sight: { hard: 0, soft: 0 } }, secs, left: secs });
   }
 
   /** The stuck shots of the frame and their fade. Every shot, flying or stuck, is drawn by the effects (`fx/shots.ts`, `fx/frameShots.ts`). */

@@ -1113,6 +1113,20 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       expect(out.figs.find((g) => g.id === 11)!.gem).not.toBe(out.figs.find((g) => g.id === 13)!.gem);
     });
 
+    it('an Accelerated built figure leaves golden images: copies under owners of their own, fading out (#486)', () => {
+      const fg = make(), fast = () => [ent(11, KIND.Lich, { x: at(1), effects: 1 << EFFECT.Accelerated })];
+      const first = built(fast(), withPicture(), fg).built;
+      expect(first.map((b) => b.owner)).toEqual([11, -1_000_000]);
+      expect(first[1].alpha).toBeLessThan(first[0].alpha);
+      expect(first[1].stone).toBe(false);
+      // a second image is due 0.08 s later, under the next owner; then the figure slows and the images fade away
+      let out = first;
+      for (let i = 0; i < 6; i++) out = fg.frame(frame(fast(), { dt: 0.016, now: 1 + i * 0.016 }), cam(), look({ kit: withPicture(), ...all })).built;
+      expect(out.map((b) => b.owner)).toEqual([11, -1_000_000, -1_000_001]);
+      for (let i = 0; i < 20; i++) out = fg.frame(frame([lich()], { dt: 0.016, now: 2 + i * 0.016 }), cam(), look({ kit: withPicture(), ...all })).built;
+      expect(out.map((b) => b.owner)).toEqual([11]);
+    });
+
     it('a lich that is gone the next frame leaves nothing built', () => {
       const fg = make();
       expect(built([lich()], withPicture(), fg).built.length).toBe(1);
