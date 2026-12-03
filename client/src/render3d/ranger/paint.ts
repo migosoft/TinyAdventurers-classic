@@ -355,7 +355,7 @@ export function paintCape(info: N, st: N, px: N, life: N): RangerPainted {
   const K = R.cape, u: N = st.x, v: N = st.y, outer: N = step(0.5, info.w).toVar();
   // its length here, as body.ts hangs it
   const a: N = u.mul(BUILD.capeTo - BUILD.capeFrom).add(BUILD.capeFrom).toVar(), grow: N = smoothstep(BUILD.capeGrow[0], BUILD.capeGrow[1], min(a, a.negate().add(TAU))).toVar();
-  const len: N = grow.mul(BUILD.capeLong - BUILD.capeShort).add(BUILD.capeShort).add(grow.mul(BUILD.cape.hem[0]).mul(sin(a.mul(BUILD.cape.hem[1])))).toVar();
+  const len: N = grow.mul(BUILD.capeLong - BUILD.capeShort).add(BUILD.capeShort).add(grow.mul(BUILD.cape.hem[0]).mul(max(one(min(a, a.negate().add(TAU)).sub(BUILD.capeFrom).div(BUILD.cape.hem[1])), 0))).toVar();
   const x: N = u.mul(BUILD.cape.edge).toVar(), y: N = v.mul(len).toVar();
   // the folds, as body.ts lays them: ridges lighter on the outer face, on the lining the other way round
   const fold: N = waves(BUILD.cape.waves, u.mul(TAU)).mul(smoothstep(BUILD.cape.grow[0], BUILD.cape.grow[1], y)).mul(outer.mul(2).sub(1));

@@ -46,7 +46,8 @@ export const RANGER_BUILD = {
    * front and its long back hang (from under the cowl's rolls), between which angles it grows, the arm it is hung for (rad under the bind pose's).
    */
   // a full cape (the user, 2026-12-02): round the back to the same angle on the right; its length goes by the angle from the front on either side
-  capeFrom: 32 * DEG, capeTo: 328 * DEG, capeShort: 0.17, capeLong: 1.07, capeGrow: [42 * DEG, 88 * DEG], capeArm: 0.52,
+  // round 3 (the user's reference, 2026-12-03): it hangs behind the arms, so the layered front shows, and down to the calf (round 2: from 32 to 328 deg, long 1.07, grown between 42 and 88 deg)
+  capeFrom: 98 * DEG, capeTo: 262 * DEG, capeShort: 0.17, capeLong: 1.26, capeGrow: [88 * DEG, 106 * DEG], capeArm: 0.52,
   /** The cape's bones: its five columns' angles (over the left arm, back left, the spine, back right, over the right arm) and its four rows' lengths down the cloth (row 0 at the shoulder, row 0 to row 1 the upper arm's stretch). */
   capeCols: [88 * DEG, 140 * DEG, 180 * DEG, 220 * DEG, 272 * DEG], capeRows: [0.1, 0.38, 0.62, 0.86],
   /** The cowl's mantle: its top, how far it stays off the trunk. The jerkin: how far it stands off the trunk, its V opening's top, point and slope (half width per height). */
@@ -58,7 +59,7 @@ export const RANGER_BUILD = {
    */
   // `grow`: between where the folds grow to their depth (the skirt: shares of its length; the cape: lengths down it)
   skirt: { strands: 72, steps: 40, cells: [26, 26], fold: 0.012, waves: [[7, 0.5, 0.6], [11, 1.7, 0.4]], grow: [0.15, 0.8] },
-  cape: { strands: 92, steps: 72, cells: [54, 44], fold: 0.022, waves: [[6, 0.8, 0.6], [10, 2.1, 0.4]], grow: [0.35, 0.85], edge: 1, hem: [0.025, 5] },
+  cape: { strands: 92, steps: 72, cells: [54, 44], fold: 0.022, waves: [[6, 0.8, 0.6], [10, 2.1, 0.4]], grow: [0.35, 0.85], edge: 1, hem: [0.1, 0.45] },   // `hem`: how much longer its front corners hang (a point each), and over which angle from the front edge that runs out
   /**
    * A ball round the head, a little wider than the skull's own (half axes 0.069, 0.088, 0.09 about [0, 1.712, -0.016]): centre, radius.
    * No shape is built from it; body.test.ts measures the ears against it (their tips stand at least 0.05 out of it).
@@ -91,7 +92,7 @@ export const RANGER_BUILD = {
   },
   /** The leather yoke on the shoulders: from and to which share down the cowl's mantle, how much further its four points reach, how far off the mantle it lies (over the cape), its mesh (round x down), its thickness; and how far off the mantle the brooch sits (on the yoke). */
   // `cape`: between which angles from the front the cape comes under it; `over`: how much further off it lies there (at the top, more per share down)
-  yoke: { from: 0.3, to: 0.95, point: 0.5, off: 0.036, cape: [25 * DEG, 45 * DEG], over: [0.012, 0.03], cells: [64, 8], thick: 0.008 }, broochOff: 0.048,
+  yoke: { from: 0.3, to: 0.95, point: 0.5, off: 0.036, cape: [90 * DEG, 105 * DEG], over: [0.012, 0.03], cells: [64, 8], thick: 0.008 }, broochOff: 0.048,
 } as const;
 const BUILD = RANGER_BUILD;
 
@@ -518,7 +519,7 @@ function skirt(b: Buf): void {
 }
 
 /** How long the cape hangs at the angle `a` round the body: short in front, where it only lies on the cowl; to the knee from the arm on, the hem a little uneven. */
-const capeLen = (a: number) => { const g = smooth(BUILD.capeGrow[0], BUILD.capeGrow[1], Math.min(a, 2 * Math.PI - a)); return BUILD.capeShort + (BUILD.capeLong - BUILD.capeShort) * g + BUILD.cape.hem[0] * g * Math.sin(a * BUILD.cape.hem[1]); };
+const capeLen = (a: number) => { const m = Math.min(a, 2 * Math.PI - a), g = smooth(BUILD.capeGrow[0], BUILD.capeGrow[1], m); return BUILD.capeShort + (BUILD.capeLong - BUILD.capeShort) * g + BUILD.cape.hem[0] * g * Math.max(0, 1 - (m - BUILD.capeFrom) / BUILD.cape.hem[1]); };
 /** A cape point's bones: across between its two nearest columns, down between two rows, the top on the chest. */
 function capeWeights(a: number, s: number): Wt {
   const cols = BUILD.capeCols, rows = BUILD.capeRows, w: Wt = [];
@@ -539,7 +540,7 @@ function capeWeights(a: number, s: number): Wt {
  * edge runs across the arm. It is hung for both arms at rest (the right arm's shapes are the left's, mirrored).
  */
 function cape(b: Buf): void {
-  const { strands: NT, steps: NS, cells, fold, waves: [w0, w1], edge: wide } = BUILD.cape, ds = (BUILD.capeLong + 0.04) / NS, a0 = BUILD.capeFrom, a1 = BUILD.capeTo, legs = legPrims();
+  const { strands: NT, steps: NS, cells, fold, waves: [w0, w1], edge: wide } = BUILD.cape, ds = (BUILD.capeLong + BUILD.cape.hem[0] + 0.04) / NS, a0 = BUILD.capeFrom, a1 = BUILD.capeTo, legs = legPrims();
   // the left arm at rest: the bind pose's, turned down about the shoulder joint
   const cs = Math.cos(-BUILD.capeArm), sn = Math.sin(-BUILD.capeArm), sh = armAt(0);
   const down = (v: V): V => [sh[0] + (v[0] - sh[0]) * cs - (v[1] - sh[1]) * sn, sh[1] + (v[0] - sh[0]) * sn + (v[1] - sh[1]) * cs, v[2]];
@@ -552,7 +553,8 @@ function cape(b: Buf): void {
   for (let i = 0; i <= NT; i++) {
     const a = a0 + ((a1 - a0) * i) / NT, sx = Math.sin(a), cz = Math.cos(a);
     // it runs outward down the mantle, then falls; behind, a little away from the body
-    const out = 0.04 + 0.1 * smooth(1.8, 2.5, Math.min(a, 2 * Math.PI - a));
+    // wide at the sides, so it stands as a backdrop behind the arms; nearer the body behind
+    const out = 0.16 - 0.1 * smooth(1.8, 2.7, Math.min(a, 2 * Math.PI - a));
     grid.push(hang(mantleAt(a, 0.2, BUILD.clear), NS, ds, (p) => { const o = out * smooth(1.4, 0.9, p[1]) + smooth(1.4, 1.47, p[1]); return [sx * o, -1, cz * o]; }, solid, BUILD.clear));
   }
   relax(grid, false, 4);
