@@ -54,8 +54,9 @@ describe('standStance', () => {
     expect(pose.foot[0] - pose.foot[6]).toBeGreaterThan(RIG.p.hipWidth + 0.04);
     expect(pose.foot[0] - pose.foot[6]).toBeLessThan(RIG.p.hipWidth + 0.08);
     expect(Math.max(pose.kneeOut[0], pose.kneeOut[1])).toBeLessThanOrEqual(0);
-    // low: the hips well under their bind height; the right hip joint is the higher one; the shoulders answer: the right one is the lower
-    expect(joints[B.hips * 3 + 1] - RIG.bs.at[B.hips * 3 + 1]).toBeLessThan(-0.08);
+    // the hips a little under their bind height (no knee locked, but the legs nearly straight: the user, 2026-12-03); the right hip joint is the higher one; the shoulders answer: the right one is the lower
+    expect(joints[B.hips * 3 + 1] - RIG.bs.at[B.hips * 3 + 1]).toBeLessThan(-0.01);
+    expect(joints[B.hips * 3 + 1] - RIG.bs.at[B.hips * 3 + 1]).toBeGreaterThan(-0.05);
     expect(joint(joints, 'thighR')[1] - joint(joints, 'thighL')[1]).toBeGreaterThan(0.006);
     expect(joint(joints, 'upperArmL')[1] - joint(joints, 'upperArmR')[1]).toBeGreaterThan(0.006);
     // the left hip comes forward with its foot, the left shoulder does not follow it
@@ -71,22 +72,22 @@ describe('standStance', () => {
     expect(dist(handL, [-handR[0], handR[1], handR[2]])).toBeGreaterThan(0.04);
   });
 
-  it('stands low on both feet, the knees bent', () => {
+  it('stands on both feet, the knees only a little bent', () => {
     for (const o of [DEF, { ...DEF, ranged: null }]) {
       const { bones, joints } = stand(o);
       for (const side of ['L', 'R'] as const) {
         const ball = bindOf(`toe${side}`), heel: V = [ball[0], 0, ball[2] - 0.72 * RIG.p.foot];
         expect(Math.abs(joint(joints, `toe${side}`)[1])).toBeLessThan(0.01);
         expect(Math.abs(carried(bones, B[`toe${side}`], [ball[0], 0, ball[2] + 0.1])[1])).toBeLessThan(0.01);
-        // the front foot flat, the rear one on its ball with the heel up
+        // both feet flat: a raised heel needs a bent knee
         const h = carried(bones, B[`foot${side}`], heel)[1];
-        expect(h).toBeGreaterThan(side === 'L' ? -0.002 : 0.03);
-        expect(h).toBeLessThan(side === 'L' ? 0.02 : 0.1);
+        expect(h).toBeGreaterThan(-0.002);
+        expect(h).toBeLessThan(0.02);
       }
-      // both knees bent, neither folded
+      // neither knee locked, neither bent far
       for (const side of ['L', 'R'] as const) {
-        expect(knee(joints, side)).toBeGreaterThan(20);
-        expect(knee(joints, side)).toBeLessThan(80);
+        expect(knee(joints, side)).toBeGreaterThan(5);
+        expect(knee(joints, side)).toBeLessThan(30);
       }
     }
   });

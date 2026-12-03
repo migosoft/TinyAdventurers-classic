@@ -34,7 +34,8 @@ export const RANGER_STANCE = {
   // (the upright stance: hips [-0.045, -0.014, 0.012, 0.18, 0.02, -0.075], spine [-0.1, -0.05, 0.07, -0.12, -0.015, 0.065, -0.05, 0.07, -0.04],
   // head [-0.14, -0.03, 0.05], footL 0.03 / 0.15 / -0.52 / 0.07 / 0.07 / 0.1, footR 0.022 / -0.035 / 0.17 / 0 / 0 / 0.04,
   // bowArm [-0.4, 0.24, 0, 0.5, 0.05, -0.2, 1.35], freeArm [-0.46, 0.12, 0, 0.2, 0.08, 0.3, 0.5], armR [-0.44, 0.07, 0.42, 0.4, 0.12, 0.35, 0.62])
-  hips: [-0.01, -0.105, 0.03, 0.2, 0.16, -0.04],
+  // The user, 2026-12-03 (after the knee fix): standing, the legs can be straighter: the hips sink less (before: y -0.105).
+  hips: [-0.01, -0.04, 0.03, 0.2, 0.16, -0.04],
   /** Spine, chest, neck: (turn, lean, roll) each on top of the bone below. The shoulders answer the hips; the neck leans back, so the eyes stay on what is ahead. */
   spine: [-0.1, 0.08, 0.05, -0.12, 0.07, 0.045, -0.05, -0.1, -0.03],
   /** The head: turn (to the bow's side), nod, tilt. */
@@ -44,7 +45,8 @@ export const RANGER_STANCE = {
   // turned out 0.36 and 0.3 with knees 0.22 and 0.16 further out made bow legs: the knees now point nearly ahead, the feet turn out
   // less and stand less wide (before: footL x 0.055, yaw -0.36, kneeOut 0.22; footR x -0.045, yaw 0.3, kneeOut 0.16).
   footL: { x: 0.03, z: 0.24, yaw: -0.24, pitch: 0, toe: 0, kneeOut: -0.16 },
-  footR: { x: -0.025, z: -0.15, yaw: 0.2, pitch: 0.3, toe: 0.3, kneeOut: -0.12 },
+  // (straighter legs: the rear heel is down, a raised heel needs a bent knee; before: pitch 0.3, toe 0.3)
+  footR: { x: -0.025, z: -0.15, yaw: 0.2, pitch: 0, toe: 0, kneeOut: -0.12 },
   /** The arms by angles: raise, swing, twist, elbow, wristBend, wristTwist, curl. The left arm with the bow, the left arm free (no ranged weapon), the right arm. */
   bowArm: [-0.16, 0.3, 0, 0.75, 0.05, -0.2, 1.35],
   freeArm: [-0.16, 0.2, 0, 0.6, 0.08, 0.3, 0.5],

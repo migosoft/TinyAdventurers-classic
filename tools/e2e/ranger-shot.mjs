@@ -25,6 +25,7 @@ const shots = [];
 for (const z of [6, 16, 48]) for (const deg of [0, 90, 180, 270]) shots.push({ name: `side-${deg}-z${z}`, q: `&face=${deg}${T}`, zoom: String(z) });
 for (const deg of [0, 90, 180, 270]) shots.push({ name: `game-${deg}`, q: `&face=${deg}${T}` });
 shots.push({ name: 'work-light', q: `&face=90&light=work${T}`, zoom: '16' });
+shots.push({ name: 'work-light-side', q: `&face=0&light=work${T}`, zoom: '16' });
 shots.push({ name: 'outline', q: `&face=90&outline=1${T}`, zoom: '16' });
 shots.push({ name: 'outline-game', q: `&face=90&outline=1${T}` });
 // without the hood: the four sides close, and at game size
