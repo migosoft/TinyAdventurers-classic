@@ -3,7 +3,8 @@
 // from the pivot to the crown, 0.15 wide, 0.19 deep; the helmet's outer top is at 0.20. Stub shape: an ellipsoid with the eye slit.
 import type { SkinPart } from '../skin/mesh';
 import { ball, type V } from '../skin/sdf';
-import { fromSdf, spikeTag, SPIKE_TAG } from './spikeTags';
+import { fromSdf } from '../skin/sdfPart';
+import { spikeTag, SPIKE_TAG } from './spikeTags';
 
 /** `cell`: the mesher's cell (builder units); `bone`: the bone number every point hangs on. */
 export function buildHelm(cell = 0.012, bone = 0): SkinPart {
