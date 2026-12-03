@@ -41,7 +41,14 @@ const STRIPS = {
   walk: [6.2, 6.28, 6.36, 6.44, 6.52, 6.6], 'walk-aside': [3.5, 4.3, 5.1, 5.9, 4.38, 4.46], hurt: [0.05, 0.12, 0.25, 0.97, 1.87, 2.77],
   frozen: [1.1, 1.3, 2.9, 3.02, 3.1, 3.3], stone: [1.1, 1.3, 2.9, 3.02, 3.1, 3.3], entangled: [0.45, 0.8, 1.3, 1.8, 2.3, 3.7], sleep: [0.45, 0.9, 1.5, 3, 4.9, 5.4],
 };
-for (const [name, at] of Object.entries(STRIPS)) at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${name.split('-')[0]}&at=${s}&face=90&light=work`, zoom: '16' }));
+// the acts of stage 3 (shoot, melee, cast): from the front and from the side (`&face=0`: it aims east, across the picture), the Knife's cut, the longbow
+Object.assign(STRIPS, {
+  shoot: [0.03, 0.12, 0.25, 0.45, 0.68, 5.85], 'shoot-side': [0.03, 0.12, 0.25, 0.45, 0.68, 5.85], 'shoot-back': [0.03, 0.25, 0.68], 'shoot-longbow': [0.03, 0.45, 0.68],
+  melee: [0.02, 0.08, 0.14, 0.3, 0.95, 2.88], 'melee-side': [0.02, 0.08, 0.14, 0.3, 0.95, 2.88], 'melee-knife': [0.02, 0.08, 0.14, 0.95], 'melee-nobow': [0.08, 0.95],
+  cast: [0.35, 0.45, 0.55, 0.7, 0.85, 1.0], 'cast-side': [0.45, 0.55, 0.7, 0.85],
+});
+const STRIP_Q = { side: '&face=0', back: '&face=270', longbow: '&face=0&ranged=longbow', knife: '&face=0&melee=knife', nobow: '&face=0&ranged=none' };
+for (const [name, at] of Object.entries(STRIPS)) at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${name.split('-')[0]}&at=${s}${STRIP_Q[name.split('-')[1]] ?? '&face=90'}&light=work`, zoom: '16' }));
 shots.push({ name: 'act-walk-game', q: `&act=walk&at=1.2` });
 shots.push({ name: 'four', q: `&four=1&face=0${T}`, zoom: '12', built: 4 });
 shots.push({ name: 'four-game', q: `&four=1&face=0${T}`, built: 4 });

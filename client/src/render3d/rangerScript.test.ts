@@ -10,9 +10,25 @@ describe('the Ranger\'s acts (?r3d=ranger)', () => {
     expect(RANGER_ACTS).not.toContain('volley');
   });
 
-  it('stand and the shared motion\'s acts are built so far; an act not built plays as stand', () => {
-    expect(BUILT_ACTS).toEqual(['stand', 'walk', 'hurt', 'frozen', 'stone', 'entangled', 'sleep']);
-    expect(playable('shoot')).toBe('stand');
+  it('shoot, melee, cast: the act\'s anim for a moment after each start, its clock from that start, idle between; the loops repeat', () => {
+    for (const [act, anim] of [['shoot', ANIM.Shoot], ['melee', ANIM.Melee], ['cast', ANIM.Cast]] as const) {
+      const S = RANGER_SCRIPT[act];
+      for (const from of S.at) {
+        expect(rangerAct(act, from + 0.1)).toMatchObject({ anim, flags: 0, effects: 0, blow: null });
+        expect(rangerAct(act, from + 0.1).animMs).toBeCloseTo(100, 6);
+        expect(rangerAct(act, from + RANGER_SCRIPT.anim + 0.01).anim).toBe(ANIM.Idle);
+      }
+      expect(actPeriod(act)).toBe(S.loop);
+      expect(rangerAct(act, S.loop + S.at[0] + 0.1)).toMatchObject({ anim });
+      expect(rangerAct(act, S.loop + S.at[0] + 0.1).animMs).toBeCloseTo(100, 6);
+      expect(rangerDev(act, 1)).toEqual({ turn: 0, x: 0, z: 0, aim: null });
+    }
+  });
+
+  it('stand, the shared motion\'s acts and shoot, melee, cast are built so far; an act not built plays as stand', () => {
+    expect(BUILT_ACTS).toEqual(['stand', 'walk', 'shoot', 'melee', 'cast', 'hurt', 'frozen', 'stone', 'entangled', 'sleep']);
+    expect(playable('shoot')).toBe('shoot');
+    expect(playable('wade')).toBe('stand');
     expect(rangerAct('swim', 1)).toEqual(rangerAct('stand', 1));
     expect(playable('stand')).toBe('stand');
     for (const a of RANGER_ACTS) expect(BUILT_ACTS).toContain(playable(a));

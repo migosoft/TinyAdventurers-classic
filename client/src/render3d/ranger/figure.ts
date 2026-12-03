@@ -42,15 +42,16 @@ function newMem(): RangerMem {
     anchors: { hand: v3(), eyes: v3(), chest: v3(), muzzle: v3() }, halos: [], magic: { gem: 0, flare: 0 },
   };
   const motion = newRangerMotion();
-  return { motion, pose: motion.pose, bones, drawn, t: 0, gear: { ranged: null, blade: 'rapier', draw: 0, inHand: false } };
+  return { motion, pose: motion.pose, bones, drawn, t: 0, gear: { ranged: null, blade: 'rapier', draw: 0, inHand: false, arrow: false } };
 }
 
 function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   const m = memory as RangerMem, d = m.drawn, a = d.anchors, b = m.bones;
   const { ranged, blade } = weaponsDrawn(s.weapon, s.meleeWeapon);
-  // shortcut: stand, walk, the jolt and the held states so far; the blows and the water come with their tasks
-  const mv = rangerPose(s, dt, m.motion, ranged !== null, b);
-  m.gear.ranged = ranged; m.gear.blade = blade;
+  // shortcut: stand, walk, the jolt, the held states and the acts (shoot, melee, cast) so far; the water comes with its task
+  const mv = rangerPose(s, dt, m.motion, ranged, blade, b), act = m.motion.act;
+  m.gear.ranged = ranged; m.gear.blade = blade; m.gear.draw = act.draw; m.gear.arrow = act.arrow; m.gear.inHand = act.inHand;
+  d.paint![PAINT_OF.cast] = act.glow;
   d.show = placeGear(RIG, b, m.gear) | (RANGER_DEV.hood ? HOOD_BIT : 0);
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
   // the muzzle is the bow's arrow rest; with no ranged weapon the bow's slots are not placed, so it is the left palm point on the hand (the shoot task decides what it is then)
