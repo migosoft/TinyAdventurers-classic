@@ -17,7 +17,14 @@ type N = any;
  * `rim`: how much more the steel mirrors at a grazing angle; `recess`: how dark a full recess is. `sun`, `sunSharp`: the gain and the
  * exponent of the sun's own lobe (`glintAt` has none for the sun).
  */
-export const METAL = { sky: 0.75, glint: 6, rough: 0.25, scratch: 0.5, most: 0.9, ground: 0.3, gain: 1.6, rim: 0.3, recess: 0.6, sun: 0.6, sunSharp: 40 };
+export const METAL = {
+  // (before the Paladin's paint, Task 4 of #493: ground 0.3, no `pale`, the lights' lobes `GLINT`'s; under torches the steel read as brass)
+  sky: 0.75, glint: 6, rough: 0.25, scratch: 0.5, most: 0.9, ground: 0.2, gain: 1.6, rim: 0.3, recess: 0.6, sun: 0.6, sunSharp: 40,
+  /** How far the steel's lit colour is drawn to its own grey: under a torch steel stays paler than the cloth beside it, which is what tells silver from brass. */
+  pale: 0.45,
+  /** The lights' lobes on worn steel (`glintAt`'s `lobes`): a spark and a wide sheen round it, wide enough to show at game size. */
+  lobes: { sharp: 260, sharpGain: 1, broad: 26, broadGain: 0.05 },
+};
 
 /** The picture's mip levels a `rough` of 1 blurs over (a 128 x 64 picture has 7). */
 const LEVELS = 6;
@@ -28,8 +35,8 @@ const LEVELS = 6;
  * world point; `scratch` (0..1, 0.5 none): the scratches, which bend the mirror one way or the other and dull it; `recess` (0..1): 1 in a
  * groove or under a plate's edge, which is darker and mirrors nothing; `env`: an equirectangular picture of sky over ground, v = 1 the
  * zenith, with mips and wrapping round in u (the caller makes `skyPaint()` into it).
- * The result: `base`, darkened by `recess`, times a mix by `METAL.sky` (more at a grazing angle) of 1 and the picture mirrored about `nrm`,
- * plus `lighting.glintAt` times `METAL.glint` (and, with `sun`, which only a world with a sun may set, the sun's lobe); the sum capped at `METAL.most`, plus what of the glint is above 1.
+ * The result: `base`, drawn to its grey by `METAL.pale` and darkened by `recess`, times a mix by `METAL.sky` (more at a grazing angle) of 1 and the picture mirrored about `nrm`,
+ * plus `lighting.glintAt` with `METAL.lobes` times `METAL.glint` (and, with `sun`, which only a world with a sun may set, the sun's lobe); the sum capped at `METAL.most`, plus what of the glint is above 1.
  */
 export function metalPaint(o: { base: N; nrm: N; view: N; pos: N; scratch: N; recess: N; env: Texture; lighting: Lighting; sun?: boolean }): N {
   const open: N = float(1).sub(clamp(o.recess, 0, 1)).toVar('metalOpen');
@@ -44,10 +51,13 @@ export function metalPaint(o: { base: N; nrm: N; view: N; pos: N; scratch: N; re
   const mirrored: N = mix(vec3(METAL.ground), vec3(1), seen.mul(dot(seen, vec3(1 / 3)))).mul(METAL.gain);
   const graze: N = float(1).sub(max(dot(n, o.view), 0)).pow(3);
   const share: N = mix(float(METAL.sky), float(1), graze.mul(METAL.rim)).mul(open);
-  const body: N = o.base.mul(mix(float(1), float(1 - METAL.recess), o.recess)).mul(mix(vec3(1), mirrored, share));
+  const pale: N = mix(o.base, vec3(dot(o.base, vec3(0.299, 0.587, 0.114))), METAL.pale);
+  const body: N = pale.mul(mix(float(1), float(1 - METAL.recess), o.recess)).mul(mix(vec3(1), mirrored, share));
   // The sun has no lobe in `glintAt`: its own here, broad (the sun on worn steel is a sheen, not a spark), shadowed as the sun's light is.
   const sunLobe: N = max(dot(n, normalize(o.lighting.sun.dir.add(o.view))), 0).pow(METAL.sunSharp).mul(METAL.sun);
-  const lights: N = o.lighting.glintAt(o.pos, n, o.view).mul(METAL.glint);
+  const lights: N = o.lighting.glintAt(o.pos, n, o.view, METAL.lobes).mul(METAL.glint);
   const glint: N = (o.sun ? lights.add(o.lighting.sun.term(o.pos, o.pos, sunLobe)) : lights).mul(open).toVar('metalGlint');
-  return min(body.add(glint), vec3(METAL.most)).add(max(glint.sub(1), 0));
+  // The cap keeps the colour's hue (its brightest channel is held at `most`): steel close to a torch stays torch-coloured, not white.
+  const sum: N = body.add(glint).toVar('metalSum');
+  return sum.mul(min(float(METAL.most).div(max(max(sum.x, sum.y), max(sum.z, 1e-4))), 1)).add(max(glint.sub(1), 0));
 }

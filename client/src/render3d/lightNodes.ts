@@ -26,6 +26,8 @@ const named = (name: string, end: number): N => ({ start: 0, end, name });
 
 /** The glint's two lobes (`glintAt`): a sharp one for the light's own image and a broad one around it. */
 export const GLINT = { sharp: 700, sharpGain: 5, broad: 90, broadGain: 0.1 } as const;
+/** A glint's two lobes: exponents and gains. */
+export interface GlintLobes { sharp: number; sharpGain: number; broad: number; broadGain: number }
 
 export interface Lighting {
   /**
@@ -39,8 +41,9 @@ export interface Lighting {
   lightAt(P: N, N: N, wrap: N, opts?: { self?: N; darkOnly?: N; sun?: { Ps: N; ndl: N }; shadow?: 'full' | 'walls' | 'none'; open?: N }): { rgb: N; dv: N };
   /** The specular light at P for the normal Nrm and the unit vector V toward the eye (vec3 nodes): for every point light its colour times
    *  the falloff of lightAt times the wall test (when the shadows are on), and for every crack its colour times its mask, each times
-   *  pow(n.h, sharp) * sharpGain + pow(n.h, broad) * broadGain with h = normalize(L + V). No card test, no ambient, no lava. Loops 'gl' and 'gc'. */
-  glintAt(P: N, Nrm: N, V: N): N;
+   *  pow(n.h, sharp) * sharpGain + pow(n.h, broad) * broadGain with h = normalize(L + V). No card test, no ambient, no lava. Loops 'gl' and 'gc'.
+   *  `lobes`: the surface's own lobes (worn steel has wider ones, #493); `GLINT` without. */
+  glintAt(P: N, Nrm: N, V: N, lobes?: GlintLobes): N;
   /** The sun's light: uniforms, the shadow lookup and the cloud shadow. Its term is 0 until a frame sets a sun. */
   readonly sun: SunLight;
   /** The cracks (#307): openings in the ceiling whose light is a term of `lightAt` (see `air/crackNodes.ts`). */
@@ -257,12 +260,12 @@ export function makeLighting(heightTex: DataTexture, map: { w: number; h: number
   };
 
   // The two lobes of a glint for the normal Nrm, the unit vector toward the light `Ldir` and toward the eye V.
-  const lobes = (Nrm: N, Ldir: N, V: N): N => {
+  const lobes = (Nrm: N, Ldir: N, V: N, G: GlintLobes): N => {
     const nh = max(dot(Nrm, normalize(Ldir.add(V))), 0);
-    return pow(nh, GLINT.sharp).mul(GLINT.sharpGain).add(pow(nh, GLINT.broad).mul(GLINT.broadGain));
+    return pow(nh, G.sharp).mul(G.sharpGain).add(pow(nh, G.broad).mul(G.broadGain));
   };
 
-  const glintAt = (P: N, Nrm: N, V: N): N => Fn(() => {
+  const glintAt = (P: N, Nrm: N, V: N, G: GlintLobes = GLINT): N => Fn(() => {
     const sum = vec3(0).toVar();
     const Po = P.add(Nrm.mul(0.03));
     Loop(named('gl', LIGHT_CAP), ({ gl: i }: N) => {
@@ -280,7 +283,7 @@ export function makeLighting(heightTex: DataTexture, map: { w: number; h: number
         If(lc.w.greaterThan(0.5).and(uShadows.greaterThan(0.5)), () => {
           v.assign(wallVis(Po, L));
         });
-        sum.addAssign(lc.xyz.mul(falloff(dh, rad).mul(v).mul(lobes(Nrm, d.div(max(length(d), 1e-3)), V))));
+        sum.addAssign(lc.xyz.mul(falloff(dh, rad).mul(v).mul(lobes(Nrm, d.div(max(length(d), 1e-3)), V, G))));
       });
     });
     Loop(named('gc', CRACK_CAP), ({ gc: s }: N) => {
@@ -290,7 +293,7 @@ export function makeLighting(heightTex: DataTexture, map: { w: number; h: number
       const m = cracks.mask(P, s).toVar();
       If(m.greaterThan(0.004), () => {
         const cr = cracks.at(s);
-        sum.addAssign(cr.rgb.mul(m.mul(lobes(Nrm, cr.dir, V))));
+        sum.addAssign(cr.rgb.mul(m.mul(lobes(Nrm, cr.dir, V, G))));
       });
     });
     return sum;
