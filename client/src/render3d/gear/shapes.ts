@@ -379,5 +379,7 @@ export function buildGearSkin(cell: number = BUILD.cell): GearSkin {
     rapierSheath: made(rapierSheath),
     knife: made((b) => knife(b, k(3))),
     knifeSheath: made(knifeSheath),
+    // #493 builds these (Blender exports); until then they are empty and never shown
+    knightSword: made(() => {}), goldenSword: made(() => {}), rustySword: made(() => {}), scabbard: made(() => {}), kiteShield: made(() => {}),
   };
 }

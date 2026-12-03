@@ -1,14 +1,6 @@
 import { logoHero } from './logo';
+import { RUNES } from '../runes';
 
-/** The runes the bar's tip throws off (#405): straight strokes in an 8 x 12 box, drawn for this game. */
-const RUNES = [
-  'M4 1V11M4 3L7 5.5L4 8',
-  'M2 1V11M2 1L6 4M2 5L6 8',
-  'M1 1L7 11M7 1L1 11',
-  'M4 1V11M1 4L4 1L7 4',
-  'M4 2L7 6L4 10L1 6Z',
-  'M2 1V11M6 1V11M2 3L6 7',
-];
 const RUNE_POOL = 24;
 const SPARK_POOL = 40;
 /** Pieces thrown off by a full bar; at most a quarter of a pool per `set`, so a jump cannot cut short every piece in flight. */

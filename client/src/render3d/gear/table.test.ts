@@ -1,14 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { GEAR_BIT, GEAR_OF, GEAR_PARTS, bladeGear, rangedGear } from './table';
+import { GEAR_SLOT, GEAR_SLOTS } from './slots';
+import { GEAR_BIT, GEAR_OF, GEAR_PARTS, SHEATH_OF, bladeGear, rangedGear, shieldGear } from './table';
 
 describe('the gear table', () => {
-  it('names the nine parts, each with a bit of its own', () => {
-    expect(GEAR_PARTS).toEqual(['bow', 'longbow', 'string', 'arrow', 'quiver', 'rapier', 'rapierSheath', 'knife', 'knifeSheath']);
+  it('names the fourteen parts, each with a bit of its own', () => {
+    expect(GEAR_PARTS).toEqual(['bow', 'longbow', 'string', 'arrow', 'quiver', 'rapier', 'rapierSheath', 'knife', 'knifeSheath', 'knightSword', 'goldenSword', 'rustySword', 'scabbard', 'kiteShield']);
     GEAR_PARTS.forEach((k, i) => expect(GEAR_BIT[k], k).toBe(1 << i));
+    expect(new Set(Object.values(GEAR_BIT)).size).toBe(GEAR_PARTS.length);
   });
 
-  it('knows the Ranger\'s four weapon items', () => {
-    expect(GEAR_OF).toEqual({ weapon_bow: 'bow', weapon_bow_2: 'longbow', weapon_duel_sword: 'rapier', weapon_knife: 'knife' });
+  it('has ten slots, the shield the last', () => {
+    expect(GEAR_SLOTS.length).toBe(10);
+    expect(GEAR_SLOT.shield).toBe(9);
+  });
+
+  it('knows the weapon items that have a built weapon', () => {
+    expect(GEAR_OF).toEqual({
+      weapon_bow: 'bow', weapon_bow_2: 'longbow', weapon_duel_sword: 'rapier', weapon_knife: 'knife',
+      weapon_knight_sword: 'knightSword', weapon_golden_sword: 'goldenSword', weapon_rusty_sword: 'rustySword', weapon_red_gem_sword: 'knightSword',
+    });
+    expect(SHEATH_OF).toEqual({ rapier: 'rapierSheath', knife: 'knifeSheath', knightSword: 'scabbard', goldenSword: 'scabbard', rustySword: 'scabbard' });
   });
 
   it('the ranged weapon: its own bow, none for a melee-only loadout, the bow for one not built yet', () => {
@@ -29,5 +40,17 @@ describe('the gear table', () => {
     expect(bladeGear('weapon_big_hammer')).toBe('rapier');
     expect(bladeGear('weapon_bow')).toBe('rapier');
     expect(bladeGear(undefined)).toBe('rapier');
+    expect(bladeGear('weapon_knight_sword')).toBe('knightSword');
+    expect(bladeGear('weapon_red_gem_sword')).toBe('knightSword');
+    expect(bladeGear('weapon_golden_sword')).toBe('goldenSword');
+    expect(bladeGear('weapon_rusty_sword')).toBe('rustySword');
+    expect(bladeGear('weapon_hammer', 'knightSword')).toBe('knightSword');
+    expect(bladeGear('toString')).toBe('rapier');
+  });
+
+  it('the shield: the kite shield for an item or one not built yet, none for an empty hand', () => {
+    expect(shieldGear(undefined)).toBe('kiteShield');
+    expect(shieldGear('x')).toBe('kiteShield');
+    expect(shieldGear(null)).toBeNull();
   });
 });

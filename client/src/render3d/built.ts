@@ -63,7 +63,13 @@ export interface BuiltIn { anim: number; animT: number; effects: number; flags: 
    * eased clock; null: not in it). `depth`: tiles of liquid over the drawn foot (0: none), in the figure's own measure: where the surface cuts its body as drawn (the view draws its height stretched by 1 / cos(pitch)). `fallen`: a fallen hero in its revive
    * window (#221), told only to a figure with `BuiltFigure.fallenRow`.
    */
-  mode?: number; under?: boolean; falling?: boolean; weapon?: string; meleeWeapon?: string; swim?: number | null; depth?: number; fallen?: boolean }
+  mode?: number; under?: boolean; falling?: boolean; weapon?: string; meleeWeapon?: string; swim?: number | null; depth?: number; fallen?: boolean;
+  /** The off-hand item's frame (#493): undefined: not told, null: none. Nothing fills it in a run until shield items exist. */
+  offHand?: string | null;
+  /** The helmet worn (#493): undefined: the figure's default. Dev pages only for now (#355). */
+  helmet?: boolean;
+  /** Seconds, the announced length of the Channel it is in (the ritual's); undefined: unknown. */
+  castLen?: number }
 
 /** What a built figure hands back: its buffers (owned by its memory, valid until its next `draw`), levels, yaw and the points the view lights and tags. */
 export interface BuiltDrawn {

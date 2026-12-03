@@ -6,20 +6,20 @@
 import { newBuiltBuf, type BuiltBuf, type BuiltDrawn, type BuiltFigure, type BuiltIn, type V3 } from '../built';
 import { gearSkin } from '../gear/skinFile';
 import { BOW } from '../gear/shapes';
-import { bladeGear, rangedGear } from '../gear/table';
+import { bladeGear, rangedGear, type BladeKey } from '../gear/table';
 import { placeHuman, type HumanPose } from '../human/skeleton';
 import { onBone } from '../skin/bones';
 import { restBuf } from '../skin/rest';
 import { B, BONES, FACE, GEAR_BASE, HOOD_BIT, RANGER_TOP, RANGER_UNIT, RIG, buildRangerSkin } from './body';
 import { PAINT_OF } from './paint';
-import { PALM_L, newRangerMotion, placeGear, rangerPose, standStance, type RangerMotion } from './pose';
+import { PALM_L, newRangerMotion, placeGear, rangerPose, standStance, styleOf, type RangerMotion } from './pose';
 import { rangerSkin } from './skinFile';
 
 /** `unit`: game px per builder unit (the crown is 18 px); `top`, `hem`: game px; `outline`: game px the dev page's hull stands out. */
 export const RANGER = { unit: RANGER_UNIT, top: RANGER_TOP, hem: 6, outline: 0.5 } as const;
 /** What the dev page forces over the weapons `BuiltIn` carries: the ranged weapon (null: none), the blade, the hull (`&outline=1`) and the hood, worn up unless `&hood=0`. Undefined: the default loadout (bow and Rapier). */
 export const RANGER_DEV: { outline: boolean; hood: boolean; ranged: 'bow' | 'longbow' | null | undefined; melee: 'rapier' | 'knife' | undefined } = { outline: false, hood: true, ranged: undefined, melee: undefined };
-const DRAWN: { ranged: 'bow' | 'longbow' | null; blade: 'rapier' | 'knife' } = { ranged: 'bow', blade: 'rapier' };
+const DRAWN: { ranged: 'bow' | 'longbow' | null; blade: BladeKey } = { ranged: 'bow', blade: 'rapier' };
 /** The weapons a Ranger is drawn with: what the dev page forces, else what its weapon frames say (`BuiltIn.weapon`, `.meleeWeapon`; the defaults are the class's own loadout, bow and Rapier). The object is reused. */
 export function weaponsDrawn(weapon: string | undefined = 'weapon_bow', melee: string | undefined = 'weapon_duel_sword'): typeof DRAWN {
   DRAWN.ranged = RANGER_DEV.ranged === undefined ? rangedGear(weapon, melee) : RANGER_DEV.ranged;
@@ -48,7 +48,7 @@ function newMem(): RangerMem {
 function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   const m = memory as RangerMem, d = m.drawn, a = d.anchors, b = m.bones;
   const { ranged, blade } = weaponsDrawn(s.weapon, s.meleeWeapon);
-  const mv = rangerPose(s, dt, m.motion, ranged, blade, b), act = m.motion.act;
+  const mv = rangerPose(s, dt, m.motion, ranged, styleOf(blade), b), act = m.motion.act;
   m.gear.ranged = ranged; m.gear.blade = blade; m.gear.draw = act.draw; m.gear.arrow = act.arrow; m.gear.inHand = act.inHand; m.gear.back = act.back; m.gear.ground = act.ground;
   d.paint![PAINT_OF.cast] = act.glow;
   d.show = placeGear(RIG, b, m.gear) | (RANGER_DEV.hood ? HOOD_BIT : 0);

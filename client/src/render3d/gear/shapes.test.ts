@@ -7,6 +7,9 @@ import { GEAR_PARTS, type GearPart } from './table';
 let s: GearSkin;
 beforeAll(() => { s = buildGearSkin(); });
 const points = (k: GearPart) => s[k].position.length / 3;
+/** The parts of #493 that have no shape yet (Task 5 of that issue builds them): empty until then. */
+const EMPTY: GearPart[] = ['knightSword', 'goldenSword', 'rustySword', 'scabbard', 'kiteShield'];
+const SHAPED = GEAR_PARTS.filter((k) => !EMPTY.includes(k));
 const SLOT = Object.fromEntries(GEAR_SLOTS.map((k, i) => [k, i])) as Record<(typeof GEAR_SLOTS)[number], number>;
 /** The extent of a part along an axis: [least, most]. */
 function span(k: GearPart, axis: number, only: (v: number) => boolean = () => true): [number, number] {
@@ -23,16 +26,17 @@ const through = (m: Float32Array, slot: number, p: readonly number[]): number[] 
 const dist = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 describe('the gear skin', () => {
-  it('has the nine parts in order', () => {
+  it('has every part in order, the five of #493 still empty', () => {
     expect(Object.keys(s)).toEqual([...GEAR_PARTS]);
+    for (const k of EMPTY) expect([points(k), s[k].index.length], k).toEqual([0, 0]);
   });
 
   it('every point hangs on its part\'s own slots, with weights that add to 1', () => {
-    const slots: Record<GearPart, number[]> = {
+    const slots: Partial<Record<GearPart, number[]>> = {
       bow: [SLOT.bowGrip, SLOT.bowUp, SLOT.bowLow], longbow: [SLOT.bowGrip, SLOT.bowUp, SLOT.bowLow], string: [SLOT.stringUp, SLOT.stringLow], arrow: [SLOT.arrow],
       quiver: [SLOT.quiver], rapier: [SLOT.blade], knife: [SLOT.blade], rapierSheath: [SLOT.sheath], knifeSheath: [SLOT.sheath],
     };
-    for (const k of GEAR_PARTS) {
+    for (const k of SHAPED) {
       const p = s[k], nv = points(k), used = new Set<number>();
       expect(nv, k).toBeGreaterThan(0);
       for (let v = 0; v < nv; v++) {
@@ -45,7 +49,7 @@ describe('the gear skin', () => {
         expect(sum, `${k} ${v}`).toBeCloseTo(1, 5);
         expect(Math.hypot(p.normal[v * 3], p.normal[v * 3 + 1], p.normal[v * 3 + 2]), `${k} ${v}`).toBeCloseTo(1, 3);
       }
-      expect([...used].sort(), k).toEqual([...slots[k]].sort());
+      expect([...used].sort(), k).toEqual([...slots[k]!].sort());
       expect(Math.max(...p.index), k).toBeLessThan(nv);
       expect(p.index.length % 3, k).toBe(0);
       expect(p.uv!.length, k).toBe(nv * 2);
@@ -54,7 +58,7 @@ describe('the gear skin', () => {
   });
 
   it('every part is wound one way and faces outward', () => {
-    for (const k of GEAR_PARTS) {
+    for (const k of SHAPED) {
       const p = s[k], edges = new Map<number, number>(), nv = points(k);
       let vol = 0;
       for (let t = 0; t < p.index.length; t += 3) {
@@ -109,7 +113,7 @@ describe('the gear skin', () => {
     const top = Math.max(...Object.values(GEAR_MAT));
     expect(top * GEAR_BUILD.tag).toBeLessThanOrEqual(2);
     expect(Math.round(GEAR_BUILD.tag * 127)).toBeGreaterThanOrEqual(8);
-    for (const k of GEAR_PARTS) {
+    for (const k of SHAPED) {
       const p = s[k];
       for (let v = 0; v < points(k); v++) expect(Math.abs(p.info[v * 4] / GEAR_BUILD.tag - mat(k, v)), `${k} ${v}`).toBeLessThan(1e-4);
       for (let t = 0; t < p.index.length; t += 3) expect(new Set([0, 1, 2].map((e) => mat(k, p.index[t + e]))).size, `${k} ${t}`).toBe(1);

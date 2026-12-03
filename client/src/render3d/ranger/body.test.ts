@@ -8,8 +8,8 @@ beforeAll(() => { s = buildRangerSkin(0.05); });
 const points = (k: keyof RangerSkin) => s[k].position.length / 3;
 
 describe('the Ranger skin', () => {
-  it('has the human 23, its own 25 and the 9 gear slots, parents first', () => {
-    expect(BONES).toBe(23 + 25 + 9);
+  it('has the human 23, its own 25 and the 10 gear slots, parents first', () => {
+    expect(BONES).toBe(23 + 25 + 10);
     expect(RIG.n).toBe(BONES);
     expect(GEAR_BASE).toBe(48);
     expect(RANGER_EXTRA.map((d) => d[0]).slice(25)).toEqual([...GEAR_SLOTS]);

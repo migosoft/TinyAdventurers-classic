@@ -1151,6 +1151,7 @@ export class Figures3d {
     // (in the figure's own measure: its height is drawn stretched by 1 / cos(pitch), so the surface lies that much lower on its body)
     bin.depth = falling || foot.d ? 0 : Math.max(0, surfaceAt(this.map, x, z) - y) * this.cp;
     bin.fallen = down;
+    bin.castLen = s.anim === ANIM.Channel ? castLenFor(this.castLen.get(e.id), s.animT, this.now) : undefined;
     const dr = b.draw(bin, f.dt, mem);
 
     const scale = (b.unit * sc) / TILE;

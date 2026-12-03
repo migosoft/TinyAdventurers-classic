@@ -1234,6 +1234,23 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       } finally { draw.mockRestore(); setRangerSkin(null); setGearSkin(null); }
     });
 
+    it('a built figure in a Channel is told the length its Cast announced (#493); without the Cast, or in another anim, it is not', () => {
+      setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin());
+      const draw = vi.spyOn(RANGER_FIGURE, 'draw');
+      try {
+        const told = (fg: Figures3d, anim: number, now: number): number | undefined => {
+          fg.frame(frame([rangerE({ anim, animMs: 300 })], { now }), cam(), look({ kit, ...all }));
+          return draw.mock.lastCall![0].castLen;
+        };
+        const fg = make();
+        told(fg, ANIM.Idle, 10);
+        fg.event({ t: 'Cast', id: 10, x: 0, y: 0, look: 0, windup_ms: 5000, primary: false, aim: 0 });
+        expect(told(fg, ANIM.Channel, 10.3)).toBe(5);
+        expect(told(fg, ANIM.Idle, 10.4)).toBeUndefined();
+        expect(told(make(), ANIM.Channel, 10.3)).toBeUndefined();
+      } finally { draw.mockRestore(); setRangerSkin(null); setGearSkin(null); }
+    });
+
     describe('the gaps of the built path (#486)', () => {
       // the fire demon stands for any built figure: its skin is the one thing the gaps need
       beforeAll(() => { setDemonSkin(buildDemonSkin(0.2)); });
