@@ -46,12 +46,13 @@ function fromStretch(p: V, a: V, b: V): number {
 describe('standStance', () => {
   it('is not a symmetric stance: feet, hips, shoulders, head and arms differ left and right', () => {
     const { pose, bones, joints } = stand();
-    // the left foot stands forward and is turned out further than the right
-    expect(pose.foot[2] - pose.foot[8]).toBeGreaterThan(0.1);
-    expect(-pose.foot[3]).toBeGreaterThan(pose.foot[9] + 0.2);
+    // a wide, staggered step (the stalking stance, the user 2026-12-03): the left foot well forward, both turned out, the feet wider apart than the hips
+    expect(pose.foot[2] - pose.foot[8]).toBeGreaterThan(0.3);
+    expect(-pose.foot[3]).toBeGreaterThan(0.2);
     expect(pose.foot[9]).toBeGreaterThan(0.05);
-    // the hips lie over the right (standing) leg, whose hip joint is the higher one; the shoulders answer: the right one is the lower
-    expect(joints[B.hips * 3] - RIG.bs.at[B.hips * 3]).toBeLessThan(-0.02);
+    expect(pose.foot[0] - pose.foot[6]).toBeGreaterThan(RIG.p.hipWidth + 0.08);
+    // low: the hips well under their bind height; the right hip joint is the higher one; the shoulders answer: the right one is the lower
+    expect(joints[B.hips * 3 + 1] - RIG.bs.at[B.hips * 3 + 1]).toBeLessThan(-0.08);
     expect(joint(joints, 'thighR')[1] - joint(joints, 'thighL')[1]).toBeGreaterThan(0.006);
     expect(joint(joints, 'upperArmL')[1] - joint(joints, 'upperArmR')[1]).toBeGreaterThan(0.006);
     // the left hip comes forward with its foot, the left shoulder does not follow it
@@ -67,23 +68,23 @@ describe('standStance', () => {
     expect(dist(handL, [-handR[0], handR[1], handR[2]])).toBeGreaterThan(0.04);
   });
 
-  it('stands on both feet, no knee locked and none bent further than a standing leg', () => {
+  it('stands low on both feet, the knees bent', () => {
     for (const o of [DEF, { ...DEF, ranged: null }]) {
       const { bones, joints } = stand(o);
       for (const side of ['L', 'R'] as const) {
         const ball = bindOf(`toe${side}`), heel: V = [ball[0], 0, ball[2] - 0.72 * RIG.p.foot];
         expect(Math.abs(joint(joints, `toe${side}`)[1])).toBeLessThan(0.01);
         expect(Math.abs(carried(bones, B[`toe${side}`], [ball[0], 0, ball[2] + 0.1])[1])).toBeLessThan(0.01);
+        // the front foot flat, the rear one on its ball with the heel up
         const h = carried(bones, B[`foot${side}`], heel)[1];
-        expect(h).toBeGreaterThan(-0.002);
-        expect(h).toBeLessThan(0.02);
+        expect(h).toBeGreaterThan(side === 'L' ? -0.002 : 0.03);
+        expect(h).toBeLessThan(side === 'L' ? 0.02 : 0.1);
       }
-      // the standing leg nearly straight, the free one relaxed
-      expect(knee(joints, 'R')).toBeGreaterThan(3);
-      expect(knee(joints, 'R')).toBeLessThan(15);
-      expect(knee(joints, 'L')).toBeGreaterThan(10);
-      expect(knee(joints, 'L')).toBeLessThan(35);
-      expect(knee(joints, 'L')).toBeGreaterThan(knee(joints, 'R') + 5);
+      // both knees bent, neither folded
+      for (const side of ['L', 'R'] as const) {
+        expect(knee(joints, side)).toBeGreaterThan(20);
+        expect(knee(joints, side)).toBeLessThan(80);
+      }
     }
   });
 
@@ -152,12 +153,11 @@ describe('placeGear', () => {
         expect(p[1]).toBeGreaterThan(0.25);
         expect(Math.min(fromStretch(p, hip, kn), fromStretch(p, kn, ankle))).toBeGreaterThan(0.12);
       }
-      // it hangs at the left side from a low hand: the grip under the waist, the bow near upright in a plane beside the body
+      // the stalking stance holds it out at the left side, ready: the grip at about the waist, the bow slanted, its upper tip the higher
       const up = points[0], low = points[4], shoulder = joint(joints, 'upperArmL');
-      expect(points[2][1]).toBeLessThan(joint(joints, 'spine')[1]);
-      expect(Math.acos((up[1] - low[1]) / dist(up, low)) * DEG).toBeLessThan(25);
-      expect(Math.abs(up[0] - low[0])).toBeLessThan(0.08);
-      for (const p of points) expect(p[0]).toBeGreaterThan(hip[0] + 0.12);
+      expect(points[2][1]).toBeLessThan(joint(joints, 'chest')[1]);
+      expect(Math.acos((up[1] - low[1]) / dist(up, low)) * DEG).toBeLessThan(60);
+      for (const p of points) expect(p[0]).toBeGreaterThan(hip[0] + 0.08);
       // canted forward: the upper tip in front of the left shoulder and under the head's top, the string to the back
       expect(up[2]).toBeGreaterThan(shoulder[2] + 0.15);
       expect(up[2]).toBeGreaterThan(low[2] + 0.1);
@@ -222,7 +222,8 @@ describe('placeGear', () => {
       // the sheath's far end hangs down and back as a worn blade does: well over the ground, behind the hip, clear of the left leg
       const tip = carried(a.bones, SLOT.sheath, [0, blade === 'rapier' ? 0.976 : 0.367, 0]), hip = joint(a.joints, 'thighL'), kn = joint(a.joints, 'shinL'), ankle = joint(a.joints, 'footL');
       expect(tip[1]).toBeLessThan(pa[1] - 0.25);
-      expect(tip[1]).toBeGreaterThan(0.25);
+      // (the hips stand about 0.1 lower than upright)
+      expect(tip[1]).toBeGreaterThan(0.18);
       expect(tip[2]).toBeLessThan(hip[2] - (blade === 'rapier' ? 0.3 : 0.02));
       expect(Math.min(fromStretch(tip, hip, kn), fromStretch(tip, kn, ankle))).toBeGreaterThan(0.15);
       // the Rapier's ends between the knee and the middle of the calf, 35 to 50 degrees off the vertical

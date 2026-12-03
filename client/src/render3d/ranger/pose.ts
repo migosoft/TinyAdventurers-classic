@@ -25,18 +25,23 @@ interface Hold { at: V; turn: V }
  */
 export const RANGER_STANCE = {
   /** The hips off their bind place (x: over the standing leg; y: down, so no knee is locked), then yaw (the free leg's hip comes forward), lean, roll (the standing leg's hip is the higher one). */
-  hips: [-0.045, -0.014, 0.012, 0.18, 0.02, -0.075],
-  /** Spine, chest, neck: (turn, lean, roll) each on top of the bone below. The shoulders answer the hips: they turn back and drop on the standing leg's side. */
-  spine: [-0.1, -0.05, 0.07, -0.12, -0.015, 0.065, -0.05, 0.07, -0.04],
+  // The user, 2026-12-03 (third look of round 3): not the elegant upright stance but an alert, lower one: knees a little bent, the
+  // trunk leaning into the step, the arms out to the sides for balance, as if stalking a deer through the woods.
+  // (the upright stance: hips [-0.045, -0.014, 0.012, 0.18, 0.02, -0.075], spine [-0.1, -0.05, 0.07, -0.12, -0.015, 0.065, -0.05, 0.07, -0.04],
+  // head [-0.14, -0.03, 0.05], footL 0.03 / 0.15 / -0.52 / 0.07 / 0.07 / 0.1, footR 0.022 / -0.035 / 0.17 / 0 / 0 / 0.04,
+  // bowArm [-0.4, 0.24, 0, 0.5, 0.05, -0.2, 1.35], freeArm [-0.46, 0.12, 0, 0.2, 0.08, 0.3, 0.5], armR [-0.44, 0.07, 0.42, 0.4, 0.12, 0.35, 0.62])
+  hips: [-0.01, -0.105, 0.03, 0.2, 0.16, -0.04],
+  /** Spine, chest, neck: (turn, lean, roll) each on top of the bone below. The shoulders answer the hips; the neck leans back, so the eyes stay on what is ahead. */
+  spine: [-0.1, 0.08, 0.05, -0.12, 0.07, 0.045, -0.05, -0.1, -0.03],
   /** The head: turn (to the bow's side), nod, tilt. */
-  head: [-0.14, -0.03, 0.05],
-  /** The feet: the ball's place off its bind place (x, z), the foot's yaw, pitch, toe and the knee's turn out. The free foot's heel is a little off the ground. */
-  footL: { x: 0.03, z: 0.15, yaw: -0.52, pitch: 0.07, toe: 0.07, kneeOut: 0.1 },
-  footR: { x: 0.022, z: -0.035, yaw: 0.17, pitch: 0, toe: 0, kneeOut: 0.04 },
+  head: [-0.14, -0.1, 0.04],
+  /** The feet: the ball's place off its bind place (x, z), the foot's yaw, pitch, toe and the knee's turn out. A wide, staggered step: the rear foot on its ball. */
+  footL: { x: 0.055, z: 0.24, yaw: -0.36, pitch: 0, toe: 0, kneeOut: 0.22 },
+  footR: { x: -0.045, z: -0.15, yaw: 0.3, pitch: 0.3, toe: 0.3, kneeOut: 0.16 },
   /** The arms by angles: raise, swing, twist, elbow, wristBend, wristTwist, curl. The left arm with the bow, the left arm free (no ranged weapon), the right arm. */
-  bowArm: [-0.4, 0.24, 0, 0.5, 0.05, -0.2, 1.35],
-  freeArm: [-0.46, 0.12, 0, 0.2, 0.08, 0.3, 0.5],
-  armR: [-0.44, 0.07, 0.42, 0.4, 0.12, 0.35, 0.62],
+  bowArm: [-0.16, 0.3, 0, 0.75, 0.05, -0.2, 1.35],
+  freeArm: [-0.16, 0.2, 0, 0.6, 0.08, 0.3, 0.5],
+  armR: [-0.12, -0.12, 0.42, 0.8, 0.12, 0.35, 0.5],
   /**
    * The cape. `swing`: the share of the left arm's swing its shoulder bone follows (it follows the whole raise); `settle`: how far the
    * cloth under the elbow hangs back to the vertical; `hang`: each bone's own turn (x, z) on top, by column (0 over the arm, 1 back
@@ -55,7 +60,7 @@ export const RANGER_STANCE = {
   /** The blade in the right hand: `at` off the right palm point. Base frame: the blade out of the thumb's side, the knuckle bow along the arm, away from the wrist. */
   hand: { at: [0, 0, 0], turn: [0.3, 0, 0] } as Hold,
   /** The sheath at the left hip (on the hips): `at` the sheathed blade's grip. Base frame: the blade straight down, the knuckle bow or the edge to the front. */
-  sheath: { rapier: { at: [0.165, 1.0, 0.035], turn: [-0.8, 0.1, 0.1] } as Hold, knife: { at: [0.16, 1.02, 0.06], turn: [-0.45, 0.3, 0.12] } as Hold },
+  sheath: { rapier: { at: [0.165, 1.0, 0.035], turn: [-0.66, 0.1, 0.1] /* -0.8 in the upright stance: the hips lean now */ } as Hold, knife: { at: [0.16, 1.02, 0.06], turn: [-0.45, 0.3, 0.12] } as Hold },
   /** The quiver on the right shoulder blade (on the chest): `at` its origin. Base frame: upright, flat on the back. */
   quiver: { at: [-0.115, 1.34, -0.135], turn: [0.1, 0, 0.22] } as Hold,
 };

@@ -83,7 +83,7 @@ export const RANGER_BUILD = {
   /** The legs' thickness (thighs, knees, shins and the boots' shafts) against round 2's (the user, 2026-12-03: too thin). */
   leg: 1.15, /** The arms' thickness against round 2's. */ arm: 1.12,
   /** The ears under the hood: the cloth lies over their tips (a ball of the hood's guide on each side: centre on the left, radius). */
-  hoodEar: [[0.09, 1.764, -0.072], 0.024] as [V, number],
+  hoodEar: [[0.084, 1.742, -0.098], 0.026] as [V, number],
   /** Round 2's folded boot top (true) or round 3's shin guard and straps; the straps' heights; the forearm straps' places along the arm from the elbow. */
   bootCuff: false, bootStraps: [0.21, 0.33], armStraps: [0.115, 0.2],
   /**
@@ -102,8 +102,9 @@ export const RANGER_BUILD = {
     // (round 2: ball [0, 1.725, -0.015] / [0.156, 0.16, 0.16], funnelR [0.135, 0.125], k 0.05, seam 0.42, point [0.04, 0.12], brim 0.035)
     // (the user, 2026-12-03, second look: still too blown up, too big: nearer the head, a smaller drape, shallower folds, less flare;
     // before: ball [0, 1.73, -0.02] / [0.138, 0.15, 0.16], funnelR [0.12, 0.135], drape [0.178, 0.11, 0.128], point [0.055, 0.1], brim 0.05, fold 0.016, flare 0.14)
-    ball: [[0, 1.722, -0.02], [0.126, 0.136, 0.146]] as [V, V], funnel: [[0, 1.7, -0.03], [0, 1.53, -0.02]] as [V, V], funnelR: [0.105, 0.118], k: 0.07,
-    drape: [[0, 1.49, -0.012], [0.158, 0.095, 0.113]] as [V, V],
+    // (third look: still too big for the head; second look: ball [0, 1.722, -0.02] / [0.126, 0.136, 0.146], funnelR [0.105, 0.118], drape [0.158, 0.095, 0.113])
+    ball: [[0, 1.718, -0.026], [0.104, 0.118, 0.13]] as [V, V], funnel: [[0, 1.7, -0.03], [0, 1.53, -0.02]] as [V, V], funnelR: [0.09, 0.104], k: 0.06,
+    drape: [[0, 1.49, -0.012], [0.146, 0.088, 0.106]] as [V, V],
     eye: [0, 1.64, -0.03] as V, seam: 0.8, lie: 0.02, from: 38 * DEG, to: 115 * DEG, peak: 54 * DEG, cells: [56, 44], chest: [1.68, 1.56], band: [0.035, 0.06],
     up: [1.7, 1.8], point: [0.05, 0.115], ridge: [0.006, 0.02], brim: 0.04,
     /** The folds, running down the sides from the crown to the shoulders: their depth, the two waves' counts from the rim back, how far the rim's sides flare out past the face (a share of x). */
@@ -236,7 +237,7 @@ const BROOCH = (() => {
   return { way, raw, across };
 })();
 /** Bind points the paint and the anchors use (the left eye is on +x); the brooch's leaf: its middle, its way to the tip and the way across it (unit vectors). */
-export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; broochAcross: V } = { eyeL: [0.03, 1.687, 0.079], eyeR: [-0.03, 1.687, 0.079], mouth: [0, 1.6155, 0.086], brooch: mantleAt(0.5, 0.9, BUILD.broochOff), broochWay: BROOCH.way, broochAcross: BROOCH.across };
+export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; broochAcross: V } = { eyeL: [0.0345, 1.687, 0.078], eyeR: [-0.0345, 1.687, 0.078] /* 0.03 apart from the middle until the third look of round 3 */, mouth: [0, 1.6155, 0.086], brooch: mantleAt(0.5, 0.9, BUILD.broochOff), broochWay: BROOCH.way, broochAcross: BROOCH.across };
 
 /** The pelvis and the thighs in their trousers: the body's, and what the skirt lies on. */
 function legPrims(): Prim[] {
@@ -309,7 +310,7 @@ function leaf(o: V, a: V, w0: V, pts: [number, number][], rim: number, mid: numb
 }
 
 /** An ear's rims: how far along it, how far each rim lies off its middle line, the rim's radius. */
-const EAR: [along: number, half: number, r: number][] = [[-0.004, 0.01, 0.012], [0.03, 0.016, 0.0115], [0.075, 0.0115, 0.0095], [0.118, 0.005, 0.0075], [0.152, 0, 0.0045]];
+const EAR: [along: number, half: number, r: number][] = [[-0.004, 0.01, 0.012], [0.03, 0.016, 0.0115], [0.075, 0.0115, 0.0095], [0.112, 0.005, 0.0075], [0.147, 0, 0.0045]];
 function headPrims(): Prim[] {
   const H = B.head, S = T(0), ps: Prim[] = [
     // an egg of a skull, the face's round mass in front of it, narrowing in a V to a pointed chin
@@ -326,9 +327,9 @@ function headPrims(): Prim[] {
     // the jaw's line from its corner, turning under to the chin; a high cheekbone; the brow's ridge, rising outward
     ps.push(cone([s * 0.043, 1.634, 0], [s * 0.015, 1.6, 0.045], 0.014, 0.012, H, S, 0.035),
       ball([s * 0.041, 1.667, 0.058], [0.016, 0.01, 0.014], H, S, 0.025),
-      cone([s * 0.003, 1.704, 0.08], [s * 0.04, 1.711, 0.066], 0.009, 0.008, H, S, 0.018));
+      cone([s * 0.003, 1.705, 0.08], [s * 0.045, 1.707, 0.064], 0.009, 0.008, H, S, 0.018));   // nearly level (it rose to 1.711 until the third look of round 3)
     // long ears: smooth blades swept back, up and a little outward; each is two round rims that run together to the point, the hollow between them the ear's cup
-    const o: V = [s * 0.064, 1.664, -0.008], a = norm([s * 0.26, 0.78, -0.48]) /* 0.4 outward until the second look of round 3: nearer the head, so a hood that fits holds them */, d =a[0] * s * 0.35 + a[1] * 0.25 + a[2], w = norm([s * 0.35 - a[0] * d, 0.25 - a[1] * d, 1 - a[2] * d]);
+    const o: V = [s * 0.064, 1.664, -0.008], a = norm([s * 0.2, 0.6, -0.7]) /* swept back along the head, so a hood that fits holds them ([0.4, 0.78, -0.48] in round 2, [0.26, 0.78, -0.48] at the second look of round 3) */, d =a[0] * s * 0.35 + a[1] * 0.25 + a[2], w = norm([s * 0.35 - a[0] * d, 0.25 - a[1] * d, 1 - a[2] * d]);
     const at = (t: number, across: number): V => [o[0] + a[0] * t + w[0] * across, o[1] + a[1] * t + w[1] * across, o[2] + a[2] * t + w[2] * across];
     EAR.forEach(([t, half, r], i) => {
       if (!i) return;

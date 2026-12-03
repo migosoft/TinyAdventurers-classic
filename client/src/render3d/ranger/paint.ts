@@ -61,7 +61,7 @@ export const RANGER_PAINT = {
     lash: 0.0013, wing: [0.86, 1.12, 0.0008], creaseUp: 0.0034,
     /** The brows on the half face (x, y): from, to; half widths at the two ends. */
     // (the user, 2026-12-03, second look: eyes and brows in a straighter line, more human; before: the brow to [0.045, 1.7125], slant 0.2, wing [0.86, 1.34, 0.0026])
-    brow: [[0.008, 1.7045], [0.046, 1.7065]], browW: [0.0028, 0.001],
+    brow: [[0.012, 1.7052], [0.052, 1.7056]], browW: [0.0028, 0.001],
     /** The markings: how much they show (0: none); the flame's strokes on the half face (from, to, half widths at the two ends); the scars' strokes and half width. */
     // (the user, 2026-12-03, second look: no markings; 0.8 shows them)
     marks: 0, flame: [[[0.034, 1.664], [0.05, 1.69], 0.0045, 0.0006], [[0.04, 1.662], [0.058, 1.676], 0.003, 0.0005], [[0.03, 1.668], [0.036, 1.684], 0.0025, 0.0005]],
