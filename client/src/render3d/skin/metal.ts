@@ -1,0 +1,53 @@
+// Steel that reads as metal, not as grey paint (#493): the old models' mirror of a painted sky (models/paint.ts `skyPaint`) joined with
+// the specular lobes of the view's lights (`Lighting.glintAt`). Neutral: any built figure's or weapon's steel can use it. No pass of its
+// own, one read of the picture (at an explicit mip level, so it may stand in a branch and has no seam), no screen derivative.
+import { asin, atan, clamp, dot, float, max, min, mix, normalize, reflect, texture, vec2, vec3 } from 'three/tsl';
+import type { Texture } from 'three/webgpu';
+import type { Lighting } from '../lightNodes';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+/**
+ * Tuned by eye on the Blender helmet under torches and at game size (#493). `sky`: how much of the steel's colour is the mirrored picture
+ * (the rest is the lit base as it is); `glint`: the gain of the lights' highlight; `rough`: the mirror's blur (0 sharp, 1 the picture's
+ * mean); `scratch`: how far a scratch bends the mirror and dulls it; `most`: the cap of the result, under the bloom's threshold, which
+ * only a light's own glint passes. `ground`, `gain`: the picture's dark end is lifted to `ground` and the whole shown `gain` times (a
+ * mirrored floor is lit, not black; `gain` puts the picture's mean near 1, so steel is as bright as paint of its colour on the whole).
+ * `rim`: how much more the steel mirrors at a grazing angle; `recess`: how dark a full recess is. `sun`, `sunSharp`: the gain and the
+ * exponent of the sun's own lobe (`glintAt` has none for the sun).
+ */
+export const METAL = { sky: 0.75, glint: 6, rough: 0.25, scratch: 0.5, most: 0.9, ground: 0.3, gain: 1.6, rim: 0.3, recess: 0.6, sun: 0.6, sunSharp: 40 };
+
+/** The picture's mip levels a `rough` of 1 blurs over (a 128 x 64 picture has 7). */
+const LEVELS = 6;
+
+/**
+ * Steel that reads as metal. `base`: the steel's colour as the scene lights it (`lighting.finish(albedo, lit)`), so the mirror dims with
+ * the light and never glows in the dark; `nrm`: the unit normal toward the eye's side; `view`: the unit vector toward the eye; `pos`: the
+ * world point; `scratch` (0..1, 0.5 none): the scratches, which bend the mirror one way or the other and dull it; `recess` (0..1): 1 in a
+ * groove or under a plate's edge, which is darker and mirrors nothing; `env`: an equirectangular picture of sky over ground, v = 1 the
+ * zenith, with mips and wrapping round in u (the caller makes `skyPaint()` into it).
+ * The result: `base`, darkened by `recess`, times a mix by `METAL.sky` (more at a grazing angle) of 1 and the picture mirrored about `nrm`,
+ * plus `lighting.glintAt` times `METAL.glint` (and, with `sun`, which only a world with a sun may set, the sun's lobe); the sum capped at `METAL.most`, plus what of the glint is above 1.
+ */
+export function metalPaint(o: { base: N; nrm: N; view: N; pos: N; scratch: N; recess: N; env: Texture; lighting: Lighting; sun?: boolean }): N {
+  const open: N = float(1).sub(clamp(o.recess, 0, 1)).toVar('metalOpen');
+  const bend: N = clamp(o.scratch, 0, 1).sub(0.5).mul(2).toVar('metalBend');
+  // A scratch tilts the surface about an arbitrary fixed axis: enough to break the mirror's lines, and the highlight with them.
+  const n: N = normalize(o.nrm.add(o.nrm.cross(vec3(0.37, 0.56, 0.74)).mul(bend.mul(METAL.scratch)))).toVar('metalN');
+  const r: N = reflect(o.view.negate(), n).toVar('metalR');
+  const uv: N = vec2(atan(r.z, r.x).div(2 * Math.PI).add(0.5), asin(clamp(r.y, -1, 1)).div(Math.PI).add(0.5));
+  const level: N = min(float(METAL.rough).add(bend.abs().mul(METAL.scratch * 0.5)), 1).mul(LEVELS);
+  const seen: N = (texture(o.env, uv) as N).level(level).rgb.toVar('metalSky');
+  // The picture's contrast is raised (times its own brightness, so its hue stays mild) and its ground lifted: bright sky over a dim floor, the horizon a clear line.
+  const mirrored: N = mix(vec3(METAL.ground), vec3(1), seen.mul(dot(seen, vec3(1 / 3)))).mul(METAL.gain);
+  const graze: N = float(1).sub(max(dot(n, o.view), 0)).pow(3);
+  const share: N = mix(float(METAL.sky), float(1), graze.mul(METAL.rim)).mul(open);
+  const body: N = o.base.mul(mix(float(1), float(1 - METAL.recess), o.recess)).mul(mix(vec3(1), mirrored, share));
+  // The sun has no lobe in `glintAt`: its own here, broad (the sun on worn steel is a sheen, not a spark), shadowed as the sun's light is.
+  const sunLobe: N = max(dot(n, normalize(o.lighting.sun.dir.add(o.view))), 0).pow(METAL.sunSharp).mul(METAL.sun);
+  const lights: N = o.lighting.glintAt(o.pos, n, o.view).mul(METAL.glint);
+  const glint: N = (o.sun ? lights.add(o.lighting.sun.term(o.pos, o.pos, sunLobe)) : lights).mul(open).toVar('metalGlint');
+  return min(body.add(glint), vec3(METAL.most)).add(max(glint.sub(1), 0));
+}
