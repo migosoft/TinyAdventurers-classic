@@ -22,13 +22,15 @@ export const PAINT_OF = { clock: 0, shimmer: 1, cast: 2, wet: 3 } as const;
 /** Every number of the Ranger's paint. Lengths in builder units (10 game px). */
 export const RANGER_PAINT = {
   colour: {
-    skin: 0xd6a886, skinWarm: 0xc98a72, lip: 0xb27a68, mouth: 0x57302a, brow: 0x6e5230,
-    eyeWhite: 0xe9e5dc, eyeShade: 0x9a948c, iris: 0x4f7f5c, irisRim: 0x1b2a20, pupil: 0x0a0a0a, lid: 0x2a1a12, eyeFar: 0x33241c,
-    trousers: 0x1e1b21, sleeve: 0x1f3324, glove: 0x2e1f14, metal: 0xb39a62, metalDark: 0x5c4c2c,
+    skin: 0xd6a886, skinWarm: 0xc98a72, lip: 0xb27a68, mouth: 0x57302a, brow: 0x4f3a22, mark: 0x2b2622, scar: 0xa9705f,
+    eyeWhite: 0xe9e5dc, eyeShade: 0x9a948c, iris: 0x2f9a5a, irisRim: 0x1b2a20, pupil: 0x0a0a0a, lid: 0x2a1a12, eyeFar: 0x33241c,
+    // round 3 (the user's reference, 2026-12-03): dark forest greens and dark browns, the ornaments in an earth tone
+    // (round 2: trousers 0x1e1b21, tunic 0x355635, cowl 0x14241a, trim 0x8fa870, jerkin 0x4c3422, bracer 0x573a22, belt 0x2a1a0e, boot 0x3c2819, vine 0x9cc474, cape 0x24402b)
+    trousers: 0x221a15, sleeve: 0x1f3324, glove: 0x2e1f14, metal: 0xb39a62, metalDark: 0x5c4c2c,
     hair: 0xf3dd92, hairDark: 0xb08c3c, hairSheen: 0xfff3c4,
-    tunic: 0x355635, cowl: 0x14241a, trim: 0x8fa870, lace: 0xd8c9a0, eyelet: 0x22180f, leaf: 0xa8cf6a, leafVein: 0x4f7a36,
-    jerkin: 0x4c3422, bracer: 0x573a22, belt: 0x2a1a0e, boot: 0x3c2819, sole: 0x24170e, thread: 0xcdb98c, vine: 0x9cc474,
-    cape: 0x24402b, capeLining: 0x141f18,
+    tunic: 0x2c4a30, cowl: 0x101c15, trim: 0xa69c68, lace: 0xd8c9a0, eyelet: 0x22180f, leaf: 0xa8cf6a, leafVein: 0x4f7a36,
+    jerkin: 0x41291a, bracer: 0x4a3020, belt: 0x24160c, boot: 0x342118, sole: 0x24170e, thread: 0xcdb98c, vine: 0xb8a372,
+    cape: 0x1e3625, capeLining: 0x141f18,
     hull: 0x14100c,
   },
   /** The least the vine's relative luminance lies above every leather's (the pattern reads without hue). */
@@ -58,11 +60,14 @@ export const RANGER_PAINT = {
     /** The lash line's width, how far it flicks past the corner (shares of the half width, then up), the lid's crease over the eye. */
     lash: 0.0013, wing: [0.86, 1.34, 0.0026], creaseUp: 0.0034,
     /** The brows on the half face (x, y): from, to; half widths at the two ends. */
-    brow: [[0.008, 1.7045], [0.045, 1.7125]], browW: [0.0021, 0.0005],
+    brow: [[0.008, 1.7035], [0.045, 1.7125]], browW: [0.0026, 0.0006],
+    /** The markings: how much they show (0: none); the flame's strokes on the half face (from, to, half widths at the two ends); the scars' strokes and half width. */
+    marks: 0.8, flame: [[[0.034, 1.664], [0.05, 1.69], 0.0045, 0.0006], [[0.04, 1.662], [0.058, 1.676], 0.003, 0.0005], [[0.03, 1.668], [0.036, 1.684], 0.0025, 0.0005]],
+    scars: [[[0.03, 1.654], [0.047, 1.641]], [[0.034, 1.664], [0.051, 1.651]]], scarW: 0.0008,
     /** The mouth: half width, how far its corners lie over its middle, the line's half width, the lips' heights (upper, lower), how much of the lip colour shows. */
     mouthW: 0.0135, mouthUp: 0.0011, mouthLine: 0.001, lip: [0.004, 0.0052], lipTone: 0.5,
     /** Shading: under the cheekbones, the eye sockets, beside the nose, under the jaw; the warmth of cheeks, ears and hands. */
-    cheek: 0.2, socket: 0.22, nose: 0.12, jaw: 0.25, blush: 0.35, ear: 0.55, hand: 0.4,
+    cheek: 0.3, socket: 0.22, nose: 0.12, jaw: 0.25, blush: 0.35, ear: 0.55, hand: 0.4,
     /** From afar (a pixel between these widths) each eye is one dark mark of these half sizes, this dark. */
     far: [0.003, 0.007], mark: [0.015, 0.009], markDark: 0.85,
   },
@@ -134,14 +139,16 @@ export const RANGER_PAINT = {
     /** The edge: the trim line (from, to, off the edge), the vine's middle, its swing and a swing's length, the inner line and how much it shows. */
     line: [0.004, 0.009], vineAt: 0.03, amp: 0.011, lam: 0.075, inner: [0.053, 0.056], innerShow: 0.7,
     /** How much of the vine between the two lines shows (the user, 2026-12-02: less leaf pattern; 1 brings it back). */
-    vineShow: 0,
+    // round 3 (the user, 2026-12-03: as rich as the reference, toned down later if need be): 1
+    vineShow: 1,
   },
   /**
    * The shimmer on the vines and the brooch: its colour, its light at a pulse's peak (linear, before the cast's doubling), the share
    * of it between pulses, the glow's gain, the pulse's speed (rad/s) and sharpness, and the brightness no shimmer lifts a pixel over
    * (under the bloom's threshold).
    */
-  shimmer: { colour: [0.45, 1, 0.55], peak: 0.22, rest: 0.2, gain: 1, speed: 1.1, sharp: 5, cap: 0.9 },
+  // a mossy green-gold (round 2: [0.45, 1, 0.55])
+  shimmer: { colour: [0.7, 1, 0.4], peak: 0.22, rest: 0.2, gain: 1, speed: 1.1, sharp: 5, cap: 0.9 },
 } as const;
 const R = RANGER_PAINT, BUILD = RANGER_BUILD, P = RANGER_PROPS;
 const TAU = 2 * Math.PI;
@@ -224,6 +231,10 @@ export function paintSkin(p: N, info: N, px: N): RangerPainted {
   face = mix(face, eye, inEye);
   face = mix(face, col('lid'), lids.mul(one(far)));
   face = mix(face, col('brow'), brows);
+  // the markings (the user's spec, 2026-12-03): a dark flame on the right cheekbone, two thin slash scars on the left cheek
+  const flame: N = F.flame.reduce((m: N, [a, b, w0, w1]) => { const s = stroke(q2, a as V, b as V); return max(m, under(s.d, mix(w0 as number, w1 as number, s.t), px)); }, float(0)).mul(step(p.x, 0));
+  const scars: N = F.scars.reduce((m: N, [a, b]) => max(m, under(stroke(q2, a, b).d, F.scarW, px)), float(0)).mul(step(0, p.x));
+  face = mix(mix(face, col('mark'), flame.mul(F.marks)), col('scar'), scars.mul(F.marks).mul(one(far)));
   // from afar each eye is one dark mark
   face = mix(face, col('eyeFar'), ball(vec3(ax, p.y, 0), [E[0], E[1] + F.markUp, 0], [F.mark[0], F.mark[1], 1]).mul(far).mul(F.markDark));
   const head: N = mix(flesh, face, front);

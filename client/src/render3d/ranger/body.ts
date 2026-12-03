@@ -77,6 +77,8 @@ export const RANGER_BUILD = {
   pouches: [-42, 44], clasp: [0, 0.62, 0.021, 0.0055],
   /** The boot cuff's top: its height at z 0 and its rise per z. */
   cuff: [0.455, 0.22],
+  /** The bangs' strands beside the forelock: where across the forehead (x), how far down its tip hangs (y). None: only the forelock. */
+  bangs: [[-0.047, 1.737], [-0.028, 1.722], [-0.009, 1.741], [0.036, 1.731], [0.051, 1.744]] as number[][],
   /** Round 2's folded boot top (true) or round 3's shin guard and straps; the straps' heights; the forearm straps' places along the arm from the elbow. */
   bootCuff: false, bootStraps: [0.21, 0.33], armStraps: [0.115, 0.2],
   /**
@@ -327,6 +329,8 @@ function headPrims(): Prim[] {
     // the eye's socket under the brow: a smooth shallow hollow
     ps.push(cut(ball([s * FACE.eyeL[0], 1.687, 0.094], [0.017, 0.0105, 0.015], H, S, 0.016)));
   }
+  // a cleft in the chin (the user's spec, 2026-12-03)
+  ps.push(cut(cone([0, 1.603, 0.067], [0, 1.588, 0.063], 0.0035, 0.0035, H, S, 0.004)));
   // the mouth: a small soft line
   ps.push(cut(cone([-0.012, FACE.mouth[1], 0.088], [0.012, FACE.mouth[1], 0.088], 0.0025, 0.0025, H, S, 0.005)));
   return ps;
@@ -350,6 +354,12 @@ function hairPrims(fall = true): Prim[] {
   }
   // a forelock: one strand that rises from the hairline, arcs forward and hangs free in front of the forehead, a little off the middle
   FORELOCK.forEach(([p, r], i) => i && ps.push(cone(FORELOCK[i - 1][0], p, FORELOCK[i - 1][1], r, H, HAIR, 0.008)));
+  // round 3 (the user's spec, 2026-12-03): choppy bangs across the forehead, each strand its own length, and a wisp in front of each ear
+  for (const [x, tip] of BUILD.bangs) {
+    const back = -0.3 * Math.abs(x), pts: V[] = [[x * 0.6, 1.776, 0.058 + back], [x, 1.773, 0.085 + back], [x * 1.1, 1.756, 0.1 + back], [x * 1.15, tip, 0.097 + back]], rad = [0.012, 0.011, 0.009, 0.005];
+    for (let j = 1; j < 4; j++) ps.push(cone(pts[j - 1], pts[j], rad[j - 1], rad[j], H, HAIR, 0.008));
+  }
+  for (const s of BUILD.bangs.length ? [1, -1] : []) ps.push(cone([s * 0.06, 1.745, 0.04], [s * 0.071, 1.695, 0.047], 0.011, 0.008, H, HAIR, 0.008), cone([s * 0.071, 1.695, 0.047], [s * 0.067, 1.648, 0.042], 0.008, 0.004, H, HAIR, 0.008));
   return ps;
 }
 
@@ -433,7 +443,7 @@ function torsoPrims(): Prim[] {
     ps.push(plate([x, y, trunkZ(x, y, 0.036)], [0.021, 0.021, 0.006], [s * -S.normal[1], S.normal[0], 0], FRONT, B.chest, METAL, 0.003, 0.004));
   }
   // the ring clasp at the throat, on the cowl
-  const C = BUILD.clasp, cz = mantleAt(0, C[1], 0.012);
+  const C = BUILD.clasp, cz = mantleAt(0, C[1], 0.034);
   ps.push(shape((x, y, z) => Math.hypot(Math.hypot(x, y - cz[1]) - C[2], z - cz[2]) - C[3], cz, C[2] + C[3] + 0.01, B.chest, METAL, 0.002));
   return ps;
 }
