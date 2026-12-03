@@ -11,3 +11,4 @@ downloaded-assets/
 tools/e2e/shots*/
 # Personal Claude Code settings
 .claude/settings.local.json
+.claude/worktrees/

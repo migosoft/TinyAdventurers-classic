@@ -1,0 +1,5 @@
+# Blender skills
+
+Eleven skills from [arjun988/blender-skills](https://github.com/arjun988/blender-skills) (MIT, `LICENSE.txt`; copied from commit `904f095d`, 2026-12-03, #514): `blender-director`, `blender-modeler`, `hard-surface`, `character-artist`, `prop-artist`, `rigging`, `cloth-sim`, `sculpting`, `retopology`, `uv-workflow`, and their shared `references/`. The pack has 95; the others (art styles, genres, engine exports) do not apply to this game.
+
+**Adapted for this project:** the pack was written for the community server `ahujasid/blender-mcp`. These copies name the tools of the official Blender Lab MCP server (`projects.blender.org/lab/blender_mcp`, registered in Claude Code as `blender`): `references/mcp-tools.md` is rewritten as its catalog (start command, headless `*_for_cli` tools, the game's exporter), `get_viewport_screenshot` became `get_screenshot_of_area_as_image` (VIEW_3D), `get_scene_info` became `get_objects_summary`, and the tool table in `references/mcp-integration.md` points at `execute_blender_code`. Copying the pack in again undoes this.
