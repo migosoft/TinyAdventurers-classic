@@ -31,7 +31,7 @@ describe('buildFigure fitted to a card height', () => {
   }, SLOW);
 
   it('is as tall as the target times the description\'s size, exactly; the model says its size', () => {
-    for (const [key, size] of [['wizard', 0.5], ['elf', 0.87], ['ogre', 1.25]] as [DescKey, number][]) {
+    for (const [key, size] of [['wizard', 0.5], ['knight', 0.87], ['ogre', 1.25]] as [DescKey, number][]) {
       const m = buildFigure(key, { ...DESCS[key], size }, 20);
       expect(topOf(m) * m.scale, key).toBeCloseTo(20 * size, 4);
       expect(m.size, key).toBe(size);
@@ -42,10 +42,10 @@ describe('buildFigure fitted to a card height', () => {
   }, SLOW);
 
   it('has scale 1 and size 1 without a target, whatever the description\'s size (the model records what was applied)', () => {
-    const m = buildFigure('elf', { ...DESCS.elf, size: 0.5 });
+    const m = buildFigure('knight', { ...DESCS.knight, size: 0.5 });
     expect(m.scale).toBe(1);
     expect(m.size).toBe(1);
-    expect(buildFigure('elf', DESCS.elf, 0).size).toBe(1);
+    expect(buildFigure('knight', DESCS.knight, 0).size).toBe(1);
   }, SLOW);
 
   it('the skull model has size 1 (its scale is the skeleton\'s, set by the figure)', () => {
@@ -150,7 +150,7 @@ describe('buildFigure', () => {
   }, SLOW);
 
   it('has the bends the descriptions ask for', () => {
-    const want: Record<DescKey, number> = { elf: 1, knight: 1, wizard: 1, dwarf: 2, wolf: 3, skelet: 0, ogre: 0 };
+    const want: Record<DescKey, number> = { knight: 1, wizard: 1, dwarf: 2, wolf: 3, skelet: 0, ogre: 0 };
     for (const key of KEYS) {
       const m = model(key);
       expect(m.bends.length, key).toBe(want[key]);
@@ -176,14 +176,14 @@ describe('buildFigure', () => {
         else if (w !== 0 && w !== 1) wrong++;
       }
       expect(wrong, key).toBe(0);
-      if (key === 'elf' || key === 'knight') expect(unlit, key).toBeGreaterThan(0);
+      if (key === 'knight') expect(unlit, key).toBeGreaterThan(0);
       else if (key === 'skelet' || key === 'wolf') expect(unlit, key).toBe(0);
     }
   }, SLOW);
 
   it('passes on the hat\'s sway', () => {
     expect(model('wizard').hatSway).toBe(0.3);
-    expect(model('elf').hatSway).toBe(0);
+    expect(model('knight').hatSway).toBe(0);
   }, SLOW);
 
   it('refuses a description with more bending pieces than the GPU has room for', () => {
@@ -205,8 +205,7 @@ describe('buildFigure', () => {
     }
   }, SLOW);
 
-  it('stands the elf 17, the knight 15, the dwarf 14 and the wizard 13 sprite pixels high (unfitted: scale 1)', () => {
-    expect(Math.abs(model('elf').baseHeight - 17)).toBeLessThan(0.2);
+  it('stands the knight 15, the dwarf 14 and the wizard 13 sprite pixels high (unfitted: scale 1)', () => {
     expect(Math.abs(model('knight').baseHeight - 15)).toBeLessThan(0.2);
     expect(Math.abs(model('dwarf').baseHeight - 14)).toBeLessThan(0.2);
     expect(Math.abs(model('wizard').baseHeight - 13)).toBeLessThan(0.2);
@@ -265,7 +264,7 @@ describe('buildFigure', () => {
       hash[key] = h.toString(16);
     }
     expect(hash).toEqual({
-      dwarf: '4bbcd23e', elf: '3c5699c', knight: '47d99c7b', ogre: '66ab433b', skelet: '89e4237d', wizard: '15ed1194', wolf: 'a1605cc6',
+      dwarf: '4bbcd23e', knight: '47d99c7b', ogre: '66ab433b', skelet: '89e4237d', wizard: '15ed1194', wolf: 'a1605cc6',
     });
   }, SLOW);
 });

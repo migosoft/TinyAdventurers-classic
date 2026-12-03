@@ -41,7 +41,7 @@ describe('figure descriptions', () => {
   });
 
   it('sizes: the wizard is as tall as its card, the dwarf takes the least, the rest a little less', () => {
-    const want: Record<DescKey, number | undefined> = { wizard: undefined, dwarf: 0.77, elf: 0.87, knight: 0.87, skelet: 0.87, ogre: 0.87, wolf: 0.87 };
+    const want: Record<DescKey, number | undefined> = { wizard: undefined, dwarf: 0.77, knight: 0.87, skelet: 0.87, ogre: 0.87, wolf: 0.87 };
     for (const key of Object.keys(DESCS) as DescKey[]) expect(DESCS[key].size, key).toBe(want[key]);
   });
 
@@ -49,8 +49,9 @@ describe('figure descriptions', () => {
     for (const key of Object.keys(DESCS) as DescKey[]) expect(modelKeyOf(FIT_KIND[key]), key).toBe(key);
   });
 
-  it('twenty-four game kinds have a model', () => {
-    expect(Object.keys(MODEL_OF_KIND).length).toBe(24);
+  it('twenty-three game kinds have a model (the Elven Ranger is built, #486)', () => {
+    expect(Object.keys(MODEL_OF_KIND).length).toBe(23);
+    expect(modelKeyOf(KIND.ElvenRanger)).toBeNull();
     expect(modelKeyOf(KIND.Ghost)).toBe('ghost');
     expect(modelKeyOf(KIND.Shade)).toBe('shade');
     expect(modelKeyOf(KIND.Chort)).toBe('chort');

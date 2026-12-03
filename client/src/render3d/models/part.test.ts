@@ -17,7 +17,7 @@ const KEYS = Object.keys(DESCS) as DescKey[];
 
 describe('buildPart', () => {
   it('is deterministic', () => {
-    const a = build(DESCS.elf, 0), b = buildPart(DESCS.elf, 0);
+    const a = build(DESCS.knight, 0), b = buildPart(DESCS.knight, 0);
     expect(a.mesh.position).toEqual(b.mesh.position);
     expect(a.mesh.normal).toEqual(b.mesh.normal);
     expect(a.mesh.index).toEqual(b.mesh.index);
@@ -39,14 +39,14 @@ describe('buildPart', () => {
     }
   }, SLOW);
 
-  it('keeps the elf\'s head within sprite rows 11 to 19', () => {
-    const { rows, mesh } = buildPart(DESCS.elf, 0);
-    expect(rows[0].Y).toBeGreaterThanOrEqual(PAD + 11 * U - 3);
-    expect(rows[rows.length - 1].Y).toBeLessThanOrEqual(PAD + 20 * U + 3);
+  it('keeps the knight\'s head within sprite rows 13 to 20', () => {
+    const { rows, mesh } = buildPart(DESCS.knight, 0);
+    expect(rows[0].Y).toBeGreaterThanOrEqual(PAD + 13 * U - 3);
+    expect(rows[rows.length - 1].Y).toBeLessThanOrEqual(PAD + 21 * U + 3);
     let lo = Infinity, hi = -Infinity;
     for (let k = 1; k < mesh.position.length; k += 3) { lo = Math.min(lo, mesh.position[k]); hi = Math.max(hi, mesh.position[k]); }
-    expect(lo).toBeGreaterThanOrEqual(FH - 20 - 0.5);
-    expect(hi).toBeLessThanOrEqual(FH - 11 + 0.5);
+    expect(lo).toBeGreaterThanOrEqual(FH - 21 - 0.5);
+    expect(hi).toBeLessThanOrEqual(FH - 13 + 0.5);
   });
 
   it('keeps an open robe at full depth down to its end', () => {
@@ -75,7 +75,7 @@ describe('buildPart', () => {
       hash[`${key}${i}`] = h.toString(16);
     }
     expect(hash).toEqual({
-      dwarf0: '42e957f1', dwarf1: 'c85fe863', elf0: 'c71d885d', elf1: '2779b639', knight0: '28c5be29', knight1: '600eddb',
+      dwarf0: '42e957f1', dwarf1: 'c85fe863', knight0: '28c5be29', knight1: '600eddb',
       ogre0: '6208c131', ogre1: '3e0a9813', skelet0: '9f882f79', skelet1: '27878af3', wizard0: '201dfaa1', wizard1: '34a3b6d5',
       wolf0: 'aae659b9', wolf1: '3a3adf15',
     });

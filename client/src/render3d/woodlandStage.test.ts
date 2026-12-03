@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { KIND, SIDE, TILE_ID } from '../generated/defs';
 import { FIGURES } from '../game/anim/defs';
+import { builtOf } from './built';
 import type { FigureKit } from './models/kit';
 import { isR3dDemo, r3dPage } from '../r3dFlag';
 import { parseParams } from './params';
@@ -209,7 +210,9 @@ describe('the ?r3d=woodland stage', () => {
     const kit = { get: (k: string) => (asked.push(k), null), picture: () => null, known: () => true, times: new Map(), version: 0, dispose: vi.fn() };
     const { run } = setup('?r3d=woodland&models=1', 0, kit);
     const f = run(2, 0.016);
-    expect(new Set(asked)).toEqual(new Set(['knight', 'wizard', 'dwarf', 'elf', 'skelet', 'ogre', 'wolf']));
+    expect(new Set(asked)).toEqual(new Set(['knight', 'wizard', 'dwarf', 'skelet', 'ogre', 'wolf']));
+    // the Ranger is built (#486): it asks the kit for no model, and is a card until its skin is loaded
+    expect(builtOf(KIND.ElvenRanger)?.key).toBe('ranger');
     expect(f.models!.kit).toBe(kit);
     expect(f.models!.insts).toEqual([]); // nothing is built yet: they are cards until then
   });

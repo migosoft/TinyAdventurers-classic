@@ -15,7 +15,7 @@ import { buildTubeFigure } from './tubeModel';
 import { FOREARM } from './descs/shade';
 
 const SLOW = 120000;
-const KIND_OF: Record<DescKey, number> = { elf: KIND.ElvenRanger, knight: KIND.Paladin, wizard: KIND.Wizard, dwarf: KIND.Barbarian, skelet: KIND.SkeletonWarrior, ogre: KIND.Ogre, wolf: KIND.DireWolf };
+const KIND_OF: Record<DescKey, number> = { knight: KIND.Paladin, wizard: KIND.Wizard, dwarf: KIND.Barbarian, skelet: KIND.SkeletonWarrior, ogre: KIND.Ogre, wolf: KIND.DireWolf };
 const KEYS = Object.keys(DESCS) as DescKey[];
 // Building a figure takes a while: each is built once for the whole file.
 const memo = new Map<DescKey, FigureModel>();
@@ -838,8 +838,8 @@ describe('attacks', () => {
     expect(poseFigure(m, d, view({ anim: ANIM.Melee, animT: 0.3 }), 0, settled()).root.x).toBeCloseTo(0, 5);
   }, SLOW);
 
-  it('shoots with the ranger holding the bow in the left arm', () => {
-    const m = model('elf'), d = def('elf');
+  it('shoots with the archer holding the bow in the left arm', () => {
+    const m = model('skelet'), d = FIGURES[KIND.SkeletonArcher];
     const p = poseFigure(m, d, view({ anim: ANIM.Shoot, animT: 0.05 }), 0, settled());
     expect(p.attack?.style).toBe('shot');
     const l = hand(m, p, 'L'), restL = pivot(m, 'handL');
@@ -1205,7 +1205,7 @@ describe('purity', () => {
 
 describe('restPose and skinVertex', () => {
   it('rests on the ground with identity bones, and moves no vertex but by the figure scale', () => {
-    for (const k of ['wizard', 'wolf', 'elf'] as DescKey[]) {
+    for (const k of ['wizard', 'wolf', 'knight'] as DescKey[]) {
       const m = model(k), p = restPose(m, 0.5);
       expect(p.yaw).toBe(0.5);
       expect(p.root).toEqual({ x: 0, y: 0, z: 0, roll: 0, sx: 1, sy: 1, sz: 1 });
