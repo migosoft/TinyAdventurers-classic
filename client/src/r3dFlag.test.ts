@@ -22,10 +22,11 @@ describe('r3dPage ranger', () => {
   });
 });
 
-describe('r3dPage blender', () => {
-  it('names the Blender comparison page', () => {
-    expect(r3dPage('?r3d=blender')).toBe('blender');
-    expect(isR3dDemo('?r3d=blender')).toBe(true);
+describe('r3dPage paladin', () => {
+  it('names the Paladin page, and no longer the Blender comparison', () => {
+    expect(r3dPage('?r3d=paladin')).toBe('paladin');
+    expect(isR3dDemo('?r3d=paladin')).toBe(true);
+    expect(r3dPage('?r3d=blender')).toBeNull();
   });
 });
 

@@ -4,7 +4,10 @@
 import type { Image } from './png';
 import { buildFigure } from '../src/render3d/models/model';
 import { buildTubeFigure } from '../src/render3d/models/tubeModel';
+import { readFileSync } from 'node:fs';
 import { BUILT_OF_KIND } from '../src/render3d/built';
+import { buildPaladinSkin } from '../src/render3d/paladin/body';
+import { setPaladinSkin } from '../src/render3d/paladin/skinFile';
 import { DESCS, outlineFrame, TUBE_DESCS, type DescKey, type TubeKey } from '../src/render3d/models/table';
 
 interface Frame { x: number; y: number; w: number; h: number }
@@ -48,6 +51,8 @@ export function buildModelOutlines(width: number): { img: Image; frames: Record<
     const m = key in DESCS ? buildFigure(key, DESCS[key as DescKey]) : buildTubeFigure(key, TUBE_DESCS[key as TubeKey]);
     return { key, position: m.position, index: m.index };
   });
+  // The Paladin's rest body is its Blender file's (the game's bundle holds no JSON, so its figure reads the skin that is set; #493).
+  setPaladinSkin(buildPaladinSkin(JSON.parse(readFileSync(new URL('../assets-src/paladin/body.json', import.meta.url), 'utf8'))));
   // The built figures (#358): the rest pose's body in game px (builder units times the figure's unit); the buffer is the figure's own, read only.
   for (const f of new Set(Object.values(BUILT_OF_KIND))) {
     if (!f || f.outline) continue;

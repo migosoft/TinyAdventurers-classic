@@ -1,0 +1,86 @@
+// The Paladin as a built figure (#493): glues the stance, the human skeleton and the gear into `BuiltFigure.draw`. The body is a static
+// skin loaded from a file (skinFile.ts) and the gear another (gear/skinFile.ts); a frame only places the bones (`standStance`, `placeHuman`,
+// `placeGear`) and hands the matrices to the layer, which skins on the GPU. One memory per Paladin, so a frame allocates nothing.
+// `built.ts` imports this file, and so do `view.ts` and the dev page's stage (for `PALADIN_DEV`, `PALADIN`). Its import of `../built` is a cycle
+// that is safe only because it is used lazily: every importer must load `./built` first (`view.ts` and the stage do).
+import { EFFECT } from '../../generated/defs';
+import { newBuiltBuf, type BuiltBuf, type BuiltDrawn, type BuiltFigure, type BuiltIn, type V3 } from '../built';
+import { gearSkin } from '../gear/skinFile';
+import { SWORD } from '../gear/shapes';
+import { GEAR_SLOT } from '../gear/slots';
+import { bladeGear, shieldGear, type BladeKey } from '../gear/table';
+import { newHumanPose, placeHuman, type HumanPose } from '../human/skeleton';
+import { onBone } from '../skin/bones';
+import { restBuf } from '../skin/rest';
+import { B, BONES, FACE, GEAR_BASE, HELM_BIT, PALADIN_TOP, PALADIN_UNIT, RIG } from './body';
+import { PAINT_OF } from './paint';
+import { placeGear, standStance } from './pose';
+import { paladinSkin } from './skinFile';
+
+/** `unit`: game px per builder unit (the crown is 18 px); `top`, `hem`: game px; `outline`: game px the dev page's hull stands out. */
+export const PALADIN = { unit: PALADIN_UNIT, top: PALADIN_TOP, hem: 6, outline: 0.5 } as const;
+/**
+ * What the dev page forces over what `BuiltIn` carries: the hull (`&outline=1`), the helmet (undefined: the snapshot's, else worn), the
+ * rune lines, the shield (null: none; undefined: the snapshot's off-hand) and the sword. `castLen`: the Channel's length (stage 2). `helmetBelow`:
+ * the page's `&two=1`: a Paladin standing west of this x (tiles) wears its helmet, one east of it is bare-headed (over `helmet`).
+ */
+export const PALADIN_DEV: { outline: boolean; helmet: boolean | undefined; runes: boolean; shield: 'kiteShield' | null | undefined; melee: BladeKey | undefined; castLen: number | undefined; helmetBelow: number | undefined } =
+  { outline: false, helmet: undefined, runes: true, shield: undefined, melee: undefined, castLen: undefined, helmetBelow: undefined };
+
+const v3 = (): V3 => [0, 0, 0];
+const at = (name: string): V3 => { const a = RIG.bs.at, i = B[name] * 3; return [a[i], a[i + 1], a[i + 2]]; };
+// bind points the anchors ride on (builder frame): the right hand (the sword's), the chest, the middle of the bare head's eyes
+const HAND = at('handR'), CHEST = at('chest'), EYES: V3 = [0, FACE.eyeL[1], FACE.eyeL[2]];
+const HELD = (1 << EFFECT.Frozen) | (1 << EFFECT.Petrified), STONE = 1 << EFFECT.Petrified;
+
+/** What one Paladin keeps between frames: its pose, bone matrices and what `draw` hands back (`paint`: `PAINT_OF`). */
+interface PaladinMem { pose: HumanPose; bones: Float32Array; drawn: BuiltDrawn; t: number; gear: Parameters<typeof placeGear>[2] }
+
+function newMem(): PaladinMem {
+  const bones = new Float32Array(BONES * 16);
+  const drawn: BuiltDrawn = {
+    body: newBuiltBuf(0, 0), glow: null, levels: [0, 0, 0, 0], yaw: 0, bones, paint: Float32Array.of(0, 1, 0, 0), show: 0,
+    anchors: { hand: v3(), eyes: v3(), chest: v3(), muzzle: v3() }, halos: [], magic: { gem: 0, flare: 0 },
+  };
+  return { pose: newHumanPose(), bones, drawn, t: 0, gear: { blade: 'knightSword', shield: 'kiteShield', onBack: false } };
+}
+
+function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
+  const m = memory as PaladinMem, d = m.drawn, a = d.anchors, b = m.bones, g = m.gear;
+  // a hammer or an unknown frame is the Knight Sword (the Paladin's default), the off-hand a kite shield unless it is told to be none
+  g.blade = PALADIN_DEV.melee ?? bladeGear(s.meleeWeapon ?? s.weapon, 'knightSword');
+  g.shield = PALADIN_DEV.shield === undefined ? shieldGear(s.offHand) : PALADIN_DEV.shield;
+  standStance(m.pose, g.shield !== null);
+  placeHuman(RIG, m.pose, b);
+  d.show = placeGear(RIG, b, g) | ((PALADIN_DEV.helmetBelow !== undefined ? s.x < PALADIN_DEV.helmetBelow : PALADIN_DEV.helmet ?? s.helmet ?? true) ? HELM_BIT : 0);
+  onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
+  onBone(b, GEAR_BASE + GEAR_SLOT.blade, SWORD.tip, a.muzzle!);
+  // frozen or stone: the paint's clock holds
+  if (!(s.effects & HELD)) m.t += dt;
+  d.paint![PAINT_OF.clock] = m.t;
+  d.paint![PAINT_OF.runes] = PALADIN_DEV.runes && !(s.effects & STONE) ? 1 : 0;
+  d.yaw = s.aim;
+  return d;
+}
+
+let rested: BuiltBuf | null = null;
+/**
+ * The body, mail, plates and helmet skinned by the standing stance, once: the lamp outline's shape. It is read at build time (the atlas
+ * script sets the skin from the exported Blender file first, scripts/model-frames.ts; the game's bundle holds no JSON); empty without a skin.
+ */
+function rest(): BuiltBuf {
+  if (rested) return rested;
+  const skin = paladinSkin();
+  if (!skin) return newBuiltBuf(0, 0);
+  const mem = newMem();
+  standStance(mem.pose, true);
+  placeHuman(RIG, mem.pose, mem.bones);
+  return (rested = restBuf([skin.mail, skin.plate, skin.helm], mem.bones));
+}
+
+export const PALADIN_FIGURE: BuiltFigure = {
+  key: 'paladin', picture: null, unit: PALADIN.unit, top: PALADIN.top, hem: PALADIN.hem, images: true,
+  newMem, draw, rest,
+  // starts loading both skin files (once each) and says when both are there
+  ready: () => { const body = paladinSkin(), gear = gearSkin(); return body !== null && gear !== null; },
+};

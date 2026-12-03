@@ -7,6 +7,7 @@ import type { FigureKit } from './models/kit';
 import { LICH_FIGURE } from './lich/figure';
 import { DRAGON_FIGURES } from './dragon/figure';
 import { RANGER_FIGURE } from './ranger/figure';
+import { PALADIN_FIGURE } from './paladin/figure';
 import { MODEL_OF_KIND } from './models/table';
 
 export type V3 = [number, number, number];
@@ -126,10 +127,10 @@ export interface BuiltFigure {
   ready(kit: FigureKit): boolean;
 }
 
-/** The built figures by entity kind: the lich (#358), the demons (#379, #442), the dragons (#377) and the Ranger (#486; a run draws cards, #355). */
+/** The built figures by entity kind: the lich (#358), the demons (#379, #442), the dragons (#377), the Ranger (#486) and the Paladin (#493); a run draws cards for the heroes (#355). */
 export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = {
   [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: ICE_DEMON_FIGURE,
-  [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white, [KIND.ElvenRanger]: RANGER_FIGURE,
+  [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white, [KIND.ElvenRanger]: RANGER_FIGURE, [KIND.Paladin]: PALADIN_FIGURE,
 };
 export const builtOf = (kind: number): BuiltFigure | null => BUILT_OF_KIND[kind] ?? null;
 /** The kinds a models page draws as a figure of their own, ascending: the ones with a model description and the Ranger, which is built (#486). */

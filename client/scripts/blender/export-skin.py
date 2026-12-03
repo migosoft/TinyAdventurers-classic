@@ -3,8 +3,8 @@
 # Exports every mesh object of the collection `export` (one part each, named by the object): modifiers applied, triangulated, in world
 # space. Axes: game (x, y, z) = Blender (x, z, -y); 1 m = 1 builder unit; the model's front faces Blender -Y, which is game +z.
 # One output vertex per unique (position, split normal, uv) corner, so hard edges and uv seams survive.
-# `info`: the float colour attribute `info` (RGBA, point or corner domain), else zeros. In the spike its R channel carries the colour
-#   tag * 0.18 (src/render3d/paladin/spikeTags.ts); the game's file keeps 0..2.
+# `info`: the float colour attribute `info` (RGBA, point or corner domain), else zeros. Its R channel carries the material tag times
+#   the figure's tag factor (`PALADIN_BUILD.tag`); the game's file keeps 0..2.
 # Bones: the object's vertex group names with weights (top 4, normalised); a vertex in no group hangs on the object's custom property
 #   `ta_bone` (a bone name) with weight 1.
 # Output: { version: 1, parts: { <name>: { position, normal, uv|null, info, index, bones: [names], skin: [boneIdx, w] x4 per vertex } } }

@@ -16,7 +16,7 @@ import { createLichStage } from './lichStage';
 import { createLightsStage } from './lightsStage';
 import { createLiquidsStage } from './liquidsStage';
 import { createMoodStage } from './moodStage';
-import { createBlenderStage } from './blenderStage';
+import { createPaladinStage } from './paladinStage';
 import { createRangerStage } from './rangerStage';
 import { createStoneStage } from './stone/stoneStage';
 import { createSunlightStage } from './sunlightStage';
@@ -113,10 +113,10 @@ export async function bootRanger(el: HTMLElement, search: string): Promise<void>
   await startHost(el, search, 'demo', (assets, host) => createRangerStage(assets, p, search, host));
 }
 
-/** `?r3d=blender` (#514): the Paladin's helmet and kite shield, each modelled in Blender and built in code, side by side in a boss hall, no server needed. */
-export async function bootBlender(el: HTMLElement, search: string): Promise<void> {
+/** `?r3d=paladin` (#493): the built Paladin in a boss hall, no server needed. */
+export async function bootPaladin(el: HTMLElement, search: string): Promise<void> {
   const p = parseParams(search);
-  await startHost(el, search, 'demo', (assets, host) => createBlenderStage(assets, p, search, host));
+  await startHost(el, search, 'demo', (assets, host) => createPaladinStage(assets, p, search, host));
 }
 
 /** `?r3d=dragon` (#377): the built dragons (red, white, gold) in a boss hall with a knight for size, no server needed. */

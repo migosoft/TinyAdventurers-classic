@@ -14,6 +14,9 @@ import { setDemonSkin } from './demon/skinFile';
 import { buildRangerSkin } from './ranger/body';
 import { RANGER_FIGURE } from './ranger/figure';
 import { setRangerSkin } from './ranger/skinFile';
+import { PALADIN_FIGURE } from './paladin/figure';
+import { setPaladinSkin } from './paladin/skinFile';
+import { testGearSkin, testPaladinSkin } from './paladin/skins.testutil';
 import { buildGearSkin } from './gear/shapes';
 import { setGearSkin } from './gear/skinFile';
 import { BONES as BONES_DRAGON, buildDragonSkin } from './dragon/body';
@@ -1191,6 +1194,34 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
       const stretch = 1 / Math.cos(Math.PI / 4), b = at0.built[0];
       expect(builtPoint([dx / b.scale, 0, 0], foot.x, foot.z, 0, 0, b.scale, stretch, [0, 0, 0])[0]).toBeCloseTo(g0[0], 6);
       expect(g0[1] - foot.foot).toBeGreaterThan(0);
+    });
+  });
+
+  describe('the Paladin as a built figure (#493)', () => {
+    afterAll(() => { setPaladinSkin(null); setGearSkin(null); });
+
+    it('a Paladin is a model until both skin files are loaded; a stage that chose no models never builds it', () => {
+      expect(BUILT_OF_KIND[KIND.Paladin]).toBe(PALADIN_FIGURE);
+      const body = testPaladinSkin(), gear = testGearSkin(), built = (fg = make(), cards = true) => fg.frame(frame([paladin()]), cam(), look(cards ? { kit, ...all } : undefined));
+      setPaladinSkin(null); setGearSkin(null);
+      vi.stubGlobal('fetch', () => new Promise(() => {}));
+      try {
+        const plain = built();
+        expect(plain.built).toEqual([]);
+        expect(plain.models.length).toBeGreaterThan(0);
+        setPaladinSkin(body);
+        expect(built().built).toEqual([]);
+        setPaladinSkin(null); setGearSkin(gear);
+        expect(built().built).toEqual([]);
+        setPaladinSkin(body);
+        const out = built();
+        expect(out.built.length).toBe(1);
+        expect(out.built[0]).toMatchObject({ key: 'paladin', owner: 10 });
+        expect(out.built[0].show).toBeGreaterThan(0);
+        expect(out.models).toEqual([]);
+        // a run (no models) draws the cards even with both files loaded
+        expect(built(make(), false).built).toEqual([]);
+      } finally { vi.unstubAllGlobals(); setPaladinSkin(null); setGearSkin(null); }
     });
   });
 
