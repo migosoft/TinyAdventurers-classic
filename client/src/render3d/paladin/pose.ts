@@ -1,14 +1,13 @@
 // The Paladin's poses (#493): so far its standing stance and where its gear sits: the sword in the right hand, the scabbard at the left
-// hip, the kite shield on the left forearm. The numbers are placeholders that make a plain, sensible figure (arms relaxed at the sides, feet
-// under the hips, the sword hanging point down, the shield on the forearm): the stance task tunes them in `PALADIN_STANCE` alone.
+// hip, the kite shield hanging low on the left arm. Every number of the look is in `PALADIN_STANCE`.
 // Pure, allocates nothing per call; the scratch is this module's (as `ranger/pose.ts`'s).
 //
 // Frames and signs are the human skeleton's (../human/skeleton.ts): builder units, left +x, up +y, front +z; a turn + to the figure's
-// right, a lean + forward, a roll + to its right. The plate and cloth bones follow their parents at rest until the style task (the pose's
-// `extra` stays the identity).
-import { euler, mul3 } from '../skin/bones';
+// right, a lean + forward, a roll + to its right. Of the plate and cloth bones the stance turns only the elbow guards, the tassets and the
+// tabard (`pose.extra`); the rest follow their parents until the style task.
+import { about, euler, mul3 } from '../skin/bones';
 import type { V } from '../skin/sdf';
-import type { HumanPose, HumanRig } from '../human/skeleton';
+import { HUMAN, HUMAN_BONES, type HumanPose, type HumanRig } from '../human/skeleton';
 import { GEAR_SLOT } from '../gear/slots';
 import { GEAR_BIT, SHEATH_OF, type BladeKey } from '../gear/table';
 import { B, GEAR_BASE, RIG } from './body';
@@ -17,37 +16,43 @@ import { B, GEAR_BASE, RIG } from './body';
 interface Hold { at: V; turn: V }
 
 /**
- * Every number of the standing stance and of the gear's places. The weight is on the right leg, the left foot a little forward and turned
- * out; the right hand lets the sword hang, the left forearm carries the shield.
+ * Every number of the standing stance and of the gear's places: a heavy stand, the knees soft, the weight on the right leg, the left foot
+ * forward and turned out, the trunk a little into the step with the head held level and turned to the shield's side. The shield hangs low
+ * on the nearly straight left arm, its point by the knee, its face out and a third toward the front; the sword low in the right hand,
+ * point down, out and ahead, its flat between front and side so it shows from both.
  */
 export const PALADIN_STANCE = {
   /** The hips off their bind place (x: over the standing leg; y: down; z), then yaw, lean, roll. */
-  hips: [-0.015, -0.015, 0, 0.1, 0, -0.03],
+  hips: [-0.04, -0.035, 0, 0.12, 0.03, -0.04],
   /** Spine, chest, neck: (turn, lean, roll) each on top of the bone below. */
-  spine: [-0.05, 0.02, 0.03, -0.05, 0.02, 0.02, 0, -0.02, 0],
+  spine: [-0.04, 0.05, 0.04, -0.05, 0.03, 0.03, 0, -0.06, 0],
   /** The head: turn, nod, tilt. */
-  head: [0.1, 0, 0],
+  head: [-0.18, -0.04, -0.02],
   /** The feet: the ball's place off its bind place (x, z), the foot's yaw, pitch, toe and the knee's turn out. */
-  footL: { x: 0.03, z: 0.12, yaw: -0.25, pitch: 0, toe: 0, kneeOut: 0 },
-  footR: { x: -0.01, z: -0.03, yaw: 0.2, pitch: 0, toe: 0, kneeOut: 0 },
+  footL: { x: 0.09, z: 0.16, yaw: -0.42, pitch: 0, toe: 0, kneeOut: -0.1 },
+  footR: { x: -0.06, z: -0.05, yaw: 0.22, pitch: 0, toe: 0, kneeOut: -0.08 },
   /** The arms by angles: raise, swing, twist, elbow, wristBend, wristTwist, curl. The left arm with the shield, the left arm free (no shield), the right arm. */
-  armShield: [-0.3, 0.05, 0, 0.9, 0, 0, 0.5],
-  armFree: [-0.4, 0.05, 0, 0.2, 0.05, 0, 0.3],
-  armR: [-0.4, 0, 0, 0.25, 0.05, 0, 0.8],
-  /** The sword in the right hand: `at` off the right palm point. Base frame: the blade straight down, its flat to the sides. */
-  hand: { at: [0, 0, 0], turn: [-0.15, 0, -0.55] } as Hold,
+  armShield: [-0.18, -0.1, 0.35, 0.35, 0, 0, 0.9],
+  armFree: [-0.32, 0, 0.15, 0.22, 0.08, 0.2, 0.45],
+  armR: [-0.3, -0.14, -0.1, 0.6, 0.1, -0.3, 0.9],
+  /** The plates that ride a joint: the share of the elbow's bend its guard takes, and each tasset's swing forward with its thigh (rad; left, right). */
+  plates: { elbow: 0.5, tasset: [0.2, 0.05] },
+  /** The tabard's two columns (left, right) lie over the thighs: each row's swing forward on top of the row above (rad). */
+  tabard: [[0.25, 0, -0.15], [0.06, 0, 0]],
+  /** The sword in the right hand: `at` off the right palm point. Base frame: the blade straight down, its flat to the sides. (The two holds' turns were solved for the stance's arms: change an arm and the gear turns with it.) */
+  hand: { at: [0, 0, 0], turn: [-0.69, -1.162, -0.323] } as Hold,
   /** The scabbard at the left hip (on the hips): `at` its mouth. Base frame: straight down, the opening up. */
-  sheath: { at: [0.27, 1.0, 0], turn: [-0.45, 0, 0.1] } as Hold,
-  /** The shield on the left forearm: `at` its strap off the shield bone's bind place. Base frame: the forearm level across the body, the face outward. */
-  shield: { at: [0, 0, 0], turn: [0.2, 0.4, -0.6] } as Hold,
+  sheath: { at: [0.24, 1.04, 0], turn: [-0.45, 0, 0.1] } as Hold,
+  /** The shield on the left forearm: `at` its strap off the shield bone's bind place (down the forearm to the wrist, so the shield hangs to the knee). Base frame: the forearm level across the body, the face outward; the turn stands it upright on the hanging arm. */
+  shield: { at: [0.063, -0.09, 0], turn: [-0.125, 0.306, -1.504] } as Hold,
   /** The shield slung on the back (in deep water; on the chest). */
   slung: { at: [0, 1.2, -0.17], turn: [0, 0, 0] } as Hold,
 };
 const S = PALADIN_STANCE;
 
 /**
- * The standing stance, whole (every value of `pose` is written): the weight on the right leg, the left foot forward and turned out, the
- * head a little turned. `shield`: the left forearm carries the shield; without it the left arm hangs free.
+ * The standing stance, whole (every value of `pose` is written, `pose.extra` too): the weight on the right leg, the left foot forward and
+ * turned out, the head a little turned. `shield`: the left arm carries the shield; without it the left arm hangs free.
  */
 export function standStance(pose: HumanPose, shield = true): void {
   const at = RIG.bs.at;
@@ -59,8 +64,20 @@ export function standStance(pose: HumanPose, shield = true): void {
     pose.foot[q] = at[toe] + f.x; pose.foot[q + 1] = 0; pose.foot[q + 2] = at[toe + 2] + f.z;
     pose.foot[q + 3] = f.yaw; pose.foot[q + 4] = f.pitch; pose.foot[q + 5] = f.toe;
     pose.kneeOut[k] = f.kneeOut;
+    // the elbow guard takes a share of the forearm's own turn (`arm` in ../human/skeleton.ts), the tasset swings on its hinge
+    about(-COS, k ? SIN : -SIN, 0, pose.arm[k * 7 + 3] * S.plates.elbow, TURN);
+    EXTRA.set(TURN, ((k ? B.elbowR : B.elbowL) - BODY) * 9);
+    euler(-S.plates.tasset[k], 0, 0, TURN);
+    EXTRA.set(TURN, ((k ? B.tassetR : B.tassetL) - BODY) * 9);
+    for (let r = 0; r < 3; r++) { euler(-S.tabard[k][r], 0, 0, TURN); EXTRA.set(TURN, (B[`tabard${k}${r}`] - BODY) * 9); }
   }
+  pose.extra = extra;
 }
+const SIN = Math.sin(HUMAN.armOut), COS = Math.cos(HUMAN.armOut), BODY = HUMAN_BONES.length;
+/** The own bones' local turns `standStance` wrote, 9 each from bone `BODY` on (the identity but for the plates): what `pose.extra` hands out. */
+const EXTRA = new Float64Array((RIG.n - BODY) * 9);
+for (let i = 0; i < EXTRA.length; i += 9) EXTRA[i] = EXTRA[i + 4] = EXTRA[i + 8] = 1;
+const extra = (bone: number, o: Float64Array): void => { const k = (bone - BODY) * 9; for (let i = 0; i < 9; i++) o[i] = EXTRA[k + i]; };
 
 // ---------------------------------------------------------------- gear
 /** The holds' base frames (column-major 3x3, builder frame, bind pose): the part's x, y and z. */

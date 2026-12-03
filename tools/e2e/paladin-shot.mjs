@@ -1,6 +1,6 @@
 // Check shots of the built Paladin (#493) in the ?r3d=paladin page: `stand` from four sides at zoom 6, 16 and 48 and at game size (zoom 4),
 // the work light, the bare head (`&helmet=0`), the helmeted and the bare head side by side (`&two=1`), no shield, each sword, no rune lines,
-// the hull (`&outline=1`), four Paladins side by side, and a lost device (the built layer's drawn count before and after equal). Every page is
+// the four three-quarter views (zoom 16, QZOOM), the hull (`&outline=1`), four Paladins side by side, and a lost device (the built layer's drawn count before and after equal). Every page is
 // pinned (`&t=3`), so a shot is the same picture every time. Fails on a console error, a "3D model <key>: ..." / "built figure <key>: ..."
 // warning, a device-lost warning (but in the `lose` run) and a page whose `window.__r3d.built` stays below the expected count (the hall's
 // knight is a built Paladin too, so a count is a least).
@@ -25,6 +25,8 @@ const shots = [];
 // `&face=<deg>` fixes the aim: the four sides, near and far.
 for (const z of [6, 16, 48]) for (const deg of [0, 90, 180, 270]) shots.push({ name: `side-${deg}-z${z}`, q: `&face=${deg}${T}`, zoom: String(z) });
 for (const deg of [0, 90, 180, 270]) shots.push({ name: `game-${deg}`, q: `&face=${deg}${T}` });
+// the three-quarter views (the stance is judged by them, #493)
+for (const deg of [45, 135, 225, 315]) shots.push({ name: `quarter-${deg}`, q: `&face=${deg}${T}`, zoom: process.env.QZOOM ?? '16' });
 shots.push({ name: 'work-light', q: `&face=90&light=work${T}`, zoom: '16' });
 shots.push({ name: 'work-light-side', q: `&face=0&light=work${T}`, zoom: '16' });
 shots.push({ name: 'outline', q: `&face=90&outline=1${T}`, zoom: '16' });

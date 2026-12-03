@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GEAR_SLOT } from '../gear/slots';
 import { GEAR_BIT } from '../gear/table';
 import { newHumanPose, placeHuman } from '../human/skeleton';
+import { onBone } from '../skin/bones';
 import { B, BONES, GEAR_BASE, RIG } from './body';
 import { PALADIN_STANCE, placeGear, standStance } from './pose';
 
@@ -12,6 +13,8 @@ const placed = (shield: 'kiteShield' | null, o: Partial<Parameters<typeof placeG
   const show = placeGear(RIG, bones, { blade: 'knightSword', shield, onBack: false, ...o });
   return { pose, bones, show };
 };
+/** Where the bone's pivot is in the placed pose (its bind place carried by its matrix; a matrix's own translation is not a place). */
+const joint = (bones: Float32Array, n: string): number[] => { const at = RIG.bs.at, i = B[n] * 3; return onBone(bones, B[n], [at[i], at[i + 1], at[i + 2]], [0, 0, 0]); };
 
 describe('the Paladin\'s stance and gear places', () => {
   it('the stance is whole: every bone matrix is finite, with the shield and without', () => {
@@ -20,14 +23,12 @@ describe('the Paladin\'s stance and gear places', () => {
 
   it('the weight is on the right leg, the left foot forward of it', () => {
     const { bones } = placed('kiteShield');
-    // model frame: x front, z right; the toe bones' world places
-    const toe = (n: string): number[] => Array.from(bones.subarray(B[n] * 16 + 12, B[n] * 16 + 15));
-    expect(toe('toeL')[0]).toBeGreaterThan(toe('toeR')[0] + 0.05);
+    // model frame: x front, z right
+    expect(joint(bones, 'toeL')[0]).toBeGreaterThan(joint(bones, 'toeR')[0] + 0.05);
   });
 
-  it('a free left arm hangs lower than one that carries the shield', () => {
-    const free = placed(null).bones, held = placed('kiteShield').bones;
-    expect(free[B.handL * 16 + 13]).toBeLessThan(held[B.handL * 16 + 13]);
+  it('a free left arm hangs lower than one that carries the shield (which hangs low itself)', () => {
+    expect(joint(placed(null).bones, 'handL')[1]).toBeLessThan(joint(placed('kiteShield').bones, 'handL')[1]);
   });
 
   it('the show mask is the blade, its scabbard and the shield when held', () => {
@@ -46,6 +47,6 @@ describe('the Paladin\'s stance and gear places', () => {
   });
 
   it('the stance table is the one place of the numbers the stance task tunes', () => {
-    expect(Object.keys(PALADIN_STANCE)).toEqual(['hips', 'spine', 'head', 'footL', 'footR', 'armShield', 'armFree', 'armR', 'hand', 'sheath', 'shield', 'slung']);
+    expect(Object.keys(PALADIN_STANCE)).toEqual(['hips', 'spine', 'head', 'footL', 'footR', 'armShield', 'armFree', 'armR', 'plates', 'tabard', 'hand', 'sheath', 'shield', 'slung']);
   });
 });

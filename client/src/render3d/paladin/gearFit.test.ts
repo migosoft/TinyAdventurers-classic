@@ -97,8 +97,7 @@ describe('the Paladin\'s gear skinned by the real slot bones', () => {
     expect(toSegment(strap, joint(bones, B.foreArmL), joint(bones, B.handL))).toBeLessThan(0.1);
   });
 
-  // The stance task (Fable) tunes the shield's hold so it hangs upright with its point by the knee.
-  it.fails('the shield\'s point is within 0.15 units of the left knee\'s height (stance task (Fable) makes this pass)', () => {
+  it('the shield hangs low: its point is within 0.15 units of the left knee\'s height', () => {
     const bones = placed(), point = onBone(bones, GEAR_BASE + GEAR_SLOT.shield, [0, SHIELD.point, 0], [0, 0, 0]);
     expect(Math.abs(point[1] - joint(bones, B.shinL)[1])).toBeLessThan(0.15);
   });
