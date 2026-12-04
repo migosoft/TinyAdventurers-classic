@@ -8,6 +8,7 @@
 import { ANIM } from '../../generated/defs';
 import type { BuiltIn } from '../built';
 import { about, euler, mul3 } from '../skin/bones';
+import { CHAIN } from '../skin/chain';
 import type { V } from '../skin/sdf';
 import { clothStep } from '../human/chains';
 import { HUMAN_MOTION, humanMotion, newHumanMem, type HumanMem, type HumanMoved } from '../human/motion';
@@ -91,21 +92,23 @@ const extra = (bone: number, o: Float64Array): void => { const k = (bone - BODY)
 export const PALADIN_STYLE: HumanStyle = { stride: 3.3, track: 0.13, bounce: 0.03, sway: 0.045, upright: 0.45, shiftEvery: [7, 14], settle: 1.6, twist: 0.35, toes: 0.4, breath: 0.022, armSwing: 0.35 };
 
 /**
- * The Paladin's own motion numbers (placeholders; the look task tunes them). `plates`: the share of the upper arm's raise its pauldron
+ * The Paladin's own motion numbers (the look task's, #493). `plates`: the share of the upper arm's raise its pauldron
  * takes, of an elbow's and a knee's bend its guard takes (`joint`), and of its thigh's forward swing a tasset takes. `cloth`: the chains'
  * rates root to tip (1/s) for the tabard (3 rows), the rear panels (4) and the plume (2); `bend` the share of its link's swing each row
  * turns by (the tabard's and the rear panels': sideways only; forward and back a row lies where its link is); `damping`, `drag` (rad per
- * unit/s the rear panels and the plume trail the way it goes), `press` (the same for the tabard, which the air presses on the legs), `turn`
+ * unit/s the rear panels and the plume trail the way it goes; a rear panel's row by its `trail` share of it, the hem most, so the panel
+ * streams in a curve), `press` (the same for the tabard, which the air presses on the legs), `turn`
  * (rad per rad/s it lags a turn), `wind` [rad, rad/s] the idle sway, `flutter` (rad with the steps), `jolt` (rad at a blow), `floor` (rad:
  * the tabard hangs no further back than this, a rear panel no further forward; the legs are there); a thigh pushes its tabard column `by`
- * of its forward swing forward and its rear panel `by` of its swing back, and the other side's cloth goes `with` of that along.
+ * of its forward swing forward and its rear panel `by` of its swing back beyond `gap` (rad: the panel hangs that far behind the thigh),
+ * a rear row by its `fall` share of that (below the thigh the panel hangs off it), and the other side's cloth goes `with` of a push along.
  * `walkArms`: the arms going (the shield arm: a little forward and up; the sword arm trailing low), `keep` the share of the runner's
  * swing each keeps. `hurt`: the shield arm's `shieldUp` (elbow) and `shieldSwing` (forward) rad at a blow from the front or the left.
  */
 export const PALADIN_MOTION = {
   plates: { pauldron: 0.5, joint: 0.5, tasset: 0.6 },
   cloth: { tabard: [13, 10, 8], rear: [13, 10, 8, 6.5], plume: [16, 12], bendTabard: [0.5, 0.4, 0.3], bendRear: [0.2, 0.3, 0.4, 0.45], bendPlume: [0.4, 0.5],
-    damping: 0.55, drag: 0.06, press: 0.02, turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25, floor: -0.05, by: 0.9, with: 0.35 },
+    damping: 0.55, drag: 0.05, press: 0.02, trail: [0.2, 0.7, 1.2, 1.7], turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25, floor: -0.05, by: 0.9, with: 0.35, gap: 0.15, fall: [1, 0.9, 0.65, 0.4] },
   walkArms: { shield: [-0.25, 0.25, 0.35, 0.9, 0, 0, 0.9], sword: [-0.3, -0.2, -0.1, 0.45, 0.1, -0.3, 0.9], keep: [0.4, 0.6] },
   hurt: { shieldUp: 0.4, shieldSwing: 0.15 },
 } as const;
@@ -115,11 +118,11 @@ const M = PALADIN_MOTION, TAU = 2 * Math.PI;
 export interface PaladinActs { lastAnim: number }
 export const newPaladinActs = (): PaladinActs => ({ lastAnim: ANIM.Idle });
 
-/** What one Paladin's motion keeps between frames: the shared motion's memory, the pose shown, the chains ([yaw, pitch] per link, and their speeds), the thighs' forward swing and knees' bend of the last frame (rad), and how much it went then (`gait`, 0..1). */
-export interface PaladinMotion { human: HumanMem; pose: HumanPose; act: PaladinActs; tabard: Float32Array[]; tabardV: Float32Array[]; panels: Float32Array[]; panelsV: Float32Array[]; plume: Float32Array[]; plumeV: Float32Array[]; thigh: Float64Array; knee: Float64Array; gait: number }
+/** What one Paladin's motion keeps between frames: the shared motion's memory, the pose shown, the chains ([yaw, pitch] per link, and their speeds), the thighs' forward swing and knees' bend of the last frame (rad), how much it went then (`gait`, 0..1), the level of a blow's jolt it still braces against (`brace`, 0..1), and how far the air lays the rear panels back (`stream`, rad). */
+export interface PaladinMotion { human: HumanMem; pose: HumanPose; act: PaladinActs; tabard: Float32Array[]; tabardV: Float32Array[]; panels: Float32Array[]; panelsV: Float32Array[]; plume: Float32Array[]; plumeV: Float32Array[]; thigh: Float64Array; knee: Float64Array; gait: number; brace: number; stream: number }
 export function newPaladinMotion(): PaladinMotion {
   const arrays = (n: number, len: number): Float32Array[] => Array.from({ length: n }, () => new Float32Array(len));
-  return { human: newHumanMem(PALADIN_UNIT), pose: newHumanPose(), act: newPaladinActs(), tabard: arrays(2, 6), tabardV: arrays(2, 6), panels: arrays(3, 8), panelsV: arrays(3, 8), plume: arrays(3, 4), plumeV: arrays(3, 4), thigh: new Float64Array(2), knee: new Float64Array(2), gait: 0 };
+  return { human: newHumanMem(PALADIN_UNIT), pose: newHumanPose(), act: newPaladinActs(), tabard: arrays(2, 6), tabardV: arrays(2, 6), panels: arrays(3, 8), panelsV: arrays(3, 8), plume: arrays(3, 4), plumeV: arrays(3, 4), thigh: new Float64Array(2), knee: new Float64Array(2), gait: 0, brace: 0, stream: 0 };
 }
 
 const TURN_Z = new Float64Array(9);
@@ -189,7 +192,7 @@ export function paladinPose(s: BuiltIn, dt: number, m: PaladinMotion, shield: bo
 const pushOf = (fwd: number): number => (fwd > 0 ? M.cloth.by * fwd : 0);
 /** How far back (rad) rear panel `c` (0 left, 1 middle, 2 right) is pushed by the thigh going back (the middle one: the further of the two). */
 function pushedBack(m: PaladinMotion, c: number): number {
-  const L = Math.max(0, -m.thigh[0]), R = Math.max(0, -m.thigh[1]);
+  const L = Math.max(0, -m.thigh[0] - M.cloth.gap), R = Math.max(0, -m.thigh[1] - M.cloth.gap);
   return M.cloth.by * (c === 0 ? L : c === 2 ? R : Math.max(L, R));
 }
 
@@ -217,12 +220,14 @@ function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
     }
   }
   // the rear panels (left, middle, right): a thigh going back pushes its panel back, and lifts the other side's a little
-  AIR.drag = C.drag;
+  // (what the air does to them is `stream`: it sets in at the hem's rate, and `rideCloth` lays it on the rows, the hem most)
+  AIR.drag = 0;
+  m.stream = cdt > CHAIN.maxDt ? C.drag * Math.max(0, mv.ahead) : m.stream + (C.drag * Math.max(0, mv.ahead) - m.stream) * (1 - Math.exp(-cdt * C.rear[3]));
   for (let c = 0; c < 3; c++) {
     AIR.wind = C.wind[0] * Math.sin(t * C.wind[1] + 2.6 + c * 1.3);
-    const l = m.panels[c], v = m.panelsV[c], keep = Math.max(pushedBack(m, c), C.floor);
+    const l = m.panels[c], v = m.panelsV[c], keep = pushedBack(m, c);
     clothStep(l, v, jy, jp + (c === 1 ? 0 : C.with * g * pushedBack(m, 2 - c)) + C.flutter * g * Math.sin(2 * TAU * mv.phase + 1.8 + c * 0.9), C.rear, cdt, AIR);
-    for (let i = 1; i < 8; i += 2) if (l[i] < keep) { l[i] = keep; if (v[i] < 0) v[i] = 0; }
+    for (let r = 0; r < 4; r++) { const least = Math.max(C.fall[r] * keep, C.floor), i = r * 2 + 1; if (l[i] < least) { l[i] = least; if (v[i] < 0) v[i] = 0; } }
   }
   // the plume is free
   AIR.drag = C.drag;
@@ -248,7 +253,7 @@ function rideCloth(m: PaladinMotion): void {
   for (let c = 0; c < 3; c++) {
     const l = m.panels[c];
     let above = 0;
-    for (let r = 0; r < 4; r++) { turned(REAR_BONE[c][r], l[r * 2 + 1] - above, 0, C.bendRear[r] * l[r * 2]); above = l[r * 2 + 1]; }
+    for (let r = 0; r < 4; r++) { const back = l[r * 2 + 1] + C.trail[r] * m.stream; turned(REAR_BONE[c][r], back - above, 0, C.bendRear[r] * l[r * 2]); above = back; }
   }
   for (let c = 0; c < 3; c++) for (let r = 0; r < 2; r++) turned(PLUME_BONE[c][r], C.bendPlume[r] * m.plume[c][r * 2 + 1], 0, C.bendPlume[r] * m.plume[c][r * 2]);
 }

@@ -162,13 +162,13 @@ describe('paladinPose', () => {
           front -= Math.atan2(t[5], t[4]);
           expect(front, `tabard ${k}${r}`).toBeGreaterThan(keep - 1e-3);
         }
-        // a rear panel's rows: the back of the thigh going back
-        const back = Math.max(0, -w.m.thigh[k]) * by;
+        // a rear panel's rows: the back of the thigh going back (the panel hangs `gap` behind it; a row below the thigh by its `fall` share)
+        const back = Math.max(0, -w.m.thigh[k] - PALADIN_MOTION.cloth.gap) * by;
         let behind = 0;
         for (let r = 0; r < 4; r++) {
           local(w.b, B[`rear${k * 2}${r}`], t);
           behind += Math.atan2(t[5], t[4]);
-          expect(behind, `rear ${k * 2}${r}`).toBeGreaterThan(back - 1e-3);
+          expect(behind, `rear ${k * 2}${r}`).toBeGreaterThan(PALADIN_MOTION.cloth.fall[r] * back - 1e-3);
         }
       }
     }
