@@ -56,6 +56,8 @@ const mx = (v: V): V => [-v[0], v[1], v[2]];
 /** A point on the left arm's bind line `d` from the shoulder, `out` off it away from the body, `fwd` forward. */
 const armAt = (d: number, out = 0, fwd = 0): V => [P.shoulderWidth / 2 + SIN * d + COS * out, SH_Y - COS * d + SIN * out, fwd];
 const GRIP = armAt(ARM + 0.045, -0.03);
+/** The left fist's grip point in the bind pose (the left fist is square to its forearm; the right fist's is the `blade` bone's place). */
+export const GRIP_L: V = armAt(ARM + BUILD.fist.grip[0], -BUILD.fist.grip[1]);
 const chain = (name: string, parent: string, at: readonly V[]): BoneDef[] => at.map((p, r): BoneDef => [`${name}${r}`, r ? `${name}${r - 1}` : parent, p]);
 
 /**

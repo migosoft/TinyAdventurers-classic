@@ -54,7 +54,7 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   // the dev page's Channel length (the run's comes with the entity: figures.ts)
   if (PALADIN_DEV.castLen !== undefined && s.anim === ANIM.Channel) s.castLen = PALADIN_DEV.castLen;
   paladinPose(s, dt, m.motion, g.shield !== null, b);
-  d.show = placeGear(RIG, b, g) | ((PALADIN_DEV.helmetBelow !== undefined ? s.x < PALADIN_DEV.helmetBelow : PALADIN_DEV.helmet ?? s.helmet ?? true) ? HELM_BIT : 0);
+  d.show = placeGear(RIG, b, g, m.motion.act) |((PALADIN_DEV.helmetBelow !== undefined ? s.x < PALADIN_DEV.helmetBelow : PALADIN_DEV.helmet ?? s.helmet ?? true) ? HELM_BIT : 0);
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
   onBone(b, GEAR_BASE + GEAR_SLOT.blade, SWORD.tip, a.muzzle!);
   // frozen or stone: the paint's clock holds

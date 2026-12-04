@@ -12,7 +12,7 @@ import { CAST_RELEASE, CAST_START, castPhase } from '../castPhase';
 import { euler, mul3 } from '../skin/bones';
 import { HUMAN, type HumanPose } from '../human/skeleton';
 import type { HumanMoved } from '../human/motion';
-import { B, RIG } from './body';
+import { B, GRIP_L, RIG } from './body';
 
 /**
  * The acts' numbers (#493 stage 3). Times are seconds after the act's start (the server's anim began), angles rad, lengths builder units.
@@ -38,9 +38,12 @@ import { B, RIG } from './body';
  *
  * Ritual (`Anim::Channel`, with `castPhase`): the kneel (`kneel`: the fastest it goes down, s; `rise`: s a ritual that stops rising from
  * where it is) is `sink` the hips drop, `front` and `back` how far the front (left) and rear (right) foot go along the aim, `heel` the rear
- * foot's pitch, `lean` the trunk's lean forward, `nod` the head's nod; the sword is planted at `hilt` (P6, off the right shoulder) with the
- * left hand `gap` up the hilt, the elbows' turns `pole`; in the hold (period `holdPeriod`) the body sways `sway` and the rune light
- * pulses between `glow[0]` and `glow[0] + glow[1]`.
+ * foot's pitch, `lean` the trunk's lean forward, `nod` the head's nod; the sword is planted at `hilt` (P6, off the right shoulder; its
+ * roll lays the right fist's knuckles across to the left) with both fists folded on the hilt as in prayer, the left one `gap` up it over
+ * the pommel, the elbows' turns `pole`. The shield leaves the arm and is planted upright at the left side (`shield`: its point `ahead`
+ * along the aim and `left` of the figure's middle, `sunk` into the floor; its face out to the left, turned `yaw` to the front, the top
+ * leant `lean` toward the body); it goes there and comes back to the forearm with the kneel (`PaladinActs.plant`, `placeGear`). In the
+ * hold (period `holdPeriod`) the body sways `sway` and the rune light pulses between `glow[0]` and `glow[0] + glow[1]`.
  */
 export const PALADIN_ACT = {
   wind: 0.06, cut: 0.19, follow: 0.3, recover: 0.35, guard: 1.5, settle: 0.5, blend: 0.25,
@@ -58,7 +61,8 @@ export const PALADIN_ACT = {
   raise: 0.3, plant: 0.5, castOut: 0.5, castIn: 0.09, anim: 0.25,
   cast: { raise: [0.3, -0.2, -0.2, 1.5, 0, 0] as readonly number[], plant: [0.42, -0.16, -0.36, -1.38, 0, 0] as readonly number[], pole: 0.9, lean: 0.24, nod: 0.3, sink: 0.14, early: 0.2, heave: 0.14, open: [0.55, -0.2, 0, 0.1] },
   kneel: 0.3, holdPeriod: 1.2, rise: 0.7,
-  ritual: { sink: 0.4, front: 0.28, back: -0.55, heel: 1.1, lean: 0.3, nod: 0.55, hilt: [0.42, -0.2, -0.08, -1.47, 0, 0] as readonly number[], gap: 0.09, poleR: 0.9, poleL: 0.9, sway: 0.04, glow: [0.6, 0.4] },
+  ritual: { sink: 0.4, front: 0.28, back: -0.55, heel: 1.1, lean: 0.3, nod: 0.55, hilt: [0.42, -0.2, -0.08, -1.47, 0, -1.571] as readonly number[], gap: 0.105, poleR: 0.9, poleL: 0.9, sway: 0.04, glow: [0.6, 0.4],
+    shield: { ahead: 0.1, left: 0.4, sunk: 0.02, yaw: 0.3, lean: 0.08 } },
   // how an act's turn and lean, and the kneel's lean, are shared out over the hips, the spine's joints and the head (the Ranger's split)
   trunk: { turn: [0.4, 0.6, 0.5, 0.4], lean: [0.45, 0.55, 0.6], kneel: [0.5, 0.25, 0.25] },
 } as const;
@@ -71,11 +75,12 @@ const ACTS = { none: 0, strike: 1, judgement: 2, cast: 3 } as const;
  * the stroke of the last blow (0 down cut, 1 rising back cut, 2 level cut); `ritual` (0 standing to 1 kneeling; eased by `kneel` and `rise`);
  * the anim last seen; `glow` (0..1, what `PAINT_OF.cast` gets). `act`: which of the three the sword hand follows (the latest begun), `hand` its
  * weight (0..1), `carry` how far the new act's hand starts off where the last one's was (P6 + pole + the body's share), `u` the ritual hold's phase (0..1).
+ * `plant` (0..1): how far the shield is off the forearm and planted in the floor (the kneel's weight), `tw` the aim off the legs' heading it is planted by.
  */
-export interface PaladinActs { blow: number; stroke: number; thrust: number; cast: number; ritual: number; lastAnim: number; lastAnimT: number; glow: number; act: number; hand: number; carry: Float64Array; u: number }
+export interface PaladinActs { blow: number; stroke: number; thrust: number; cast: number; ritual: number; lastAnim: number; lastAnimT: number; glow: number; act: number; hand: number; carry: Float64Array; u: number; plant: number; tw: number }
 export function newPaladinActs(): PaladinActs {
   // (the stroke counter starts at 2 so that the first blow seen from standing is stroke 0)
-  return { blow: NEVER, stroke: 2, thrust: NEVER, cast: NEVER, ritual: 0, lastAnim: ANIM.Idle, lastAnimT: 0, glow: 0, act: ACTS.none, hand: 0, carry: new Float64Array(15), u: 0 };
+  return { blow: NEVER, stroke: 2, thrust: NEVER, cast: NEVER, ritual: 0, lastAnim: ANIM.Idle, lastAnimT: 0, glow: 0, act: ACTS.none, hand: 0, carry: new Float64Array(15), u: 0, plant: 0, tw: 0 };
 }
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -198,6 +203,7 @@ export function actBody(s: BuiltIn, dt: number, first: boolean, a: PaladinActs, 
   const cg = a.cast < NEVER ? smooth(0, A.anim, a.cast) * (1 - smooth(A.anim, A.anim + A.castOut, a.cast)) : 0;
   const k = sm(a.ritual) * feet, rg = k * (R.glow[0] + R.glow[1] * (0.5 + 0.5 * Math.sin(TAU * a.u)));
   a.glow = Math.max(cg * feet, rg);
+  a.plant = k; a.tw = tw;
 
   const sp = pose.spine, hd = pose.head, h = pose.hips, dx = -Math.sin(tw), dz = Math.cos(tw);
   const w = a.hand * feet;
@@ -235,8 +241,8 @@ function bodyShare(a: PaladinActs): number {
 const CW = new Float64Array(6), CR = new Float64Array(18), POLE = new Float64Array(2), CURL = new Float64Array(2), ON = new Uint8Array(2);
 const FR = new Float64Array(9), HR = new Float64Array(9), HL = new Float64Array(9), ROT = new Float64Array(9), TURN = new Float64Array(9), FH = new Float64Array(9), OFF = new Float64Array(3);
 const SIN = Math.sin(HUMAN.armOut), COS = Math.cos(HUMAN.armOut);
-/** The hands' bind frames (columns: along the hand, the palm's way, the thumb's side). */
-const HAND_R = new Float64Array([-SIN, -COS, 0, COS, -SIN, 0, 0, 0, 1]), HAND_L = new Float64Array([SIN, -COS, 0, -COS, -SIN, 0, 0, 0, -1]);
+/** The left hand's bind frame (columns: along the hand, the palm's way, and their cross: away from the thumb's side). */
+const HAND_L = new Float64Array([SIN, -COS, 0, -COS, -SIN, 0, 0, 0, -1]);
 /** The sword part's base frame in the hold (the blade straight down; pose.ts's `BASE_DOWN`). */
 const BASE_DOWN = new Float64Array([-1, 0, 0, 0, -1, 0, 0, 0, 1]);
 /** The grip point's place on the right hand's bind pose (the sword part's origin, before the hold's `at`). */
@@ -288,7 +294,7 @@ function bladeFrame(dx: number, dz: number, pitch: number, yaw: number, roll: nu
  * hands' points and turns into `pose`. `hold`: the sword's hold turn (`PALADIN_STANCE.hand`: `at`, `turn`). `shield`: the left arm carries the shield.
  */
 export function actArms(a: PaladinActs, tw: number, pose: HumanPose, hold: { at: readonly number[]; turn: readonly number[] }, feet: number): void {
-  const { wp, wr, at } = RIG.bs, sr = B.upperArmR * 3, hr = B.handR * 3;
+  const { wp, wr, at } = RIG.bs, sr = B.upperArmR * 3, hr = B.handR * 3, hl = B.handL * 3;
   const dx = -Math.sin(tw), dz = Math.cos(tw), rx = -dz, rz = dx;
   for (let k = 0; k < 2; k++) {
     const hb = k ? B.handR : B.handL;
@@ -298,7 +304,7 @@ export function actArms(a: PaladinActs, tw: number, pose: HumanPose, hold: { at:
   }
   // the sword's frame in the hand: what turns the blade's frame into the hand's
   euler(hold.turn[0], hold.turn[1], hold.turn[2], TURN); mul3(BASE_DOWN, 0, TURN, 0, ROT);
-  // the grip point's vector off the wrist, in the hand's bind frame (the left hand's is its mirror)
+  // the grip point's vector off the wrist, in the right hand's bind frame
   const vx = GRIP[0] + hold.at[0] - at[hr], vy = GRIP[1] + hold.at[1] - at[hr + 1], vz = GRIP[2] + hold.at[2] - at[hr + 2];
 
   // ---- the sword hand: the act's hand numbers, the carry fading in `blend`
@@ -320,11 +326,11 @@ export function actArms(a: PaladinActs, tw: number, pose: HumanPose, hold: { at:
     carriedBy(HR, vx, vy, vz);
     const gx = wp[sr] + dx * H[0] + rx * H[1], gy = wp[sr + 1] + H[2], gz = wp[sr + 2] + dz * H[0] + rz * H[1];
     lay(1, k, gx - OFF[0], gy - OFF[1], gz - OFF[2], HR, R.poleR, pose.arm[7 + 6]);
-    // the left hand: the right hand's turn on the left hand's bind frame, a `gap` up the hilt
-    // (the hand's frame in the figure: HR x HAND_R)
-    mul3(HR, 0, HAND_R, 0, FH);
+    // the left fist over the pommel, a `gap` up the hilt, from its own side: its knuckles point against the right fist's, both palms
+    // on the hilt's body side, both thumbs' sides down the blade (the left fist is square to its forearm: the sword's own axes are its frame)
+    for (let i = 0; i < 3; i++) { FH[i] = -FR[6 + i]; FH[3 + i] = FR[i]; FH[6 + i] = -FR[3 + i]; }
     onto(FH, HAND_L, HL);
-    carriedBy(HL, -vx, vy, vz);
+    carriedBy(HL, GRIP_L[0] - at[hl], GRIP_L[1] - at[hl + 1], GRIP_L[2] - at[hl + 2]);
     lay(0, k, gx - BLADE[0] * R.gap - OFF[0], gy - BLADE[1] * R.gap - OFF[1], gz - BLADE[2] * R.gap - OFF[2], HL, R.poleL, pose.arm[6]);
   }
 

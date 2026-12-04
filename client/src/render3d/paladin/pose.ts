@@ -15,7 +15,8 @@ import { HUMAN, HUMAN_BONES, newHumanPose, placeHuman, type HumanPose, type Huma
 import type { HumanStyle } from '../human/style';
 import { GEAR_SLOT } from '../gear/slots';
 import { GEAR_BIT, SHEATH_OF, type BladeKey } from '../gear/table';
-import { actArms, actBody, actShield, armAngles, newPaladinActs, type PaladinActs } from './acts';
+import { SHIELD } from '../gear/shapes';
+import { PALADIN_ACT, actArms, actBody, actShield, armAngles, newPaladinActs, type PaladinActs } from './acts';
 import { B, GEAR_BASE, PALADIN_BUILD, PALADIN_UNIT, RIG } from './body';
 
 /** Where a gear part's own frame sits on its bone in the bind pose: `at` a point (builder units), `turn` about the part's own axes (x, y, z; `euler`'s order) on top of the hold's base frame. */
@@ -322,18 +323,49 @@ function hold(bones: Float32Array, bone: number, base: Float64Array, h: Hold, ax
 const put = (bones: Float32Array, slot: number): void => { bones.set(HELD, (GEAR_BASE + slot) * 16); };
 const follow = (bones: Float32Array, slot: number, bone: number): void => { bones.copyWithin((GEAR_BASE + slot) * 16, bone * 16, bone * 16 + 16); };
 
+const PLANTED = new Float64Array(16);
+/**
+ * `HELD` goes `k` (0..1) of the way from where it is to the shield planted in the floor at the figure's left (`PALADIN_ACT.ritual.shield`;
+ * `tw`: the aim off the legs' heading): upright on its point, the face out to the left. The place goes straight over; the turn is
+ * blended and made a turn again, so a kneel cut short at any instant brings the shield back without a jump.
+ */
+function plantShield(k: number, tw: number): void {
+  const Q = PALADIN_ACT.ritual.shield, dx = -Math.sin(tw), dz = Math.cos(tw), lx = dz, lz = -dx;
+  const cy = Math.cos(Q.yaw), sy = Math.sin(Q.yaw), cl = Math.cos(Q.lean), sl = Math.sin(Q.lean);
+  // builder frame: the face's way level (to the left, turned to the front), then the top leant toward the body: the part's up `u`, its face `n`, its x = u x n
+  const fx = lx * cy + dx * sy, fz = lz * cy + dz * sy, ux = -fx * sl, uy = cl, uz = -fz * sl, nx = fx * cl, ny = sl, nz = fz * cl;
+  const xx = uy * nz - uz * ny, xy = uz * nx - ux * nz, xz = ux * ny - uy * nx;
+  // the part's origin (the forearm strap) stands over the point
+  const px = dx * Q.ahead + lx * Q.left - ux * SHIELD.point, py = -Q.sunk - uy * SHIELD.point, pz = dz * Q.ahead + lz * Q.left - uz * SHIELD.point;
+  // into the model frame: (x, y, z) -> (z, y, -x)
+  const P = PLANTED, H = HELD;
+  P[0] = xz; P[1] = xy; P[2] = -xx; P[4] = uz; P[5] = uy; P[6] = -ux; P[8] = nz; P[9] = ny; P[10] = -nx; P[12] = pz; P[13] = py; P[14] = -px;
+  for (let i = 0; i < 15; i++) if ((i & 3) !== 3) H[i] += (P[i] - H[i]) * k;
+  let l = Math.hypot(H[0], H[1], H[2]) || 1;
+  H[0] /= l; H[1] /= l; H[2] /= l;
+  const d = H[4] * H[0] + H[5] * H[1] + H[6] * H[2];
+  H[4] -= H[0] * d; H[5] -= H[1] * d; H[6] -= H[2] * d;
+  l = Math.hypot(H[4], H[5], H[6]) || 1;
+  H[4] /= l; H[5] /= l; H[6] /= l;
+  H[8] = H[1] * H[6] - H[2] * H[5]; H[9] = H[2] * H[4] - H[0] * H[6]; H[10] = H[0] * H[5] - H[1] * H[4];
+}
+
 /**
  * Places the ten gear slot bones in `bones` (the matrices `placeHuman` just wrote for `rig`) and returns the `show` mask (`GEAR_BIT`):
  * the blade in the right hand, the scabbard at the left hip (it hangs empty), the shield on the left forearm when `shield` is not
- * null. `onBack`: the shield is slung on the back. A Paladin shows no bow, string, arrow or quiver: their slots ride the hips.
+ * null. `onBack`: the shield is slung on the back. `act`: the acts' memory; in the ritual's kneel the shield is planted in the floor
+ * (`act.plant`). A Paladin shows no bow, string, arrow or quiver: their slots ride the hips.
  */
-export function placeGear(rig: HumanRig, bones: Float32Array, o: { blade: BladeKey; shield: 'kiteShield' | null; onBack: boolean }): number {
+export function placeGear(rig: HumanRig, bones: Float32Array, o: { blade: BladeKey; shield: 'kiteShield' | null; onBack: boolean }, act?: { plant: number; tw: number }): number {
   hold(bones, rig.B.hips, BASE_DOWN, S.sheath, 0, 0, 0);
   put(bones, SLOT.sheath);
   hold(bones, rig.B.handR, BASE_DOWN, S.hand, PALM_R[0], PALM_R[1], PALM_R[2]);
   put(bones, SLOT.blade);
   if (o.shield && o.onBack) hold(bones, rig.B.chest, BASE_BACK, S.slung, 0, 0, 0);
-  else hold(bones, rig.B.foreArmL, BASE_SHIELD, S.shield, rig.bs.at[rig.B.shield * 3], rig.bs.at[rig.B.shield * 3 + 1], rig.bs.at[rig.B.shield * 3 + 2]);
+  else {
+    hold(bones, rig.B.foreArmL, BASE_SHIELD, S.shield, rig.bs.at[rig.B.shield * 3], rig.bs.at[rig.B.shield * 3 + 1], rig.bs.at[rig.B.shield * 3 + 2]);
+    if (o.shield && act && act.plant > 0) plantShield(act.plant, act.tw);
+  }
   put(bones, SLOT.shield);
   for (let s = 0; s <= SLOT.arrow; s++) follow(bones, s, rig.B.hips);
   follow(bones, SLOT.quiver, rig.B.chest);

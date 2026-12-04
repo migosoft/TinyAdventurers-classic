@@ -7,8 +7,8 @@ import { CAST_RELEASE, CAST_START } from '../castPhase';
 import { HUMAN_BONES } from '../human/skeleton';
 import { onBone } from '../skin/bones';
 import { GEAR_SLOT } from '../gear/slots';
-import { SWORD } from '../gear/shapes';
-import { B, GEAR_BASE, RIG } from './body';
+import { SHIELD, SWORD } from '../gear/shapes';
+import { B, GEAR_BASE, GRIP_L, RIG } from './body';
 import { PALADIN_ACT, type PaladinActs } from './acts';
 import { PALADIN_DEV, PALADIN_FIGURE } from './figure';
 import { PAINT_OF } from './paint';
@@ -292,12 +292,35 @@ describe('pose-dependent (Fable)', () => {
       return Math.hypot(p[0] - hi[0] - ax * u, p[1] - hi[1] - ay * u, p[2] - hi[2] - az * u);
     };
     expect(toHilt(at(b, 'handR', PALM_R))).toBeLessThan(0.03);
-    expect(toHilt(at(b, 'handL', [-PALM_R[0], PALM_R[1], PALM_R[2]]))).toBeLessThan(0.03);
+    expect(toHilt(at(b, 'handL', GRIP_L))).toBeLessThan(0.03);
+    // folded as in prayer: the left fist over the right one, each forearm coming from its own side
+    expect(at(b, 'handL', GRIP_L)[1]).toBeGreaterThan(at(b, 'handR', PALM_R)[1] + 0.08);
+    expect(at(b, 'foreArmL')[2]).toBeLessThan(at(b, 'handL')[2]); expect(at(b, 'foreArmR')[2]).toBeGreaterThan(at(b, 'handR')[2]);
     // the point on the floor, the blade near upright
     const tip = d.anchors.muzzle![1];
     expect(tip).toBeLessThan(0.05); expect(tip).toBeGreaterThan(-0.05);
     expect(hi[1] - tip).toBeGreaterThan(0.8);
     expect((m as Mem).motion.pose.head[1]).toBeGreaterThan(0.3);
+  });
+
+  it('kneeling, the shield is planted at the left side: its point at the floor (within 0.05), upright (within 0.2 rad), its face out to the left, off the forearm; standing again it is back on the arm; a kneel cut short brings it back without a leap', () => {
+    const slot = (GEAR_BASE + GEAR_SLOT.shield) * 16, shield = (b: Float32Array) => ({ point: onBone(b, GEAR_BASE + GEAR_SLOT.shield, [0, SHIELD.point, 0], [0, 0, 0]), up: [b[slot + 4], b[slot + 5], b[slot + 6]], face: [b[slot + 8], b[slot + 9], b[slot + 10]], strap: [b[slot + 12], b[slot + 13], b[slot + 14]] });
+    const dist = (p: number[], q: number[]): number => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    const hold = played(ANIM.Channel, 4, [0], CAST_START + 2 / FPS, { castLen: 4 }), h = shield(hold.d.bones!);
+    expect(Math.abs(h.point[1])).toBeLessThan(0.05);
+    expect(Math.acos(h.up[1])).toBeLessThan(0.2);
+    // (model frame: front +x, right +z) the face looks left, the point stands left of the figure's middle, the forearm is away at the hilt
+    expect(h.face[2]).toBeLessThan(-0.8); expect(h.point[2]).toBeLessThan(-0.3);
+    expect(dist(h.strap, at(hold.d.bones!, 'handL'))).toBeGreaterThan(0.3);
+    // a ritual cut in the start, the hold and the release: the shield's point never leaps, and ends on the arm where a Paladin that never knelt has it
+    const calm = shield(FIG.draw(idle(), 1 / FPS, FIG.newMem()).bones!);
+    for (const cut of [0.1, 0.25, 1.5, 3.9]) {
+      let last: number[] | null = null, most = 0;
+      const { d } = played(ANIM.Channel, cut, [0], cut + A.rise + 1.5, { castLen: 4 }, (dd) => { const p = shield(dd.bones!).point; if (last) most = Math.max(most, dist(p, last)); last = [...p]; });
+      expect(most, `cut ${cut}`).toBeLessThan(0.12);
+      // (the two stand at different instants of their idle sway: a few hundredths at the shield's point)
+      expect(dist(shield(d.bones!).point, calm.point), `cut ${cut}`).toBeLessThan(0.04);
+    }
   });
 
   it('the sword\'s grip runs through the closed right fist in the stand, mid-stroke and kneeling: the finger plates lie round its axis on three sides and the back of the hand on the fourth, no plate in it', () => {
