@@ -80,7 +80,13 @@ describe('the swords, the scabbard and the shield from Blender', () => {
     expect(mats('goldenSword')).toEqual([GEAR_MAT.wrap, GEAR_MAT.blade, GEAR_MAT.gilt]);
     expect(mats('rustySword')).toEqual([GEAR_MAT.wrap, GEAR_MAT.rust]);
     expect(mats('scabbard')).toEqual([GEAR_MAT.wrap, GEAR_MAT.guard, GEAR_MAT.scabbard]);
-    expect(mats('kiteShield')).toEqual([GEAR_MAT.shieldFace, GEAR_MAT.shieldRim, GEAR_MAT.leather, GEAR_MAT.shieldBack]);
+    expect(mats('kiteShield')).toEqual([GEAR_MAT.shieldFace, GEAR_MAT.shieldRim, GEAR_MAT.leather, GEAR_MAT.shieldBack, GEAR_MAT.gold]);
+    // the sun: a gold relief on the face's wide upper part, inside the rim, standing out of the face by no more than a rivet
+    const sun = has('kiteShield', GEAR_MAT.gold), K = s.kiteShield, at = (v: number, c: number) => K.position[v * 3 + c];
+    expect(sun.length).toBeGreaterThan(300);
+    for (const v of sun) { expect(Math.abs(at(v, 0)), `${v}`).toBeLessThan(0.16); expect(at(v, 1), `${v}`).toBeGreaterThan(-0.05); expect(at(v, 1), `${v}`).toBeLessThan(0.28); }
+    expect(Math.max(...sun.map((v) => at(v, 2)))).toBeLessThan(0.045);
+    expect(Math.max(...sun.map((v) => at(v, 2)))).toBeGreaterThan(Math.max(...has('kiteShield', GEAR_MAT.shieldFace).map((v) => at(v, 2))) + 0.008);
     // the Golden Sword's blade is the warmer one; the scabbard's mouth is dark inside
     expect(has('goldenSword', GEAR_MAT.blade).every((v) => s.goldenSword.info[v * 4 + 2] === 1)).toBe(true);
     expect(has('knightSword', GEAR_MAT.blade).every((v) => s.knightSword.info[v * 4 + 2] === 0)).toBe(true);

@@ -9,9 +9,9 @@
 # - the scabbard: built round the blade in the blade's frame, its mouth at z MOUTH; on `sheath`.
 # - the shield: the forearm strap at the origin, the forearm along x (the hand toward -x), the face to Blender -y (game +z), the top +z; on `shield`.
 # Contract: info R = the material (`GEAR_MAT`) * 0.18. G by the material: blade and rust 0 on the ridge to 1 at the edge, the shield's rim
-# 1 on its rune band. B: 1 on the Golden Sword's warmer blade. A: 1, 0 on a dark inside (the scabbard's mouth).
-# uv: a sword and the scabbard (across, along) in builder units; the shield's face its place in the outline's box (0..1, 0..1; the lion is
-# drawn by it); the rim's rune band (across: 0 inside to 1 at the rim; along: 0..1 round the outline, clockwise seen from the front).
+# 1 on its rune band. B: 1 on the Golden Sword's warmer blade. The shield's sun (shield.py, lib.py `sun`) is `gold`, 9.4. A: 1, 0 on a dark inside (the scabbard's mouth).
+# uv: a sword and the scabbard (across, along) in builder units; the shield's face its place in the outline's box (0..1, 0..1; the sun's
+# gold relief has it too); the rim's rune band (across: 0 inside to 1 at the rim; along: 0..1 round the outline, clockwise seen from the front).
 import bpy, bmesh, math, os
 from mathutils import Vector, kdtree
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -24,9 +24,9 @@ def sstep(a, b, x):
 # GEAR_MAT (gear/shapes.ts): the old materials are whole numbers, the new ones lie 0.2 or 0.4 beside the old one a holder without their
 # paint shows them as (steel 6, leather 7, brass 9, string 5)
 WRAP, LEATHER = 2, 7
-FACE, RIM, GUARD, BLADE, RUST, SCABBARD, BACK, GILT = 5.2, 5.6, 5.8, 6.2, 6.4, 7.2, 7.4, 9.2
+FACE, RIM, GUARD, BLADE, RUST, SCABBARD, BACK, GILT, SUNGOLD = 5.2, 5.6, 5.8, 6.2, 6.4, 7.2, 7.4, 9.2, 9.4
 VIEW = {WRAP: (0.13, 0.08, 0.05, 1), LEATHER: (0.30, 0.18, 0.10, 1), FACE: (0.85, 0.80, 0.66, 1), RIM: (0.62, 0.64, 0.67, 1), GUARD: (0.50, 0.52, 0.56, 1),
-        BLADE: (0.72, 0.74, 0.78, 1), RUST: (0.42, 0.30, 0.22, 1), SCABBARD: (0.36, 0.32, 0.40, 1), BACK: (0.22, 0.16, 0.12, 1), GILT: (0.80, 0.62, 0.22, 1)}
+        BLADE: (0.72, 0.74, 0.78, 1), RUST: (0.42, 0.30, 0.22, 1), SCABBARD: (0.36, 0.32, 0.40, 1), BACK: (0.22, 0.16, 0.12, 1), GILT: (0.80, 0.62, 0.22, 1), SUNGOLD: (0.83, 0.62, 0.18, 1)}
 
 # ================================================================ the swords
 # The measures `SWORD` and `GEAR_BUILD.sword` repeat (gear/shapes.test.ts holds them to the points).
@@ -167,7 +167,7 @@ def shield():
     ns = dict(globals()); ns['AS_GEAR'] = True
     exec(open(os.path.join(HERE, 'shield.py')).read(), ns)
     p = ns['shield'].pad(); spike = p.t[:]
-    p.t = [{0: RIM, 1: BACK, 2: RIM, 3: LEATHER, 4: FACE}[t] for t in spike]
+    p.t = [{0: RIM, 1: BACK, 2: RIM, 3: LEATHER, 4: FACE, 7: SUNGOLD}[t] for t in spike]
     p.q = [(0, 0, 1)] * len(p.v)
     p.uv = [ns['uv'](v) for v in p.v]
     # the rune band: the rim's front, from its inner lip to its outer bevel (profile steps 1 to 4), found by the rim's places before its nicks

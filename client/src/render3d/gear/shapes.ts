@@ -32,7 +32,7 @@
 //   On `shield`.
 // Their `info`: x the material as above; y on `blade` and `rust` 0 on the ridge to 1 at the edge, on `shieldRim` 1 on the rune band;
 // z 1 on the Golden Sword's warmer blade; w as above (the scabbard's mouth is dark). uv: a sword and the scabbard (across, along) in
-// builder units; the shield its place in the outline's box (0 to 1 both ways; the lion is drawn by it), but on the rim's rune band
+// builder units; the shield its place in the outline's box (0 to 1 both ways; the sun's gold relief on the face has it too), but on the rim's rune band
 // (across: 0 inside to 1 at the rim; along: 0 to 1 round the outline, clockwise seen from the front).
 import { Vector3 } from 'three/webgpu';
 import { partFromBlend, type BlendFile } from '../skin/blendPart';
@@ -51,6 +51,8 @@ export const GEAR_MAT = {
   // (the Ranger's, whose shader stays as it was) rounds them to that one (steel, leather, brass, the string's pale cord), and the
   // file's bytes (steps of 0.044) still tell them apart.
   shieldFace: 5.2, shieldRim: 5.6, guard: 5.8, blade: 6.2, rust: 6.4, scabbard: 7.2, shieldBack: 7.4, gilt: 9.2,
+  // the matte gold of the shield's sun, a relief on its face (lib.py `sun`): brass to a holder that does not know it
+  gold: 9.4,
 } as const;
 const M = GEAR_MAT;
 

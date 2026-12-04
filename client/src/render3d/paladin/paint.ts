@@ -10,8 +10,10 @@ import { abs, atan, clamp, dot, exp, float, floor, fract, length, max, min, mix,
 import { DataTexture, LinearFilter, RedFormat, UnsignedByteType, type Texture } from 'three/webgpu';
 import { RUNES } from '../../runes';
 import { fbm, hash1, one, rgbOf, seen, sq, sstep, under, vnoise } from '../skin/nodes';
+import { goldGrain } from '../skin/metal';
 import { strokeField } from '../skin/strokes';
 import { FACE, PALADIN_BUILD } from './body';
+import { HELM_MAT } from './plates';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -28,6 +30,8 @@ export const PALADIN_PAINT = {
   colour: {
     // a silver-grey a little to the cool side: the mirror (skin/metal.ts) gives the steel its light
     steel: 0x9ca2aa, steelDark: 0x53565c, boss: 0xb0b4ba, rivet: 0x5d6066, slit: 0x040405,
+    // the sun's gold (its grain and mirror: `METAL.gold`): warm and yellow, clear of the steel's silver; the shield's sun has the same (`GEAR_PAINT.colour.gold`)
+    gold: 0xd9a431,
     mail: 0x62302b, mailDark: 0x2c1412, leather: 0x3e291b, belt: 0x6f5d30, strap: 0x2a1c13,
     tabard: 0xd9cfb3, stripe: 0x8e211c, rear: 0xa79e89, mark: 0x93322b, dirt: 0x6b6352,
     plume: 0xc42b26, plumeDark: 0x7c1618,
@@ -43,16 +47,15 @@ export const PALADIN_PAINT = {
   steel: {
     /** The age's cloud (per unit) and how much it mottles the steel's colour. */
     age: 9, mottle: 0.16,
-    /** The part tag (`info.x / tag`) from which a plate is the black sight slit. */
-    slitTag: 3.5,
+    /** How far round its number a part tag (`info.x / tag`) counts as a rivet's, the gold's or the slit's (`PLATE_MAT`, `HELM_MAT`: 3, 3.5, 4). */
+    tagHalf: 0.25,
     /** Streaks: their grain across and along (per unit), their lean; between which noise values a streak rises; in which part of the age's cloud the scuffed patches lie. */
     streak: [34, 230], lean: 60, scratchAt: [0.64, 0.82], scuff: [0.38, 0.58],
     /** Dents: their size (per unit) and how deep (the mirror wobbles over them); pits: from which age value a soft dark pit shows, and how much. */
     dent: 15, dentDepth: 0.0035, pit: [0.66, 0.95], pitShow: 0.25,
     /** How much of a recess the dark tag, a rivet and the slit are; how far a boss is polished (its scratches' share). */
     dark: 0.85, rivet: 0.65, bossScratch: 0.3,
-  },
-  /**
+  },  /**
    * The rune lines on the plates' bands. `colour`: pale warm gold, linear light; `peak`: its light at a pulse's peak (before the cast's
    * doubling), `rest`: the share of it between pulses, `gain`: the glow's gain, `speed` (rad/s), `sharp` and `runs` (pulses along one
    * band): the travelling pulse; `cap`: the brightness no rune lifts a pixel over (under the bloom's threshold).
@@ -139,7 +142,7 @@ const is = (tag: N, t: number): N => step(t - 0.5, tag).mul(step(tag, t + 0.5));
  * `keep` under 0.5 where the cloth is torn away, `wet` how much of a wet Paladin's darkening the point takes (absent: all of it), and
  * for steel what skin/metal.ts takes: `scratch` (0..1, 0.5 none) and `recess` (0..1).
  */
-export interface PaladinPainted { albedo: N; h?: N; emit?: N; keep?: N; wet?: N; metal?: { scratch: N; recess: N; /** How much of the point is steel (the gear's parts mix materials); absent: all of it. */ share?: N } }
+export interface PaladinPainted { albedo: N; h?: N; emit?: N; keep?: N; wet?: N; metal?: { scratch: N; recess: N; /** How much of the point is steel (the gear's parts mix materials); absent: all of it. */ share?: N; /** How much of it is the sun's matte gold (`METAL.gold`). */ gold?: N } }
 
 let strip: DataTexture | null = null;
 /** The runes as a distance strip (`strokeField`), one cell per rune side by side: made once, shared by every Paladin. */
@@ -192,10 +195,12 @@ export const gearRunes = (life: N) => (along: N, across: N, count: number, on: N
   return { groove: m.mul(clamp(life.y, 0, 1)).mul(R.rune.groove), emit: runeLight(m, along, life) };
 };
 
-/** The plates' and the helmet's paint: aged steel with scuffed patches, dents and pits, the dark recesses, bosses and rivets, the black sight slit, the rune lines. */
+/** The plates' and the helmet's paint: aged steel with scuffed patches, dents and pits, the dark recesses, bosses and rivets, the black sight slit, the rune lines, the sun's matte gold on the breastplate. */
 export function paintPlate(p: N, info: N, px: N, life: N): PaladinPainted {
   const S = R.steel, tag: N = info.x.div(BUILD.tag).toVar();
-  const dark: N = is(tag, 1).toVar(), boss: N = is(tag, 2).toVar(), rivet: N = is(tag, 3).toVar(), slit: N = step(S.slitTag, tag).toVar();
+  const near = (t: number): N => step(t - S.tagHalf, tag).mul(step(tag, t + S.tagHalf));
+  const dark: N = is(tag, 1).toVar(), boss: N = is(tag, 2).toVar(), rivet: N = near(HELM_MAT.rivet).toVar(), gold: N = near(HELM_MAT.gold).toVar(), slit: N = near(HELM_MAT.slit).toVar();
+  const grain = goldGrain(p, px);
   const age: N = fbm(p.mul(S.age)).toVar();
   // streaks across the plates, only in the scuffed patches: most of the steel is clean
   const sv: N = vnoise(vec3(p.x.mul(S.streak[0]).add(p.y.mul(S.lean)), p.y.mul(S.streak[1]), p.z.mul(S.streak[0]))).toVar();
@@ -205,10 +210,10 @@ export function paintPlate(p: N, info: N, px: N, life: N): PaladinPainted {
   const pit: N = smoothstep(S.pit[0], S.pit[1], age).mul(S.pitShow);
   const runes: N = runeMask(p, info, px).toVar();
   let alb: N = col('steel').mul(age.sub(0.5).mul(S.mottle).add(1));
-  alb = mix(mix(mix(mix(alb, col('steelDark'), dark), col('boss'), boss), col('rivet'), rivet), col('slit'), slit);
-  // a lit rune is cut into the steel: its groove mirrors nothing (and with the runes off there is none)
-  const recess: N = max(max(max(dark.mul(S.dark), rivet.mul(S.rivet)), max(slit, pit)), runes.mul(clamp(life.y, 0, 1)).mul(R.rune.groove));
-  return { albedo: alb, h: dent.mul(S.dentDepth), emit: runeLight(runes, info.z, life), wet: float(0), metal: { scratch, recess } };
+  alb = mix(mix(mix(mix(mix(alb, col('steelDark'), dark), col('boss'), boss), col('rivet'), rivet), col('slit'), slit), col('gold').mul(grain.tone), gold);
+  // a lit rune is cut into the steel: its groove mirrors nothing (and with the runes off there is none); the gold has neither pit nor rune
+  const recess: N = max(max(max(dark.mul(S.dark), rivet.mul(S.rivet)), max(slit, pit.mul(one(gold)))), runes.mul(clamp(life.y, 0, 1)).mul(R.rune.groove));
+  return { albedo: alb, h: mix(dent.mul(S.dentDepth), grain.h, gold), emit: runeLight(runes, info.z, life), wet: float(0), metal: { scratch: mix(scratch, grain.scratch, gold), recess, gold } };
 }
 
 // ---------------------------------------------------------------- mail and leather

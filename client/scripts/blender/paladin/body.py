@@ -5,11 +5,12 @@
 #   ~/opt/blender-5.2.5-linux-x64/blender --background client/assets-src/paladin/body.blend --python client/scripts/blender/export-skin.py -- client/assets-src/paladin/body.json
 # The bones' places come from client/assets-src/paladin/rig.json (cd client && npx tsx scripts/blender/rig-json.ts paladin assets-src/paladin/rig.json).
 # Blender axes: +x the figure's left, -y its front, +z up; 1 m is 1 builder unit. The bind pose is the skeleton's A-pose (arms 35 degrees out).
-# Contract (client/src/render3d/paladin/body.ts, plates.ts): info R = tag * 0.5, G = 1 on a rune band, B along, A across; every plate
+# Contract (client/src/render3d/paladin/body.ts, plates.ts): info R = tag * 0.5 (the chest's sun 3.5, `PLATE_MAT.gold`), G = 1 on a rune band, B along, A across; every plate
 # and helm point in one vertex group, mail, cloth and plume blended over up to four.
 import bpy, bmesh, math, os, json
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 exec(open(os.path.join(HERE, 'lib.py')).read())
 exec(open(os.path.join(HERE, 'fig.py')).read())
@@ -19,11 +20,12 @@ BONE = {b['name']: Vector((b['head'][0], -b['head'][2], b['head'][1])) for b in 
 
 SCALE = 0.5                                   # PALADIN_BUILD.tag
 MAIL, LEATHER, BELT, STRAP = 0, 1, 2, 3       # MAIL_MAT
-T_STEEL, T_DARK, T_BOSS, T_RIV, T_SLIT = 0, 1, 2, 3, 4   # PLATE_MAT, HELM_MAT
+T_STEEL, T_DARK, T_BOSS, T_RIV, T_GOLD, T_SLIT = 0, 1, 2, 3, 3.5, 4   # PLATE_MAT, HELM_MAT
 TABARD, REAR = 0, 1                           # CLOTH_MAT
 BK = Vector((0, 1, 0)); FR = Vector((0, -1, 0)); UP = Vector((0, 0, 1)); X = Vector((1, 0, 0))
 SIN, COS = sin(rad(35)), cos(rad(35))         # HUMAN.armOut
 THICK = 0.005                                 # the plates' thickness
+SUN_AT, SUN_R, SUN_LIFT = 1.338, 0.082, 1.2    # the chest's sun: its middle's height, its reach, how much prouder than the shield's it stands
 
 # ================================================================ the body's measures
 # the trunk's half widths by height: across, to the front, to the back
@@ -177,13 +179,23 @@ def build_plate():
         bot = 1.222 + 0.036 * min(1.0, a / rad(62))                      # its lower rim comes to a point in front
         z = lerp(bot, bot + 0.03, v / 0.15) if v < 0.15 else lerp(bot + 0.03, cuirass_top(th), (v - 0.15) / 0.85)
         return trunk_pt(th, z, cuirass_off(th, z) + 0.005 * sstep(0.10, 0.0, v))
-    out.add(rigid(sheet(cuirass, 64, 0, close_u=True, thick=THICK, inner=T_DARK, q=band_lo(0.15), vs=vrows(12, 0.075, 0.15), out_from=C0), 'chest'))
+    breast = sheet(cuirass, 64, 0, close_u=True, thick=THICK, inner=T_DARK, q=band_lo(0.15), vs=vrows(12, 0.075, 0.15), out_from=C0)
+    out.add(rigid(breast, 'chest'))
     # a second plate over the upper chest, its lower edge a V
     def chest2(u, v):
         th = lerp(-rad(78), rad(78), u); a = abs(th)
         z = lerp(1.385 + 0.058 * min(1.0, a / rad(70)), cuirass_top(th) - 0.004, v)
         return trunk_pt(th, z, cuirass_off(th, z) + 0.0075 - 0.002 * v)
-    out.add(rigid(sheet(chest2, 32, 5, thick=THICK, inner=T_DARK, out_from=C0), 'chest'))
+    upper = sheet(chest2, 32, 5, thick=THICK, inner=T_DARK, out_from=C0)
+    out.add(rigid(upper, 'chest'))
+    # the sun: a gold relief (lib.py `sun`) laid on the chest's front, from the rune band up to under the gorget's point; its upper rays
+    # lie on the upper plate. It rides the chest as the plates do
+    both = Part().add(breast).add(upper)
+    front = BVHTree.FromPolygons([tuple(v) for v in both.v], both.f)
+    def on_chest(a, b, h):
+        at, n, _, _ = front.ray_cast(Vector((a, -1, SUN_AT + b)), BK)
+        return at + n * h
+    out.add(rigid(sun(on_chest, SUN_R, T_GOLD, lift=SUN_LIFT), 'chest'))
     for s_ in (1, -1):
         for u, v in ((0.5 + s_ * 0.215, 0.24), (0.5 + s_ * 0.235, 0.46)): out.add(rigid(stud(cuirass, u, v, C0), 'chest'))
         for u in (0.5 + s_ * 0.16, 0.5 + s_ * 0.36): out.add(rigid(stud(chest2, u, 0.12, C0, 0.0038), 'chest'))
@@ -468,7 +480,7 @@ helm, crease, helm_ns = build_helm()
 head, hair, marks = build_head()
 PARTS = {'mail': build_mail(), 'plate': build_plate(), 'cloth': build_cloth(), 'helm': helm, 'plume': build_plume(helm_ns), 'head': head, 'hair': hair}
 VIEW = {'mail': [(0.30, 0.10, 0.10, 1), (0.22, 0.13, 0.08, 1), (0.36, 0.33, 0.16, 1), (0.16, 0.10, 0.07, 1)],
-        'plate': [(0.62, 0.64, 0.67, 1), (0.22, 0.23, 0.26, 1), (0.80, 0.80, 0.78, 1), (0.30, 0.31, 0.34, 1), (0.02, 0.02, 0.02, 1)],
+        'plate': {0: (0.62, 0.64, 0.67, 1), 1: (0.22, 0.23, 0.26, 1), 2: (0.80, 0.80, 0.78, 1), 3: (0.30, 0.31, 0.34, 1), 3.5: (0.83, 0.62, 0.18, 1), 4: (0.02, 0.02, 0.02, 1)},
         'cloth': [(0.85, 0.80, 0.66, 1), (0.62, 0.58, 0.50, 1)], 'plume': [(0.6, 0.07, 0.07, 1)], 'head': [(0.80, 0.60, 0.48, 1)], 'hair': [(0.16, 0.10, 0.06, 1)]}
 VIEW['helm'] = VIEW['plate']
 SHARP = {'mail': 50, 'plate': 28, 'cloth': 60, 'helm': 24, 'plume': 60, 'head': 180, 'hair': 180}

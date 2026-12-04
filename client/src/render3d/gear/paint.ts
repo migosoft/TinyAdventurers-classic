@@ -10,12 +10,14 @@
 // one light. Neighbouring materials differ in brightness, not only in hue (paint.test.ts).
 //
 // The swords, the scabbard and the kite shield (#493) have a layer of their own, `paintArms`: forged steel, gilt and rust for a holder's
-// metal paint (../skin/metal.ts), the purple-grey scabbard, the worn ivory face, the rim with the holder's rune lines.
+// metal paint (../skin/metal.ts), the purple-grey scabbard, the worn ivory face, the rim with the holder's rune lines, and the matte
+// hammered gold of the sun, a relief on the shield's face (`goldGrain`, `METAL.gold`).
 // Only a holder that hands in `arms` gets it (the Paladin); without it the shader is the one of #486 to the letter, and those parts show
-// the old material their number rounds to. The layer costs one more `fbm` and one more `vnoise`.
+// the old material their number rounds to. The layer costs one more `fbm` and two more `vnoise`.
 import { float, fract, max, mix, sin, smoothstep, step, vec3 } from 'three/tsl';
+import { goldGrain } from '../skin/metal';
 import { fbm, one, rgbOf, seen, vineOf, vnoise } from '../skin/nodes';
-import { GEAR_BUILD, GEAR_MAT } from './shapes';
+import { GEAR_BUILD, GEAR_MAT, SHIELD } from './shapes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -30,6 +32,8 @@ export const GEAR_PAINT = {
     // the swords and the shield (#493): steel as a holder's metal paint lights it, so a little darker than `steel`
     blade: 0xbcc2ca, bladeWarm: 0xcdc3a3, edge: 0xdfe3e8, guard: 0x7f848c, gilt: 0xc9a23c, rust: 0x8a8580, stain: 0x6b3f22, pit: 0x2e1d12,
     scabbard: 0x5a4f66, shieldFace: 0xd8cfb4, faceWorn: 0x9a8f72, shieldRim: 0x9ca2aa, shieldBack: 0x3b2a1c,
+    // the sun's matte gold on the shield's face (the Paladin's breastplate has the same: `PALADIN_PAINT.colour.gold`)
+    gold: 0xd9a431,
   },
   /** The least a carved or tooled vine's relative luminance lies above its wood's or leather's. */
   vineGap: 0.25,
@@ -62,7 +66,7 @@ export const GEAR_PAINT = {
     /** Streaks along a blade (per unit across, along); how far they bend a holder's mirror (0.5 is none), how much they show on the shield's paint and the scabbard. */
     streak: [170, 11], scratch: 0.5, grain: 0.08,
     /** How much of a holder's metal paint a material takes; how much of it a full rust stain takes away. */
-    metal: { blade: 1, guard: 1, gilt: 0.85, rust: 1, shieldRim: 1 }, rustDull: 0.85,
+    metal: { blade: 1, guard: 1, gilt: 0.85, rust: 1, shieldRim: 1, gold: 1 }, rustDull: 0.85,
     /** Across a blade (0 its ridge, 1 its edge): where the ground edge begins and ends, how light it is. */
     edge: [0.78, 0.95], edgeLight: 0.5,
     /** The Rusty Sword: between which cloud values the brown stain comes in, and its pits; how much of a recess a pit is. */
@@ -88,6 +92,8 @@ export interface GearPainted {
   albedo: N; h: N; wet?: N;
   /** With `arms`: how much of the holder's metal paint the point takes (0 to 1), and what that paint asks for: `scratch` (0.5 none), `recess`. */
   metal?: N; scratch?: N; recess?: N;
+  /** With `arms`: how much of the point is the sun's matte gold (`METAL.gold` of ../skin/metal.ts). */
+  gold?: N;
   /** With `arms.rune`: the light of the rune lines on the shield's rim (linear). */
   emit?: N;
 }
@@ -98,19 +104,21 @@ export interface GearPainted {
 export interface GearArms { rune?: (along: N, across: N, count: number, on: N, px: N) => { groove: N; emit: N } }
 
 /** The swords' and the shield's layer over `base` (the paint of #486 at the point): see the file's head. `any`: 1 on their materials. */
-function paintArms(tag: N, info: N, st: N, px: N, base: N, arms: GearArms): { albedo: N; wet: N; metal: N; scratch: N; recess: N; emit?: N; any: N } {
+function paintArms(tag: N, info: N, st: N, px: N, base: N, arms: GearArms): { albedo: N; wet: N; metal: N; scratch: N; recess: N; emit?: N; any: N; gold: N; h: N } {
   const A = G.arms, u: N = st.x, v: N = st.y, aux: N = info.y;
   const near = (k: Mat): N => step(GEAR_MAT[k] - 0.1, tag).mul(step(tag, GEAR_MAT[k] + 0.1)).toVar();
   const blade = near('blade'), rust = near('rust'), guard = near('guard'), gilt = near('gilt'), scab = near('scabbard'), face = near('shieldFace'), rim = near('shieldRim'), back = near('shieldBack');
-  const shield: N = face.add(rim).add(back).toVar(), any: N = blade.add(rust).add(guard).add(gilt).add(scab).add(shield).toVar();
-  const freq: N = mix(float(A.cloud[0]), float(A.cloud[1]), shield);
+  // the sun's gold lies on the face and has its uv
+  const gold = near('gold'), grain = goldGrain(vec3(u.mul(SHIELD.width), v.mul(SHIELD.top - SHIELD.point), 0), px);
+  const shield: N = face.add(rim).add(back).toVar(), any: N = blade.add(rust).add(guard).add(gilt).add(scab).add(shield).add(gold).toVar();
+  const freq: N = mix(float(A.cloud[0]), float(A.cloud[1]), shield.add(gold));
   const cloud: N = fbm(vec3(u.mul(freq), v.mul(freq), tag.mul(3.1))).toVar();
   const sv: N = vnoise(vec3(u.mul(A.streak[0]), v.mul(A.streak[1]), tag.mul(5.7))).sub(0.5).mul(seen(1 / A.streak[0], px)).toVar();
   const stain: N = smoothstep(A.stain[0], A.stain[1], cloud).mul(rust).toVar(), pit: N = smoothstep(A.pit[0], A.pit[1], cloud).mul(rust).toVar();
   const worn: N = smoothstep(A.worn[0], A.worn[1], cloud).toVar();
 
   let c: N = mix(col('blade'), col('bladeWarm'), info.z).mul(blade).add(col('guard').mul(guard)).add(col('gilt').mul(gilt)).add(mix(col('rust'), col('stain'), stain).mul(rust))
-    .add(col('scabbard').mul(scab)).add(mix(col('shieldFace'), col('faceWorn'), worn.mul(A.wornShow)).mul(face)).add(col('shieldRim').mul(rim)).add(col('shieldBack').mul(back));
+    .add(col('scabbard').mul(scab)).add(mix(col('shieldFace'), col('faceWorn'), worn.mul(A.wornShow)).mul(face)).add(col('shieldRim').mul(rim)).add(col('shieldBack').mul(back)).add(col('gold').mul(grain.tone).mul(gold));
   // the ground edge of a blade (a stained one's is dull), the cloud's mottle, fine streaks in paint and leather, the pits
   c = mix(c, col('edge'), smoothstep(A.edge[0], A.edge[1], aux).mul(blade.add(rust)).mul(one(stain)).mul(A.edgeLight));
   c = c.mul(cloud.sub(0.5).mul(A.mottle).add(1)).mul(sv.mul(A.grain).mul(shield.add(scab)).add(1));
@@ -119,10 +127,10 @@ function paintArms(tag: N, info: N, st: N, px: N, base: N, arms: GearArms): { al
   const runes = arms.rune?.(v, u, A.runes, rim.mul(aux), px);
   // the dark inside of the scabbard's mouth mirrors nothing
   const open: N = smoothstep(MK.inside[0], MK.inside[1], info.w);
-  const metal: N = blade.mul(A.metal.blade).add(guard.mul(A.metal.guard)).add(gilt.mul(A.metal.gilt)).add(rust.mul(A.metal.rust).mul(one(stain.mul(A.rustDull)))).add(rim.mul(A.metal.shieldRim)).mul(open);
+  const metal: N = blade.mul(A.metal.blade).add(guard.mul(A.metal.guard)).add(gilt.mul(A.metal.gilt)).add(rust.mul(A.metal.rust).mul(one(stain.mul(A.rustDull)))).add(rim.mul(A.metal.shieldRim)).add(gold.mul(A.metal.gold)).mul(open);
   const recess: N = runes ? max(pit.mul(A.pitDeep), runes.groove) : pit.mul(A.pitDeep);
   const wet: N = scab.mul(A.wet.scabbard).add(face.mul(A.wet.shieldFace)).add(back.mul(A.wet.shieldBack));
-  return { albedo: mix(base, c, any), wet, metal, scratch: sv.mul(A.scratch).add(0.5), recess, emit: runes?.emit, any };
+  return { albedo: mix(base, c, any), wet, metal, scratch: mix(sv.mul(A.scratch).add(0.5), grain.scratch, gold), recess, emit: runes?.emit, any, gold, h: grain.h.mul(gold) };
 }
 
 /** The gear's vine (`vineOf` of ../skin/nodes with `GEAR_PAINT.vine`): x how much of stem or leaf the point is, y of a leaf's midrib. */
@@ -180,5 +188,5 @@ export function paintGear(info: N, st: N, px: N, arms?: GearArms): GearPainted {
   // the relief: the leather's grain, the windings, the vine cut into wood and raised on leather
   const h: N = g.mul(G.grainDepth).mul(seen(1 / G.grain, px)).add(wind.mul(K.depth)).add(m.mul(G.vine.depth).mul(leather.mul(2).sub(1)));
   const wet: N = by((k) => G.wet[k]);
-  return a ? { albedo: alb, h, wet: mix(wet, a.wet, a.any), metal: a.metal, scratch: a.scratch, recess: a.recess, emit: a.emit } : { albedo: alb, h, wet };
+  return a ? { albedo: alb, h: h.add(a.h), wet: mix(wet, a.wet, a.any), metal: a.metal, scratch: a.scratch, recess: a.recess, emit: a.emit, gold: a.gold } : { albedo: alb, h, wet };
 }

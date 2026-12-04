@@ -83,7 +83,7 @@ export function paladinMaterials(o: { lighting: Lighting; sight: Sight; shared: 
       const px: N = max(length(dFdx(rest)), length(dFdy(rest))).toVar('paladinPx');
       const gear = (): PaladinPainted => {
         const g = paintGear(info, uv(), px, { rune: gearRunes(life) });
-        return { albedo: g.albedo, h: g.h, wet: g.wet, emit: g.emit, metal: { scratch: g.scratch, recess: g.recess, share: g.metal } };
+        return { albedo: g.albedo, h: g.h, wet: g.wet, emit: g.emit, metal: { scratch: g.scratch, recess: g.recess, share: g.metal, gold: g.gold } };
       };
       const s: PaladinPainted = part === 'plate' ? paintPlate(rest, info, px, life) : part === 'mail' ? paintMail(rest, info, px) : part === 'cloth' ? paintCloth(rest, info, uv(), px)
         : part === 'plume' ? paintPlume(rest, info, uv(), px) : part === 'skin' ? paintHead(rest, px) : part === 'hair' ? paintHair(rest, px) : gear();
@@ -101,7 +101,7 @@ export function paladinMaterials(o: { lighting: Lighting; sight: Sight; shared: 
       const finished: N = lighting.finish(select(isStone, vec3(lum(painted)), painted.mul(tint.xyz)), lit).toVar();
       // steel mirrors (on the gear by its share of the point); a stone Paladin's is stone
       const mirrored = (m: NonNullable<PaladinPainted['metal']>): N => {
-        const steel: N = metalPaint({ base: finished, nrm: Nn, view: o.toward, pos: p.P, scratch: m.scratch, recess: m.recess, env: mirrorSky(), lighting, sun: o.sun });
+        const steel: N = metalPaint({ base: finished, nrm: Nn, view: o.toward, pos: p.P, scratch: m.scratch, recess: m.recess, env: mirrorSky(), lighting, sun: o.sun, gold: m.gold });
         return m.share ? mix(finished, steel, m.share) : steel;
       };
       const lit1: N = s.metal ? select(isStone, finished, mirrored(s.metal)).toVar() : finished;

@@ -32,7 +32,7 @@ describe('the gear\'s paint table', () => {
 
   it('the swords\' and the shield\'s materials round to an old one, and the file\'s bytes tell them apart', () => {
     const arms = (Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]).filter((k) => !BASE.includes(k as never));
-    expect(arms.sort()).toEqual(['blade', 'gilt', 'guard', 'rust', 'scabbard', 'shieldBack', 'shieldFace', 'shieldRim']);
+    expect(arms.sort()).toEqual(['blade', 'gilt', 'gold', 'guard', 'rust', 'scabbard', 'shieldBack', 'shieldFace', 'shieldRim']);
     const byte = (k: keyof typeof GEAR_MAT) => Math.round(GEAR_MAT[k] * GEAR_BUILD.tag * 127);
     expect(new Set((Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]).map(byte)).size).toBe(Object.keys(GEAR_MAT).length);
     for (const k of arms) {
@@ -42,6 +42,13 @@ describe('the gear\'s paint table', () => {
       expect(Object.values(GEAR_MAT).filter((n) => Math.abs(n - GEAR_MAT[k]) < 0.15), k).toHaveLength(1);
     }
     expect(Math.round(GEAR_MAT.blade)).toBe(GEAR_MAT.steel); expect(Math.round(GEAR_MAT.gilt)).toBe(GEAR_MAT.brass); expect(Math.round(GEAR_MAT.scabbard)).toBe(GEAR_MAT.leather);
+    expect(Math.round(GEAR_MAT.gold)).toBe(GEAR_MAT.brass);
+  });
+
+  it('the sun\'s gold is a clear mark on the ivory face: darker than it by at least 0.2, and far more yellow', () => {
+    const [r, , b] = rgbOf(C.gold), [fr, , fb] = rgbOf(C.shieldFace);
+    expect(luminance(C.shieldFace) - luminance(C.gold)).toBeGreaterThanOrEqual(0.2);
+    expect(r / b).toBeGreaterThan(3 * (fr / fb));
   });
 
   it('neighbouring materials differ in brightness, not only in hue', () => {

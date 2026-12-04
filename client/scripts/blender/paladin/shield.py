@@ -56,6 +56,9 @@ def board(tagf, tagb):
     return a.add(b)
 shield=board(IVORY, DARK)
 dent(shield, Vector((0.10,yf(0.10),0.19)), 0.02, -0.003, Vector((0.10,-1,0.19)))
+# ---- the sun: a gold relief on the face, on its wide upper part (lib.py `sun`); it follows the face's curve
+SUN_AT=0.115; SUN_R=0.148     # its middle's height, the cardinal rays' reach
+shield.add(sun(lambda a,b,h: Vector((a, yf(a)-h, SUN_AT+b)), SUN_R, GOLD))
 # ---- rim: a clamp profile swept round the outline
 prof=[(INSET,0.0),(INSET,-0.0032),(INSET-0.004,-0.0052),(0.007,-0.0052),(0.001,-0.0036),(-0.0035,0.0),
       (-0.0035,TH),(0.001,TH+0.0036),(0.007,TH+0.0052),(INSET-0.004,TH+0.0052),(INSET,TH+0.0032),(INSET,TH)]

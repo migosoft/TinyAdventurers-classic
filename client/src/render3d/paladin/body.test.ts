@@ -127,7 +127,8 @@ describe('the Paladin skin', () => {
   });
 
   it('carries the material tags, and rune bands on the named plates only', () => {
-    const tags = (k: keyof PaladinSkin) => { const t = new Set<number>(); for (let v = 0; v < points(k); v++) { expect(Number.isInteger(Math.round(tag(k, v) * 1e4) / 1e4), `${k} ${v}`).toBe(true); t.add(Math.round(tag(k, v))); } return [...t].sort(); };
+    // whole numbers, but the plate's gold a half beside the rivets'
+    const tags = (k: keyof PaladinSkin) => { const t = new Set<number>(); for (let v = 0; v < points(k); v++) { expect(Number.isInteger(Math.round(tag(k, v) * 2e4) / 1e4), `${k} ${v}`).toBe(true); t.add(Math.round(tag(k, v) * 2) / 2); } return [...t].sort(); };
     expect(tags('mail')).toEqual(Object.values(MAIL_MAT));
     expect(tags('plate')).toEqual(Object.values(PLATE_MAT));
     expect(tags('helm')).toEqual([HELM_MAT.steel, HELM_MAT.dark, HELM_MAT.rivet, HELM_MAT.slit]);
@@ -141,6 +142,14 @@ describe('the Paladin skin', () => {
       if (y === 1) { banded.add(p.skinIndex[v * 4]); expect(tag('plate', v)).toBeCloseTo(PLATE_MAT.steel); }
     }
     expect([...banded].sort((a, b) => a - b)).toEqual([...new Set(RUNE_BANDS.map(([, bone]) => B[bone]))].sort((a, b) => a - b));
+    // the sun: gold points on the chest's front, in its middle, between the rune band and the gorget's point, rigid on the chest, off every band
+    const sun = Array.from({ length: points('plate') }, (_, v) => v).filter((v) => Math.abs(tag('plate', v) - PLATE_MAT.gold) < 0.01);
+    expect(sun.length).toBeGreaterThan(300);
+    for (const v of sun) {
+      const [x, y, z] = [p.position[v * 3], p.position[v * 3 + 1], p.position[v * 3 + 2]];
+      expect(Math.abs(x), `${v}`).toBeLessThan(0.09); expect(y, `${v}`).toBeGreaterThan(1.253); expect(y, `${v}`).toBeLessThan(1.43); expect(z, `${v}`).toBeGreaterThan(0.1);
+      expect(p.skinIndex[v * 4]).toBe(B.chest); expect(p.skinWeight[v * 4]).toBe(1); expect(p.info[v * 4 + 1]).toBe(0);
+    }
     for (const k of ['mail', 'helm', 'head', 'hair'] as const) for (let v = 0; v < points(k); v++) expect(s[k].info[v * 4 + 1]).toBe(0);
     // cloth and plume: z runs down the cloth as uv's v, w tells the outer face from the lining
     for (const k of ['cloth', 'plume'] as const) for (let v = 0; v < points(k); v++) {

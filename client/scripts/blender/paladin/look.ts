@@ -3,8 +3,8 @@
 //   bash -lic 'npx tsx scripts/blender/parts-obj.ts <dir> figure=build:scripts/blender/paladin/look.ts:helmed'
 //   ~/opt/blender-5.2.5-linux-x64/blender --background --python scripts/blender/render-parts.py -- <dir>/figure <dir>/figure.obj --palette "<PALETTE>"
 // Exports: helmed, bare (the whole figure), helmedHead, bareHead, shoulders, legs (close-ups, cut by height).
-// PALETTE (helmed): steel; dark steel; boss; rivet; the slit's black; mail; leather; belt; tabard; rear panel; plume
-//   0.62,0.64,0.67;0.22,0.23,0.26;0.80,0.80,0.78;0.33,0.34,0.37;0.02,0.02,0.02;0.33,0.12,0.11;0.21,0.13,0.08;0.38,0.34,0.17;0.85,0.80,0.66;0.62,0.58,0.50;0.60,0.07,0.07
+// PALETTE (helmed): steel; dark steel; boss; rivet; the slit's black; mail; leather; belt; tabard; rear panel; plume; the sun's gold
+//   0.62,0.64,0.67;0.22,0.23,0.26;0.80,0.80,0.78;0.33,0.34,0.37;0.02,0.02,0.02;0.33,0.12,0.11;0.21,0.13,0.08;0.38,0.34,0.17;0.85,0.80,0.66;0.62,0.58,0.50;0.60,0.07,0.07;0.83,0.62,0.18
 // For bare and bareHead the fifth colour (4) is the skin: 0.80,0.60,0.48 (the hair takes the leather's brown).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +13,8 @@ import { PALADIN_BUILD, SKIN_PARTS, buildPaladinSkin } from '../../../src/render
 import type { SkinPart } from '../../../src/render3d/skin/mesh';
 
 type Name = (typeof SKIN_PARTS)[number];
-const COLOUR: Record<Name, number[]> = { mail: [5, 6, 7, 6], plate: [0, 1, 2, 3], cloth: [8, 9], helm: [0, 1, 2, 3, 4], plume: [10], head: [4], hair: [6] };
+// (the plate's gold, tag 3.5, rounds to 4)
+const COLOUR: Record<Name, number[]> = { mail: [5, 6, 7, 6], plate: [0, 1, 2, 3, 11], cloth: [8, 9], helm: [0, 1, 2, 3, 4], plume: [10], head: [4], hair: [6] };
 const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../assets-src/paladin/body.json');
 
 function merged(names: Name[], lo = -1, hi = 9): SkinPart {
