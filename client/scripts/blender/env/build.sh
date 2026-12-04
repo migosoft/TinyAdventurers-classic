@@ -6,3 +6,4 @@ for p in bridge wallkit; do
   "$BL" --background --python scripts/blender/env/$p.py -- assets-src/env/$p.blend >/dev/null
   "$BL" --background assets-src/env/$p.blend --python scripts/blender/export-skin.py -- assets-src/env/$p.json | grep exported
 done
+rm -f assets-src/env/*.blend1  # Blender's backups
