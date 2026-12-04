@@ -24,8 +24,8 @@ export type { SkinPart } from '../skin/mesh';
 export { GEAR_SLOTS };
 
 /** Slender: narrow shoulders and hips, long legs (the hip joints at 53 % of the height). */
-export const RANGER_PROPS: Proportions = { crown: 1.8, hip: 1, hipWidth: 0.17, spine: 0.17, chest: 0.22, neck: 0.09, head: 0.2,
-  shoulderWidth: 0.36, upperArm: 0.29, foreArm: 0.25, hand: 0.2, thigh: 0.46, shin: 0.43, ankle: 0.07, foot: 0.25 };
+export const RANGER_PROPS: Proportions = { crown: 1.8, hip: 1, hipWidth: 0.17, spine: 0.17, chest: 0.22, neck: 0.1, head: 0.2,
+  shoulderWidth: 0.34, upperArm: 0.29, foreArm: 0.25, hand: 0.185, thigh: 0.46, shin: 0.43, ankle: 0.07, foot: 0.25 };
 const P = RANGER_PROPS;
 /** The figure's height in game px (the crown), and game px per builder unit: the one source of both (the figure and its materials use them). */
 export const RANGER_TOP = 18, RANGER_UNIT = RANGER_TOP / RANGER_PROPS.crown;
@@ -240,7 +240,7 @@ const BROOCH = (() => {
   return { way, raw, across };
 })();
 /** Bind points the paint and the anchors use (the left eye is on +x); the brooch's leaf: its middle, its way to the tip and the way across it (unit vectors). */
-export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; broochAcross: V } = { eyeL: [0.0345, 1.687, 0.078], eyeR: [-0.0345, 1.687, 0.078] /* 0.03 apart from the middle until the third look of round 3 */, mouth: [0, 1.6155, 0.086], brooch: mantleAt(0.5, 0.9, BUILD.broochOff), broochWay: BROOCH.way, broochAcross: BROOCH.across };
+export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; broochAcross: V } = { eyeL: [0.0313, 1.667, 0.078], eyeR: [-0.0313, 1.667, 0.078] /* the Blender head's (scripts/blender/ranger/body.py prints them) */, mouth: [0, 1.6047, 0.0922], brooch: mantleAt(0.5, 0.9, BUILD.broochOff), broochWay: BROOCH.way, broochAcross: BROOCH.across };
 
 /** The pelvis and the thighs in their trousers: the body's, and what the skirt lies on. */
 function legPrims(): Prim[] {
