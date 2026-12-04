@@ -47,7 +47,7 @@ export const PALADIN_ACT = {
     // 0: a down cut from the high right
     { from: [0.0, 0.14, 0.24, 2.1, -0.45, 0], to: [0.5, -0.1, -0.16, -0.25, -0.5, 0], through: [0.3, -0.32, -0.4, -0.95, -1.0, 0], pole: 0.7, turn: 0.5, lean: 0.32, in: 0.16, sink: 0.11, step: 0.26, lift: 0.05, nod: 0.1, pull: [0.15, -0.5, 0, 0.4] },
     // 1: a rising back cut from the low left
-    { from: [0.35, -0.2, -0.45, -0.6, -0.5, 0], to: [0.45, 0.2, 0.15, 0.8, 0.3, 0], through: [0.3, 0.3, 0.3, 1.1, 0.4, 0], pole: 0.3, turn: -0.5, lean: 0.2, in: 0.1, sink: 0.04, step: 0.18, lift: 0.04, nod: 0.03, pull: [0.15, -0.15, 0, 0.2] },
+    { from: [0.28, -0.32, -0.4, -0.75, -1.6, 0], to: [0.5, 0.02, -0.08, 0.35, 0.2, 0], through: [0.27, 0.24, 0.1, 1.1, 1.1, 0], pole: 0.6, turn: -0.32, lean: 0.14, in: 0.12, sink: 0.07, step: 0.2, lift: 0.04, nod: 0.02, pull: [0.05, 0.2, 0, 0.5] },
     // 2: a level cut from the right across
     { from: [0.15, 0.3, -0.05, 0.1, 0.9, 0], to: [0.45, -0.25, -0.05, 0.05, -0.6, 0], through: [0.35, -0.4, -0.05, 0.05, -0.9, 0], pole: 0.3, turn: 0.9, lean: 0.2, in: 0.1, sink: 0.05, step: 0.2, lift: 0.04, nod: 0.03, pull: [0.2, -0.25, 0, 0.3] },
   ],
