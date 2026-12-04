@@ -49,7 +49,7 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   const m = memory as RangerMem, d = m.drawn, a = d.anchors, b = m.bones;
   const { ranged, blade } = weaponsDrawn(s.weapon, s.meleeWeapon);
   const mv = rangerPose(s, dt, m.motion, ranged, styleOf(blade), b), act = m.motion.act;
-  m.gear.ranged = ranged; m.gear.blade = blade; m.gear.draw = act.draw; m.gear.arrow = act.arrow; m.gear.inHand = act.inHand; m.gear.back = act.back; m.gear.ground = act.ground;
+  m.gear.ranged = ranged; m.gear.blade = blade; m.gear.draw = act.draw; m.gear.arrow = act.arrow; m.gear.inHand = act.inHand; m.gear.back = act.back; m.gear.ground = act.ground; m.gear.rest = act.rest;
   d.paint![PAINT_OF.cast] = act.glow;
   d.show = placeGear(RIG, b, m.gear) | (RANGER_DEV.hood ? HOOD_BIT : 0);
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);

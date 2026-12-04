@@ -48,6 +48,32 @@ function acted(anim: number, secs: number, o: Partial<BuiltIn> = {}, each?: (d: 
 }
 
 describe('the Ranger shoots', () => {
+  it('standing still the bow lies level in the resting hand; walking and a shot\'s arms take it out of that hold smoothly, and it comes back', () => {
+    const m = RANGER_FIGURE.newMem(), s = idle();
+    /** The bow's upper limb's rise (model frame: up is y), 0 level, 1 upright. */
+    const rise = (d: BuiltDrawn): number => d.bones![(GEAR_BASE + GEAR_SLOT.bowGrip) * 16 + 5];
+    let d = RANGER_FIGURE.draw(s, 1 / FPS, m);
+    for (let k = 0; k < 30; k++) d = RANGER_FIGURE.draw(s, 1 / FPS, m);
+    expect(actOf(m).rest).toBe(1);
+    expect(Math.abs(rise(d))).toBeLessThan(0.17);
+    // it walks off: the hold goes with the gait, no frame jumps
+    s.anim = ANIM.Move;
+    let last = actOf(m).rest, step = 0;
+    for (let k = 0; k < 90; k++) { s.x += 7 / 10 / FPS; d = RANGER_FIGURE.draw(s, 1 / FPS, m); step = Math.max(step, Math.abs(actOf(m).rest - last)); last = actOf(m).rest; }
+    expect(last).toBeLessThan(0.05);
+    expect(step).toBeLessThan(0.12);
+    expect(rise(d)).toBeGreaterThan(0.4);
+    // it stops, and the bow comes down again
+    s.anim = ANIM.Idle;
+    for (let k = 0; k < 120; k++) d = RANGER_FIGURE.draw(s, 1 / FPS, m);
+    expect(actOf(m).rest).toBeGreaterThan(0.95);
+    // a shot: the hold is the shooting one while the bow is up, and the resting one again after it is lowered
+    const shot = acted(ANIM.Shoot, 1, {}, undefined, [], m);
+    expect(actOf(shot.m).rest).toBe(0);
+    const after = acted(ANIM.Idle, A.lower + A.relax + A.settle + 1, {}, undefined, [], m);
+    expect(actOf(after.m).rest).toBeGreaterThan(0.95);
+  });
+
   it('first seen 0.1 s into a shot: the arrow is gone and the string is at rest, the bow up on the aim', () => {
     const m = RANGER_FIGURE.newMem(), d = RANGER_FIGURE.draw(idle({ anim: ANIM.Shoot, animT: 0.1 }), 1 / FPS, m), b = d.bones!;
     expect(d.show! & GEAR_BIT.arrow).toBe(0);

@@ -26,7 +26,9 @@ interface Hold { at: V; turn: V }
 
 /**
  * Every number of the standing stance and of the gear's places. The weight is on the right leg; the left foot is set forward and
- * turned out, the left hand holds the bow low at the left side: near upright, canted forward, the string to the back, in front of the cape.
+ * turned out, the left hand hangs at the hip with the bow level in it, as a resting archer holds it: the upper limb ahead and across
+ * the front (the tip ahead a little the lower), the lower limb out at the left beside the cape, the string over the stave on the
+ * body's side of the forearm.
  */
 export const RANGER_STANCE = {
   /** The hips off their bind place (x: over the standing leg; y: down, so no knee is locked), then yaw (the free leg's hip comes forward), lean, roll (the standing leg's hip is the higher one). */
@@ -52,7 +54,10 @@ export const RANGER_STANCE = {
   // (straighter legs: the rear heel is down, a raised heel needs a bent knee; before: pitch 0.3, toe 0.3)
   footR: { x: -0.025, z: -0.15, yaw: 0.2, pitch: 0, toe: 0, kneeOut: -0.12 },
   /** The arms by angles: raise, swing, twist, elbow, wristBend, wristTwist, curl. The left arm with the bow, the left arm free (no ranged weapon), the right arm. */
-  bowArm: [-0.16, 0.3, 0, 0.75, 0.05, -0.2, 1.35],
+  // The user, 2026-12-04: standing, the bow is held lower and parallel to the ground, as a resting archer does, and only standing:
+  // the arm hangs nearly straight, a little forward (so the lower limb passes beside the cape, not through it), and the bow lies in
+  // the hand by `gripRest` (before: bowArm [-0.16, 0.3, 0, 0.75, 0.05, -0.2, 1.35], the bow by `grip.turn`, slanted up at the left).
+  bowArm: [-0.3, 0.4, 0.35, 0.2, 0, 0, 1.35],
   freeArm: [-0.16, 0.2, 0, 0.6, 0.08, 0.3, 0.5],
   armR: [-0.12, -0.12, 0.42, 0.8, 0.12, 0.35, 0.5],
   /**
@@ -71,6 +76,8 @@ export const RANGER_STANCE = {
   skirt: [[-0.5, 0, 0.06], [0.3, 0, -0.04]],
   /** The bow in the left hand: `at` off the palm point (the `bowGrip` bone's bind place). Base frame: the upper limb to the thumb's side, the bow's back along the arm, away from the wrist. */
   grip: { at: [0, 0, 0.015], turn: [-0.52, -0.26, 0.1] } as Hold,
+  /** The bow's turn in the hand of a resting archer (standing still, no shot behind it): the hand hangs and the bow lies level in it. `placeGear`'s `rest` goes from `grip.turn` to this one. */
+  gripRest: [0.14, 0.09, 0.69] as V,
   /** The bow slung on the back in deep water (on the chest): `at` its grip, over the cape. Base frame: flat on the back, the upper limb up to the left shoulder. */
   slung: { at: [0.02, 1.22, -0.17], turn: [0, 0, 0] } as Hold,
   /** The bow beside a lying Ranger's hand: builder units `ahead` of the hand and `up` off the floor, its upper limb turned `turn` rad from pointing ahead (so it lies nearly along the body). */
@@ -208,6 +215,8 @@ export function rangerPose(s: BuiltIn, dt: number, m: RangerMotion, ranged: 'bow
     clothStep(m.skirt[1], m.skirtV[1], 0, g * (C.skirtBy * aft + C.skirtOff - S.skirt[1][0]), C.skirt, cdt, AIR);
     acting = actBody(s, dt, first, m.act, mv, wrap(m.human.aim - mv.face), pose, ranged, blade);
     m.act.back = wet; m.act.ground = lie;
+    // the resting hold goes as the standing arm does: out of it with the gait, with a shot's arms, and off its feet
+    m.act.rest = (1 - g) * (1 - m.act.fight) * (1 - mv.loose);
   }
   pose.extra = extra;
   if (acting) {
@@ -236,6 +245,7 @@ const BASE_SHEATH = new Float64Array([-1, 0, 0, 0, -1, 0, 0, 0, 1]), BASE_QUIVER
 /** Slung on the back: the bow flat on it, its upper limb to the left shoulder (the quiver is on the right one). */
 const BASE_BACK = new Float64Array([0, 0, -1, 0.45, 0.893, 0, 0.893, -0.45, 0]);
 const ROT = new Float64Array(9), HELD = new Float64Array(16), WAS = new Float64Array(16), BOW_M = new Float32Array(6 * 16);
+const GRIP: Hold = { at: S.grip.at, turn: [0, 0, 0] };
 const SLOT = GEAR_SLOT;
 /** The left hand's palm point in the bind pose (builder units, on the `handL` bone): where the hold puts the bow's grip. */
 export const PALM_L: V = [RIG.bs.at[B.bowGrip * 3], RIG.bs.at[B.bowGrip * 3 + 1], RIG.bs.at[B.bowGrip * 3 + 2]];
@@ -266,13 +276,15 @@ export const styleOf = (blade: BladeKey): 'rapier' | 'knife' => (blade === 'knif
  * `arrow` says so (not given: while `draw` is over 0), the blade and its own sheath always. `draw` 0 to 1 bends the bow and pulls the string (`bowBones`). The blade lies
  * in its sheath, or in the right hand when `inHand`. With no ranged weapon the bow's six slots are left as they are (nothing shows them).
  */
-export function placeGear(rig: HumanRig, bones: Float32Array, o: { ranged: 'bow' | 'longbow' | null; blade: BladeKey; draw: number; inHand: boolean; arrow?: boolean; /** 0..1: the bow slung on the back; on the floor beside the hand. */ back?: number; ground?: number }): number {
+export function placeGear(rig: HumanRig, bones: Float32Array, o: { ranged: 'bow' | 'longbow' | null; blade: BladeKey; draw: number; inHand: boolean; arrow?: boolean; /** 0..1: the bow slung on the back; on the floor beside the hand. */ back?: number; ground?: number; /** 0..1: the resting hold (`gripRest`). */ rest?: number }): number {
   const at = rig.bs.at, palm = rig.B.bowGrip * 3;
   let show = GEAR_BIT[o.blade] | GEAR_BIT[SHEATH_OF[o.blade]];
   if (o.ranged) {
     const draw = Math.min(1, Math.max(0, o.draw));
     bowBones(o.ranged, draw, BOW_M);
-    hold(bones, rig.B.handL, BASE_GRIP, S.grip, at[palm], at[palm + 1], at[palm + 2]);
+    const rest = o.rest ?? 0;
+    for (let i = 0; i < 3; i++) GRIP.turn[i] = S.grip.turn[i] + (S.gripRest[i] - S.grip.turn[i]) * rest;
+    hold(bones, rig.B.handL, BASE_GRIP, GRIP, at[palm], at[palm + 1], at[palm + 2]);
     const back = o.back ?? 0, ground = o.ground ?? 0;
     // shortcut: the bow's frame is blended entry by entry on its way from the hand (a slight shear for a moment), upgrade if the change is ever seen slowly
     if (back > 0 || ground > 0) {
@@ -350,9 +362,11 @@ const A = RANGER_ACT, NEVER = 99;
  */
 export interface RangerActs { shot: number; blow: number; cast: number; lastAnim: number; lastAnimT: number; draw: number; arrow: boolean; inHand: boolean; glow: number; fight: number; armed: number; casting: number; thrust: number;
   /** Where the bow is when not in the hand, 0..1 each: slung on the `back` (in deep water), on the `ground` beside the hand (lying). */
-  back: number; ground: number }
+  back: number; ground: number;
+  /** 0..1: the bow lies in the resting hand (`RANGER_STANCE.gripRest`): standing still, no shot's arms. */
+  rest: number }
 export function newRangerActs(): RangerActs {
-  return { shot: NEVER, blow: NEVER, cast: NEVER, lastAnim: ANIM.Idle, lastAnimT: 0, draw: 0, arrow: false, inHand: false, glow: 0, fight: 0, armed: 0, casting: 0, thrust: 0, back: 0, ground: 0 };
+  return { shot: NEVER, blow: NEVER, cast: NEVER, lastAnim: ANIM.Idle, lastAnimT: 0, draw: 0, arrow: false, inHand: false, glow: 0, fight: 0, armed: 0, casting: 0, thrust: 0, back: 0, ground: 0, rest: 0 };
 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
