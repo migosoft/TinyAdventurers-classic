@@ -86,7 +86,7 @@ export function paladinMaterials(o: { lighting: Lighting; sight: Sight; shared: 
         return { albedo: g.albedo, h: g.h, wet: g.wet, emit: g.emit, metal: { scratch: g.scratch, recess: g.recess, share: g.metal, gold: g.gold } };
       };
       const s: PaladinPainted = part === 'plate' ? paintPlate(rest, info, px, life) : part === 'mail' ? paintMail(rest, info, px) : part === 'cloth' ? paintCloth(rest, info, uv(), px, life)
-        : part === 'plume' ? paintPlume(rest, info, uv(), px) : part === 'skin' ? paintHead(rest, px) : part === 'hair' ? paintHair(rest, px) : gear();
+        : part === 'plume' ? paintPlume(rest, info, uv(), px) : part === 'skin' ? paintHead(rest, px) : part === 'hair' ? paintHair(rest, info, px) : gear();
       // the relief's height in the world's measure, and its steps to the next pixel
       const h: N = s.h ? s.h.mul(scale).toVar('paladinRelief') : null;
       const Nn: N = (h ? bumped(side, p.P, dFdx(h).toVar(), dFdy(h).toVar()) : side).toVar('paladinNormal');

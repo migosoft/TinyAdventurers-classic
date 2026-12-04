@@ -5,7 +5,7 @@
 #   ~/opt/blender-5.2.5-linux-x64/blender --background client/assets-src/paladin/body.blend --python client/scripts/blender/export-skin.py -- client/assets-src/paladin/body.json
 # The bones' places come from client/assets-src/paladin/rig.json (cd client && npx tsx scripts/blender/rig-json.ts paladin assets-src/paladin/rig.json).
 # Blender axes: +x the figure's left, -y its front, +z up; 1 m is 1 builder unit. The bind pose is the skeleton's A-pose (arms 35 degrees out).
-# Contract (client/src/render3d/paladin/body.ts, plates.ts): info R = tag * 0.5 (the chest's sun 3.5, `PLATE_MAT.gold`), G = 1 on a rune band, B along, A across; every plate
+# Contract (client/src/render3d/paladin/body.ts, plates.ts): info R = tag * 0.5 (the chest's sun 3.5, `PLATE_MAT.gold`), G = 1 on a rune band, B along, A across (hair: B along a lock, 0 on the cap, A across it); every plate
 # and helm point in one vertex group, mail, cloth and plume blended over up to four.
 import bpy, bmesh, math, os, json
 import numpy as np
@@ -412,40 +412,100 @@ def build_plume(ns):
 HC = (0.0, 0.012, 1.700)                       # the centre the head's surface is cast from
 def G(x, up, front): return (x, -front, up)
 def Gr(rx, rup, rfront): return (rx, rfront, rup)
-EYE = G(0.0325, 1.682, 0.094); MOUTH_Z = 1.6195
+EYE = G(0.039, 1.683, 0.094); MOUTH_Z = 1.627
 def head_prims():
     b = lambda c, r, k, cut=False: ('ball', (c, r), k, cut)
     c = lambda a, b_, ra, rb, k, cut=False: ('cone', (a, b_, ra, rb), k, cut)
     ps = [
-        # the skull, the face's mass in front of it, a broad jaw down to a square chin
-        b(G(0, 1.703, -0.016), Gr(0.0735, 0.088, 0.092), 0.04), b(G(0, 1.660, 0.028), Gr(0.062, 0.07, 0.066), 0.04),
-        c(G(0, 1.637, 0.036), G(0, 1.600, 0.050), 0.049, 0.037, 0.03), b(G(0, 1.5885, 0.063), Gr(0.027, 0.014, 0.016), 0.018),
-        # the neck, down into the gorget, and the throat
-        c(G(0, 1.61, -0.016), G(0, 1.48, -0.020), 0.047, 0.053, 0.035), c(G(0, 1.578, 0.022), G(0, 1.535, 0.020), 0.014, 0.012, 0.02),
+        # a compact skull, the face's broad mass in front of it, a wide jaw down to a square chin
+        b(G(0, 1.700, -0.013), Gr(0.077, 0.084, 0.087), 0.04), b(G(0, 1.662, 0.027), Gr(0.0645, 0.068, 0.065), 0.04),
+        c(G(0, 1.641, 0.036), G(0, 1.608, 0.048), 0.049, 0.035, 0.03), b(G(0, 1.598, 0.065), Gr(0.027, 0.014, 0.016), 0.018),
+        # a strong neck, down into the gorget, and the throat
+        c(G(0, 1.61, -0.016), G(0, 1.48, -0.020), 0.053, 0.060, 0.035), c(G(0, 1.582, 0.022), G(0, 1.535, 0.020), 0.014, 0.012, 0.02),
         # a straight nose, the lips' mound
-        c(G(0, 1.696, 0.084), G(0, 1.654, 0.105), 0.009, 0.0105, 0.014), b(G(0, 1.650, 0.103), Gr(0.014, 0.0095, 0.011), 0.008),
-        b(G(0, 1.614, 0.083), Gr(0.023, 0.014, 0.012), 0.02)]
+        c(G(0, 1.696, 0.084), G(0, 1.658, 0.104), 0.009, 0.011, 0.014), b(G(0, 1.654, 0.102), Gr(0.015, 0.0095, 0.011), 0.008),
+        b(G(0, 1.622, 0.083), Gr(0.024, 0.013, 0.012), 0.02)]
     for s in (1, -1):
         ps += [
-            # the jaw's line from a strong corner to the chin, the cheekbone, a heavy level brow that sinks a little towards the nose
-            c(G(s * 0.054, 1.628, 0.0), G(s * 0.024, 1.593, 0.048), 0.015, 0.014, 0.03), b(G(s * 0.045, 1.662, 0.056), Gr(0.017, 0.011, 0.015), 0.022),
-            c(G(s * 0.004, 1.6945, 0.082), G(s * 0.052, 1.7015, 0.064), 0.011, 0.0095, 0.016),
+            # the jaw's line from a strong corner to the chin, the cheekbone, a heavy level brow
+            c(G(s * 0.056, 1.634, 0.0), G(s * 0.025, 1.602, 0.048), 0.016, 0.015, 0.03), b(G(s * 0.048, 1.664, 0.055), Gr(0.018, 0.011, 0.015), 0.022),
+            c(G(s * 0.006, 1.6975, 0.082), G(s * 0.058, 1.6985, 0.064), 0.0105, 0.0095, 0.016),
             # the ear
-            b(G(s * 0.071, 1.662, -0.012), Gr(0.0065, 0.022, 0.013), 0.008),
+            b(G(s * 0.0745, 1.664, -0.012), Gr(0.0065, 0.021, 0.013), 0.008),
             # the eye's socket under the brow
-            b((s * EYE[0], EYE[1], EYE[2]), Gr(0.015, 0.0085, 0.0135), 0.016, True)]
-    ps.append(c(G(-0.019, MOUTH_Z, 0.097), G(0.019, MOUTH_Z, 0.097), 0.003, 0.003, 0.004, True))   # the mouth: a firm straight line
+            b((s * EYE[0], EYE[1], EYE[2]), Gr(0.016, 0.0085, 0.0135), 0.016, True)]
+    ps.append(c(G(-0.020, MOUTH_Z, 0.0985), G(0.020, MOUTH_Z, 0.0985), 0.0035, 0.0035, 0.006, True))   # the mouth: a firm straight line
     return ps
+HAIR_THIN = (0.0075, 0.05)                    # how much thinner the hair is at the hairline, and how far above it that ends
+def hairline(p): return (p[:, 2] - (1.684 - 0.55 * p[:, 1])) / 1.14                   # how far above the hairline over the ears and down the nape
 def hair_field(p):
     b = lambda c, r, k, cut=False: ('ball', (c, r), k, cut)
-    # a short crop: one close cap, a little fuller over the brow and the crown
-    ps = [b(G(0, 1.706, -0.018), Gr(0.0805, 0.0935, 0.0990), 0.01), b(G(0.008, 1.752, 0.030), Gr(0.056, 0.036, 0.052), 0.03), b(G(-0.004, 1.76, -0.03), Gr(0.06, 0.036, 0.06), 0.03)]
+    # short and thick: a cap that stands well off the skull, fuller over the brow and the crown
+    ps = [b(G(0, 1.703, -0.014), Gr(0.0805, 0.0935, 0.0955), 0.01), b(G(0.008, 1.750, 0.030), Gr(0.058, 0.038, 0.054), 0.03), b(G(-0.004, 1.757, -0.03), Gr(0.062, 0.038, 0.062), 0.03)]
     d = field(ps, p)
-    # tousled: shallow uneven locks, swept a little to one side
-    d = d - 0.0028 * np.sin(95 * p[:, 0] + 40 * p[:, 2] + 0.8) * np.sin(70 * p[:, 1] - 55 * p[:, 0] + 2.0) - 0.0016 * np.sin(170 * p[:, 1] + 120 * p[:, 2])
-    face = sd_ball(p, G(0, 1.656, 0.090), Gr(0.074, 0.108, 0.075))                    # the face
-    line = (p[:, 2] - (1.692 - 0.55 * p[:, 1])) / 1.14                                # the hairline over the ears and down the nape
+    # uneven: broad shallow clumps under the locks
+    d = d - 0.0024 * np.sin(62 * p[:, 0] + 33 * p[:, 2] + 0.8) * np.sin(51 * p[:, 1] - 38 * p[:, 0] + 2.0) - 0.0012 * np.sin(120 * p[:, 1] + 90 * p[:, 2])
+    face = sd_ball(p, G(0, 1.656, 0.090), Gr(0.078, 0.106, 0.075))                    # the face
+    line = hairline(p)
+    d = d + HAIR_THIN[0] * (1 - np.clip(line / HAIR_THIN[1], 0, 1)) ** 2             # cut close towards the ears and the nape: no shelf
     return -smin(-d, smin(face, line, 0.012), 0.012)
+# The locks (the user, 2026-12-04: not sleek; strands hang over the forehead): leaves with a ridge, laid on the cap from the crown
+# outward like roof tiles, each curling its own way; those at the front hang past the hairline over the forehead.
+LOCKS = dict(n=290, seed=11, crown=G(0.012, 1.0, -0.30), length=(0.046, 0.074), width=(0.0085, 0.0135), lift=(0.0042, 0.0080), turn=0.45, curl=1.1, sweep=0.28, hang=0.22,
+             over=0.007, fringe=(0.014, 0.046), brow=1.706, rows=6, across=((-1.0, None), (-0.55, 0.78), (0.0, 1.0), (0.55, 0.78), (1.0, None)), sink=0.0018, R=0.09)
+def _unit(a): return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
+def _turned(t, d, a): return t * np.cos(a)[:, None] + np.cross(d, t) * np.sin(a)[:, None]
+def lock_paths(root, length, turn, curl, K):
+    """Each lock's middle line as K + 1 directions from the head's centre, and its heading at each: away from the crown, turned, curling, sagging."""
+    L = LOCKS; crown = _unit(np.array(L['crown'])); d = root.copy()
+    t = d - crown; t = t - d * (t * d).sum(1)[:, None]; weak = np.linalg.norm(t, axis=1) < 1e-3; t[weak] = np.cross(d[weak], (1.0, 0, 0)); t = _turned(_unit(t), d, turn)
+    ds = [d]; ts = [t]
+    for _ in range(K):
+        a = (length / K / L['R'])[:, None]
+        d, t = _unit(d * np.cos(a) + t * np.sin(a)), _unit(t * np.cos(a) - d * np.sin(a))
+        down = np.array((0, 0, -1.0)) - d * -d[:, 2:3]; t = _turned(_unit(t + L['hang'] / K * 3 * down), d, curl / K)
+        ds.append(d); ts.append(t)
+    return np.stack(ds, 1), np.stack(ts, 1)
+def build_locks(cap, skin):
+    """cap(dirs), skin(dirs): the hair cap's and the head's reach along directions from HC (the cap's 0 where there is no hair)."""
+    L = LOCKS; rng = np.random.RandomState(L['seed']); n = L['n']; K = 14
+    i = np.arange(n) + 0.5; z = 1 - 1.75 * i / n; a = i * pi * (3 - math.sqrt(5)); rr = np.sqrt(np.maximum(0, 1 - z * z))
+    root = np.stack([rr * np.cos(a), rr * np.sin(a), z], 1)
+    root = root[cap(root) > skin(root) + 0.004]; n = len(root); U = lambda lo, hi: lo + (hi - lo) * rng.rand(n)
+    front = np.clip((-root[:, 1] - 0.25) / 0.4, 0, 1) * np.clip(1 - np.abs(root[:, 0]) / 0.75, 0, 1)      # how much a root lies over the brow
+    length = U(*L['length']) + 0.012 * front; turn = L['turn'] * (2 * rng.rand(n) - 1) + L['sweep'] * front; curl = L['curl'] * (2 * rng.rand(n) - 1)
+    over = np.where(front > 0.3, L['fringe'][0] + (L['fringe'][1] - L['fringe'][0]) * rng.rand(n) ** 1.3, L['over'])
+    # how long each may be: no further past the hairline than `over`, and never down into the brows
+    d, _ = lock_paths(root, length, turn, curl, K); flat = d.reshape(-1, 3); rc = cap(flat).reshape(n, K + 1); rs = skin(flat).reshape(n, K + 1)
+    bare = rc <= rs + 0.0008; height = HC[2] + d[:, :, 2] * np.maximum(rc, rs)
+    past = np.cumsum(bare[:, 1:], 1) * (length / K)[:, None]; stop = (past > over[:, None]) | ((height[:, 1:] < L['brow']) & (d[:, 1:, 1] < 0))
+    length = length * np.where(stop.any(1), np.argmax(stop, 1), K) / K
+    keep = length > 0.02; root, length, turn, curl, n = root[keep], length[keep], turn[keep], curl[keep], int(keep.sum())
+    width = L['width'][0] + (L['width'][1] - L['width'][0]) * rng.rand(n); lift = (L['lift'][0] + (L['lift'][1] - L['lift'][0]) * rng.rand(n)) * (0.2 + 0.8 * np.clip(hairline(np.array(HC) + root * L['R']) / HAIR_THIN[1], 0, 1)) * (0.6 + 0.4 * np.clip(root[:, 2] / 0.5, 0, 1))   # flatter towards the hairline and on the sides
+    R = L['rows']; d, t = lock_paths(root, length, turn, curl, R); side = np.cross(d, t)
+    u = np.arange(R + 1) / R; wide = (1 - u ** 2.4) ** 0.6 * (0.55 + 0.45 * np.clip(u / 0.3, 0, 1)); high = np.sin(pi * u ** 0.75) ** 0.6
+    X = np.array([x for x, _ in L['across']]); dirs = _unit(d[:, :, None, :] + side[:, :, None, :] * (X[None, None, :, None] * (width[:, None] * wide[None, :])[:, :, None, None] / L['R']))
+    flat = dirs.reshape(-1, 3); base = np.maximum(cap(flat), skin(flat)).reshape(n, R + 1, len(X))
+    H = np.array([0.0 if h is None else h for _, h in L['across']]); edge = np.array([h is None for _, h in L['across']])
+    r = base + np.where(edge[None, None, :] | (u[None, :, None] == 0), -L['sink'], (lift[:, None] * high[None, :])[:, :, None] * H[None, None, :] + 0.0006)
+    r[:, R, :] = base[:, R, :] + 0.0012                                                # the tip: one point just off the surface
+    p = Part(); C = len(X); c0 = Vector(HC)
+    for k in range(n):
+        o = len(p.v)
+        for j in range(R):
+            for x in range(C): p.v.append(c0 + Vector(dirs[k, j, x].tolist()) * float(r[k, j, x])); p.q.append((0, max(0.03, j / R), (X[x] + 1) / 2))   # info: along, across (paintHair)
+        p.v.append(c0 + Vector(d[k, R].tolist()) * float(r[k, R, C // 2])); p.q.append((0, 1, 0.5)); tip = o + R * C
+        for j in range(R - 1):
+            for x in range(C - 1): p.f.append((o + j * C + x, o + j * C + x + 1, o + (j + 1) * C + x + 1, o + (j + 1) * C + x))
+        for x in range(C - 1): p.f.append((o + (R - 1) * C + x, o + (R - 1) * C + x + 1, tip))
+    p.t = [0] * len(p.v)
+    # every leaf faces away from the head
+    out = []
+    for f in p.f:
+        m = sum((p.v[i] for i in f), Vector((0, 0, 0))) / len(f)
+        out.append(f if _face_n(p, f).dot(m - c0) > 0 else tuple(reversed(f)))
+    p.f = out
+    return p
 def ico(sub, warp):
     bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0); bm.verts.index_update()
     d = np.array([v.co[:] for v in bm.verts]); faces = [tuple(v.index for v in f.verts) for f in bm.faces]; bm.free()
@@ -456,7 +516,9 @@ def outward(p, c):
 def build_head():
     prims = head_prims(); f = lambda p: np.maximum(field(prims, p), 1.49 - p[:, 2])
     dirs, faces = ico(6, (0, -0.42, -0.06)); r = project(dirs, HC, f)
-    p = Part(); p.v = [Vector(HC) + Vector(d) * x for d, x in zip(dirs.tolist(), r.tolist())]; p.t = [0] * len(p.v); p.f = faces; outward(p, Vector(HC))
+    under = project(dirs, HC, hair_field) > r + 0.004                                 # the scalp well under the hair is never seen: left out
+    faces = [fc for fc in faces if not all(under[i] for i in fc)]; used = sorted({i for fc in faces for i in fc}); at = {i: k for k, i in enumerate(used)}
+    p = Part(); p.v = [Vector(HC) + Vector(dirs[i].tolist()) * float(r[i]) for i in used]; p.t = [0] * len(p.v); p.f = [tuple(at[i] for i in fc) for fc in faces]; outward(p, Vector(HC))
     weigh(p, lambda v: {'head': sstep(1.585, 1.625, v.z), 'chest': sstep(1.56, 1.53, v.z), 'neck': max(0.0, 1 - sstep(1.585, 1.625, v.z) - sstep(1.56, 1.53, v.z))})
     # the hair: where it stands off the scalp
     hd, hf = ico(5, (0, 0.15, 0.3)); rh = project(hd, HC, hair_field); rs = project(hd, HC, f)
@@ -467,9 +529,10 @@ def build_head():
             for i in fc:
                 if i not in used: used[i] = len(h.v); h.v.append(Vector(HC) + Vector(hd[i].tolist()) * float(rr[i])); h.t.append(0)
             h.f.append(tuple(used[i] for i in fc))
-    outward(h, Vector(HC)); rigid(h, 'head')
+    outward(h, Vector(HC)); h.q = [(0, 0, 0.5)] * len(h.v)
+    h.add(build_locks(lambda d: project(d, HC, hair_field), lambda d: project(d, HC, f))); rigid(h, 'head')
     one = lambda d: (Vector(HC) + Vector(d).normalized() * float(project(np.array([Vector(d).normalized()[:]]), HC, f)[0]))
-    marks = {'eyeL': one(Vector(EYE) - Vector(HC)), 'mouth': one(Vector(G(0, MOUTH_Z, 0.09)) - Vector(HC))}
+    marks = {'eyeL': one(Vector(EYE) - Vector(HC)), 'mouth': one(Vector(G(0, MOUTH_Z, 0.097)) - Vector(HC))}
     return p, h, marks
 
 # ================================================================ the file

@@ -151,6 +151,15 @@ describe('the Paladin skin', () => {
       expect(p.skinIndex[v * 4]).toBe(B.chest); expect(p.skinWeight[v * 4]).toBe(1); expect(p.info[v * 4 + 1]).toBe(0);
     }
     for (const k of ['mail', 'helm', 'head', 'hair'] as const) for (let v = 0; v < points(k); v++) expect(s[k].info[v * 4 + 1]).toBe(0);
+    // hair: z 0 on the cap (w 0.5) and above 0 to 1 along a lock, w 0 to 1 across it; some locks hang over the forehead, none into the brows
+    let cap = 0, tips = 0, fringe = 0;
+    for (let v = 0; v < points('hair'); v++) {
+      const z = s.hair.info[v * 4 + 2], w = s.hair.info[v * 4 + 3];
+      expect(z).toBeGreaterThanOrEqual(0); expect(z).toBeLessThanOrEqual(1); expect(w).toBeGreaterThanOrEqual(0); expect(w).toBeLessThanOrEqual(1);
+      if (z === 0) { cap++; expect(w).toBe(0.5); }
+      if (z === 1) { tips++; if (at('hair', v, 2) > 0.05 && Math.abs(at('hair', v, 0)) < 0.05 && at('hair', v, 1) < 1.73) { fringe++; expect(at('hair', v, 1)).toBeGreaterThan(FACE.eyeL[1] + 0.015); } }
+    }
+    expect(cap).toBeGreaterThan(500); expect(tips).toBeGreaterThan(80); expect(fringe).toBeGreaterThanOrEqual(3);
     // cloth and plume: z runs down the cloth as uv's v, w tells the outer face from the lining
     for (const k of ['cloth', 'plume'] as const) for (let v = 0; v < points(k); v++) {
       expect(s[k].info[v * 4 + 2]).toBeCloseTo(s[k].uv![v * 2 + 1], 4);

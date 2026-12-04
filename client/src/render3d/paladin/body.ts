@@ -7,7 +7,8 @@
 //
 // `info` per point: x the material tag times `PALADIN_BUILD.tag` (`MAIL_MAT`, `PLATE_MAT`, `CLOTH_MAT`, `HELM_MAT`; plume, head and hair 0),
 // y 1 on a rune band (plates.ts), z along the band or the part (mail: 0; cloth and plume: 0 at the root to 1 at the hem, as uv's v;
-// head and hair: 0), w across the band (cloth and plume: 1 on the outer face, 0 on the lining).
+// head: 0; hair: 0 on the cap, above 0 to 1 from a lock's root to its tip), w across the band (cloth and plume: 1 on the outer face,
+// 0 on the lining; hair: 0 to 1 across a lock, 0.5 its ridge and the cap).
 // Every `plate` and `helm` point hangs on one bone with weight 1; `mail`, `cloth` and `plume` blend up to four.
 import type { SkinPart } from '../skin/mesh';
 import type { V } from '../skin/sdf';
@@ -89,7 +90,7 @@ export const HELM_BIT = 1 << 30;
 export type PaladinSkin = Record<(typeof SKIN_PARTS)[number], SkinPart>;
 
 /** Bind points for the paint and the anchors: the bare head's eyes and mouth, the middle of the helmet's sight slit. body.test.ts holds them to the shapes. */
-export const FACE: { eyeL: V; eyeR: V; mouth: V; slit: V } = { eyeL: [0.028, 1.6845, 0.0795], eyeR: [-0.028, 1.6845, 0.0795], mouth: [0, 1.613, 0.098], slit: [0, 1.7083, 0.1262] };   // body.py prints them
+export const FACE: { eyeL: V; eyeR: V; mouth: V; slit: V } = { eyeL: [0.0334, 1.6855, 0.0787], eyeR: [-0.0334, 1.6855, 0.0787], mouth: [0, 1.6286, 0.0945], slit: [0, 1.7083, 0.1262] };   // body.py prints them
 
 /**
  * The skin from the exported Blender file (the parsed client/assets-src/paladin/body.json). It takes the file instead of importing

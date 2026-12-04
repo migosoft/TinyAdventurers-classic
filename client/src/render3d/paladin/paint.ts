@@ -6,7 +6,7 @@
 // Cheap by rule, as the Ranger's: at most one `fbm` per fragment, no `voro`, no branch (masks multiply), no screen derivative: nodes.ts
 // takes them at its top level and hands in `px`, the width of a pixel in builder units. A pattern finer than a pixel fades to its mean.
 // Every colour is the one the view shows in full light (sRGB, as hex); every number of the look is in `PALADIN_PAINT`.
-import { abs, atan, clamp, dot, exp, float, floor, fract, length, max, min, mix, pow, sin, smoothstep, sqrt, step, texture, vec2, vec3 } from 'three/tsl';
+import { abs, clamp, dot, exp, float, floor, fract, length, max, min, mix, pow, sin, smoothstep, sqrt, step, texture, vec2, vec3 } from 'three/tsl';
 import { DataTexture, LinearFilter, RedFormat, UnsignedByteType, type Texture } from 'three/webgpu';
 import { RUNES } from '../../runes';
 import { fbm, hash1, one, rgbOf, seen, sq, sstep, under, vnoise } from '../skin/nodes';
@@ -111,25 +111,29 @@ export const PALADIN_PAINT = {
     /** The face's side of the head, from z (soft, from and to). */
     front: [0.035, 0.06],
     /** Soft balls (centre, radii) on the half face: the cheek's warmth, the shade under the cheekbone, the eye socket (off the eye), the jaw's stubble. */
-    blushAt: [[0.042, 1.65, 0.07], [0.022, 0.016, 0.03]], cheekAt: [[0.048, 1.632, 0.05], [0.02, 0.016, 0.03]], socketAt: [[0, 0.004, 0], [0.02, 0.012, 0.03]],
-    stubbleAt: [[0.02, 1.6, 0.07], [0.055, 0.032, 0.06]],
+    blushAt: [[0.047, 1.652, 0.07], [0.022, 0.016, 0.03]], cheekAt: [[0.053, 1.637, 0.05], [0.02, 0.016, 0.03]], socketAt: [[0, 0.004, 0], [0.02, 0.012, 0.03]],
+    stubbleAt: [[0.02, 1.607, 0.07], [0.059, 0.03, 0.06]],
     blush: 0.3, cheek: 0.25, socket: 0.3, stubble: 0.45,
     /** The eyes: half width, the lids' heights over and under the middle (a heavy upper lid: the look is stern). */
     eyeW: 0.0115, lidUp: 0.0036, lidLow: 0.003,
+    /** How much lower an eye's outer corner lies than its inner one, per unit outward: the game's camera looks down on the round face and lifts the outer corners, which read as angled (the user, 2026-12-04); the brows' outer ends are lowered the same way in `brow`. */
+    tilt: 0.12,
     /** The iris: its middle in the eye, its radius, the pupil's; the catch light off the iris' middle and its radius; the lash line's width. */
     iris: [-0.0004, 0.0002], irisR: 0.0037, pupilR: 0.0015, glint: [0.0012, 0.0013], glintR: 0.0007, lash: 0.0012,
-    /** The brows on the half face (x, y): from the inner end, low, to the outer; half widths at the two ends. */
-    brow: [[0.009, 1.6965], [0.047, 1.6992]], browW: [0.0036, 0.0016],
+    /** The brows on the half face (x, y): from the inner end to the outer, which lies a little lower (the user, 2026-12-04: less angled; see `tilt`); half widths at the two ends. */
+    brow: [[0.013, 1.6985], [0.055, 1.6935]], browW: [0.0032, 0.002],
     /** The mouth: half width, how far its corners lie under its middle, the line's half width, the lips' heights (upper, lower), how much of the lip colour shows. */
     mouthW: 0.0165, mouthDown: 0.0012, mouthLine: 0.001, lip: [0.0026, 0.004], lipTone: 0.4,
     /** From afar (a pixel between these widths) each eye with its brow is one dark mark of these half sizes, this dark. */
     far: [0.003, 0.007], mark: [0.014, 0.008], markUp: 0.004, markDark: 0.8,
   },
   hair: {
-    /** The axis the hair is swept back round (y, z), the middle strip's width, a length longer than any strand's distance from the axis. */
-    axis: [1.66, 0], part: 0.03, far: 0.3,
-    /** Strands per unit across: fine, locks; how long a streak is (per rad round the axis); how much each shows and stands out. */
-    fine: 240, lock: 70, streak: 1.6, show: [0.7, 0.9], depth: [0.0004, 0.0012],
+    /** From which `info.z` (along a lock; 0 on the cap under the locks) a lock's own tone shows (soft, from and to). */
+    root: [0.04, 0.3],
+    /** The tones: the cap between the locks, a lock's edge, its ridge; how much a lock's tone differs from its neighbours' and over how short a way (per unit). */
+    cap: 0.12, edge: 0.3, ridge: 0.66, vary: 0.4, own: 38,
+    /** Strands along a lock: how many across it, how long (per lock), a strand's width (what a pixel fades it by), how much they show and stand out. */
+    strands: 7, along: 2.2, strandW: 0.003, show: 0.5, depth: 0.0006,
     /** Between which tones the hair goes from dark to its colour (from, to) and on to its light (from, to). */
     tone: [0.2, 0.5, 0.6, 0.95],
   },
@@ -310,7 +314,7 @@ export function paintHead(p: N, px: N): PaladinPainted {
   flesh = flesh.mul(one(hollow));
 
   // the eye under a heavy lid: the white, a dark iris, the pupil, a catch light on the same side in both
-  const ex: N = ax.sub(E[0]).toVar(), ey: N = p.y.sub(E[1]).toVar();
+  const ex: N = ax.sub(E[0]).toVar(), ey: N = p.y.sub(E[1]).add(ex.mul(F.tilt)).toVar();
   const arch: N = one(sq(ex.div(F.eyeW))).toVar(), inW: N = step(abs(ex), F.eyeW).toVar();
   const up: N = ey.sub(arch.mul(F.lidUp)).toVar(), low: N = arch.mul(-F.lidLow).sub(ey).toVar();
   const di: N = length(vec2(ex.sub(F.iris[0]), ey.sub(F.iris[1]))).toVar();
@@ -339,13 +343,14 @@ export function paintHead(p: N, px: N): PaladinPainted {
   return { albedo: mix(flesh, face, front), wet: float(0) };
 }
 
-/** Short dark brown hair, swept back over the skull in strands and locks. */
-export function paintHair(p: N, px: N): PaladinPainted {
-  const H = R.hair, dy: N = p.y.sub(H.axis[0]), dz: N = p.z.sub(H.axis[1]);
-  // constant along a strand (as the Ranger's hair): the place to the side, less the distance from the axis the hair is swept round
-  const a: N = p.x.add(p.x.div(sqrt(sq(p.x).add(H.part * H.part))).mul(float(H.far).sub(length(vec2(dy, dz))))).toVar(), along: N = atan(dz, dy).mul(H.streak);
-  const fine: N = vnoise(vec3(a.mul(H.fine), along, 3.7)).sub(0.5).mul(seen(2 / H.fine, px)).toVar();
-  const lock: N = vnoise(vec3(a.mul(H.lock), along.mul(0.6), 9.1)).sub(0.5).mul(seen(2 / H.lock, px)).toVar();
-  const t: N = fine.mul(H.show[0]).add(lock.mul(H.show[1])).add(0.5);
-  return { albedo: mix(mix(col('hairDark'), col('hair'), smoothstep(H.tone[0], H.tone[1], t)), col('hairLight'), smoothstep(H.tone[2], H.tone[3], t)), h: fine.mul(H.depth[0]).add(lock.mul(H.depth[1])) };
+/**
+ * Short dark brown hair in tousled locks (the shapes are body.py's `build_locks`): the cap under them dark, each lock (`info.z` along
+ * it, 0 on the cap; `info.w` across it) lighter along its ridge, in a tone of its own, with strands along it.
+ */
+export function paintHair(p: N, info: N, px: N): PaladinPainted {
+  const H = R.hair, lock: N = smoothstep(H.root[0], H.root[1], info.z).toVar(), ridge: N = one(abs(info.w.mul(2).sub(1)));
+  const own: N = vnoise(p.mul(H.own)).toVar();
+  const strand: N = vnoise(vec3(info.w.mul(H.strands).add(own.mul(9)), info.z.mul(H.along), 3.7)).sub(0.5).mul(seen(H.strandW, px)).mul(lock).toVar();
+  const t: N = mix(float(H.cap), mix(float(H.edge), float(H.ridge), ridge).add(own.sub(0.5).mul(H.vary)).add(strand.mul(H.show)), lock);
+  return { albedo: mix(mix(col('hairDark'), col('hair'), smoothstep(H.tone[0], H.tone[1], t)), col('hairLight'), smoothstep(H.tone[2], H.tone[3], t)), h: strand.mul(H.depth) };
 }
