@@ -18,6 +18,8 @@ const ROWS: Record<string, Partial<BuiltIn>> = {
 };
 const finite = (b: Float32Array): boolean => { for (let i = 0; i < BONES * 16; i++) if (!Number.isFinite(b[i])) return false; return true; };
 const slotAt = (b: Float32Array, slot: number): V3 => { const k = (GEAR_BASE + slot) * 16; return [b[k + 12], b[k + 13], b[k + 14]]; };
+/** Where bone `name`'s bind place is now. */
+const boneAt = (b: Float32Array, name: string): V3 => { const i = B[name], a = RIG.bs.at; return onBone(b, i, [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]], [0, 0, 0]); };
 const dist = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** Draws a Paladin for `secs` at 60 fps with what `s` says. */
 function drawn(s: BuiltIn, secs: number, m = PALADIN_FIGURE.newMem()) {
@@ -44,6 +46,11 @@ describe('the Paladin off its feet', () => {
     const { b } = drawn(idle(), 1.5, m);
     expect(dist(slotAt(b, GEAR_SLOT.blade), palm(b))).toBeLessThan(0.01);
     expect(dist(slotAt(b, GEAR_SLOT.shield), strap(b))).toBeLessThan(0.05);
+  });
+
+  it('in a fall the cloth streams up: the tabard\'s and a rear panel\'s last row are far over where they hang', () => {
+    const { b } = drawn(idle(ROWS.fall), 1.5), stand = drawn(idle(), 1.5);
+    for (const name of ['tabard02', 'tabard12', 'rear03', 'rear13', 'rear23']) expect(boneAt(b, name)[1], name).toBeGreaterThan(boneAt(stand.b, name)[1] + 0.2);
   });
 
   it('drowning and falling, the sword stays in the closed fist', () => {
