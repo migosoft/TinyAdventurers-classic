@@ -42,7 +42,7 @@ import { B, RIG } from './body';
  */
 export const PALADIN_ACT = {
   wind: 0.06, cut: 0.19, follow: 0.3, recover: 0.35, guard: 1.5, settle: 0.5, blend: 0.25,
-  guardHand: { at: [0.3, 0.02, -0.3, 0.1, -0.03, 0.4] as readonly number[], pole: 0.3 },
+  guardHand: { at: [0.3, 0.04, -0.42, 0.6, -0.3, 0] as readonly number[], pole: 0.5 },
   strokes: [
     // 0: a down cut from the high right
     { from: [0.2, 0.2, 0.25, 1.1, 0.2, 0], to: [0.47, -0.05, -0.2, -0.6, -0.1, 0], through: [0.4, -0.25, -0.35, -0.9, -0.3, 0], pole: 0.3, turn: 0.75, lean: 0.3, in: 0.12, sink: 0.06, step: 0.22, lift: 0.05, nod: 0.05, pull: [0.2, -0.2, 0, 0.3] },
