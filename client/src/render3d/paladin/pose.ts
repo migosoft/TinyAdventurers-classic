@@ -134,6 +134,14 @@ export const PALADIN_MOTION = {
   walkArms: { shield: [-0.25, 0.25, 0.35, 0.9, 0, 0, 0.9], sword: [-0.18, -0.4, -0.1, 0.2, 0, -0.35, 0.9], keep: [0.4, 0.6], phase: 0.3, base: 0.5 },
   hurt: { give: 0.6, jerk: 25, recover: 3, shieldUp: 0.7, shieldSwing: 0.3 },
   breath: { shoulders: 0.03 },
+  /**
+   * Off its feet (stage 4), the cloth. In the water (`wet`): the tabard drifts `tabard` rad off the legs, the rear panels `rear` rad
+   * off the back of them and the plume lifts `plume` rad, each `swell` rad more and less at `swellRate` rad/s (neighbours `swellStep`
+   * rad apart); the idle sway is `wave` times wider and the free cloth drags `drag` times more.
+   */
+  off: {
+    wet: { tabard: 0.3, rear: 0.25, plume: 0.5, swell: 0.14, swellRate: 1.7, swellStep: 0.8, wave: 3, drag: 1.5 },
+  },
 } as const;
 const M = PALADIN_MOTION, TAU = 2 * Math.PI;
 
@@ -245,14 +253,18 @@ function pushedBack(m: PaladinMotion, c: number): number {
 function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
   const C = M.cloth, t = m.human.t, g = mv.gait;
   const jy = C.jolt * mv.hurt * mv.hurtAside - C.turn * mv.turn, jp = C.jolt * mv.hurt * mv.hurtAhead;
-  AIR.ahead = mv.ahead; AIR.aside = mv.aside; AIR.most = C.most; AIR.floor = undefined;
+  // off its feet: in the water the cloth floats off the body and waves slowly
+  // (a swimmer goes head first: what trails behind it lies along the body already, so the way ahead lifts no cloth off it)
+  const W = M.off.wet, wet = mv.afloat, wave = 1 + W.wave * wet;
+  AIR.ahead = mv.ahead * (1 - wet); AIR.aside = mv.aside; AIR.most = C.most; AIR.floor = undefined;
   m.gait = g;
   // the tabard: its own thigh pushes a column forward, the other thigh lifts it a little (it is one cloth); the air presses it on the legs
   AIR.drag = C.press;
   for (let k = 0; k < 2; k++) {
-    AIR.wind = C.wind[0] * Math.sin(t * C.wind[1] + k * C.windStep);
+    AIR.wind = C.wind[0] * wave * Math.sin(t * C.wind[1] + k * C.windStep);
     const l = m.tabard[k], v = m.tabardV[k], keep = Math.max(pushOf(m.thigh[k]), C.floor);
-    clothStep(l, v, jy, jp - C.with * g * pushOf(m.thigh[1 - k]) + C.flutter * g * Math.sin(2 * TAU * mv.phase + k * C.flutterStep), C.tabard, cdt, AIR);
+    const off = wet * (W.tabard + W.swell * Math.sin(t * W.swellRate + k * W.swellStep));
+    clothStep(l, v, jy, jp - off - C.with * g * pushOf(m.thigh[1 - k]) + C.flutter * g * Math.sin(2 * TAU * mv.phase + k * C.flutterStep), C.tabard, cdt, AIR);
     let rest = 0;
     for (let r = 0; r < 3; r++) {
       rest += (1 - g) * S.tabard[k][r];
@@ -264,16 +276,18 @@ function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
   AIR.drag = 0;
   m.stream = cdt > CHAIN.maxDt ? C.drag * Math.max(0, mv.ahead) : m.stream + (C.drag * Math.max(0, mv.ahead) - m.stream) * (1 - Math.exp(-cdt * C.rear[3]));
   for (let c = 0; c < 3; c++) {
-    AIR.wind = C.wind[0] * Math.sin(t * C.wind[1] + C.windRear + c * C.windStep);
+    AIR.wind = C.wind[0] * wave * Math.sin(t * C.wind[1] + C.windRear + c * C.windStep);
     const l = m.panels[c], v = m.panelsV[c], keep = pushedBack(m, c);
-    clothStep(l, v, jy, jp + (c === 1 ? 0 : C.with * g * pushedBack(m, 2 - c)) + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterRear + c * C.flutterStep), C.rear, cdt, AIR);
+    const off = wet * (W.rear + W.swell * Math.sin(t * W.swellRate + C.windRear + c * W.swellStep));
+    clothStep(l, v, jy, jp + off + (c === 1 ? 0 : C.with * g * pushedBack(m, 2 - c)) + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterRear + c * C.flutterStep), C.rear, cdt, AIR);
     for (let r = 0; r < 4; r++) { const least = Math.max(C.fall[r] * keep, C.floor), i = r * 2 + 1; if (l[i] < least) { l[i] = least; if (v[i] < 0) v[i] = 0; } }
   }
   // the plume is free
-  AIR.drag = C.drag;
+  AIR.drag = C.drag * (1 + W.drag * wet);
   for (let c = 0; c < 3; c++) {
-    AIR.wind = C.wind[0] * C.plumeWind * Math.sin(t * C.wind[1] + C.windPlume + c * C.windStep);
-    clothStep(m.plume[c], m.plumeV[c], jy, jp * C.plumeJolt + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterPlume + c * C.flutterStep), C.plume, cdt, AIR);
+    AIR.wind = C.wind[0] * C.plumeWind * wave * Math.sin(t * C.wind[1] + C.windPlume + c * C.windStep);
+    const off = wet * (W.plume + W.swell * Math.sin(t * W.swellRate + C.windPlume + c * W.swellStep));
+    clothStep(m.plume[c], m.plumeV[c], jy, jp * C.plumeJolt + off + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterPlume + c * C.flutterStep), C.plume, cdt, AIR);
   }
 }
 
