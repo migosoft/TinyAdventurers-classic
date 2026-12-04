@@ -32,7 +32,8 @@ import { B, RIG } from './body';
  * `hold` more, kicks back `kick` along the aim and comes back to `guard` in `recoil`. The bolt leaves the blade's tip.
  *
  * Cast (`Anim::Cast`): the sword rises to `raise` (P6) in `raise` s, then is driven down to `plant` in `plant` s, the shield arm opens by
- * `open`; the pose is let go `castOut` s after. `castIn`: how fast the hand takes the pose. `anim`: s the server shows the anim; `glow`
+ * `open`; the pose is let go `castOut` s after. The body (lean, nod, sink, the open shield arm) takes `early` of its share with the raise and the
+ * rest with the plant; the hilt is heaved `heave` higher midway as the point tips over. `castIn`: how fast the hand takes the pose. `anim`: s the server shows the anim; `glow`
  * (the rune paint's cast level) rises through `anim` and is gone `castOut` later.
  *
  * Ritual (`Anim::Channel`, with `castPhase`): the kneel (`kneel`: the fastest it goes down, s; `rise`: s a ritual that stops rising from
@@ -55,7 +56,7 @@ export const PALADIN_ACT = {
   thrust: 0.1, hold: 0.05, recoil: 0.25,
   judgement: { back: [0.1, 0.02, -0.2, 0.02, 0, 0] as readonly number[], point: [0.56, -0.06, -0.12, 0, 0, 0] as readonly number[], start: 0.35, kick: 0.14, pole: 0.8, turn: 0.42, lean: 0.2, in: 0.16, sink: 0.08, step: 0.26, lift: 0.03, nod: 0.03 },
   raise: 0.3, plant: 0.5, castOut: 0.5, castIn: 0.09, anim: 0.25,
-  cast: { raise: [0.28, 0.05, -0.2, 1.4, 0, 0] as readonly number[], plant: [0.45, 0, -0.55, -1.4, 0, 0] as readonly number[], pole: 0.3, lean: 0.14, nod: 0.12, sink: 0.035, open: [0.35, 0.1, 0, 0.1] },
+  cast: { raise: [0.3, -0.2, -0.2, 1.5, 0, 0] as readonly number[], plant: [0.42, -0.16, -0.36, -1.38, 0, 0] as readonly number[], pole: 0.9, lean: 0.24, nod: 0.3, sink: 0.14, early: 0.2, heave: 0.14, open: [0.55, -0.2, 0, 0.1] },
   kneel: 0.3, holdPeriod: 1.2, rise: 0.7,
   ritual: { sink: 0.5, front: 0.4, back: -0.4, heel: 0.6, lean: 0.25, nod: 0.5, hilt: [0.4, -0.02, -0.22, -1.5, 0, 0] as readonly number[], gap: 0.17, poleR: 0.5, poleL: 0.5, sway: 0.03, glow: [0.6, 0.4] },
 } as const;
@@ -111,7 +112,8 @@ function handAt(a: PaladinActs, act: number, t: number, o: Float64Array): void {
   } else {
     const C = A.cast, u1 = smooth(0, A.raise, t), u2 = smooth(A.raise, A.raise + A.plant, t);
     for (let i = 0; i < 6; i++) o[i] = mix(mix(G[i], C.raise[i], u1), C.plant[i], u2);
-    o[6] = mix(A.guardHand.pole, C.pole, u1); o[7] = u1;
+    o[2] += C.heave * 4 * u2 * (1 - u2);
+    o[6] = mix(A.guardHand.pole, C.pole, u1); o[7] = C.early * u1 + (1 - C.early) * u2;
   }
 }
 /** How much the act holds the sword hand `t` s into it (0..1, `act`'s own fade). */
