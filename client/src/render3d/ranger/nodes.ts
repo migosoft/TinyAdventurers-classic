@@ -48,8 +48,9 @@ export interface RangerMats extends SkinMats {
   pose: { life: UniformNode<'vec4', Vector4> };
 }
 
-/** The owner's material of a part of the skin: body and head share the skin's. */
-export const materialOf = (m: RangerMats, part: (typeof SKIN_PARTS)[number]): MeshBasicNodeMaterial => (part === 'body' || part === 'head' ? m.skin : part === 'hairUp' ? m.hair : m[part]);
+/** The owner's material of a part of the skin (interim until the paint is redone on the Blender parts, #486 Task 5): body and head share the skin's, the mantle the leather's, the cloak the old cape's, the two hoods the old hood's. */
+const MATERIAL_OF = { body: 'skin', head: 'skin', hair: 'hair', hairUp: 'hair', hood: 'hood', hoodDown: 'hood', cloth: 'cloth', leather: 'leather', mantle: 'leather', cloak: 'cape' } as const satisfies Record<(typeof SKIN_PARTS)[number], keyof RangerMats>;
+export const materialOf = (m: RangerMats, part: (typeof SKIN_PARTS)[number]): MeshBasicNodeMaterial => m[MATERIAL_OF[part]];
 
 /** `o.outline`: game px the outline hull stands out (`RANGER.outline`); absent or 0: no hull. */
 export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: FigureShared; outline?: number }): RangerMats {

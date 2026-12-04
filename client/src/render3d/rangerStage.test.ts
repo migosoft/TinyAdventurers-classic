@@ -9,9 +9,7 @@ import type { Stage, StageCtx } from './host';
 import { createKit, directRunner } from './models/kit';
 import { createRangerStage, rangerMap, parseRanger } from './rangerStage';
 import { RANGER_DEV } from './ranger/figure';
-import { buildRangerSkin } from './ranger/body';
 import { setRangerSkin } from './ranger/skinFile';
-import { buildGearSkin } from './gear/shapes';
 import { setGearSkin } from './gear/skinFile';
 import { setPaladinSkin } from './paladin/skinFile';
 import { testPaladinSkin } from './paladin/skins.testutil';
@@ -21,6 +19,8 @@ import { TERRAIN } from '../game/terrain-layers';
 import type { FrameInput } from './view';
 import { BONES } from './ranger/body';
 import { GEAR_BIT } from './gear/table';
+import { testGearSkin } from './paladin/skins.testutil';
+import { testRangerSkin } from './ranger/skins.testutil';
 
 // The stage's kit builds on the calling thread (no worker): the Ranger's picture is ready a few ticks after the first frame.
 vi.mock('./stageKit', async (orig) => ({
@@ -37,7 +37,7 @@ for (let i = 0; i < 4; i++) { frames[`necromancer_anim_f${i}`] = { x: 0, y: 0, w
 const assets = { image: {} as HTMLImageElement, frames };
 
 // the skin files are not fetched here: coarse skins stand in, so the Ranger is built from its first frames
-beforeAll(() => { setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin()); setPaladinSkin(testPaladinSkin()); });
+beforeAll(() => { setRangerSkin(testRangerSkin()); setGearSkin(testGearSkin()); setPaladinSkin(testPaladinSkin()); });
 afterAll(() => { setRangerSkin(null); setGearSkin(null); setPaladinSkin(null); });
 
 const made: Stage[] = [];
@@ -106,7 +106,7 @@ describe('the ?r3d=ranger stage', () => {
   });
 
   it('draws one built Ranger of KIND.ElvenRanger with its bones and show mask once both skins are loaded, and not before', async () => {
-    const ranger = buildRangerSkin(0.2);
+    const ranger = testRangerSkin();
     setRangerSkin(null);
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     const r = make('?r3d=ranger');

@@ -7,11 +7,12 @@ import { makeSight } from '../sightNodes';
 import { fragment, fragmentTextures, readsInBranches, vertex, type Builder } from '../shaderCode.testutil';
 import { makeFigureShared } from '../models/nodes';
 import { geometryOf } from '../skin/layer';
-import { buildGearSkin } from '../gear/shapes';
 import { gearGeometry } from '../gear/skinFile';
-import { BONES, GEAR_BASE, SKIN_PARTS, buildRangerSkin } from './body';
+import { BONES, GEAR_BASE, SKIN_PARTS } from './body';
 import { PAINT_OF, RANGER_PAINT, materialOf, rangerMaterials } from './nodes';
 import { rgbOf } from './paint';
+import { testGearSkin } from '../paladin/skins.testutil';
+import { testRangerSkin } from './skins.testutil';
 
 function make(outline = 0) {
   const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
@@ -20,7 +21,7 @@ function make(outline = 0) {
 
 const MATS = ['skin', 'cloth', 'leather', 'cape', 'hood', 'hair', 'gear'] as const;
 /** The parts whose ornaments shimmer. */
-const SHIMMER = ['cloth', 'leather', 'cape', 'hood'];
+const SHIMMER = ['cloth', 'leather', 'mantle', 'cloak', 'hood', 'hoodDown'];
 const DERIVATIVE = /\b(fwidth|dFdx|dFdy|dpdx|dpdy)\s*\(/;
 /** The 14 lines of shader code that end with the line matching `last`. */
 function before(code: string, last: RegExp): string {
@@ -85,7 +86,7 @@ describe('the Ranger\'s materials', () => {
     expect(new Set(MATS.map((k) => m[k])).size).toBe(7);
     expect(m.hull).toBeNull();
     expect(m.bones.array.length).toBe(BONES);
-    expect(SKIN_PARTS.map((k) => MATS.find((n) => m[n] === materialOf(m, k)))).toEqual(['skin', 'skin', 'hair', 'cloth', 'leather', 'cape', 'hair', 'hood']);
+    expect(SKIN_PARTS.map((k) => MATS.find((n) => m[n] === materialOf(m, k)))).toEqual(['skin', 'skin', 'hair', 'hair', 'hood', 'hood', 'cloth', 'leather', 'leather', 'cape']);
     m.dispose();
   });
 
@@ -110,9 +111,9 @@ describe('the Ranger\'s materials', () => {
 
   for (const [name, B] of [['GLSL', GLSLNodeBuilder], ['WGSL', WGSLNodeBuilder]] as [string, Builder][]) {
     describe(name, () => {
-      const skin = buildRangerSkin(0.05);
+      const skin = testRangerSkin();
       const m = make(0.5);
-      const built = [...SKIN_PARTS.map((k) => ({ k: k as string, g: geometryOf(skin[k]), mat: materialOf(m, k) })), { k: 'gear', g: gearGeometry(buildGearSkin(0.05).bow, GEAR_BASE), mat: m.gear }]
+      const built = [...SKIN_PARTS.map((k) => ({ k: k as string, g: geometryOf(skin[k]), mat: materialOf(m, k) })), { k: 'gear', g: gearGeometry(testGearSkin().bow, GEAR_BASE), mat: m.gear }]
         .map(({ k, g, mat }) => ({ k, f: fragment(B, mat, { compare: true, geometry: g }), v: vertex(B, mat, { compare: true, geometry: g }), tex: fragmentTextures(B, mat, { compare: true, geometry: g }) }));
 
       it('every material builds; the bones are a uniform buffer', () => {

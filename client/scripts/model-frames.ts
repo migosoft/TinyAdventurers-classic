@@ -7,6 +7,9 @@ import { buildTubeFigure } from '../src/render3d/models/tubeModel';
 import { readFileSync } from 'node:fs';
 import { BUILT_OF_KIND } from '../src/render3d/built';
 import { buildPaladinSkin } from '../src/render3d/paladin/body';
+import { buildRangerSkin } from '../src/render3d/ranger/body';
+import { setRangerSkin } from '../src/render3d/ranger/skinFile';
+import { mergeBlend } from '../src/render3d/skin/blendPart';
 import { PALADIN_FIGURE } from '../src/render3d/paladin/figure';
 import { setPaladinSkin } from '../src/render3d/paladin/skinFile';
 import { DESCS, outlineFrame, TUBE_DESCS, type DescKey, type TubeKey } from '../src/render3d/models/table';
@@ -54,6 +57,8 @@ export function buildModelOutlines(width: number): { img: Image; frames: Record<
   });
   // The Paladin's rest body is its Blender file's (the game's bundle holds no JSON, so its figure reads the skin that is set; #493).
   setPaladinSkin(buildPaladinSkin(JSON.parse(readFileSync(new URL('../assets-src/paladin/body.json', import.meta.url), 'utf8'))));
+  // The Ranger's too (#486): its two Blender files.
+  setRangerSkin(buildRangerSkin(mergeBlend(['body', 'clothes'].map((n) => JSON.parse(readFileSync(new URL(`../assets-src/ranger/${n}.json`, import.meta.url), 'utf8'))))));
   // The built figures (#358): the rest pose's body in game px (builder units times the figure's unit); the buffer is the figure's own, read only.
   // (the Paladin is in no kind's slot until stage 2, #493, but its outline is baked all the same)
   for (const f of new Set([...Object.values(BUILT_OF_KIND), PALADIN_FIGURE])) {

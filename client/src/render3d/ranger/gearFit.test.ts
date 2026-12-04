@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { newHumanPose, placeHuman } from '../human/skeleton';
-import { buildGearSkin, type GearSkin } from '../gear/shapes';
+import type { GearSkin } from '../gear/shapes';
 import { onBone } from '../skin/bones';
 import type { V } from '../skin/sdf';
 import { B, BONES, GEAR_BASE, RIG } from './body';
 import { PALM_L, placeGear, standStance } from './pose';
 import type { GearPart } from '../gear/table';
+import { testGearSkin } from '../paladin/skins.testutil';
 
 // What this proves: the real gear meshes (`buildGearSkin`), skinned on the CPU by the real slot bones that `standStance`, `placeHuman` and
 // `placeGear` write (a part's skin indices are slot numbers; the holder's slot base is added here as the layer does), land where the
 // design says: the bow in the left hand, the sheath at the left hip behind it, the quiver behind the right shoulder, the blade in the sheath or the hand.
-const skin: GearSkin = buildGearSkin(0.05);
+const skin: GearSkin = testGearSkin();
 type Gear = Parameters<typeof placeGear>[2];
 
 /** The part's points in the builder frame (left, up, front), skinned by the bones of the stance placed with `o`. */

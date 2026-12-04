@@ -11,13 +11,11 @@ import { BUILT_OF_KIND, builtPoint } from './built';
 import { DEMON, DEMON_FIGURE } from './demon/figure';
 import { buildDemonSkin } from './demon/body';
 import { setDemonSkin } from './demon/skinFile';
-import { buildRangerSkin } from './ranger/body';
 import { RANGER_FIGURE } from './ranger/figure';
 import { setRangerSkin } from './ranger/skinFile';
 import { PALADIN_FIGURE } from './paladin/figure';
 import { setPaladinSkin } from './paladin/skinFile';
 import { testGearSkin, testPaladinSkin } from './paladin/skins.testutil';
-import { buildGearSkin } from './gear/shapes';
 import { setGearSkin } from './gear/skinFile';
 import { BONES as BONES_DRAGON, buildDragonSkin } from './dragon/body';
 import { DRAGON_FIGURES } from './dragon/figure';
@@ -58,6 +56,7 @@ import { newSmokeBuf } from './fx/smoke';
 import { FxTris } from './fx/tris';
 import type { FxOut } from './fx/types';
 import { newGlowBuf } from './cards';
+import { testRangerSkin } from './ranger/skins.testutil';
 
 const FIG = { w: 16, h: 28 };
 const frames: FrameRects = {};
@@ -1232,7 +1231,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
 
     it('a Ranger is the card or model it was until both skin files are loaded; without models it is never built', () => {
       expect(BUILT_OF_KIND[KIND.ElvenRanger]).toBe(RANGER_FIGURE);
-      const rangerSkin = buildRangerSkin(0.2), gearSkin = buildGearSkin();
+      const rangerSkin = testRangerSkin(), gearSkin = testGearSkin();
       setRangerSkin(null); setGearSkin(null);
       vi.stubGlobal('fetch', () => new Promise(() => {}));
       try {
@@ -1256,7 +1255,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     });
 
     it('a built figure is told its movement mode, whether it falls or is under water, and its def\'s weapon frames', () => {
-      setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin());
+      setRangerSkin(testRangerSkin()); setGearSkin(testGearSkin());
       const draw = vi.spyOn(RANGER_FIGURE, 'draw');
       try {
         built();
@@ -1267,7 +1266,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
     });
 
     it('a built figure in a Channel is told the length its Cast announced (#493); without the Cast, or in another anim, it is not', () => {
-      setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin());
+      setRangerSkin(testRangerSkin()); setGearSkin(testGearSkin());
       const draw = vi.spyOn(RANGER_FIGURE, 'draw');
       try {
         const told = (fg: Figures3d, anim: number, now: number): number | undefined => {
