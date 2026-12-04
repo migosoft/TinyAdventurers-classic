@@ -424,6 +424,11 @@ function plantShield(k: number, tw: number): void {
   const P = PLANTED, H = HELD;
   P[0] = xz; P[1] = xy; P[2] = -xx; P[4] = uz; P[5] = uy; P[6] = -ux; P[8] = nz; P[9] = ny; P[10] = -nx; P[12] = pz; P[13] = py; P[14] = -px;
   for (let i = 0; i < 15; i++) if ((i & 3) !== 3) H[i] += (P[i] - H[i]) * k;
+  orthonormal(H);
+}
+
+/** A frame blended entry by entry made a rotation again (Gram-Schmidt on its x and y axes, z their cross), so it does not shrink or shear on the way. */
+function orthonormal(H: Float64Array): void {
   let l = Math.hypot(H[0], H[1], H[2]) || 1;
   H[0] /= l; H[1] /= l; H[2] /= l;
   const d = H[4] * H[0] + H[5] * H[1] + H[6] * H[2];
@@ -436,13 +441,13 @@ function plantShield(k: number, tw: number): void {
 /**
  * `HELD` goes `k` (0..1) of the way to lying flat on the floor by where it is: `g.ahead` and `g.right` of its place (the model's
  * frame: front +x, right +z; builder units), `g.up` off the floor, its y axis level and `g.turn` rad from pointing ahead, the axis at
- * `up` (the matrix's entry: 1 the part's x, 9 its z) straight up and the third (`side`: 2 or 0) level.
- * shortcut: the frame is blended entry by entry (a slight shear on the way), upgrade if the change is ever seen slowly
+ * `up` (the matrix's entry: 1 the part's x, 9 its z) straight up and the third (`side`: 2 or 0) level; blended entry by entry, then made a rotation again.
  */
 function floored(g: { ahead: number; right: number; up: number; turn: number }, up: number, side: number, k: number): void {
   const c = Math.cos(g.turn), s = Math.sin(g.turn), x = HELD[12] + g.ahead, z = HELD[14] + g.right, sg = up === 1 ? 1 : -1;
   FLAT.fill(0); FLAT[up] = 1; FLAT[4] = c; FLAT[6] = s; FLAT[side * 4] = sg * s; FLAT[side * 4 + 2] = -sg * c; FLAT[12] = x; FLAT[13] = g.up; FLAT[14] = z; FLAT[15] = 1;
   for (let i = 0; i < 16; i++) HELD[i] += (FLAT[i] - HELD[i]) * k;
+  orthonormal(HELD);
 }
 const FLAT = new Float64Array(16);
 
@@ -460,8 +465,8 @@ export function placeGear(rig: HumanRig, bones: Float32Array, o: { blade: BladeK
   const sheathed = act?.sheathed ?? 0;
   WAS.set(HELD);
   hold(bones, rig.B.handR, BASE_DOWN, S.hand, PALM_R[0], PALM_R[1], PALM_R[2]);
-  // shortcut: the sword's frame is blended entry by entry on its way from the fist (a slight shear for a moment), upgrade if the change is ever seen slowly
-  if (sheathed > 0) for (let i = 0; i < 16; i++) HELD[i] += (WAS[i] - HELD[i]) * sheathed;
+  // the sword's frame on its way from the fist: blended entry by entry, then made a rotation again
+  if (sheathed > 0) { for (let i = 0; i < 16; i++) HELD[i] += (WAS[i] - HELD[i]) * sheathed; orthonormal(HELD); }
   // lying: the sword flat on the floor beside the open hand (part x up, the blade level)
   const ground = act?.ground ?? 0, G = M.off.lie;
   if (ground > 0) floored(G.sword, 1, 2, ground);

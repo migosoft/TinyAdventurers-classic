@@ -189,16 +189,17 @@ export function actBody(s: BuiltIn, dt: number, first: boolean, a: PaladinActs, 
   const R = A.ritual;
   if (s.anim === ANIM.Channel) {
     const len = s.castLen;
-    let target = 1, u = begun ? 0 : a.u;
+    let target = 1, u = begun ? 0 : a.u, starting = false;
     if (len === undefined || !(len > 0)) u = (s.animT / A.holdPeriod) % 1;
     else {
       const ph = castPhase(s.animT, len), k = Math.min(1, len / (CAST_START + CAST_RELEASE));
-      if (ph.phase === 'start') target = ph.u;
+      if (ph.phase === 'start') { target = ph.u; starting = true; }
       else if (ph.phase === 'release') target = 1 - ph.u;
       else u = ((s.animT - CAST_START * k) / A.holdPeriod) % 1;
     }
     a.u = u >= 0 ? u : 0;
-    a.ritual = first ? target : target < a.ritual ? target : Math.min(target, a.ritual + step / A.kneel);
+    // a new ritual begun while it still rises from the last: the kneel goes on down at the rise's pace until the start's catches it up
+    a.ritual = first ? target : target < a.ritual ? (starting ?Math.max(target, a.ritual - step / A.rise) : target) : Math.min(target, a.ritual + step / A.kneel);
   } else a.ritual = Math.max(0, a.ritual - step / A.rise);
   a.ritual = clamp01(Number.isFinite(a.ritual) ? a.ritual : 0);
   // the glow: the cast's (through the anim, gone `castOut` after it) and the ritual's pulse in its hold

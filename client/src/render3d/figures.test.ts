@@ -1762,7 +1762,7 @@ describe('Figures3d hands chosen figures to the model layer (#338)', () => {
   });
 
   it('gives a model figure the anchor (bar, name, head) the same entity gets as a card, and the opener its mid', () => {
-    for (const kind of [KIND.Wizard, KIND.Barbarian, KIND.DireWolf, KIND.Barbarian, KIND.Ogre, KIND.SkeletonWarrior]) {
+    for (const kind of [KIND.Wizard, KIND.Barbarian, KIND.DireWolf, KIND.Ogre, KIND.SkeletonWarrior]) {
       const e = ent(10, kind);
       const card = make(), model = make();
       const co = card.frame(frame([e]), cam(), look());

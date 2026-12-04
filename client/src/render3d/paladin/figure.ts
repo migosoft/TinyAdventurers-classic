@@ -58,7 +58,7 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
   onBone(b, GEAR_BASE + GEAR_SLOT.blade, SWORD.tip, a.muzzle!);
   // frozen or stone: the paint's clock holds
-  if (!(s.effects & HELD)) m.t += dt;
+  if (!(s.effects & HELD) && dt > 0) m.t += dt;
   d.paint![PAINT_OF.clock] = m.t;
   d.paint![PAINT_OF.cast] = m.motion.act.glow;
   d.paint![PAINT_OF.runes] = PALADIN_DEV.runes && !(s.effects & STONE) ? 1 : 0;

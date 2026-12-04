@@ -173,6 +173,23 @@ describe('the Revivification Ritual', () => {
       expect(most, `cut ${cut}`).toBeLessThan(0.35);
       expect(actOf(m).ritual).toBe(0);
     }
+  });
+
+  it('a new ritual begun while it still rises from a cut one goes on without a leap', () => {
+    for (const again of [0.05, 0.2, 0.4]) {
+      const m = FIG.newMem(), s = chan(0), cut = 1.7;
+      FIG.draw(s, 1 / FPS, m);
+      let last: number[] | null = null, most = 0;
+      for (let k = 0; k <= Math.round((cut + again + 1.2) * FPS); k++) {
+        const t = k / FPS, second = t >= cut + again;
+        s.anim = t < cut || second ? ANIM.Channel : ANIM.Idle; s.animT = second ? t - cut - again : t < cut ? t : t - cut;
+        FIG.draw(s, 1 / FPS, m);
+        const now = angles(m);
+        if (last) most = Math.max(most, worst(last.slice(0, 43), now.slice(0, 43)));
+        last = now;
+      }
+      expect(most, `again ${again}`).toBeLessThan(0.35);
+    }
     expect(CAST_START + CAST_RELEASE).toBeLessThan(LEN);
   });
 
