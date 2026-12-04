@@ -108,7 +108,7 @@ const BUILD = GEAR_BUILD, N = BUILD.round;
  * would have to bend more than looks right: the string's halves grow a little longer instead (`bowBones`).
  */
 export const BOW: Record<'bow' | 'longbow', { tipUp: V; tipLow: V; rest: V; nock: V; draw: number; bend: number; hingeUp: V; hingeLow: V; root: number }> = {
-  bow: { tipUp: [0, 0.555, -0.16], tipLow: [0, -0.555, -0.16], rest: [0.0237, 0.056, 0], nock: [0, 0.056, -0.16], draw: 0.6, bend: 0.5, hingeUp: [0, 0.36, -0.014], hingeLow: [0, -0.36, -0.014], root: 0.168 },
+  bow: { tipUp: [0, 0.555, -0.16], tipLow: [0, -0.555, -0.16], rest: [0.0237, 0.056, 0], nock: [0, 0.056, -0.16], draw: 0.6, bend: 0.5, hingeUp: [0, 0.3, 0.0143], hingeLow: [0, -0.3, 0.0143], root: 0.168 },
   longbow: { tipUp: [0, 0.84, -0.13], tipLow: [0, -0.84, -0.13], rest: [0.0258, 0.056, 0], nock: [0, 0.056, -0.13], draw: 0.575, bend: 0.4, hingeUp: [0, 0.36, -0.0317], hingeLow: [0, -0.36, -0.0317], root: 0.13 },
 };
 

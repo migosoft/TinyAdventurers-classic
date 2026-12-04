@@ -101,5 +101,5 @@ def string():
 
 save('bow', {'bow': (bow(RECURVE), 'bowGrip'), 'longbow': (bow(LONGBOW), 'bowGrip'), 'string': (string(), 'stringUp', 80)})
 for k, S in (('bow', RECURVE), ('longbow', LONGBOW)):
-    zc = curve(S['line']); t = S['tip']; h = 0.36
+    zc = curve(S['line']); t = S['tip']; h = 0.30 if k == 'bow' else 0.36      # the hinge: far enough in that the drawn string's halves grow no more than a fifth
     print(f"BOW.{k}: tipUp [0, {t}, {round(zc(t), 4)}], rest [{S['rest']}, 0.056, 0], nock [0, 0.056, {round(zc(t), 4)}], hinge [0, {h}, {round(zc(h), 4)}], root {S['root']}")
