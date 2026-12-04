@@ -43,6 +43,8 @@ export const PALADIN_BUILD = {
   plume: [[[0.012, 1.8, -0.11], [0.034, 1.76, -0.235]], [[0, 1.8, -0.11], [0, 1.775, -0.245]]] as V[][],
   /** The sheath's place at the left hip, the quiver's on the back (no Paladin shows one), the shield's along the left forearm from the elbow. */
   sheath: [0.2, 1, 0.02] as V, quiver: [-0.09, 1.36, -0.14] as V, shieldAt: 0.13,
+  /** The gauntlets are closed fists (body.py's `FIST_TURN`, `FIST_GRIP`, `FIST_CURL`): the right fist is turned at the wrist toward the little finger by `turn` (rad), the grip runs across it to the thumb's side through `grip` (along the turned hand from the wrist, off its middle the palm's way), and the finger plates are closed at the curl `curl`. */
+  fist: { turn: 0.7, grip: [0.062, 0.034] as readonly number[], curl: 0.9 },
   /** The left pauldron's bounding box is at least this many times the right one's, in width and in height (body.test.ts). */
   pauldronRatio: 1.3,
 } as const;
@@ -61,7 +63,7 @@ const chain = (name: string, parent: string, at: readonly V[]): BoneDef[] => at.
  * guards; parent upperArm, at the elbow), `kneeL/R` (the knee guards; parent thigh, at the knee), `tassetL/R` (parent hips, at their hinge).
  * Cloth 24: the tabard `tabard<column><row>` (2 x 3, parent hips), the rear panels `rear<panel><row>` (3 x 4: left, middle, right;
  * parent hips), the plume's strips `plume<strip><row>` (3 x 2, parent head). Then `GEAR_SLOTS` where the gear rests on a standing Paladin:
- * the blade in the right hand, the sheath at the left hip, the shield on the left forearm.
+ * the blade in the right fist's grip (`PALADIN_BUILD.fist`), the sheath at the left hip, the shield on the left forearm.
  */
 export const PALADIN_EXTRA: readonly BoneDef[] = [
   ['pauldronL', 'chest', BUILD.pauldron], ['pauldronR', 'chest', mx(BUILD.pauldron)],
@@ -74,7 +76,7 @@ export const PALADIN_EXTRA: readonly BoneDef[] = [
   ['bowGrip', 'handL', GRIP], ['bowUp', 'bowGrip', [GRIP[0], GRIP[1] + 0.2, GRIP[2]]], ['bowLow', 'bowGrip', [GRIP[0], GRIP[1] - 0.2, GRIP[2]]],
   ['stringUp', 'bowGrip', [GRIP[0], GRIP[1] + 0.45, GRIP[2] - 0.1]], ['stringLow', 'bowGrip', [GRIP[0], GRIP[1] - 0.45, GRIP[2] - 0.1]],
   ['arrow', 'bowGrip', [GRIP[0], GRIP[1] + 0.02, GRIP[2]]],
-  ['blade', 'handR', mx(GRIP)], ['sheath', 'hips', BUILD.sheath], ['quiver', 'chest', BUILD.quiver],
+  ['blade', 'handR', mx(armAt(ARM + BUILD.fist.grip[0] * Math.cos(BUILD.fist.turn), -BUILD.fist.grip[1], -BUILD.fist.grip[0] * Math.sin(BUILD.fist.turn)))], ['sheath', 'hips', BUILD.sheath], ['quiver', 'chest', BUILD.quiver],
   ['shield', 'foreArmL', armAt(P.upperArm + BUILD.shieldAt, 0.04)],
 ];
 export const RIG: HumanRig = humanRig(PALADIN_PROPS, PALADIN_EXTRA);

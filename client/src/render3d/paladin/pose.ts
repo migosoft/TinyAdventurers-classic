@@ -16,16 +16,28 @@ import type { HumanStyle } from '../human/style';
 import { GEAR_SLOT } from '../gear/slots';
 import { GEAR_BIT, SHEATH_OF, type BladeKey } from '../gear/table';
 import { actArms, actBody, actShield, armAngles, newPaladinActs, type PaladinActs } from './acts';
-import { B, GEAR_BASE, PALADIN_UNIT, RIG } from './body';
+import { B, GEAR_BASE, PALADIN_BUILD, PALADIN_UNIT, RIG } from './body';
 
 /** Where a gear part's own frame sits on its bone in the bind pose: `at` a point (builder units), `turn` about the part's own axes (x, y, z; `euler`'s order) on top of the hold's base frame. */
 interface Hold { at: V; turn: V }
 
 /**
+ * A sword's turn in a closed fist (on the base frame "blade straight down", as `euler`'s angles): the blade leaves the fist on the thumb's
+ * side along the fist's grip line, `turn` rad off square to the hand (`PALADIN_BUILD.fist.turn` for the right fist, 0 for the left), a
+ * flat on the palm, the cross-guard along the hand. For the right hand's bind frame; the left one's is its mirror.
+ */
+export function fistTurn(turn: number): V {
+  const s = Math.sin(HUMAN.armOut), c = Math.cos(HUMAN.armOut), cd = Math.cos(turn), sd = Math.sin(turn);
+  // the part's x (the palm's way), y (the blade) and z in the builder frame; then the base frame (diag -1, -1, 1) taken off and `euler`'s matrix read back
+  const x1 = -s, y1 = -c * sd, z0 = -s * cd, z1 = -c * cd, z2 = -sd;
+  return [Math.asin(z1), Math.atan2(-z0, z2), Math.atan2(-x1, -y1)];
+}
+
+/**
  * Every number of the standing stance and of the gear's places: a heavy stand, the knees soft, the weight on the right leg, the left foot
  * forward and turned out, the trunk a little into the step with the head held level and turned to the shield's side. The shield hangs low
- * on the nearly straight left arm, its point by the knee, its face out and a third toward the front; the sword low in the right hand,
- * point down, out and ahead, its flat between front and side so it shows from both.
+ * on the nearly straight left arm, its point by the knee, its face out and a third toward the front; the sword low in the right fist
+ * beside the hip, the arm nearly straight and a little back, the point down, ahead and out.
  */
 export const PALADIN_STANCE = {
   /** The hips off their bind place (x: over the standing leg; y: down; z), then yaw, lean, roll. */
@@ -40,13 +52,13 @@ export const PALADIN_STANCE = {
   /** The arms by angles: raise, swing, twist, elbow, wristBend, wristTwist, curl. The left arm with the shield, the left arm free (no shield), the right arm. */
   armShield: [-0.18, -0.1, 0.35, 0.35, 0, 0, 0.9],
   armFree: [-0.32, 0, 0.15, 0.22, 0.08, 0.2, 0.45],
-  armR: [-0.3, -0.14, -0.1, 0.6, 0.1, -0.3, 0.9],
+  armR: [-0.25, -0.3, -0.1, 0.12, 0, -0.35, 0.9],
   /** The plates that ride a joint: the share of the elbow's bend its guard takes, and each tasset's swing forward with its thigh (rad; left, right). */
   plates: { elbow: 0.5, tasset: [0.2, 0.05] },
   /** The tabard's two columns (left, right) lie over the thighs: each row's swing forward on top of the row above (rad). */
   tabard: [[0.25, 0, -0.15], [0.06, 0, 0]],
-  /** The sword in the right hand: `at` off the right palm point. Base frame: the blade straight down, its flat to the sides. (The two holds' turns were solved for the stance's arms: change an arm and the gear turns with it.) */
-  hand: { at: [0, 0, 0], turn: [-0.69, -1.162, -0.323] } as Hold,
+  /** The sword in the right fist: `at` off the fist's grip point (`PALM_R`), `turn` the fist's grip line (`fistTurn`), so the grip runs through the closed fingers. Base frame: the blade straight down, its flat to the sides. (The shield's hold was solved for the stance's arm: change that arm and the shield turns with it.) */
+  hand: { at: [0, 0, 0], turn: fistTurn(PALADIN_BUILD.fist.turn) } as Hold,
   /** The scabbard at the left hip (on the hips): `at` its mouth. Base frame: straight down, the opening up. */
   sheath: { at: [0.24, 1.04, 0], turn: [-0.45, 0, 0.1] } as Hold,
   /** The shield on the left forearm: `at` its strap off the shield bone's bind place (down the forearm to the wrist, so the shield hangs to the knee). Base frame: the forearm level across the body, the face outward; the turn stands it upright on the hanging arm. */
@@ -118,7 +130,7 @@ export const PALADIN_MOTION = {
   cloth: { tabard: [13, 10, 8], rear: [13, 10, 8, 6.5], plume: [16, 12], bendTabard: [0.5, 0.4, 0.3], bendRear: [0.2, 0.3, 0.4, 0.45], bendPlume: [0.4, 0.5],
     damping: 0.55, drag: 0.05, press: 0.02, trail: [0.2, 0.7, 1.2, 1.7], turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25, floor: -0.05, by: 0.9, with: 0.35, gap: 0.15, fall: [1, 0.9, 0.65, 0.4],
     windStep: 1.3, windRear: 2.6, windPlume: 4, plumeWind: 1.5, plumeJolt: 0.6, flutterStep: 0.9, flutterRear: 1.8, flutterPlume: 3, most: 1.2 },
-  walkArms: { shield: [-0.25, 0.25, 0.35, 0.9, 0, 0, 0.9], sword: [-0.18, -0.35, -0.1, 0.4, 0.3, -0.3, 0.9], keep: [0.4, 0.6], phase: 0.3, base: 0.5 },
+  walkArms: { shield: [-0.25, 0.25, 0.35, 0.9, 0, 0, 0.9], sword: [-0.18, -0.4, -0.1, 0.2, 0, -0.35, 0.9], keep: [0.4, 0.6], phase: 0.3, base: 0.5 },
   hurt: { give: 0.6, jerk: 25, recover: 3, shieldUp: 0.7, shieldSwing: 0.3 },
   breath: { shoulders: 0.03 },
 } as const;

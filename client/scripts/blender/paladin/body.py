@@ -71,6 +71,34 @@ def arm_band(m, d0, d1, r0, r1, phi0=-pi, phi1=pi, fb=1.0, nu=16, nv=2, thick=TH
         return arm_pt(m, d, lerp(phi0, phi1, u), r, r * fb) - o * (curl * max(0.0, d - KNUCKLE) ** 2)
     return sheet(fn, nu, nv, close_u=full, thick=thick, tag=tag, inner=inner, q=q, out_from=S + a * ((d0 + d1) / 2) - o * (curl * max(0.0, (d0 + d1) / 2 - KNUCKLE) ** 2), vs=vs)
 
+# ---- the fists. Both hands always hold something, so each gauntlet is modelled closed: a hammer fist round a grip (the sword's; the
+# shield's hand strap). The fist's frame: x along the hand from the wrist, y the palm's way, z to the thumb's side. The right fist is turned
+# at the wrist towards the little finger by FIST_TURN, so the sword runs forward of the forearm, not square to it. The grip runs along z
+# through FIST_GRIP (x, y). The fingers ride the `fingers` bone, which the poses hold closed at FIST_CURL (rad): they are stored opened by
+# that much about the knuckles' hinge. (PALADIN_BUILD.fist repeats the three; pose.test.ts holds the sword's grip to the fist.)
+FIST_TURN = {1: 0.0, -1: 0.7}; FIST_GRIP = (0.062, 0.034); FIST_CURL = 0.9
+FIST_C, FIST_R, FIST_W = (0.062, 0.015), (0.037, 0.048), 0.052     # the closed fist's outline: its middle, its half sizes (x, y), its half width (z)
+def fist_pt(m, x, y, z):
+    S, a, o = arm(m); d = FIST_TURN[m]
+    return S + a * WRIST + (a * cos(d) + BK * sin(d)) * x - o * y + (FR * cos(d) + a * sin(d)) * z
+def uncurl(m, v):
+    """Where a point of the closed fist sits in the bind pose: turned back by FIST_CURL about the finger bone's hinge (across the unturned hand)."""
+    S, a, o = arm(m); K = S + a * KNUCKLE; w = v - K; wa = w.dot(a); wp = -w.dot(o); c = cos(FIST_CURL); s = sin(FIST_CURL)
+    return K + a * (wa * c + wp * s) - o * (wp * c - wa * s) + FR * w.dot(FR)
+def fist_ring(m, psi, z, k=1.0):
+    """A point of the closed fist's outline: psi 0 on the back of the hand, 90 deg the fingers' front, 180 the underside, 270 the heel; k scales it."""
+    return fist_pt(m, FIST_C[0] + k * FIST_R[0] * spow(sin(psi), 0.77), FIST_C[1] - k * FIST_R[1] * spow(cos(psi), 0.77), z)
+def tube(m, pts, r0, r1, nu=8, tag=T_STEEL):
+    """A round finger along the spline through pts (fist frame), its end closed."""
+    P = [Vector(q) for q in pts]
+    def mid(v): return spline(P, min(v, 1.0))
+    def fn(u, v):
+        c = mid(v); t = (mid(v + 0.02) - mid(max(v - 0.02, 0.0))).normalized() if v < 0.99 else (mid(1.0) - mid(0.96)).normalized()
+        n1 = t.cross(Vector((0, 0, 1))).normalized(); n2 = t.cross(n1)
+        e = max(0.0, (v - 0.8) / 0.2); r = lerp(r0, r1, v) * math.sqrt(max(0.0, 1 - (0.995 * e) ** 2)); q = c + t * (r1 * 0.9 * e) + (n1 * cos(2 * pi * u) + n2 * sin(2 * pi * u)) * r
+        return fist_pt(m, q.x, q.y, q.z)
+    c = mid(0.5); return sheet(fn, nu, 0, close_u=True, tag=tag, out_from=fist_pt(m, c.x, c.y, c.z), vs=[0, 0.2, 0.4, 0.6, 0.8, 0.87, 0.93, 0.97, 1.0])
+
 def leg_band(m, z0, z1, off0, off1, psi0=-pi, psi1=pi, nu=20, nv=3, thick=THICK, tag=T_STEEL, lip=0.0, lip_from=0.55, ridge=0.0, ridge_w=rad(34), ridge_at=0.0, q=None, vs=None, point=0.0):
     full = psi1 - psi0 >= 2 * pi - 1e-6
     def fn(u, v):
@@ -136,12 +164,13 @@ def build_mail():
             return arm_pt(m, d, 2 * pi * u, r, r * (1.06 if d < 0.4 else 1.0))
         vs = [i / (len(ds) - 1) for i in range(len(ds))]
         out.add(weigh(sheet(sleeve, 16, 0, close_u=True, vs=vs, tag=lambda u, v, ds=ds: MAIL if ds[round(v * (len(ds) - 1))] < 0.318 else LEATHER, out_from=S + a * 0.25), w_arm(m)))
-        # the glove: leather, under the gauntlet's plates
-        def glove(u, v, m=m, o=o):
-            d = lerp(0.54, 0.75, v); k = math.sqrt(max(0.0, 1 - sstep(0.8, 1.0, v) ** 2 * 0.98))
-            ro = curve([(0.54, 0.030), (0.60, 0.021), (0.70, 0.018)], d) * k; rf = curve([(0.54, 0.032), (0.60, 0.045), (0.70, 0.040)], d) * k
-            return arm_pt(m, d, 2 * pi * u, ro, rf) - o * (2.4 * max(0.0, d - KNUCKLE) ** 2 + 0.006)
-        out.add(weigh(sheet(glove, 14, 10, close_u=True, tag=LEATHER, out_from=S + a * 0.64 - o * 0.01), w_arm(m)))
+        # the glove: the hand's leather inside the cuff and under the back plate, and the closed fist's leather under the finger plates
+        def palm(u, v, m=m):
+            x = lerp(-0.03, 0.07, v); return fist_pt(m, x, 0.004 + lerp(0.024, 0.019, v) * cos(2 * pi * u), lerp(0.030, 0.041, v) * sin(2 * pi * u))
+        out.add(rigid(sheet(palm, 12, 3, close_u=True, tag=LEATHER, out_from=fist_pt(m, 0.02, 0.003, 0)), 'hand' + L))
+        def core(u, v, m=m):
+            zz = 2 * v - 1; return uncurl(m, fist_ring(m, 2 * pi * u, FIST_W * 0.94 * zz, 0.84 * math.sqrt(max(0.0, 1 - abs(zz) ** 8))))
+        out.add(rigid(sheet(core, 16, 8, close_u=True, tag=LEATHER, out_from=uncurl(m, fist_pt(m, FIST_C[0], FIST_C[1], 0))), 'fingers' + L))
         # the forearm plates' two straps
         for d in (0.372, 0.452):
             r = curve(ARM_R, d) + 0.0125
@@ -276,16 +305,22 @@ def build_plate():
         # ---- the forearm: three bands, each over the next towards the wrist
         for d0, d1, r0, r1 in ((0.336, 0.424, 0.076, 0.068), (0.408, 0.494, 0.069, 0.059), (0.478, 0.548, 0.060, 0.051)):
             out.add(rigid(arm_band(m, d0, d1, r0, r1, nu=16, nv=2, lip=0.003), 'foreArm' + L))
-        # ---- the gauntlet: a flared cuff and the plate over the back of the hand, three finger lames, a thumb
+        # ---- the gauntlet, a closed fist: a flared cuff, the plate over the back of the hand with its knuckle domes, three finger lames
+        # wrapped round the grip (each over the next towards the tips, a groove between the fingers), the thumb laid over the fingertips
         out.add(rigid(arm_band(m, 0.500, 0.574, 0.071, 0.048, nu=16, nv=3), 'hand' + L))
-        out.add(rigid(arm_band(m, 0.556, 0.654, 0.032, 0.029, -rad(108), rad(108), fb=1.72, nu=12, nv=2, lip=0.002), 'hand' + L))
-        for i in range(4):
-            out.add(rigid(_dome(arm_pt(m, 0.647, rad(-66 + 44 * i), 0.033, 0.055), (o * cos(rad(-66 + 44 * i)) + BK * sin(rad(-66 + 44 * i))).normalized(), 0.0058, 0.005, T_STEEL, 6), 'hand' + L))
-        for i, (d0, d1, r0, r1) in enumerate(((0.642, 0.690, 0.030, 0.027), (0.678, 0.724, 0.027, 0.024))):
-            out.add(rigid(arm_band(m, d0, d1, r0, r1, -rad(112), rad(112), fb=1.72, nu=12, nv=2, lip=0.002, curl=2.4), 'fingers' + L))
-        out.add(rigid(arm_band(m, 0.712, 0.757, 0.0245, 0, -rad(118), rad(118), fb=1.72, nu=12, nv=4, curl=2.4, tip=True), 'fingers' + L))
-        tw = (a * 0.78 + FR * 0.56 - o * 0.28).normalized()
-        out.add(rigid(revolve([(0.0, 0.019), (0.030, 0.0185), (0.031, 0.0165), (0.058, 0.0145), (0.072, 0.008)], S + a * 0.575 + FR * 0.034 - o * 0.004, tw, 10, [T_STEEL] * 5, cap_end=True), 'hand' + L))
+        def back(u, v, m=m):
+            phi = lerp(-rad(108), rad(108), u); r = lerp(0.0325, 0.031, v) + 0.002 * sstep(0.55, 1.0, v)
+            return fist_pt(m, lerp(-0.008, 0.092, v), 0.001 - cos(phi) * r, sin(phi) * r * 1.72)
+        out.add(rigid(sheet(back, 12, 2, thick=THICK, tag=T_STEEL, inner=T_DARK, out_from=fist_pt(m, 0.04, 0.01, 0)), 'hand' + L))
+        for z in (-0.039, -0.013, 0.013, 0.039):
+            phi = math.asin(z / (0.031 * 1.72)); n = (fist_pt(m, 0, -cos(phi), sin(phi) / 1.72) - fist_pt(m, 0, 0, 0)).normalized()
+            out.add(rigid(_dome(fist_pt(m, 0.086, 0.001 - cos(phi) * 0.032, z), n, 0.0058, 0.005, T_STEEL, 6), 'hand' + L))
+        for p0, p1, k in ((25, 98, 1.0), (88, 165, 0.95), (155, 208, 0.90)):
+            def lame(u, v, m=m, p0=p0, p1=p1, k=k):
+                i = round(u * 16); kk = k * (1 - 0.10 * abs(2 * u - 1) ** 3) * (0.975 if i % 4 == 0 and 0 < i < 16 else 1.0)
+                return uncurl(m, fist_ring(m, rad(lerp(p0, p1, v)), lerp(-FIST_W, FIST_W, u), kk))
+            out.add(rigid(sheet(lame, 16, 4, thick=THICK, tag=T_STEEL, inner=T_DARK, out_from=uncurl(m, fist_pt(m, FIST_C[0], FIST_C[1], 0))), 'fingers' + L))
+        out.add(rigid(tube(m, [(0.004, 0.006, 0.034), (0.016, 0.032, 0.038), (0.032, 0.054, 0.034), (0.052, 0.064, 0.020)], 0.0165, 0.0135), 'hand' + L))
 
         # ---- the thigh plate with its keel, and a lame towards the knee
         out.add(rigid(leg_band(m, 0.835, 0.588, 0.014, 0.012, -rad(82), rad(152), nu=20, nv=5, ridge=0.008, ridge_at=rad(8), lip=0.003), 'thigh' + L))

@@ -13,6 +13,7 @@ import { PALADIN_ACT, type PaladinActs } from './acts';
 import { PALADIN_DEV, PALADIN_FIGURE } from './figure';
 import { PAINT_OF } from './paint';
 import { PALM_R, type PaladinMotion } from './pose';
+import { testPaladinSkin } from './skins.testutil';
 
 const A = PALADIN_ACT, FPS = 60;
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
@@ -79,8 +80,9 @@ describe('the Paladin strikes', () => {
     const end = A.guard + A.settle + 0.1;
     const { d } = played(ANIM.Melee, 0.25, [0], end, {}, () => { still = FIG.draw(idle(), 1 / FPS, calm); });
     expect(actOf(calm).hand).toBe(0);
-    // (the shared motion's own sway differs a hair between two Paladins drawn in step only when they are not: here they are)
-    expect(worst(boneOf(d.bones!, B.handR), boneOf(still.bones!, B.handR))).toBeLessThan(1e-3);
+    // (the shared motion's own sway differs a hair between two Paladins drawn in step only when they are not: here they are;
+    // what is left is the trunk's last settling, at the end of the nearly straight sword arm)
+    expect(worst(boneOf(d.bones!, B.handR), boneOf(still.bones!, B.handR))).toBeLessThan(2e-3);
     // while on guard (just before `guard`) it is not
     const mid = played(ANIM.Melee, 0.25, [0], A.guard - 0.2);
     expect(mid.d.bones && worst(boneOf(mid.d.bones, B.handR), boneOf(still.bones!, B.handR))).toBeGreaterThan(0.05);
@@ -296,5 +298,35 @@ describe('pose-dependent (Fable)', () => {
     expect(tip).toBeLessThan(0.05); expect(tip).toBeGreaterThan(-0.05);
     expect(hi[1] - tip).toBeGreaterThan(0.8);
     expect((m as Mem).motion.pose.head[1]).toBeGreaterThan(0.3);
+  });
+
+  it('the sword\'s grip runs through the closed right fist in the stand, mid-stroke and kneeling: the finger plates lie round its axis on three sides and the back of the hand on the fourth, no plate in it', () => {
+    // (the user: "the hand does not grip the sword, the sword just somehow is stuck to the open hand")
+    const plate = testPaladinSkin().plate, pos = plate.position, fingers: number[] = [], hand: number[] = [];
+    for (let k = 0; k < pos.length / 3; k++) { const bone = plate.skinIndex[k * 4]; if (bone === B.fingersR) fingers.push(k); else if (bone === B.handR) hand.push(k); }
+    expect(fingers.length).toBeGreaterThan(100);
+    const gripped = (b: Float32Array, pose: string): void => {
+      // a plate point in the sword's own frame (x: its flat's normal, from the back of the hand through the palm; y: along the grip, the blade +; z: its edge's way, to the fingers' front)
+      const s = (GEAR_BASE + GEAR_SLOT.blade) * 16, q: [number, number, number] = [0, 0, 0];
+      const inSword = (bone: number, k: number): number[] => {
+        onBone(b, bone, [pos[k * 3], pos[k * 3 + 1], pos[k * 3 + 2]], q);
+        return [0, 1, 2].map((c) => (q[0] - b[s + 12]) * b[s + c * 4] + (q[1] - b[s + 13]) * b[s + c * 4 + 1] + (q[2] - b[s + 14]) * b[s + c * 4 + 2]);
+      };
+      // the finger plates along the grip's middle (the fist is as wide as the grip is long)
+      const F = fingers.map((k) => inSword(B.fingersR, k)).filter((p) => Math.abs(p[1]) < SWORD.grip / 2 - 0.01), off = F.map((p) => Math.hypot(p[0], p[2]));
+      expect(F.length, pose).toBeGreaterThan(50);
+      // none in the grip (its half thickness is 0.0134, and that is the way the nearest plate lies: under it), all close round it
+      expect(Math.min(...off), pose).toBeGreaterThan(0.0145);
+      expect(Math.max(...off), pose).toBeLessThan(0.075);   // (the furthest: the knuckles, over the back of the hand)
+      // before it (the fingers' front), under it (the fingers' middle) and behind it (the tips, tucked toward the heel)
+      expect(F.some((p) => p[2] > 0.02 && Math.abs(p[0]) < 0.012), pose + ': front').toBe(true);
+      expect(F.some((p) => p[0] > 0.016 && Math.abs(p[2]) < 0.012), pose + ': under').toBe(true);
+      expect(F.some((p) => p[2] < -0.014 && p[0] > 0), pose + ': tips').toBe(true);
+      // and the back of the hand's plate on the other side of it
+      expect(hand.map((k) => inSword(B.handR, k)).some((p) => p[0] < -0.04 && Math.abs(p[1]) < 0.03 && Math.abs(p[2]) < 0.03), pose + ': back').toBe(true);
+    };
+    gripped(FIG.draw(idle(), 1 / FPS, FIG.newMem()).bones!, 'stand');
+    gripped(played(ANIM.Melee, 0.25, [0], A.wind + A.cut).d.bones!, 'stroke');
+    gripped(played(ANIM.Channel, 4, [0], CAST_START + 2 / FPS, { castLen: 4 }).d.bones!, 'ritual');
   });
 });
