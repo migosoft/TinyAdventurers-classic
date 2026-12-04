@@ -251,6 +251,18 @@ describe('pose-dependent (Fable)', () => {
       expect(worst(end, home), `stroke ${n}`).toBeLessThan(0.01);
     }
   });
-  it.todo('Judgement at animT 0: the vector hand to muzzle is within 0.15 rad of the aim, for four aims, and within 0.3 with the torso twisted to its limit');
+  it('Judgement at animT 0: the vector hand to muzzle is within 0.15 rad of the aim, for four aims, and within 0.3 with the torso twisted to its limit', () => {
+    /** The angle between the aim and the way from the hand to the tip, a Paladin that stood aiming `from` releasing at `aim` (the anchors are in the aim's frame: ahead is +x). */
+    const off = (from: number, aim: number): number => {
+      const m = FIG.newMem(), s = idle({ aim: from });
+      for (let k = 0; k < 30; k++) FIG.draw(s, 1 / FPS, m);
+      s.aim = aim; s.anim = ANIM.Shoot; s.animT = 0;
+      const d = FIG.draw(s, 1 / FPS, m), h = d.anchors.hand, t = d.anchors.muzzle!;
+      return Math.acos((t[0] - h[0]) / Math.hypot(t[0] - h[0], t[1] - h[1], t[2] - h[2]));
+    };
+    for (const aim of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) expect(off(aim, aim), `aim ${aim}`).toBeLessThan(0.15);
+    // the trunk turned from the legs as far as it goes standing, to either side, and beyond (the legs follow)
+    for (const turn of [0.21, -0.21, 0.3, -0.3, 1]) expect(off(0, turn), `turned ${turn}`).toBeLessThan(0.3);
+  });
   it.todo('ritual at the end of start: the rear knee\'s bone is under 0.15 units, both hands within 0.03 of the hilt, the tip under 0.05 units above the floor, the head\'s nod over 0.3 rad');
 });

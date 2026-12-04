@@ -27,7 +27,8 @@ import { B, RIG } from './body';
  * `nod` the head's nod, and `pull` the shield arm's [raise, swing, twist, elbow] pulled back to balance (when it carries the shield).
  * `blend`: s a new act's hand takes to leave where the last one's hand was.
  *
- * Judgement (`Anim::Shoot`): the sword is already out at the blow (`start` of the thrust done), is out at `point` after `thrust`, stays
+ * Judgement (`Anim::Shoot`): the thrust goes from `back` (P6: the hilt drawn back beside the chest, the blade already along the aim) to
+ * `point`; at the release the sword is at once `start` of that way out (so the bolt leaves a tip that points at the aim), is at `point` after `thrust`, stays
  * `hold` more, kicks back `kick` along the aim and comes back to `guard` in `recoil`. The bolt leaves the blade's tip.
  *
  * Cast (`Anim::Cast`): the sword rises to `raise` (P6) in `raise` s, then is driven down to `plant` in `plant` s, the shield arm opens by
@@ -52,7 +53,7 @@ export const PALADIN_ACT = {
     { from: [0.08, 0.36, -0.1, 0.2, 2.0, 0], to: [0.5, -0.04, -0.16, 0, -0.3, 0], through: [0.3, -0.34, -0.22, -0.12, -1.5, 0], pole: 0.9, turn: 0.55, lean: 0.16, in: 0.14, sink: 0.1, step: 0.24, lift: 0.04, nod: 0.03, pull: [0.2, -0.5, 0, 0.3] },
   ],
   thrust: 0.1, hold: 0.05, recoil: 0.25,
-  judgement: { point: [0.5, 0, -0.05, 0.05, 0, 0] as readonly number[], start: 0.85, kick: 0.1, pole: 0.3, turn: 0.4, lean: 0.25, in: 0.1, sink: 0.04, step: 0.18, lift: 0.03, nod: 0.02 },
+  judgement: { back: [0.1, 0.02, -0.2, 0.02, 0, 0] as readonly number[], point: [0.56, -0.06, -0.12, 0, 0, 0] as readonly number[], start: 0.35, kick: 0.14, pole: 0.8, turn: 0.42, lean: 0.2, in: 0.16, sink: 0.08, step: 0.26, lift: 0.03, nod: 0.03 },
   raise: 0.3, plant: 0.5, castOut: 0.5, castIn: 0.09, anim: 0.25,
   cast: { raise: [0.28, 0.05, -0.2, 1.4, 0, 0] as readonly number[], plant: [0.45, 0, -0.55, -1.4, 0, 0] as readonly number[], pole: 0.3, lean: 0.14, nod: 0.12, sink: 0.035, open: [0.35, 0.1, 0, 0.1] },
   kneel: 0.3, holdPeriod: 1.2, rise: 0.7,
@@ -104,7 +105,7 @@ function handAt(a: PaladinActs, act: number, t: number, o: Float64Array): void {
     o[6] = mix(A.guardHand.pole, K.pole, e0 * (1 - e3)); o[7] = smooth(0, c, t) * (1 - smooth(c, r, t));
   } else if (act === ACTS.judgement) {
     const J = A.judgement, u = 1 - clamp01(t / A.thrust), ext = J.start + (1 - J.start) * (1 - u * u), back = smooth(A.thrust + A.hold, A.thrust + A.hold + A.recoil, t);
-    for (let i = 0; i < 6; i++) o[i] = mix(mix(G[i], J.point[i], ext), G[i], back);
+    for (let i = 0; i < 6; i++) o[i] = mix(mix(J.back[i], J.point[i], ext), G[i], back);
     o[0] -= J.kick * 4 * back * (1 - back);
     o[6] = mix(A.guardHand.pole, J.pole, ext * (1 - back)); o[7] = ext * (1 - back);
   } else {
@@ -167,9 +168,9 @@ export function actBody(s: BuiltIn, dt: number, first: boolean, a: PaladinActs, 
   }
   a.lastAnim = s.anim; a.lastAnimT = s.animT;
   const feet = feetOf(mv);
-  // the sword hand's weight: up at once when first seen, otherwise in `wind`; down as the act lets go
+  // the sword hand's weight: up at once when first seen and at Judgement's release (the bolt leaves the tip then), otherwise in `wind`; down as the act lets go
   const target = a.act === ACTS.none ? 0 : weightOf(a.act, clockOf(a, a.act));
-  a.hand = first ? target : target > a.hand ? Math.min(target, a.hand + step / A.wind) : target;
+  a.hand = first || shot ? target : target > a.hand ? Math.min(target, a.hand + step / A.wind) : target;
   // the ritual: `castPhase` says how far down it is; a Channel of unknown length is in its hold; a Channel that stopped rises in `rise`
   const R = A.ritual;
   if (s.anim === ANIM.Channel) {
