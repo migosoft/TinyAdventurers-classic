@@ -4,7 +4,8 @@
 // Query: `&act=` (paladinScript.ts), `&at=<s>` (pins the act's clock), `&face=<deg>` (a fixed aim), `&t=<s>` (pins the page's clock), `&zoom=`,
 // `&light=work|game`, `&slow=<n>`, `&px=&pz=` (the Paladin's place, tiles), `&helmet=0` (the bare head), `&shield=kite|none`,
 // `&melee=knight|golden|rusty` (the sword), `&runes=0` (no rune lines), `&two=1` (a helmeted and a bare-headed Paladin side by side),
-// `&four=1` (four Paladins side by side, each a quarter turn on), `&outline=1` (the hull on every Paladin drawn), `&none=1` (no Paladin: the hall alone), `&cut=<s>` (the ritual's Channel ends then).
+// `&four=1` (four Paladins side by side, each a quarter turn on), `&outline=1` (the hull on every Paladin drawn), `&none=1` (no Paladin: the hall alone), `&cut=<s>` (the ritual's Channel ends then),
+// `&fx=<effect>,<effect>` (status marks, the Accelerated images on the Paladin, as the Ranger's page).
 // Readouts: `window.__r3d.built` (every built figure drawn: the page's Paladins and the hall's knight) and `window.__r3d.paladinMs`.
 // `&at=` without `&t=` pins the page at 3 s. The acts off its feet are played in the shallows, the deep pool and the chasm (`PALADIN_PLACES`).
 import { ANIM, CONST, KIND, RUNE_LOOK, SIDE } from '../generated/defs';
@@ -20,6 +21,7 @@ import { fxEnt } from './fxStage';
 import type { Host, Stage } from './host';
 import { BOSS_ID, createHallStage, HALL_CENTRE, HALL_H, HALL_W, hallMap, queryNum, WALL, type HallPool } from './lichStage';
 import { hallhParam, wallhParam, withHall, withHeight } from './heights';
+import { fxParam } from './rangerStage';
 import type { R3dParams } from './params';
 import type { Assets } from './view';
 
@@ -46,6 +48,8 @@ export interface PaladinOpts {
   none: boolean;
   /** The ritual's Channel ends this many seconds into its loop (null: it runs its length). */
   cut: number | null;
+  /** `&fx=<effect>,<effect>`: effect bits the Paladin wears beside the act's own (status marks, the Accelerated images). */
+  fx: number;
 }
 
 export function parsePaladin(search: string): PaladinOpts {
@@ -56,7 +60,7 @@ export function parsePaladin(search: string): PaladinOpts {
     act: PALADIN_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'), face: face === null ? null : (face * Math.PI) / 180,
     px: num('px'), pz: num('pz'), slow: slow !== null && slow > 0 ? slow : 1,
     shield: Object.hasOwn(SHIELDS, shield) ? SHIELDS[shield] : undefined, melee: Object.hasOwn(SWORDS, melee) ? SWORDS[melee] : undefined,
-    helmet: q.get('helmet') !== '0', runes: q.get('runes') !== '0', two: q.get('two') === '1', four: q.get('four') === '1', outline: q.get('outline') === '1', none: q.get('none') === '1', cut: num('cut'),
+    helmet: q.get('helmet') !== '0', runes: q.get('runes') !== '0', two: q.get('two') === '1', four: q.get('four') === '1', outline: q.get('outline') === '1', none: q.get('none') === '1', cut: num('cut'), fx: fxParam(q),
   };
 }
 
@@ -107,7 +111,7 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
       fallen.clear();
       if (fate.fallen !== null) fallen.set(BOSS_ID, { ms: fate.fallen, ritual: 0, lit: false });
       if (opts.none || fate.gone) return { ents: [], drain: null, events: sink, fallen };
-      const one = (id: number, dx: number, aim: number): EntState => fxEnt(id, KIND.Paladin, paladin.x + dx, paladin.z, { side: SIDE.Hostile, aim, hurtDir: blow === null ? null : aim + blow, ...act });
+      const one = (id: number, dx: number, aim: number): EntState => fxEnt(id, KIND.Paladin, paladin.x + dx, paladin.z, { side: SIDE.Hostile, aim, hurtDir: blow === null ? null : aim + blow, ...act, effects: (act.effects ?? 0) | opts.fx });
       // a figure's record, paint and lights are kept per entity id: the Paladins after the first get ids of their own (the knight is 2)
       const ents = opts.four ? [0, 1, 2, 3].map((i) => one(i === 0 ? BOSS_ID : MORE_ID + i, (i - 1.5) * GAP, paladin.aim + (i * Math.PI) / 2))
         : opts.two ? [one(BOSS_ID, -GAP / 2, paladin.aim), one(MORE_ID, GAP / 2, paladin.aim)] : [one(BOSS_ID, 0, paladin.aim)];

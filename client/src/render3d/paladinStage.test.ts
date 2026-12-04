@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { LIGHT_KIND } from '../generated/defs';
+import { EFFECT, LIGHT_KIND } from '../generated/defs';
 import { isR3dDemo, r3dPage } from '../r3dFlag';
 import { parseParams, type R3dParams } from './params';
 import { renderPlan } from './quality';
@@ -81,6 +81,7 @@ describe('the ?r3d=paladin stage', () => {
     expect(parsePaladin('?act=stand&at=1.3&t=2&px=5&pz=6&face=90&slow=4&helmet=0&shield=none&melee=golden&runes=0&two=1&outline=1')).toMatchObject({ at: 1.3, pinned: 2, px: 5, pz: 6, slow: 4, helmet: false, shield: null, melee: 'goldenSword', runes: false, two: true, outline: true });
     expect(parsePaladin('?shield=kite&melee=rusty')).toMatchObject({ shield: 'kiteShield', melee: 'rustySword' });
     expect(parsePaladin('?melee=knight').melee).toBe('knightSword');
+    expect(parsePaladin('?fx=Burning,accelerated,bogus').fx).toBe((1 << EFFECT.Burning) | (1 << EFFECT.Accelerated));
     expect(parsePaladin('?four=1&none=1')).toMatchObject({ four: true, none: true });
     expect(parsePaladin('?face=90').face).toBeCloseTo(Math.PI / 2, 9);
     expect(parsePaladin('?act=bogus&slow=0&shield=round&melee=axe')).toMatchObject({ act: 'stand', slow: 1, shield: undefined, melee: undefined });

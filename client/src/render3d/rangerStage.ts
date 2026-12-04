@@ -55,9 +55,13 @@ export function parseRanger(search: string): RangerOpts {
     px: num('px'), pz: num('pz'), slow: slow !== null && slow > 0 ? slow : 1,
     ranged: !RANGED.includes(ranged) ? undefined : ranged === 'none' ? null : ranged, melee: MELEE.includes(melee) ? melee : undefined,
     four: q.get('four') === '1', outline: q.get('outline') === '1', hood: q.get('hood') !== '0', none: q.get('none') === '1',
-    fx: (q.get('fx') ?? '').toLowerCase().split(',').reduce((bits, n) => { const k = Object.keys(EFFECT).find((e) => e.toLowerCase() === n); return k ? bits | (1 << EFFECT[k as keyof typeof EFFECT]) : bits; }, 0),
+    fx: fxParam(q),
   };
 }
+
+/** `&fx=<effect>,<effect>` (the `EFFECT` names, any case) as effect bits; unknown names are left out. */
+export const fxParam = (q: URLSearchParams): number =>
+  (q.get('fx') ?? '').toLowerCase().split(',').reduce((bits, n) => { const k = Object.keys(EFFECT).find((e) => e.toLowerCase() === n); return k ? bits | (1 << EFFECT[k as keyof typeof EFFECT]) : bits; }, 0);
 
 export function createRangerStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setPageButtons' | 'syncPageButtons' | 'params' | 'setParams'>): Stage {
   const opts = parseRanger(search);
