@@ -265,6 +265,11 @@ def build_cloak():
 HOOD_OFF = 0.0075
 HOOD_RIM = [(1.50, 0.30), (1.536, 0.30), (1.549, 0.064), (1.60, 0.048), (1.66, 0.040), (1.705, 0.046), (1.728, 0.060), (1.742, 0.085), (1.752, 0.30)]
 _RIM_Z = np.linspace(1.45, 1.80, 351); _RIM_Y = np.array([-curve(HOOD_RIM, z) for z in _RIM_Z])
+HOOD_POINT = (0.034, 0.034)                     # the rim's point over the forehead's middle: how far it comes down, its half width at the rim
+def hood_open(P):
+    """In the face's opening: in front of HOOD_RIM, the rim's top brought down to a point in the middle of the forehead."""
+    z = P[..., 2]; dip = HOOD_POINT[0] * np.clip(1 - np.abs(P[..., 0]) / HOOD_POINT[1], 0, 1) ** 1.5 * _ss(1.68, 1.70, z)
+    return P[..., 1] < np.interp(z + dip, _RIM_Z, _RIM_Y)
 def hood_field(p):
     d = field(PRIMS, p) - HOOD_OFF
     d = smin(d, sd_cone(p, G(0, 1.68, -0.008), G(0, 1.52, -0.008), 0.070, 0.092), 0.05)          # from the temples and the skull's back down
@@ -337,7 +342,7 @@ def build_hood():
     NA = 40; vs = [0.0, 0.035, 0.085, 0.15, 0.22, 0.30, 0.38, 0.46, 0.54, 0.62, 0.70, 0.78, 0.85, 0.91, 0.96, 1.0]; C = np.array(HOOD_C)
     al = np.arange(NA) / NA * 2 * pi; fine = np.linspace(0.02, pi, 260); B_, A_ = np.meshgrid(fine, al)
     d = hood_dirs(B_, A_).reshape(-1, 3); P = (C + d * hood_reach(d)[:, None]).reshape(NA, len(fine), 3)
-    op = P[..., 1] < np.interp(P[..., 2], _RIM_Z, _RIM_Y)                                          # in the face's opening
+    op = hood_open(P)                                          # in the face's opening
     rim = fine[(len(fine) - 1) - np.argmax(op[:, ::-1], axis=1)] + (fine[1] - fine[0])
     rim = (np.roll(rim, 1) + 2 * rim + np.roll(rim, -1)) / 4
     be = rim[None, :] + (pi - rim[None, :]) * np.array(vs)[:, None]; A2 = np.broadcast_to(al[None, :], be.shape)
@@ -477,7 +482,7 @@ for k, p in PARTS.items():
 # the hood lies over the head and `hairUp`: nothing of them stands through it (outside the face's opening)
 HAIR_UP = json.load(open(os.path.join(ASSETS, 'body.json')))['parts']['hairUp']['position']
 H = np.array(HAIR_UP).reshape(-1, 3); H = np.stack([H[:, 0], -H[:, 2], H[:, 1]], 1); dH = H - np.array(HOOD_C); rH = np.linalg.norm(dH, axis=1); dH = dH / rH[:, None]
-rhood = hood_reach(dH); Ph = np.array(HOOD_C) + dH * rhood[:, None]; covered = Ph[:, 1] >= np.interp(Ph[:, 2], _RIM_Z, _RIM_Y)
+rhood = hood_reach(dH); Ph = np.array(HOOD_C) + dH * rhood[:, None]; covered = ~hood_open(Ph)
 gap = (rhood - rH)[covered]
 print('  check: hairUp under the hood:', int(covered.sum()), 'of', len(H), 'points covered; the cloth is', round(float(gap.min()), 4), 'to', round(float(gap.max()), 4), 'outside them')
 assert gap.min() > 0.0005, gap.min()
