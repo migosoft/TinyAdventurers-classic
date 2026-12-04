@@ -164,6 +164,7 @@ EYE_X, EYE_Z, EYE_R, EYE_UV = 0.0325, 1.667, 0.021, 0.037   # the eyeballs: acro
 EYE_C = G(EYE_X, EYE_Z, 0.0597)                # the left eyeball's middle
 MOUTH_Z = 1.6065
 NECK_CUT = 1.47
+JAW_LINE = (1.602, 0.5, 0.04)                  # the jaw's underside: its height at the neck's axis, its fall per unit forward; the blend's depth below it
 def head_prims():
     b = lambda c, r, k, cut=False: ('ball', (c, r), k, cut)
     c = lambda a, b_, ra, rb, k, cut=False: ('cone', (a, b_, ra, rb), k, cut)
@@ -295,7 +296,13 @@ def build_head():
     P = np.array([v[:] for v in p.v]); N = grad(f, P)
     ao = np.clip(f(P + N * 0.012) / 0.012, 0.15, 1.0)
     p.q = [(0, 0, float(a)) for a in ao]; p.uv = [(0, 0)] * len(p.v)
-    weigh(p, lambda v: {'head': sstep(1.575, 1.615, v.z), 'chest': sstep(1.52, 1.485, v.z), 'neck': max(0.0, 1 - sstep(1.575, 1.615, v.z) - sstep(1.52, 1.485, v.z))})
+    # the face, the jaw and the chin are all the head's: the blend to the neck runs only below the jaw's line (JAW_LINE: it falls
+    # from the nape to the chin's underside) and behind the throat's front, so a turning head bends the neck, never the face
+    def head_w(v):
+        line = JAW_LINE[0] + JAW_LINE[1] * v.y
+        return max(sstep(line - JAW_LINE[2], line, v.z), sstep(0.016, 0.030, -v.y) * sstep(1.535, 1.555, v.z))
+    weigh(p, lambda v: {'head': head_w(v), 'chest': sstep(1.52, 1.485, v.z), 'neck': max(0.0, 1 - head_w(v) - sstep(1.52, 1.485, v.z))})
+    assert not any('neck' in w for v, w in zip(p.v, p.b) if -v.y > 0.03 and v.z > 1.555)   # no neck in the jaw or the chin
     normals_ = [Vector(n.tolist()) for n in N]; marks = {}
     # the lips swell off the skin (the lower one fuller) and meet in the mouth's line; their normals are their own
     swell = lambda h: lambda u, v: 0.0004 + h * sin(pi * min(1.0, v) ** 0.75) ** 0.8 * (1 - (2 * u - 1) ** 4)
