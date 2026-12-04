@@ -1,5 +1,6 @@
-// The shared gear's paint in TSL (#486): wood with its grain and a carved vine, dark horn tips, a wrapped grip, the pale string with its
-// serving, steel with a lit ridge and edge, brass, leather with its grain, a sewn seam and a tooled vine, pale feathers with their barbs.
+// The shared gear's paint in TSL (#486), in the bow's language: very dark wood, black grip leather, worn old gold with a vine carved into
+// it, dark horn tips, a twisted string with its serving, steel with a lit ridge and edge, the Rapier's dark guard, dark leather with its
+// grain, a sewn seam and a light tooled vine, black feathers with their barbs.
 // Painted from each point's `info` and uv (shapes.ts): the parts share one frame's origin, so the place on the resting part says nothing.
 //
 // Cheap by the figures' rule: one `vnoise`, one `fbm`, the vine once, no branch (masks multiply), no screen derivative: the holder's
@@ -12,8 +13,9 @@
 // The swords, the scabbard and the kite shield (#493) have a layer of their own, `paintArms`: forged steel, gilt and rust for a holder's
 // metal paint (../skin/metal.ts), the purple-grey scabbard, the worn ivory face, the rim with the holder's rune lines, and the matte
 // hammered gold of the sun, a relief on the shield's face (`goldGrain`, `METAL.gold`).
-// Only a holder that hands in `arms` gets it (the Paladin); without it the shader is the one of #486 to the letter, and those parts show
-// the old material their number rounds to. The layer costs one more `fbm` and two more `vnoise`.
+// Only a holder that hands in `arms` gets it (the Paladin); without it those parts show the material their number rounds to (the
+// guard's dark metal has its own colour). The layer costs one more `fbm` and two more `vnoise`. The swords' grip and the shield's
+// straps keep the brown leather they were made with (`swordGrip`, `shieldStrap`) where the layer is on.
 import { float, fract, max, mix, sin, smoothstep, step, vec3 } from 'three/tsl';
 import { goldGrain } from '../skin/metal';
 import { fbm, one, rgbOf, seen, vineOf, vnoise } from '../skin/nodes';
@@ -27,8 +29,11 @@ type Mat = keyof typeof GEAR_MAT;
 export const GEAR_PAINT = {
   /** A material's colour, and the colours laid on it. */
   colour: {
-    wood: 0x8d5a2b, yew: 0xc19a5b, wrap: 0x3a2313, band: 0xa9814f, horn: 0x2a2019, string: 0xe8dfc4, steel: 0xc3ccd3, leather: 0x5c3a20, feather: 0xe9e3d2, brass: 0xa98a48, shaft: 0xb48f5c,
-    carve: 0xe6cc94, tool: 0xcaa46a, stitch: 0xdcc898, serving: 0x77603c, steelShade: 0x8590a0, steelLight: 0xf2f5f7, quill: 0xa59c88, inside: 0x150e09,
+    // (before the Blender gear, #486 Task 5: wood 0x8d5a2b, yew 0xc19a5b, wrap 0x3a2313, string 0xe8dfc4, leather 0x5c3a20, feather 0xe9e3d2, brass 0xa98a48, shaft 0xb48f5c, tool 0xcaa46a, serving 0x77603c, quill 0xa59c88)
+    wood: 0x33221a, yew: 0x4a2f1c, wrap: 0x1b1715, band: 0xa9814f, horn: 0x241c18, string: 0xbfae86, steel: 0xc3ccd3, leather: 0x3e2819, feather: 0x232024, brass: 0xa8883f, shaft: 0x3a2a20,
+    carve: 0xe6cc94, carveGold: 0x4f3d1c, tool: 0xc8b07a, stitch: 0xdcc898, serving: 0x4f4029, steelShade: 0x8590a0, steelLight: 0xf2f5f7, quill: 0x5c5650, inside: 0x150e09, darkMetal: 0x3a393d,
+    // the leather of the swords' grip and the shield's straps where a holder paints them with the layer of #493
+    swordGrip: 0x3a2313, shieldStrap: 0x5c3a20,
     // the swords and the shield (#493): steel as a holder's metal paint lights it, so a little darker than `steel`
     blade: 0xbcc2ca, bladeWarm: 0xcdc3a3, edge: 0xdfe3e8, guard: 0x7f848c, gilt: 0xc9a23c, rust: 0x8a8580, stain: 0x6b3f22, pit: 0x2e1d12,
     scabbard: 0x5a4f66, shieldFace: 0xd8cfb4, faceWorn: 0x9a8f72, shieldRim: 0x9ca2aa, shieldBack: 0x3b2a1c,
@@ -49,12 +54,14 @@ export const GEAR_PAINT = {
   vine: { stem: 0.0015, leafIn: 0.3, leafLen: 0.21, leafWide: 0.6, tilt: 0.5, rib: 0.0006, ribDark: 0.35, depth: 0.0009 },
   /** Its swing and a swing's length: carved into a limb's edge face, tooled on a leather panel. */
   carved: { amp: 0.0042, lam: 0.044 }, tooled: { amp: 0.0085, lam: 0.07 },
+  /** The shimmer's pulses per unit along a tooled vine (a holder's `glow`). */
+  runPer: 14,
   /** The seam: a stitch's length and the share of it that is thread. */
   stitch: 0.011, thread: 0.6,
   /** Steel across a blade (0 its ridge or spine, 1 its edge): the lit ridge's width, the shaded flat between, where the ground edge begins. */
   steel: { ridge: 0.1, flat: [0.12, 0.5], edge: [0.8, 0.93], ridgeLight: 0.7, shade: 0.75 },
   /** A feather: the barbs' pitch and slope, how much they show, where the quill's shade ends (a share of the vane's height). */
-  feather: { barb: 0.0045, slope: 1.4, show: 0.06, quill: 0.3 },
+  feather: { barb: 0.0045, slope: 1.4, show: 0.18, quill: 0.3 },
   /** How the paint reads `info.y` and `info.w` (shapes.ts): from where the string is serving, a surface is carved or tooled, the seam's band about a half (in from, in to, out from, out to), the dark inside. */
   marks: { serving: [0.3, 0.7], vine: [0.6, 0.9], seam: [0.36, 0.44, 0.56, 0.64], inside: [0.2, 0.8] },
   /** How much of a wet holder's darkening a material takes: wood, cord, leather and feathers all of it, steel, brass and horn none. */
@@ -140,19 +147,21 @@ const vine = vineOf('gearVine', G.vine);
 
 /**
  * The gear's paint. `info` and `st` (the uv: across, along) as shapes.ts gives them; `px`: a pixel's width in builder units; `arms`: the
- * holder's material also paints the swords and the shield (their layer, and `metal`, `scratch`, `recess`, `emit` in the result).
+ * holder's material also paints the swords and the shield (their layer, and `metal`, `scratch`, `recess`, `emit` in the result);
+ * `glow`: the holder's light on a tooled vine (`mask` 1 on it, `run` along it), linear: the result's `emit` without `arms`.
  */
-export function paintGear(info: N, st: N, px: N, arms?: GearArms): GearPainted {
+export function paintGear(info: N, st: N, px: N, arms?: GearArms, glow?: (mask: N, run: N) => N): GearPainted {
   const tag: N = info.x.div(GEAR_BUILD.tag).toVar(), aux: N = info.y, u: N = st.x, v: N = st.y;
   const is = (k: Base): N => step(GEAR_MAT[k] - 0.5, tag).mul(step(tag, GEAR_MAT[k] + 0.5));
   /** A value per material. */
   const by = (of: (k: Base) => N | number): N => MATS.slice(1).reduce((m: N, k) => mix(m, of(k), step(GEAR_MAT[k] - 0.5, tag)), of(MATS[0]));
-  const wood: N = is('wood').toVar(), leather: N = is('leather').toVar(), steel: N = is('steel').toVar(), cord: N = is('string').toVar(), feather: N = is('feather').toVar();
+  const wood: N = is('wood').toVar(), leather: N = is('leather').toVar(), steel: N = is('steel').toVar(), cord: N = is('string').toVar(), feather: N = is('feather').toVar(), gold: N = is('brass').toVar();
+  const colOf = (k: Base): N => col(arms && k === 'wrap' ? 'swordGrip' : arms && k === 'leather' ? 'shieldStrap' : k);
   const hide: N = max(leather, max(is('wrap'), is('band'))).toVar();
 
   // streaks along the part: wood's grain, drawn steel, a feather's sheen
   const streak: N = vnoise(vec3(u.mul(G.streak[0]), v.mul(G.streak[1]), tag.mul(7.3))).sub(0.5).mul(seen(1 / G.streak[0], px));
-  let alb: N = by((k) => col(k)).mul(streak.mul(by((k) => G.streaks[k])).add(1));
+  let alb: N = by(colOf).mul(streak.mul(by((k) => G.streaks[k])).add(1));
   // leather's grain
   const g: N = fbm(vec3(u, v, tag).mul(G.grain)).sub(0.5).mul(hide).toVar();
   alb = alb.mul(g.mul(G.mottle).add(1));
@@ -169,16 +178,18 @@ export function paintGear(info: N, st: N, px: N, arms?: GearArms): GearPainted {
   let metal: N = mix(alb, col('steelShade'), flat.mul(S.shade));
   metal = mix(metal, col('steelLight'), max(smoothstep(S.edge[0], S.edge[1], aux), one(smoothstep(S.ridge * 0.3, S.ridge, aux)).mul(S.ridgeLight)));
   alb = mix(alb, metal, steel);
+  // the Rapier's guard: dark metal (the layer of #493 has its own)
+  alb = mix(alb, col('darkMetal'), step(GEAR_MAT.guard - 0.1, tag).mul(step(tag, GEAR_MAT.guard + 0.1)));
 
   // a feather: darker at the quill, fine barbs slanting back
   const F = G.feather, barb: N = sin(v.sub(u.mul(F.slope)).mul(TAU / F.barb)).mul(seen(F.barb, px));
   alb = mix(alb, mix(col('quill'), alb, smoothstep(0, F.quill, aux)).mul(barb.mul(F.show).add(1)), feather);
 
-  // the vine: carved into the bow's limbs, tooled on a leather panel; lighter than its ground
-  const on: N = smoothstep(MK.vine[0], MK.vine[1], aux).mul(max(wood, leather)).toVar();
+  // the vine: carved into old gold (dark in it), tooled on a leather panel (lighter than it)
+  const on: N = smoothstep(MK.vine[0], MK.vine[1], aux).mul(max(wood, max(leather, gold))).toVar();
   const amp: N = mix(G.carved.amp, G.tooled.amp, leather), lam: N = mix(G.carved.lam, G.tooled.lam, leather).toVar();
   const vn: N = vine(v.mul(TAU).div(lam), u, amp, lam, px).toVar(), m: N = vn.x.mul(on).toVar();
-  alb = mix(alb, mix(col('carve'), col('tool'), leather).mul(one(vn.y.mul(G.vine.ribDark))), m);
+  alb = mix(alb, mix(mix(col('carve'), col('carveGold'), gold), col('tool'), leather).mul(one(vn.y.mul(G.vine.ribDark))), m);
   // the seam: a row of light stitches where the leather's mark passes a half
   const seam: N = smoothstep(MK.seam[0], MK.seam[1], aux).mul(one(smoothstep(MK.seam[2], MK.seam[3], aux))).mul(leather);
   alb = mix(alb, col('stitch'), seam.mul(step(fract(u.add(v).div(G.stitch)), G.thread)).mul(seen(G.stitch, px)));
@@ -190,5 +201,5 @@ export function paintGear(info: N, st: N, px: N, arms?: GearArms): GearPainted {
   // the relief: the leather's grain, the windings, the vine cut into wood and raised on leather
   const h: N = g.mul(G.grainDepth).mul(seen(1 / G.grain, px)).add(wind.mul(K.depth)).add(m.mul(G.vine.depth).mul(leather.mul(2).sub(1)));
   const wet: N = by((k) => G.wet[k]);
-  return a ? { albedo: alb, h: h.add(a.h), wet: mix(wet, a.wet, a.any), metal: a.metal, scratch: a.scratch, recess: a.recess, emit: a.emit, gold: a.gold } : { albedo: alb, h, wet };
+  return a ? { albedo: alb, h: h.add(a.h), wet: mix(wet, a.wet, a.any), metal: a.metal, scratch: a.scratch, recess: a.recess, emit: a.emit, gold: a.gold } : glow ? { albedo: alb, h, wet, emit: glow(m.mul(leather), v.mul(G.runPer)) } : { albedo: alb, h, wet };
 }

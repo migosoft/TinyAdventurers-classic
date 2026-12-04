@@ -53,15 +53,17 @@ describe('the gear\'s paint table', () => {
 
   it('neighbouring materials differ in brightness, not only in hue', () => {
     const apart = (a: keyof typeof C, b: keyof typeof C, by: number) => expect(Math.max(luminance(C[a]), luminance(C[b])) / Math.min(luminance(C[a]), luminance(C[b])), `${a} against ${b}`).toBeGreaterThanOrEqual(by);
-    // the bows: wood against the grip's wrap, the horn tips, the pale string
-    for (const w of ['wood', 'yew'] as const) { apart(w, 'wrap', 3); apart(w, 'horn', 3); apart(w, 'string', 1.8); }
-    apart('wood', 'yew', 1.8);
-    // the arrow: fletching, shaft, nock, head; in the quiver against its leather and its rim
-    apart('feather', 'shaft', 1.8); apart('shaft', 'horn', 3); apart('steel', 'shaft', 1.5); apart('feather', 'leather', 3); apart('shaft', 'leather', 3); apart('band', 'leather', 3);
-    // the blades: steel against the guard, the grip, the handle and the sheath; the sheath's fittings against its leather
-    apart('steel', 'brass', 1.8); apart('steel', 'leather', 3); apart('brass', 'wrap', 3); apart('brass', 'wood', 1.5); apart('brass', 'leather', 3); apart('steel', 'wood', 3);
-    // on the string and on a blade
-    apart('string', 'serving', 3); apart('steel', 'steelShade', 1.5);
+    // the bow's language: dark wood, black leather, dark horn, dark leather, black feathers and a dark shaft, told apart by the old gold between them
+    for (const dark of ['wood', 'yew', 'wrap', 'horn', 'leather', 'feather', 'shaft'] as const) apart('brass', dark, 3);
+    // the string against the bows; the arrow's head against its shaft
+    for (const w of ['wood', 'yew'] as const) apart(w, 'string', 3);
+    apart('steel', 'shaft', 3);
+    // the blades: steel against the gold, the Rapier's dark guard, the grip and the sheath
+    apart('steel', 'brass', 1.8); apart('steel', 'darkMetal', 3); apart('steel', 'wrap', 3); apart('steel', 'leather', 3); apart('brass', 'darkMetal', 3);
+    // on the string, on a blade, in carved gold
+    apart('string', 'serving', 3); apart('steel', 'steelShade', 1.5); apart('brass', 'carveGold', 3);
+    // the swords' grip and the shield's straps are the leather #493 made them with
+    expect(C.swordGrip).toBe(0x3a2313); expect(C.shieldStrap).toBe(0x5c3a20);
   });
 
   it('a vine is lighter than its ground by the gap: it reads without hue', () => {

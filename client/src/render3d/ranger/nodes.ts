@@ -1,5 +1,5 @@
 // The Elven Ranger's materials in TSL (#486): the skin drawn with bone matrices in the vertex stage (`skinned`), painted in the shader
-// from each point's place on the resting body (paint.ts) and lit by the view's own lights. The vertex stage, the light, the sight and the
+// from each point's `info` and uv (paint.ts) and lit by the view's own lights. The vertex stage, the light, the sight and the
 // stipple are the demon's (demon/nodes.ts) and the models'; one Ranger per material set (its place, look, paint and bones are its own
 // uniforms). No id pass; an outline hull only where the dev page asks for one.
 //
@@ -18,7 +18,7 @@ import type { SkinMats } from '../skin/layer';
 import { bumped, shown, skinned } from '../skin/nodes';
 import { BONES, RANGER_UNIT as UNIT, type SKIN_PARTS } from './body';
 import { paintGear } from '../gear/paint';
-import { RANGER_PAINT, paintCape, paintCloth, paintHair, paintHood, paintLeather, paintSkin, rgbOf, type RangerPainted } from './paint';
+import { RANGER_PAINT, paintCloak, paintCloth, paintHair, paintLeather, paintMantle, paintSkin, rgbOf, shimmer, type RangerPainted } from './paint';
 
 export { PAINT_OF, RANGER_PAINT } from './paint';
 
@@ -35,11 +35,11 @@ const LUM = [0.299, 0.587, 0.114] as const;
  */
 export const HULL_FIRST = FIGURE_ORDER - 0.5;
 
-type Part = 'skin'| 'cloth' | 'leather' | 'cape' | 'hood' | 'hair' | 'gear';
+type Part = 'skin'| 'cloth' | 'leather' | 'mantle' | 'cloak' | 'hair' | 'gear';
 
 export interface RangerMats extends SkinMats {
-  /** body and head. */
-  skin: MeshBasicNodeMaterial; cloth: MeshBasicNodeMaterial; leather: MeshBasicNodeMaterial; cape: MeshBasicNodeMaterial; hood: MeshBasicNodeMaterial; hair: MeshBasicNodeMaterial;
+  /** `skin`: body and head; `cloak`: the cloak and the two hoods. */
+  skin: MeshBasicNodeMaterial; cloth: MeshBasicNodeMaterial; leather: MeshBasicNodeMaterial; mantle: MeshBasicNodeMaterial; cloak: MeshBasicNodeMaterial; hair: MeshBasicNodeMaterial;
   /** Every gear part, with the shared gear's own paint (../gear/paint.ts). */
   gear: MeshBasicNodeMaterial;
   /** The outline hull (`outline`): the skin's back faces pushed out along the normal, dark and unlit. Null without it. */
@@ -48,8 +48,8 @@ export interface RangerMats extends SkinMats {
   pose: { life: UniformNode<'vec4', Vector4> };
 }
 
-/** The owner's material of a part of the skin (interim until the paint is redone on the Blender parts, #486 Task 5): body and head share the skin's, the mantle the leather's, the cloak the old cape's, the two hoods the old hood's. */
-const MATERIAL_OF = { body: 'skin', head: 'skin', hair: 'hair', hairUp: 'hair', hood: 'hood', hoodDown: 'hood', cloth: 'cloth', leather: 'leather', mantle: 'leather', cloak: 'cape' } as const satisfies Record<(typeof SKIN_PARTS)[number], keyof RangerMats>;
+/** The owner's material of a part of the skin: body and head share the skin's, the two hair parts the hair's, the cloak and the two hoods the cloak's wool. */
+const MATERIAL_OF = { body: 'skin', head: 'skin', hair: 'hair', hairUp: 'hair', hood: 'cloak', hoodDown: 'cloak', cloth: 'cloth', leather: 'leather', mantle: 'mantle', cloak: 'cloak' } as const satisfies Record<(typeof SKIN_PARTS)[number], keyof RangerMats>;
 export const materialOf = (m: RangerMats, part: (typeof SKIN_PARTS)[number]): MeshBasicNodeMaterial => m[MATERIAL_OF[part]];
 
 /** `o.outline`: game px the outline hull stands out (`RANGER.outline`); absent or 0: no hull. */
@@ -72,8 +72,9 @@ export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: F
       const side: N = normalize(p.N).mul(faceDirection).toVar();
       // how wide a pixel is on the resting skin (builder units): what the paint fades its fine patterns by
       const px: N = max(length(dFdx(rest)), length(dFdy(rest))).toVar('rangerPx');
-      const s: RangerPainted = part === 'skin' ? paintSkin(rest, info, px) : part === 'hair' ? paintHair(rest, info, px) : part === 'cloth' ? paintCloth(rest, info, uv(), px, life)
-        : part === 'leather' ? paintLeather(rest, info, px, life) : part === 'cape' ? paintCape(info, uv(), px, life) : part === 'hood' ? paintHood(info, uv(), px, life) : paintGear(info, uv(), px);
+      const s: RangerPainted = part === 'skin' ? paintSkin(info, uv()) : part === 'hair' ? paintHair(info) : part === 'cloth' ? paintCloth(info, uv(), px, life)
+        : part === 'leather' ? paintLeather(info, uv(), px, life) : part === 'mantle' ? paintMantle(info, uv(), px) : part === 'cloak' ? paintCloak(info, uv(), px)
+          : paintGear(info, uv(), px, undefined, (mask: N, run: N) => shimmer(mask, run, life));
       // the relief's height in the world's measure, and its steps to the next pixel
       const h: N = s.h ? s.h.mul(scale).toVar('rangerRelief') : null;
       const Nn: N = (h ? bumped(side, p.P, dFdx(h).toVar(), dFdy(h).toVar()) : side).toVar('rangerNormal');
@@ -116,10 +117,10 @@ export function rangerMaterials(o: { lighting: Lighting; sight: Sight; shared: F
     return mat;
   };
 
-  const skin = make('skin'), cloth = make('cloth'), leather = make('leather'), cape = make('cape'), hood = make('hood'), hair = make('hair'), gear = make('gear');
+  const skin = make('skin'), cloth = make('cloth'), leather = make('leather'), mantle = make('mantle'), cloak = make('cloak'), hair = make('hair'), gear = make('gear');
   const hull = o.outline ? hullOf() : null;
   return {
-    skin, cloth, leather, cape, hood, hair, gear, hull, bones, pose: { life }, u: { root, scale, tint, seen, flags, levels } as LichUniforms,
-    dispose: () => { for (const m of [skin, cloth, leather, cape, hood, hair, gear, hull]) m?.dispose(); },
+    skin, cloth, leather, mantle, cloak, hair, gear, hull, bones, pose: { life }, u: { root, scale, tint, seen, flags, levels } as LichUniforms,
+    dispose: () => { for (const m of [skin, cloth, leather, mantle, cloak, hair, gear, hull]) m?.dispose(); },
   };
 }

@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { specifiers, SRC } from '../../testutil/importWalk';
 import { BackSide, DataTexture, DoubleSide, GLSLNodeBuilder, Texture, WGSLNodeBuilder } from 'three/webgpu';
 import { BLOOM } from '../bloom';
 import { LUM } from '../film';
@@ -19,9 +22,11 @@ function make(outline = 0) {
   return rangerMaterials({ lighting, sight: makeSight(), shared: makeFigureShared(), outline });
 }
 
-const MATS = ['skin', 'cloth', 'leather', 'cape', 'hood', 'hair', 'gear'] as const;
-/** The parts whose ornaments shimmer. */
-const SHIMMER = ['cloth', 'leather', 'mantle', 'cloak', 'hood', 'hoodDown'];
+const MATS = ['skin', 'cloth', 'leather', 'mantle', 'cloak', 'hair', 'gear'] as const;
+/** The parts whose ornaments shimmer: the tunic's knotwork, the leather's vines and gems, the quiver's vine. */
+const SHIMMER = ['cloth', 'leather', 'gear'];
+/** The parts without a relief: the skin and the hair are smooth paint on modelled shapes. */
+const SMOOTH = ['body', 'head', 'hair', 'hairUp'];
 const DERIVATIVE = /\b(fwidth|dFdx|dFdy|dpdx|dpdy)\s*\(/;
 /** The 14 lines of shader code that end with the line matching `last`. */
 function before(code: string, last: RegExp): string {
@@ -37,28 +42,33 @@ const luminance = (hex: number, times = 1): number => rgbOf(hex).map((c) => Math
 describe('the Ranger\'s paint table', () => {
   const C = RANGER_PAINT.colour;
 
-  it('the vine is brighter than every leather by the gap: the pattern reads without hue', () => {
-    expect(RANGER_PAINT.vineGap).toBeGreaterThanOrEqual(0.25);
-    for (const k of ['jerkin', 'bracer', 'belt', 'boot'] as const) expect(luminance(C.vine) - luminance(C[k]), k).toBeGreaterThanOrEqual(RANGER_PAINT.vineGap);
-    // the cape's vine and the tunic's trim against their cloth, the brooch against the cowl
-    expect(luminance(C.trim) - luminance(C.cape)).toBeGreaterThanOrEqual(RANGER_PAINT.vineGap);
-    expect(luminance(C.trim) - luminance(C.tunic)).toBeGreaterThanOrEqual(RANGER_PAINT.vineGap);
-    expect(luminance(C.leaf) - luminance(C.cowl)).toBeGreaterThanOrEqual(RANGER_PAINT.vineGap);
-  });
-
-  it('the gap holds as painted: the vine\'s body (it has no mottle) against each leather at its grain\'s brightest', () => {
-    // the grain multiplies a leather by 1 + (g - 0.5) * mottle, g up to 1; a crease only darkens it
+  it('the vine, the knotwork and the gems are brighter than their ground by the gap: they read without hue', () => {
+    expect(RANGER_PAINT.ornGap).toBeGreaterThanOrEqual(0.25);
+    // the grain multiplies the leather by 1 + (g - 0.5) * mottle, g up to 1; a crease only darkens it: the gap holds at the grain's brightest
     const brightest = 1 + RANGER_PAINT.leather.mottle / 2;
-    for (const k of ['jerkin', 'bracer', 'belt', 'boot'] as const) expect(luminance(C.vine) - luminance(C[k], brightest), k).toBeGreaterThanOrEqual(RANGER_PAINT.vineGap);
-    // Not covered by the gap: a leaf's midrib (the vine times 1 - ribDark), a thin dark line inside the light leaf. It is darker than
-    // the brightest leather grain and still far lighter than the tooled groove round the ornament.
-    expect(luminance(C.vine, 1 - RANGER_PAINT.vine.ribDark)).toBeLessThan(luminance(C.vine) - RANGER_PAINT.vineGap);
+    expect(luminance(C.vine) - luminance(C.leather, brightest)).toBeGreaterThanOrEqual(RANGER_PAINT.ornGap);
+    for (const k of ['tunic', 'darkCloth'] as const) expect(luminance(C.knot) - luminance(C[k]), k).toBeGreaterThanOrEqual(RANGER_PAINT.ornGap);
+    for (const k of ['leather', 'boot'] as const) expect(luminance(C.gem) - luminance(C[k], brightest), k).toBeGreaterThanOrEqual(RANGER_PAINT.ornGap);
+    // from afar the ornaments are a tint: part of them still shows, never all
+    expect(RANGER_PAINT.far).toBeGreaterThan(0); expect(RANGER_PAINT.far).toBeLessThan(0.5);
   });
 
   it('neighbouring materials differ in brightness, not only in hue', () => {
     const apart = (a: keyof typeof C, b: keyof typeof C, by: number) => expect(Math.max(luminance(C[a]), luminance(C[b])) / Math.min(luminance(C[a]), luminance(C[b])), `${a} against ${b}`).toBeGreaterThanOrEqual(by);
-    apart('tunic', 'cowl', 1.8); apart('cape', 'cowl', 1.8); apart('tunic', 'cape', 1.5); apart('tunic', 'jerkin', 1.5);
-    apart('jerkin', 'belt', 1.8); apart('jerkin', 'boot', 1.3); apart('boot', 'trousers', 1.5); apart('hair', 'skin', 1.4); apart('brow', 'skin', 2);
+    // the figure at game size: the cloak and the hood against the tunic and against the mantle, the face in the hood
+    apart('tunic', 'cloak', 1.5); apart('cloak', 'featherDark', 1.5); apart('skin', 'cloak', 5); apart('cloak', 'lining', 2);
+    apart('tunic', 'leather', 1.5); apart('leather', 'boot', 1.8); apart('tunic', 'darkCloth', 3); apart('featherGreen', 'featherDark', 1.4);
+    // the fittings on the leather and on the feathers, a gem in its gold frame
+    apart('gold', 'leather', 3); apart('gold', 'featherDark', 3); apart('gem', 'gold', 1.8); apart('gold', 'darkMetal', 3);
+    apart('hair', 'skin', 1.4); apart('brow', 'skin', 2); apart('brow', 'hair', 3); apart('skin', 'earring', 2);
+  });
+
+  it('the paint reads no shape: from body.ts it takes the material numbers alone, and no resting position', () => {
+    const src = readFileSync(join(SRC, 'render3d/ranger/paint.ts'), 'utf8');
+    const fromBody = [...src.matchAll(/import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'\.\/body'/g)].flatMap((m) => m[1].split(',').map((s) => s.trim()).filter(Boolean));
+    expect(fromBody.sort()).toEqual(['RANGER_MAT', 'RANGER_TAG']);
+    expect(specifiers(src).sort()).toEqual(['../skin/nodes', './body', 'three/tsl']);
+    expect(src).not.toMatch(/attribute\(|positionLocal|positionWorld/);
   });
 
   it('the shimmer stays under the bloom\'s threshold, also at a cast\'s peak', () => {
@@ -86,7 +96,7 @@ describe('the Ranger\'s materials', () => {
     expect(new Set(MATS.map((k) => m[k])).size).toBe(7);
     expect(m.hull).toBeNull();
     expect(m.bones.array.length).toBe(BONES);
-    expect(SKIN_PARTS.map((k) => MATS.find((n) => m[n] === materialOf(m, k)))).toEqual(['skin', 'skin', 'hair', 'hair', 'hood', 'hood', 'cloth', 'leather', 'leather', 'cape']);
+    expect(SKIN_PARTS.map((k) => MATS.find((n) => m[n] === materialOf(m, k)))).toEqual(['skin', 'skin', 'hair', 'hair', 'cloak', 'cloak', 'cloth', 'leather', 'mantle', 'cloak']);
     m.dispose();
   });
 
@@ -142,18 +152,18 @@ describe('the Ranger\'s materials', () => {
           expect(inBranch.filter((l) => DERIVATIVE.test(l)), k).toEqual([]);
           // the lighting's own lava read under its `darkOnly` switch is the only read the heuristic reports
           expect(inBranch.length, k).toBeLessThanOrEqual(1);
-          // the pixel's width on the resting skin is taken once, for every painted part
-          expect(f.split('\n').filter((l) => /^\s*rangerPx = /.test(l)).length, k).toBe(1);
+          // the pixel's width on the resting skin is taken once, for every part with a pattern (the skin and the hair have none)
+          expect(f.split('\n').filter((l) => /^\s*rangerPx = /.test(l)).length, k).toBe(SMOOTH.includes(k) ? 0 : 1);
         }
-        // the relief: hair, cloth, leather, cape and gear; the skin is smooth
-        for (const { k, f } of built) expect(/rangerRelief/.test(f), k).toBe(!['body', 'head'].includes(k));
+        // the relief: cloth, leather, the mantle's feathers, the cloak's wool and the gear; the skin and the hair are smooth
+        for (const { k, f } of built) expect(/rangerRelief/.test(f), k).toBe(!SMOOTH.includes(k));
       });
 
       it('the paint is cheap: at most one fbm, no cells, the vine written once', () => {
         for (const { k, f } of built) {
           expect(calls(f, 'demonFbm'), k).toBeLessThanOrEqual(1);
           expect(f, k).not.toMatch(/demonVoro/);
-          expect(calls(f, 'rangerVine'), k).toBe(SHIMMER.includes(k) ? 1 : 0);
+          expect(calls(f, 'rangerVine'), k).toBe(k === 'leather' ? 1 : 0);
           // the gear has the shared gear's own paint, with its own vine
           expect(calls(f, 'gearVine'), k).toBe(k === 'gear' ? 1 : 0);
           expect(f.length, k).toBeLessThan(120000);
@@ -161,11 +171,9 @@ describe('the Ranger\'s materials', () => {
         expect(calls(built.find((b) => b.k === 'hair')!.f, 'demonFbm')).toBe(0);
       });
 
-      it('the gear\'s shader is the one from before the swords and the shield (#493): it has no layer for them, no metal, no rune lines, no picture', () => {
+      it('the gear\'s shader has no layer for the swords and the shield (#493): no metal, no rune lines, no picture', () => {
         const gear = built.find((b) => b.k === 'gear')!;
-        // the built shader's length as it was before #493's Task 5: the Ranger's look must not change with the Paladin's gear
-        expect(gear.f.length).toBe(B === WGSLNodeBuilder ? 44327 : 43157);
-        expect(gear.f).not.toMatch(/metalSky|metalGlint|paladinGlow/);
+        expect(gear.f).not.toMatch(/metalSky|metalGlint|paladinGlow|goldGrain/);
         expect(gear.tex.filter((t) => !built.find((b) => b.k === 'hair')!.tex.includes(t))).toEqual([]);
       });
 

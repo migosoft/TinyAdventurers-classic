@@ -27,34 +27,23 @@ export const RANGER_PROPS: Proportions = { crown: 1.8, hip: 1, hipWidth: 0.17, s
 const P = RANGER_PROPS;
 /** The figure's height in game px (the crown), and game px per builder unit: the one source of both (the figure and its materials use them). */
 export const RANGER_TOP = 18, RANGER_UNIT = RANGER_TOP / RANGER_PROPS.crown;
-const DEG = Math.PI / 180;
 
-/**
- * The build's measures that code outside the shapes reads (builder units): the pose's cape, the (old) paint's zones. The shapes' own
- * numbers are in the Blender scripts. The paint's are stale until it is redone on the new info (#486 Task 5).
- */
+/** The paint's materials: `info.x` is one of these times `RANGER_TAG` (clothes.py and body.py write them; the file's head says what each is). */
+export const RANGER_TAG = 0.18;
+export const RANGER_MAT = {
+  skin: 0, lip: 1, eyeWhite: 2, iris: 3, hair: 4, tunic: 5, darkCloth: 6, cloak: 7, lining: 8, leather: 9, boot: 10, gold: 11, darkMetal: 12, gem: 13,
+  featherDark: 14, featherGreen: 15, earring: 16,
+} as const;
+
+/** The build's measures that code outside the shapes reads (builder units). The shapes' own numbers are in the Blender scripts. */
 export const RANGER_BUILD = {
-  /** The old paint's material tag: info.x over this. */ tag: 0.5,
-  /** The tunic: its shoulder line, its hem's points (mid-thigh), the belt's middle. */ tunicTop: 1.5, hem: 0.63, waist: 1.035,
   /** The cloak's arm: how far under the bind pose's arm it is hung for (rad); the pose turns `cape00` by the arm's raise plus this. */ capeArm: 0.52,
-  /** The old paint's cape: angles round from the front, its short front and long back, between which angles it grows. */
-  capeFrom: 106 * DEG, capeTo: 254 * DEG, capeShort: 0.17, capeLong: 1.26, capeGrow: [96 * DEG, 114 * DEG],
-  /** The old paint's jerkin: its V opening's point and slope; the boot cuff's height at z 0 and its rise per z. */ vPoint: 1.19, vSlope: 0.3, cuff: [0.455, 0.22],
-  skirt: { waves: [[7, 0.5, 0.6], [11, 1.7, 0.4]], grow: [0.15, 0.8] },
-  cape: { waves: [[6, 0.8, 0.6], [10, 2.1, 0.4]], grow: [0.35, 0.85], edge: 1, hem: [0.1, 0.45] },
-  /** The old paint's brooch leaf, the tunic's lacing heights, the quiver strap's plane and the belt's buckle. */
-  brooch: { back: 0.03, outline: [[-0.006, 0], [0.012, -0.019], [0.036, -0.018], [0.07, 0], [0.036, 0.018], [0.012, 0.019]] },
-  lace: [1.45, 1.385, 1.32, 1.25, 1.2],
-  strap: { normal: [0.858, 0.513], through: [-0.118, 1.46] },
-  buckle: [0.038, 0.032, 0.007],
 } as const;
 
 const SIN = Math.sin(HUMAN.armOut), COS = Math.cos(HUMAN.armOut);
 const SH_Y = P.crown - P.head - P.neck - HUMAN.shoulderDrop * P.neck, ARM = P.upperArm + P.foreArm;
 /** A point of the left arm in the bind pose: `d` along it from the shoulder, `out` off it to the back of the hand's side, `fwd` to the front. */
 const armAt = (d: number, out = 0, fwd = 0): V => [P.shoulderWidth / 2 + SIN * d + COS * out, SH_Y - COS * d + SIN * out, fwd];
-/** The left arm in the bind pose: its shoulder joint, the way it runs, and the way to the back of the hand's side (the right arm's are these mirrored in x). */
-export const SHOULDER: V = armAt(0), ARM_WAY: V = [SIN, -COS, 0], ARM_OUT: V = [COS, SIN, 0];
 
 // ---------------------------------------------------------------- bones
 const CAPE_LEFT: V[][] = [
@@ -97,11 +86,8 @@ export const HOOD_BIT = 1 << 30;
 /** The Ranger's parts (a type alias: it must be assignable to the shared `Skin`, a record of parts). */
 export type RangerSkin = Record<(typeof SKIN_PARTS)[number], SkinPart>;
 
-/** Bind points the paint and the anchors use (the left eye is on +x); the (old) brooch's leaf: its middle, its way to the tip and the way across it (unit vectors). body.test.ts holds the eyes and the mouth to the head's mesh. */
-export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; broochAcross: V } = {
-  eyeL: [0.0329, 1.667, 0.0807], eyeR: [-0.0329, 1.667, 0.0807], mouth: [0, 1.6051, 0.0917],   // body.py prints them
-  brooch: [0.0962, 1.4189, 0.1176], broochWay: [0.7275, -0.6779, 0.1064], broochAcross: [0.6451, 0.6228, -0.4426],
-};
+/** Bind points the anchors use (the left eye is on +x). body.test.ts holds the eyes and the mouth to the head's mesh. */
+export const FACE: { eyeL: V; eyeR: V; mouth: V } = { eyeL: [0.0329, 1.667, 0.0807], eyeR: [-0.0329, 1.667, 0.0807], mouth: [0, 1.6051, 0.0917] };   // body.py prints them
 
 /**
  * The skin from the exported Blender files (the parsed client/assets-src/ranger/body.json and clothes.json, their `parts` merged into
