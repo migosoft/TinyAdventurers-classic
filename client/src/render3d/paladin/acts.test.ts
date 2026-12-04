@@ -265,6 +265,14 @@ describe('pose-dependent (Fable)', () => {
     for (const aim of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) expect(off(aim, aim), `aim ${aim}`).toBeLessThan(0.15);
     // the trunk turned from the legs as far as it goes standing, to either side, and beyond (the legs follow)
     for (const turn of [0.21, -0.21, 0.3, -0.3, 1]) expect(off(0, turn), `turned ${turn}`).toBeLessThan(0.3);
+    // released 0.5 s after a blow: what the stroke's hand was carries nothing into the thrust
+    const m = FIG.newMem(), s = idle({ aim: 0 });
+    for (let k = 0; k < 30; k++) FIG.draw(s, 1 / FPS, m);
+    s.anim = ANIM.Melee; s.animT = 0;
+    for (let k = 0; k < 0.5 * FPS; k++) { FIG.draw(s, 1 / FPS, m); s.animT += 1 / FPS; if (s.animT > 0.25) { s.anim = ANIM.Idle; s.animT = 0; } }
+    s.anim = ANIM.Shoot; s.animT = 0;
+    const d = FIG.draw(s, 1 / FPS, m), h = d.anchors.hand, t = d.anchors.muzzle!;
+    expect(Math.acos((t[0] - h[0]) / Math.hypot(t[0] - h[0], t[1] - h[1], t[2] - h[2])), 'after a blow').toBeLessThan(0.15);
   });
   it('ritual at the end of start: the rear knee\'s bone is under 0.15 units, both hands within 0.03 of the hilt, the tip under 0.05 units above the floor, the head\'s nod over 0.3 rad', () => {
     const { d, m } = played(ANIM.Channel, 4, [0], CAST_START + 2 / FPS, { castLen: 4 });

@@ -23,7 +23,7 @@ export const playable = (act: PaladinAct): PaladinAct => (BUILT_ACTS.includes(ac
  * the dev page gives the figure: `PALADIN_DEV.castLen`), the loop is `loop`; `cut` (the page's `&cut=<s>`) ends it earlier.
  */
 export const PALADIN_SCRIPT = { stand: 4, speed: 60, ring: 2.2, hurt: { every: 0.9, flag: 0.15 }, held: [1.2, 3] as const, bound: [0.5, 3.5] as const, tangled: 4, asleep: [0.5, 5] as const, sleep: 6,
-  anim: 0.25, strike: { at: [0, 0.6, 1.2] as const, loop: 4.2 }, judgement: { at: [0, 1.2] as const, loop: 4 }, cast: { at: [0.3] as const, loop: 3 }, ritual: { len: 4, loop: 6 } };
+  anim: 0.25, strike: { at: [0, 0.6, 1.2] as const, loop: 4.8 }, judgement: { at: [0, 1.2] as const, loop: 4 }, cast: { at: [0.3] as const, loop: 3 }, ritual: { len: 4, loop: 6 } };
 const R = PALADIN_SCRIPT, LAP = (2 * Math.PI * R.ring * 16) / R.speed;
 
 /** The loop's length in seconds. */

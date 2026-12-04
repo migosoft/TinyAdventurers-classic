@@ -59,6 +59,8 @@ export const PALADIN_ACT = {
   cast: { raise: [0.3, -0.2, -0.2, 1.5, 0, 0] as readonly number[], plant: [0.42, -0.16, -0.36, -1.38, 0, 0] as readonly number[], pole: 0.9, lean: 0.24, nod: 0.3, sink: 0.14, early: 0.2, heave: 0.14, open: [0.55, -0.2, 0, 0.1] },
   kneel: 0.3, holdPeriod: 1.2, rise: 0.7,
   ritual: { sink: 0.4, front: 0.28, back: -0.55, heel: 1.1, lean: 0.3, nod: 0.55, hilt: [0.42, -0.2, -0.08, -1.47, 0, 0] as readonly number[], gap: 0.09, poleR: 0.9, poleL: 0.9, sway: 0.04, glow: [0.6, 0.4] },
+  // how an act's turn and lean, and the kneel's lean, are shared out over the hips, the spine's joints and the head (the Ranger's split)
+  trunk: { turn: [0.4, 0.6, 0.5, 0.4], lean: [0.45, 0.55, 0.6], kneel: [0.5, 0.25, 0.25] },
 } as const;
 const A = PALADIN_ACT, NEVER = 99, TAU = 2 * Math.PI;
 /** The right hand's act: none, a stroke, the thrust, the cast. */
@@ -166,18 +168,21 @@ export function actBody(s: BuiltIn, dt: number, first: boolean, a: PaladinActs, 
     if (blow) { a.act = ACTS.strike; a.stroke = first ? 0 : (a.stroke + 1) % 3; a.blow = s.animT; }
     else if (shot) { a.act = ACTS.judgement; a.thrust = s.animT; }
     else { a.act = ACTS.cast; a.cast = s.animT; }
-    carried(a, had);
+    // Judgement takes its pose at once (the bolt leaves a tip along the aim): nothing carried
+    carried(a, had && !shot);
   }
   a.lastAnim = s.anim; a.lastAnimT = s.animT;
   const feet = feetOf(mv);
   // the sword hand's weight: up at once when first seen and at Judgement's release (the bolt leaves the tip then), otherwise in `wind`; down as the act lets go
   const target = a.act === ACTS.none ? 0 : weightOf(a.act, clockOf(a, a.act));
   a.hand = first || shot ? target : target > a.hand ? Math.min(target, a.hand + step / A.wind) : target;
+  // an act that has let go is over: the next one starts from the stance, not from its last pose
+  if (a.hand === 0 && target === 0) a.act = ACTS.none;
   // the ritual: `castPhase` says how far down it is; a Channel of unknown length is in its hold; a Channel that stopped rises in `rise`
   const R = A.ritual;
   if (s.anim === ANIM.Channel) {
     const len = s.castLen;
-    let target = 1, u = a.u;
+    let target = 1, u = begun ? 0 : a.u;
     if (len === undefined || !(len > 0)) u = (s.animT / A.holdPeriod) % 1;
     else {
       const ph = castPhase(s.animT, len), k = Math.min(1, len / (CAST_START + CAST_RELEASE));
@@ -199,8 +204,9 @@ export function actBody(s: BuiltIn, dt: number, first: boolean, a: PaladinActs, 
   if (w > 0) {
     shown(a, P, BV);
     const st = 1 - mv.gait;
-    sp[0] -= 0.4 * BV[0] * w; sp[3] -= 0.6 * BV[0] * w; sp[6] += 0.5 * BV[0] * w; hd[0] += 0.4 * BV[0] * w;
-    sp[1] += 0.45 * BV[1] * w; sp[4] += 0.55 * BV[1] * w; sp[7] -= 0.6 * BV[1] * w;
+    const T = A.trunk.turn, L = A.trunk.lean;
+    sp[0] -= T[0] * BV[0] * w; sp[3] -= T[1] * BV[0] * w; sp[6] += T[2] * BV[0] * w; hd[0] += T[3] * BV[0] * w;
+    sp[1] += L[0] * BV[1] * w; sp[4] += L[1] * BV[1] * w; sp[7] -= L[2] * BV[1] * w;
     h[0] += dx * BV[2] * w; h[2] += dz * BV[2] * w; h[1] -= BV[3] * w;
     hd[1] += BV[4] * w;
     pose.foot[0] += dx * BV[5] * w * st; pose.foot[2] += dz * BV[5] * w * st; pose.foot[1] += BV[6] * w * st;
@@ -208,7 +214,8 @@ export function actBody(s: BuiltIn, dt: number, first: boolean, a: PaladinActs, 
   if (k > 0) {
     // down on the right knee toward the fallen, the weight on the front foot; the body sways in the hold
     const sway = Math.sin(TAU * a.u) * R.sway * k;
-    h[1] -= R.sink * k; h[4] += R.lean * 0.5 * k + sway; sp[1] += R.lean * 0.25 * k; sp[4] += R.lean * 0.25 * k + sway; hd[1] += R.nod * k;
+    h[1] -= R.sink * k; const Q = A.trunk.kneel;
+    h[4] += R.lean * Q[0] * k + sway; sp[1] += R.lean * Q[1] * k; sp[4] += R.lean * Q[2] * k + sway; hd[1] += R.nod * k;
     pose.foot[0] += dx * R.front * k; pose.foot[2] += dz * R.front * k;
     pose.foot[6] += dx * R.back * k; pose.foot[8] += dz * R.back * k; pose.foot[10] += R.heel * k;
   }
