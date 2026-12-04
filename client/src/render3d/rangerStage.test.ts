@@ -13,6 +13,8 @@ import { buildRangerSkin } from './ranger/body';
 import { setRangerSkin } from './ranger/skinFile';
 import { buildGearSkin } from './gear/shapes';
 import { setGearSkin } from './gear/skinFile';
+import { setPaladinSkin } from './paladin/skinFile';
+import { testPaladinSkin } from './paladin/skins.testutil';
 import { BUILT_ACTS, RANGER_PLACES } from './rangerScript';
 import { HALL_CENTRE } from './lichStage';
 import { TERRAIN } from '../game/terrain-layers';
@@ -35,12 +37,14 @@ for (let i = 0; i < 4; i++) { frames[`necromancer_anim_f${i}`] = { x: 0, y: 0, w
 const assets = { image: {} as HTMLImageElement, frames };
 
 // the skin files are not fetched here: coarse skins stand in, so the Ranger is built from its first frames
-beforeAll(() => { setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin()); });
-afterAll(() => { setRangerSkin(null); setGearSkin(null); });
+beforeAll(() => { setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin()); setPaladinSkin(testPaladinSkin()); });
+afterAll(() => { setRangerSkin(null); setGearSkin(null); setPaladinSkin(null); });
 
 const made: Stage[] = [];
 afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; Object.assign(RANGER_DEV, { ranged: undefined, melee: undefined, outline: false, hood: false }); });
 
+/** The hall's knight (owner 2) is a built Paladin too: the page under test is what the tests look at, so it is taken out of the frame. */
+const withoutKnight = (i: FrameInput): FrameInput => (i.models?.built ? { ...i, models: { ...i.models, built: i.models.built.filter((b) => b.owner !== 2) } } : i);
 function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: number, dt?: number) => FrameInput[]; wait: (until: () => boolean) => Promise<void> } {
   (window as unknown as { __r3d: object }).__r3d = {};
   const params = parseParams(search);
@@ -50,7 +54,7 @@ function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: 
   made.push(stage);
   let now = 0;
   const out: FrameInput[] = [];
-  const view = { draw: (i: FrameInput) => (out.push(i), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
+  const view = { draw: (i: FrameInput) => (out.push(withoutKnight(i)), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
   const step = (n: number, dt = 1 / 30): FrameInput[] => {
     const mine: FrameInput[] = [];
     for (let k = 0; k < n; k++) {
@@ -115,7 +119,7 @@ describe('the ?r3d=ranger stage', () => {
     expect(b).toMatchObject({ key: 'ranger', owner: 1, stone: false });
     expect(b.bones!.length).toBe(BONES * 16);
     expect(b.show).toBeGreaterThan(0);
-    expect((window as unknown as { __r3d: { built: number; rangerMs: number } }).__r3d.built).toBe(1);
+    expect((window as unknown as { __r3d: { built: number; rangerMs: number } }).__r3d.built).toBe(2); // the page's figure and the hall's knight
     expect((window as unknown as { __r3d: { rangerMs: number } }).__r3d.rangerMs).toBeGreaterThanOrEqual(0);
   });
 

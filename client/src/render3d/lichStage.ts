@@ -230,7 +230,8 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
       let dt = c.dt / (boss.slow ?? 1);
       if (pin !== null) {
         // The picture of the built figure arrives off the frame: the replay waits for it, else the boss would be a card for the steps it needs.
-        if (!warmed && c.view && boss.ready(kit)) {
+        // the hall's knight is a built Paladin too: its skins are awaited with the boss's
+        if (!warmed && c.view && boss.ready(kit) && builtOf(KIND.Paladin)!.ready(kit)) {
           warmed = true;
           cam.x = boss.at.x + 0.4; cam.z = boss.at.z - 0.5;
           while (clock < pin - 1e-9) {

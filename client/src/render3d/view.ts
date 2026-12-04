@@ -84,6 +84,9 @@ import { demonMaterials } from './demon/nodes';
 import { RANGER, RANGER_DEV } from './ranger/figure';
 import { RangerLayer } from './ranger/layer';
 import { rangerMaterials } from './ranger/nodes';
+import { PALADIN, PALADIN_DEV } from './paladin/figure';
+import { PaladinLayer } from './paladin/layer';
+import { paladinMaterials } from './paladin/nodes';
 import type { RenderPlan } from './quality';
 import type { FrameTimer } from '../game/frameTimer';
 import type { R3dSystem } from './stats';
@@ -858,6 +861,8 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
     demon: () => new DemonLayer(scene, (kind) => demonMaterials({ lighting, sight, shared: figures.shared, kind }), AIR_SKIP_LAYER, skinSun),
     // the Elven Ranger (#486); the dev page's `&outline=1` adds the hull
     ranger: () => new RangerLayer(scene, () => rangerMaterials({ lighting, sight, shared: figures.shared, outline: RANGER_DEV.outline ? RANGER.outline : 0 }), skinSun),
+    // the Paladin (#493); the steel mirrors toward the camera, and takes the sun where the world has one
+    paladin: () => new PaladinLayer(scene, () => paladinMaterials({ lighting, sight, shared: figures.shared, toward, sun: hasSun, outline: PALADIN_DEV.outline ? PALADIN.outline : 0 }), skinSun),
     // the dragons (#377): each kind has its own skin, so its own layer
     dragon: () => new DragonLayer(scene, 'red', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'red' }), skinSun),
     whiteDragon: () => new DragonLayer(scene, 'white', () => dragonMaterials({ lighting, sight, shared: figures.shared, kind: 'white' }), skinSun),

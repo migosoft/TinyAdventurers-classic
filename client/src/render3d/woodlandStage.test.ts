@@ -210,7 +210,7 @@ describe('the ?r3d=woodland stage', () => {
     const kit = { get: (k: string) => (asked.push(k), null), picture: () => null, known: () => true, times: new Map(), version: 0, dispose: vi.fn() };
     const { run } = setup('?r3d=woodland&models=1', 0, kit);
     const f = run(2, 0.016);
-    expect(new Set(asked)).toEqual(new Set(['knight', 'wizard', 'dwarf', 'skelet', 'ogre', 'wolf']));
+    expect(new Set(asked)).toEqual(new Set(['wizard', 'dwarf', 'skelet', 'ogre', 'wolf']));
     // the Ranger is built (#486): it asks the kit for no model, and is a card until its skin is loaded
     expect(builtOf(KIND.ElvenRanger)?.key).toBe('ranger');
     expect(f.models!.kit).toBe(kit);

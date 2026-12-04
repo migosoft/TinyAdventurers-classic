@@ -81,13 +81,25 @@ describe('buildModelOutlines, the built figures (#358)', () => {
   it('has model_lich, as tall as the figure at rest, with the collar or skull on top and the hem on the bottom row', () => {
     const f = frames['model_lich'];
     expect(f).toBeDefined();
-    expect(Object.keys(frames).length).toBe(keys.length + 4);   // the lich, the demon, the dragon (white and gold share the red one's) and the Ranger (#486)
+    expect(Object.keys(frames).length).toBe(keys.length + 5);   // the lich, the demon, the dragon (white and gold share the red one's), the Ranger (#486) and the Paladin (#493)
     expect(f.h).toBe(Math.ceil(LICH_TOP * LICH.unit));
     expect(f.w % 2).toBe(0);
     expect(f.w).toBeGreaterThanOrEqual(11);
     let top = 0, bottom = 0;
     for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) if (alpha(f.x + x, f.y + y)) (y < f.h / 4 ? top++ : 0, y === f.h - 1 ? bottom++ : 0);
     expect(top).toBeGreaterThan(0);
+    expect(bottom).toBeGreaterThan(0);
+  });
+
+  it('has model_paladin (#493): the helmeted figure at rest, as tall as its 18 px, feet on the bottom row', () => {
+    const f = frames['model_paladin'];
+    expect(f).toBeDefined();
+    expect(f.h).toBeGreaterThanOrEqual(18);
+    expect(f.h).toBeLessThanOrEqual(20);
+    expect(f.w % 2).toBe(0);
+    expect(f.w).toBeGreaterThanOrEqual(6);
+    let bottom = 0;
+    for (let x = 0; x < f.w; x++) if (alpha(f.x + x, f.y + f.h - 1)) bottom++;
     expect(bottom).toBeGreaterThan(0);
   });
 

@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { setPaladinSkin } from './paladin/skinFile';
+import { testGearSkin, testPaladinSkin } from './paladin/skins.testutil';
+import { setGearSkin as setPaladinGear } from './gear/skinFile';
 import { LIGHT_KIND } from '../generated/defs';
 import { isR3dDemo, r3dPage } from '../r3dFlag';
 import { parseParams, type R3dParams } from './params';
@@ -30,12 +33,14 @@ for (let i = 0; i < 4; i++) { frames[`necromancer_anim_f${i}`] = { x: 0, y: 0, w
 const assets = { image: {} as HTMLImageElement, frames };
 
 // the skin file is not fetched here: a coarse skin stands in, so the demon is built from its first frames
-beforeAll(() => { setDemonSkin(buildDemonSkin(0.2)); });
-afterAll(() => { setDemonSkin(null); });
+beforeAll(() => { setPaladinSkin(testPaladinSkin()); setPaladinGear(testGearSkin()); setDemonSkin(buildDemonSkin(0.2)); });
+afterAll(() => { setPaladinSkin(null); setPaladinGear(null); setDemonSkin(null); });
 
 const made: Stage[] = [];
 afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; });
 
+/** The hall's knight (owner 2) is a built Paladin too: the page under test is what the tests look at, so it is taken out of the frame. */
+const withoutKnight = (i: FrameInput): FrameInput => (i.models?.built ? { ...i, models: { ...i.models, built: i.models.built.filter((b) => b.owner !== 2) } } : i);
 function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: number, dt?: number) => FrameInput[]; wait: (until: () => boolean) => Promise<void> } {
   (window as unknown as { __r3d: object }).__r3d = {};
   const params = parseParams(search);
@@ -45,7 +50,7 @@ function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: 
   made.push(stage);
   let now = 0;
   const out: FrameInput[] = [];
-  const view = { draw: (i: FrameInput) => (out.push(i), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
+  const view = { draw: (i: FrameInput) => (out.push(withoutKnight(i)), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
   const step = (n: number, dt = 1 / 30): FrameInput[] => {
     const mine: FrameInput[] = [];
     for (let k = 0; k < n; k++) {
@@ -103,7 +108,7 @@ describe('the ?r3d=demon stage', () => {
     expect(b.bones!.length).toBe(88 * 16);
     expect(last!.lava).not.toBeNull();
     expect(last!.lavaPool).toBeDefined();
-    expect((window as unknown as { __r3d: { built: number; demonMs: number } }).__r3d.built).toBe(1);
+    expect((window as unknown as { __r3d: { built: number; demonMs: number } }).__r3d.built).toBe(2); // the page's figure and the hall's knight
     expect((window as unknown as { __r3d: { demonMs: number } }).__r3d.demonMs).toBeGreaterThanOrEqual(0);
   });
 

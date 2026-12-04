@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "atlas": "tsx scripts/build-atlas.ts && tsx scripts/build-logo.ts && tsx scripts/build-demon-skin.ts && tsx scripts/build-dragon-skin.ts && tsx scripts/build-ranger-skin.ts && tsx scripts/build-gear-skin.ts",
+    "atlas": "tsx scripts/build-atlas.ts && tsx scripts/build-logo.ts && tsx scripts/build-demon-skin.ts && tsx scripts/build-dragon-skin.ts && tsx scripts/build-ranger-skin.ts && tsx scripts/build-paladin-skin.ts && tsx scripts/build-gear-skin.ts",
     "dev": "npm run atlas && vite",
     "build": "npm run atlas && tsc --noEmit && vite build",
     "test": "vitest run",

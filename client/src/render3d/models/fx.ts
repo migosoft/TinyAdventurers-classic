@@ -112,31 +112,3 @@ export function fangTris(b: FxTris, at: readonly [number, number, number], cam: 
   jawRow(b, at, FANG_RIGHT, FANG_UP, S, open, -1, jaw);
 }
 const FANG_RIGHT: [number, number, number] = [1, 0, 0], FANG_UP: [number, number, number] = [0, 1, 0];
-
-const SWIRL_ARCS = [0.28, 0.55, 0.82], SWIRL_STEPS = 8, SWIRL_SPAN = 1.3, SWIRL_RATE = 3.2, SWIRL_BAND = 0.05, SWIRL_RISE = 0.035;
-const swirlP = new Array<number>(12), swirlA = new Array<number>(4), swirlC = [0, 0, 0];
-
-/**
- * The swirl of a channelling figure: three short arcs circling it at three heights (fractions of `height`, tiles), `radius` tiles from the
- * foot (x, z), each a thin slanted ribbon whose bright head leads and fades behind. `t` is the clock in seconds. The heights are `base` plus the fractions of `height`.
- */
-export function swirlTris(b: FxTris, x: number, z: number, t: number, colour: number, height = 1, radius = 0.45, base = 0): void {
-  swirlC[0] = (colour >> 16) / 255; swirlC[1] = ((colour >> 8) & 255) / 255; swirlC[2] = (colour & 255) / 255;
-  for (let a = 0; a < SWIRL_ARCS.length; a++) {
-    const y = base + SWIRL_ARCS[a] * height, head = t * SWIRL_RATE * (a % 2 ? -1 : 1) + a * 2.1;
-    const dir = a % 2 ? -1 : 1;
-    for (let i = 0; i < SWIRL_STEPS; i++) {
-      // from the tail (i = 0) to the head; the head is `head`
-      const a0 = head - dir * SWIRL_SPAN * (1 - i / SWIRL_STEPS), a1 = head - dir * SWIRL_SPAN * (1 - (i + 1) / SWIRL_STEPS);
-      const f0 = i / SWIRL_STEPS, f1 = (i + 1) / SWIRL_STEPS;
-      // A band slanting across the ring (the inner edge low, the outer one high): seen from above and from the side.
-      const ri = radius - SWIRL_BAND, ro = radius + SWIRL_BAND;
-      swirlP[0] = x + Math.cos(a0) * ri; swirlP[1] = y - SWIRL_RISE; swirlP[2] = z + Math.sin(a0) * ri;
-      swirlP[3] = x + Math.cos(a1) * ri; swirlP[4] = y - SWIRL_RISE; swirlP[5] = z + Math.sin(a1) * ri;
-      swirlP[6] = x + Math.cos(a1) * ro; swirlP[7] = y + SWIRL_RISE; swirlP[8] = z + Math.sin(a1) * ro;
-      swirlP[9] = x + Math.cos(a0) * ro; swirlP[10] = y + SWIRL_RISE; swirlP[11] = z + Math.sin(a0) * ro;
-      swirlA[0] = f0; swirlA[1] = f1; swirlA[2] = f1; swirlA[3] = f0;
-      quad(b, swirlP, swirlC, swirlA);
-    }
-  }
-}

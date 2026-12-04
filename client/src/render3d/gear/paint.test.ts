@@ -3,8 +3,10 @@ import { GLSLNodeBuilder, MeshBasicNodeMaterial, WGSLNodeBuilder } from 'three/w
 import { Fn, attribute, dFdx, dFdy, length, max, uv, vec4 } from 'three/tsl';
 import { LUM } from '../film';
 import { fragment, fragmentTextures, readsInBranches, type Builder } from '../shaderCode.testutil';
+import { readFileSync } from 'node:fs';
+import { float, vec3 } from 'three/tsl';
 import { GEAR_PAINT, paintGear, rgbOf } from './paint';
-import { GEAR_MAT, buildGearSkin } from './shapes';
+import { GEAR_BUILD, GEAR_MAT, buildGearSkin } from './shapes';
 import { gearGeometry } from './skinFile';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -14,14 +16,39 @@ const C = GEAR_PAINT.colour;
 const luminance = (hex: number): number => rgbOf(hex).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((s, c, i) => s + c * LUM[i], 0);
 
 describe('the gear\'s paint table', () => {
-  it('has a colour and a streak for every material', () => {
-    for (const k of Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]) { expect(C[k], k).toBeGreaterThan(0); expect(GEAR_PAINT.streaks[k], k).toBeGreaterThanOrEqual(0); }
+  /** The materials of #486: whole numbers, painted by the shared paint itself. The others are the swords' and the shield's (`arms`). */
+  const BASE = (Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]).filter((k) => Number.isInteger(GEAR_MAT[k])) as (keyof typeof GEAR_PAINT.streaks)[];
+
+  it('has a colour for every material, and a streak for each of #486', () => {
+    for (const k of Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]) expect(C[k], k).toBeGreaterThan(0);
+    expect(BASE.slice().sort()).toEqual(Object.keys(GEAR_PAINT.streaks).sort());
+    for (const k of BASE) expect(GEAR_PAINT.streaks[k], k).toBeGreaterThanOrEqual(0);
   });
 
   it('a wet holder darkens wood, cord, leather and feathers, not steel, brass or horn', () => {
-    const dry = (Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]).filter((k) => GEAR_PAINT.wet[k] === 0);
-    expect(dry.sort()).toEqual(['brass', 'horn', 'steel']);
-    for (const k of Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]) expect([0, 1], k).toContain(GEAR_PAINT.wet[k]);
+    expect(BASE.filter((k) => GEAR_PAINT.wet[k] === 0).sort()).toEqual(['brass', 'horn', 'steel']);
+    for (const k of BASE) expect([0, 1], k).toContain(GEAR_PAINT.wet[k]);
+  });
+
+  it('the swords\' and the shield\'s materials round to an old one, and the file\'s bytes tell them apart', () => {
+    const arms = (Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]).filter((k) => !BASE.includes(k as never));
+    expect(arms.sort()).toEqual(['blade', 'gilt', 'gold', 'guard', 'rust', 'scabbard', 'shieldBack', 'shieldFace', 'shieldRim']);
+    const byte = (k: keyof typeof GEAR_MAT) => Math.round(GEAR_MAT[k] * GEAR_BUILD.tag * 127);
+    expect(new Set((Object.keys(GEAR_MAT) as (keyof typeof GEAR_MAT)[]).map(byte)).size).toBe(Object.keys(GEAR_MAT).length);
+    for (const k of arms) {
+      // within the old shader's half step of a whole number, and the layer's window of 0.1 holds the byte it comes back as
+      expect(Math.abs(GEAR_MAT[k] - Math.round(GEAR_MAT[k])), k).toBeLessThan(0.45);
+      expect(Math.abs(byte(k) / 127 / GEAR_BUILD.tag - GEAR_MAT[k]), k).toBeLessThan(0.05);
+      expect(Object.values(GEAR_MAT).filter((n) => Math.abs(n - GEAR_MAT[k]) < 0.15), k).toHaveLength(1);
+    }
+    expect(Math.round(GEAR_MAT.blade)).toBe(GEAR_MAT.steel); expect(Math.round(GEAR_MAT.gilt)).toBe(GEAR_MAT.brass); expect(Math.round(GEAR_MAT.scabbard)).toBe(GEAR_MAT.leather);
+    expect(Math.round(GEAR_MAT.gold)).toBe(GEAR_MAT.brass);
+  });
+
+  it('the sun\'s gold is a clear mark on the ivory face: darker than it by at least 0.2, and far more yellow', () => {
+    const [r, , b] = rgbOf(C.gold), [fr, , fb] = rgbOf(C.shieldFace);
+    expect(luminance(C.shieldFace) - luminance(C.gold)).toBeGreaterThanOrEqual(0.2);
+    expect(r / b).toBeGreaterThan(3 * (fr / fb));
   });
 
   it('neighbouring materials differ in brightness, not only in hue', () => {
@@ -55,6 +82,16 @@ function material(): MeshBasicNodeMaterial {
   })();
   return mat;
 }
+/** The same with the swords' and the shield's layer, as a holder with a metal paint and rune lines uses it: every result goes into the colour. */
+function armsMaterial(): MeshBasicNodeMaterial {
+  const mat = new MeshBasicNodeMaterial();
+  mat.colorNode = Fn(() => {
+    const rest: N = attribute('position', 'vec3'), px: N = max(length(dFdx(rest)), length(dFdy(rest))).toVar('gearPx');
+    const s = paintGear(attribute('info', 'vec4'), uv(), px, { rune: (along: N, across: N, count: number, on: N) => ({ groove: on.mul(across), emit: vec3(along.mul(count)).mul(on) }) });
+    return vec4(s.albedo.add(s.h).mul(s.metal).add(s.scratch).add(s.recess).add(s.emit).add(s.wet ?? float(0)), 1);
+  })();
+  return mat;
+}
 /** How often the shader calls the function `name` (its own definition not counted). */
 const calls = (code: string, name: string): number => (code.match(new RegExp(`\\b${name}\\s*\\(`, 'g'))?.length ?? 0) - (new RegExp(`^\\s*(fn|\\w+) ${name}\\s*\\(`, 'm').test(code) ? 1 : 0);
 
@@ -73,6 +110,22 @@ describe('the gear\'s paint', () => {
       // the only derivatives are the two the material took for the pixel's width
       expect(f.match(/\b(dFdx|dFdy|dpdx|dpdy|fwidth)\s*\(/g)?.length).toBe(2);
       mat.dispose();
+    });
+
+    it(`with the swords' and the shield's layer it builds in ${name}: one more fbm, no picture, no branch, no derivative of its own`, () => {
+      const shield = gearGeometry(buildGearSkin(0.05, JSON.parse(readFileSync(new URL('../../../assets-src/gear/gear.json', import.meta.url), 'utf8'))).kiteShield, 0);
+      const mat = armsMaterial(), f = fragment(B, mat, { geometry: shield });
+      expect(f.length).toBeLessThan(60000);
+      expect(calls(f, 'gearVine')).toBe(1);
+      expect(calls(f, 'demonFbm')).toBe(2);
+      expect(f).not.toMatch(/demonVoro/);
+      expect(fragmentTextures(B, mat, { geometry: shield })).toEqual([]);
+      expect(readsInBranches(f)).toEqual([]);
+      expect(f.match(/\b(dFdx|dFdy|dpdx|dpdy|fwidth)\s*\(/g)?.length).toBe(2);
+      // without the layer the shader is shorter: a holder that hands in nothing pays nothing
+      const plain = material();
+      expect(fragment(B, plain, { geometry: shield }).length).toBeLessThan(f.length);
+      mat.dispose(); plain.dispose();
     });
   }
 });

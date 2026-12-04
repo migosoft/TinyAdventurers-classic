@@ -7,6 +7,7 @@ import type { FigureKit } from './models/kit';
 import { LICH_FIGURE } from './lich/figure';
 import { DRAGON_FIGURES } from './dragon/figure';
 import { RANGER_FIGURE } from './ranger/figure';
+import { PALADIN_FIGURE } from './paladin/figure';
 import { MODEL_OF_KIND } from './models/table';
 
 export type V3 = [number, number, number];
@@ -63,7 +64,13 @@ export interface BuiltIn { anim: number; animT: number; effects: number; flags: 
    * eased clock; null: not in it). `depth`: tiles of liquid over the drawn foot (0: none), in the figure's own measure: where the surface cuts its body as drawn (the view draws its height stretched by 1 / cos(pitch)). `fallen`: a fallen hero in its revive
    * window (#221), told only to a figure with `BuiltFigure.fallenRow`.
    */
-  mode?: number; under?: boolean; falling?: boolean; weapon?: string; meleeWeapon?: string; swim?: number | null; depth?: number; fallen?: boolean }
+  mode?: number; under?: boolean; falling?: boolean; weapon?: string; meleeWeapon?: string; swim?: number | null; depth?: number; fallen?: boolean;
+  /** The off-hand item's frame (#493): undefined: not told, null: none. Nothing fills it in a run until shield items exist. */
+  offHand?: string | null;
+  /** The helmet worn (#493): undefined: the figure's default. Dev pages only for now (#355). */
+  helmet?: boolean;
+  /** Seconds, the announced length of the Channel it is in (the ritual's); undefined: unknown. */
+  castLen?: number }
 
 /** What a built figure hands back: its buffers (owned by its memory, valid until its next `draw`), levels, yaw and the points the view lights and tags. */
 export interface BuiltDrawn {
@@ -120,14 +127,18 @@ export interface BuiltFigure {
   ready(kit: FigureKit): boolean;
 }
 
-/** The built figures by entity kind: the lich (#358), the demons (#379, #442), the dragons (#377) and the Ranger (#486; a run draws cards, #355). */
+/**
+ * The built figures by entity kind: the lich (#358), the demons (#379, #442), the dragons (#377), the Ranger (#486) and the Paladin (#493); a run draws cards
+ * for the heroes (#355).
+ */
 export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = {
   [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: ICE_DEMON_FIGURE,
   [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white, [KIND.ElvenRanger]: RANGER_FIGURE,
+  [KIND.Paladin]: PALADIN_FIGURE,
 };
 export const builtOf = (kind: number): BuiltFigure | null => BUILT_OF_KIND[kind] ?? null;
-/** The kinds a models page draws as a figure of their own, ascending: the ones with a model description and the Ranger, which is built (#486). */
-export const MODEL_KINDS: readonly number[] = [...new Set([...Object.keys(MODEL_OF_KIND).map(Number), KIND.ElvenRanger])].sort((a, b) => a - b);
+/** The kinds a models page draws as a figure of their own, ascending: the ones with a model description and the built Ranger (#486) and Paladin (#493). */
+export const MODEL_KINDS: readonly number[] = [...new Set([...Object.keys(MODEL_OF_KIND).map(Number), KIND.ElvenRanger, KIND.Paladin])].sort((a, b) => a - b);
 /** The key a models page draws a kind under, as `Figures3d` chooses: its built figure's, else its model's; null: none. */
 export const figureKeyOf = (kind: number): string | null => BUILT_OF_KIND[kind]?.key ?? MODEL_OF_KIND[kind] ?? null;
 /** Dev pages: entity ids drawn as another built figure than their kind's (the dragon page's gold dragon, which has no kind). Empty in a run. */

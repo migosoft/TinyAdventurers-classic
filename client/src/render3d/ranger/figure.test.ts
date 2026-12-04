@@ -87,6 +87,15 @@ describe('the Ranger figure', () => {
     expect(show('weapon_bow_2', 'weapon_knife') & bowBits).toBe(0);
   });
 
+  it('a sword frame shows that sword in its scabbard, and no Rapier (#493)', () => {
+    const show = (meleeWeapon?: string): number => RANGER_FIGURE.draw(idle({ weapon: 'weapon_bow', meleeWeapon }), 0.016, RANGER_FIGURE.newMem()).show!;
+    const bow = GEAR_BIT.bow | GEAR_BIT.string | GEAR_BIT.quiver;
+    expect(show('weapon_rusty_sword')).toBe(bow | GEAR_BIT.rustySword | GEAR_BIT.scabbard);
+    expect(show('weapon_golden_sword')).toBe(bow | GEAR_BIT.goldenSword | GEAR_BIT.scabbard);
+    expect(show('weapon_red_gem_sword')).toBe(bow | GEAR_BIT.knightSword | GEAR_BIT.scabbard);
+    expect(show('weapon_knight_sword') & (GEAR_BIT.rapier | GEAR_BIT.rapierSheath)).toBe(0);
+  });
+
   /** A Ranger run east for `secs` at 60 fps, 72 px/s. */
   const ran = (secs: number, m = RANGER_FIGURE.newMem(), s = idle()) => {
     let d = RANGER_FIGURE.draw(s, 1 / 60, m);

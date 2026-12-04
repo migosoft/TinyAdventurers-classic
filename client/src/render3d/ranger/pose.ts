@@ -18,7 +18,7 @@ import { HUMAN, HUMAN_BONES, newHumanPose, placeHuman, type HumanPose, type Huma
 import type { HumanStyle } from '../human/style';
 import { BOW, GEAR_BUILD, bowBones } from '../gear/shapes';
 import { GEAR_SLOT } from '../gear/slots';
-import { GEAR_BIT } from '../gear/table';
+import { GEAR_BIT, SHEATH_OF, type BladeKey } from '../gear/table';
 import { B, FACE, GEAR_BASE, RANGER_BUILD, RANGER_UNIT, RIG } from './body';
 
 /** Where a gear part's own frame sits on its bone in the bind pose: `at` a point (builder units), `turn` about the part's own axes (x, y, z; `euler`'s order) on top of the hold's base frame. */
@@ -254,15 +254,18 @@ function put(bones: Float32Array, slot: number, m: Float32Array | null, o: numbe
   bones[k + 3] = bones[k + 7] = bones[k + 11] = 0; bones[k + 15] = 1;
 }
 
+/** The melee style a blade is moved in: the Knife's own, the Rapier's for every other (a sword is held and sheathed as the Rapier is). */
+export const styleOf = (blade: BladeKey): 'rapier' | 'knife' => (blade === 'knife' ? 'knife' : 'rapier');
+
 /**
- * Places the nine gear slot bones in `bones` (the matrices `placeHuman` just wrote for `rig`) from the hand, hip and chest bones, and
+ * Places the ten gear slot bones in `bones` (the matrices `placeHuman` just wrote for `rig`) from the hand, hip and chest bones, and
  * returns the `show` mask (`GEAR_BIT`): the held bow with its string and the quiver when `ranged` is not null, the nocked arrow when
  * `arrow` says so (not given: while `draw` is over 0), the blade and its own sheath always. `draw` 0 to 1 bends the bow and pulls the string (`bowBones`). The blade lies
  * in its sheath, or in the right hand when `inHand`. With no ranged weapon the bow's six slots are left as they are (nothing shows them).
  */
-export function placeGear(rig: HumanRig, bones: Float32Array, o: { ranged: 'bow' | 'longbow' | null; blade: 'rapier' | 'knife'; draw: number; inHand: boolean; arrow?: boolean; /** 0..1: the bow slung on the back; on the floor beside the hand. */ back?: number; ground?: number }): number {
+export function placeGear(rig: HumanRig, bones: Float32Array, o: { ranged: 'bow' | 'longbow' | null; blade: BladeKey; draw: number; inHand: boolean; arrow?: boolean; /** 0..1: the bow slung on the back; on the floor beside the hand. */ back?: number; ground?: number }): number {
   const at = rig.bs.at, palm = rig.B.bowGrip * 3;
-  let show = GEAR_BIT[o.blade] | (o.blade === 'rapier' ? GEAR_BIT.rapierSheath : GEAR_BIT.knifeSheath);
+  let show = GEAR_BIT[o.blade] | GEAR_BIT[SHEATH_OF[o.blade]];
   if (o.ranged) {
     const draw = Math.min(1, Math.max(0, o.draw));
     bowBones(o.ranged, draw, BOW_M);
@@ -283,13 +286,15 @@ export function placeGear(rig: HumanRig, bones: Float32Array, o: { ranged: 'bow'
     for (let s = 0; s <= SLOT.arrow; s++) put(bones, s, BOW_M, s * 16);
     show |= GEAR_BIT[o.ranged] | GEAR_BIT.string | GEAR_BIT.quiver | ((o.arrow ?? draw > 0) ? GEAR_BIT.arrow : 0);
   }
-  hold(bones, rig.B.hips, BASE_SHEATH, S.sheath[o.blade], 0, 0, 0);
+  hold(bones, rig.B.hips, BASE_SHEATH, S.sheath[styleOf(o.blade)], 0, 0, 0);
   put(bones, SLOT.sheath, null, 0);
   // the right palm point: the left one's mirror
   if (o.inHand) hold(bones, rig.B.handR, BASE_HAND, S.hand, -at[palm], at[palm + 1], at[palm + 2]);
   put(bones, SLOT.blade, null, 0);
   hold(bones, rig.B.chest, BASE_QUIVER, S.quiver, 0, 0, 0);
   put(bones, SLOT.quiver, null, 0);
+  // a Ranger holds no shield (the part is never shown): its slot bone rides the left hand
+  bones.copyWithin((GEAR_BASE + SLOT.shield) * 16, rig.B.handL * 16, rig.B.handL * 16 + 16);
   return show;
 }
 

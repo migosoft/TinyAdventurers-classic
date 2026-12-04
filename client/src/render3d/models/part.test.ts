@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FH, PAD, U } from './grid';
+import { U } from './grid';
 import { buildPart as build } from './part';
 import { DESCS, type DescKey } from './table';
 
@@ -17,7 +17,7 @@ const KEYS = Object.keys(DESCS) as DescKey[];
 
 describe('buildPart', () => {
   it('is deterministic', () => {
-    const a = build(DESCS.knight, 0), b = buildPart(DESCS.knight, 0);
+    const a = build(DESCS.dwarf, 0), b = buildPart(DESCS.dwarf, 0);
     expect(a.mesh.position).toEqual(b.mesh.position);
     expect(a.mesh.normal).toEqual(b.mesh.normal);
     expect(a.mesh.index).toEqual(b.mesh.index);
@@ -39,16 +39,6 @@ describe('buildPart', () => {
     }
   }, SLOW);
 
-  it('keeps the knight\'s head within sprite rows 13 to 20', () => {
-    const { rows, mesh } = buildPart(DESCS.knight, 0);
-    expect(rows[0].Y).toBeGreaterThanOrEqual(PAD + 13 * U - 3);
-    expect(rows[rows.length - 1].Y).toBeLessThanOrEqual(PAD + 21 * U + 3);
-    let lo = Infinity, hi = -Infinity;
-    for (let k = 1; k < mesh.position.length; k += 3) { lo = Math.min(lo, mesh.position[k]); hi = Math.max(hi, mesh.position[k]); }
-    expect(lo).toBeGreaterThanOrEqual(FH - 21 - 0.5);
-    expect(hi).toBeLessThanOrEqual(FH - 13 + 0.5);
-  });
-
   it('keeps an open robe at full depth down to its end', () => {
     const { rows } = buildPart(DESCS.wizard, 1), last = rows[rows.length - 1];
     expect(last.deep).toBeCloseTo(last.rc / U, 5);
@@ -64,7 +54,7 @@ describe('buildPart', () => {
     expect(hi[0] - lo[0]).toBeGreaterThan(hi[1] - lo[1]);
   });
 
-  it('pins every part of the seven figures (a hash of the positions)', () => {
+  it('pins every part of the six figures (a hash of the positions)', () => {
     const hash: Record<string, string> = {};
     for (const key of KEYS) for (const i of [0, 1] as const) {
       let h = 0x811c9dc5;
@@ -75,7 +65,7 @@ describe('buildPart', () => {
       hash[`${key}${i}`] = h.toString(16);
     }
     expect(hash).toEqual({
-      dwarf0: '42e957f1', dwarf1: 'c85fe863', knight0: '28c5be29', knight1: '600eddb',
+      dwarf0: '42e957f1', dwarf1: 'c85fe863',
       ogre0: '6208c131', ogre1: '3e0a9813', skelet0: '9f882f79', skelet1: '27878af3', wizard0: '201dfaa1', wizard1: '34a3b6d5',
       wolf0: 'aae659b9', wolf1: '3a3adf15',
     });

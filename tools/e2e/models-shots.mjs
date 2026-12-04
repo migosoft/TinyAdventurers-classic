@@ -20,7 +20,7 @@ mkdirSync(out, { recursive: true });
 const STATES = ['idle', 'move', 'melee', 'shoot', 'cast', 'windup', 'dash'];
 /** The model rows of the gallery, in order (kind ids ascending): the description each one wears. */
 const KINDS = [
-  ['wizard', 'wizard'], ['paladin', 'knight'], ['barbarian', 'dwarf'], ['ranger', 'ranger'], ['goblin', 'goblin'],
+  ['wizard', 'wizard'], ['paladin', 'paladin'], ['barbarian', 'dwarf'], ['ranger', 'ranger'], ['goblin', 'goblin'],
   ['skelwarrior', 'skelet'], ['skelarcher', 'skelet'], ['orcwarrior', 'orc'], ['orcarcher', 'orc'], ['necromancer', 'necromancer'],
   ['raisedskel', 'skelet'], ['disciple', 'disciple'], ['imp', 'imp'], ['chort', 'chort'], ['summoner', 'summoner'], ['ogre', 'ogre'], ['wolf', 'wolf'],
   ['ghost', 'ghost'], ['shade', 'shade'], ['npcknight', 'npcKnight'], ['bunny', 'bunny'], ['deer', 'deer'], ['stag', 'stag'], ['boar', 'boar'],
@@ -31,9 +31,9 @@ const row = (name) => {
   if (i < 0) throw new Error(`models-shots: no kind named ${name}`);
   return i;
 };
-const ALL = ['wizard', 'knight', 'dwarf', 'skelet', 'ogre', 'wolf', 'stag', 'deer', 'boar', 'bunny', 'goblin', 'orc', 'npcKnight', 'necromancer', 'summoner', 'disciple', 'imp', 'chort', 'ghost', 'shade'];
+const ALL = ['wizard', 'paladin', 'dwarf', 'skelet', 'ogre', 'wolf', 'stag', 'deer', 'boar', 'bunny', 'goblin', 'orc', 'npcKnight', 'necromancer', 'summoner', 'disciple', 'imp', 'chort', 'ghost', 'shade'];
 /** The woodland page's line-up: the seven figures it places, no animals. */
-const WOODLAND = ['wizard', 'knight', 'dwarf', 'skelet', 'ogre', 'wolf'];
+const WOODLAND = ['wizard', 'paladin', 'dwarf', 'skelet', 'ogre', 'wolf'];
 /** The animals (#357); their rows are looked up by name with `row()`. */
 const ANIMALS = ['bunny', 'deer', 'stag', 'boar'];
 // A still picture: the clock nearly stopped (slow) at t = 0.6 (past the hurt flash).
@@ -50,7 +50,7 @@ for (const s of STATES) shots.push({ name: `row-${s}`, q: `&focus=models&zoom=2&
 // The small effects (Task 11): the channel swirl, the wolf's bite state and the swing's swoosh from the south (aim 90).
 shots.push({ name: 'kind-wizard-channel', q: `&focus=models&at=model:${row('wizard')}&zoom=6&state=channel${STILL}`, need: ['wizard'] });
 shots.push({ name: 'kind-wolf-bite', q: `&focus=models&at=model:${row('wolf')}&zoom=6&state=bite${STILL}`, need: ['wolf'] });
-shots.push({ name: 'swoosh-paladin-south', q: `&focus=models&at=model:${row('paladin')}&zoom=6&state=melee&aim=90${STILL}`, need: ['knight'] });
+shots.push({ name: 'swoosh-paladin-south', q: `&focus=models&at=model:${row('paladin')}&zoom=6&state=melee&aim=90${STILL}`, need: ['paladin'] });
 shots.push({ name: 'fangs-wolf-south', q: `&focus=models&at=model:${row('wolf')}&zoom=6&state=melee&aim=90${STILL}`, need: ['wolf'] });
 // The animals (#357) have their state shots from the loop above; here the swing's reach from the south (aim 90).
 for (const [name, i] of ANIMALS.map((n) => [n, row(n)])) {
@@ -157,14 +157,14 @@ async function open(url, tag, lose = false) {
   return p;
 }
 
-/** Waits until every model in `need` (the built Ranger, `ranger`, is not a kit model: skipped) (and `skull` when asked) is built and the set of built models stayed the same for 1.5 s. */
+/** Waits until every model in `need` (the built Ranger and Paladin, `ranger` and `paladin`, are not kit models: skipped) (and `skull` when asked) is built and the set of built models stayed the same for 1.5 s. */
 async function built(p, need, skull = false, timeout = 90000) {
   const t0 = Date.now();
   let last = '';
   let since = Date.now();
   for (;;) {
     const keys = await p.evaluate(() => Object.keys(window.__r3d.models?.builtMs ?? {}).sort().join(','));
-    const has = need.filter((k) => k !== 'ranger').every((k) => keys.split(',').includes(k)) && (!skull || keys.split(',').includes('skull'));
+    const has = need.filter((k) => k !== 'ranger' && k !== 'paladin').every((k) => keys.split(',').includes(k)) && (!skull || keys.split(',').includes('skull'));
     if (keys !== last) { last = keys; since = Date.now(); }
     if (has && Date.now() - since > 1500) return keys;
     if (Date.now() - t0 > timeout) throw new Error(`timeout: models built so far: ${keys || 'none'}`);

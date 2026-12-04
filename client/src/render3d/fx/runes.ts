@@ -1,5 +1,5 @@
 // The runes round every magic cast (#308, design §3 and §4): glowing glyph strokes on a sphere round the caster while it winds up
-// (and in a short swirl for an instant cast), a small vortex in front of the hand for a primary, a slow swirl while a figure channels.
+// (and in a short swirl for an instant cast) and a small vortex in front of the hand for a primary; only an announced cast has runes.
 // On the release they burst outward; a cast that is broken off winks out where it stands. A rune's place, glyph and timing are pure
 // functions of (record seed, rune index, time). The picture is the try-out's (`magicStage.ts`), in scalar form: nothing is allocated
 // per rune or per frame. The `fan` mode of the try-out is not ported.
@@ -27,17 +27,7 @@ export const RUNE_PALETTES: Record<RuneLookId, RunePalette> = {
   [RUNE_LOOK.Nature]: { runes: [[0.4, 0.85, 0.3], [0.55, 0.95, 0.4]], core: [0.85, 1, 0.75], light: [0.55, 1.1, 0.45] },
 };
 
-/** The palette of a channelling figure: its own colour (`FigureDef.base`, 0xrrggbb). */
-export function channelPalette(base: number): RunePalette {
-  const r = ((base >> 16) & 255) / 255, g = ((base >> 8) & 255) / 255, b = (base & 255) / 255;
-  return {
-    runes: [[r, g, b]],
-    core: [lerp(r, 1, 0.7), lerp(g, 1, 0.7), lerp(b, 1, 0.7)],
-    light: [r * 1.3, g * 1.3, b * 1.3],
-  };
-}
-
-export type RuneMode = 'windup' | 'instant' | 'primary' | 'channel';
+export type RuneMode = 'windup' | 'instant' | 'primary';
 
 /** The state of one cast's runes. Times are the run's clock, in seconds. */
 export interface RuneRec {
@@ -45,7 +35,7 @@ export interface RuneRec {
   look: number;
   mode: RuneMode;
   start: number;
-  /** When the runes burst (planned from the wind-up; null for a channel). */
+  /** When the runes burst (planned from the wind-up). */
   release: number | null;
   /** When the cast was broken off (the runes wink out), or null. */
   end: number | null;
@@ -56,8 +46,6 @@ export interface RuneRec {
   seed: number;
   /** Since when the caster is missing from the drawn figures, or -1. */
   lost: number;
-  /** The channel's palette (made once). */
-  pal: RunePalette | null;
 }
 
 // Each glyph is strokes on a grid 2 wide and 4 high.
@@ -100,8 +88,6 @@ const SPIN_REF = 1.2, SPIN_MAX = 4;
 export const WINK = 0.2;
 /** The flare around the release (+-). */
 const FLARE = 0.12;
-/** Channel: a rune is born every `CHANNEL_GAP` s, lives `CHANNEL_LIFE` s and turns slowly. */
-const CHANNEL_GAP = 0.8 / RUNE_N.windup, CHANNEL_LIFE = 1.2, CHANNEL_RATE = 0.6, CHANNEL_FADE = 0.3;
 /** A cast whose caster shows Idle, Run or Hurt this soon after its start is not yet judged (the snapshot may lag the event). */
 const GRACE = 0.15;
 /** A caster missing from the drawn figures for longer than this has left: its runes wink out. */
@@ -110,18 +96,14 @@ const LEAVE = 0.25;
 export const BURST_MAX = 0.6;
 const LIGHT_Y = 0.9, LIGHT_RADIUS = 4.5;
 
-export function newRune(caster: number, look: number, mode: Exclude<RuneMode, 'channel'>, start: number, windupS: number, aim: number, x: number, z: number, seed: number): RuneRec {
+export function newRune(caster: number, look: number, mode: RuneMode, start: number, windupS: number, aim: number, x: number, z: number, seed: number): RuneRec {
   // a primary releases with its bolt: after its wind-up if it has one (a monster's), else after the short swirl (a hero's)
   const swirl = Math.max(windupS, mode === 'primary' ? PRIMARY_SWIRL : SPHERE_MIN);
-  return { caster, look, mode, start, release: start + swirl, end: null, aim, x, z, seed, lost: -1, pal: null };
-}
-
-export function newChannel(caster: number, start: number, x: number, z: number, seed: number): RuneRec {
-  return { caster, look: 0, mode: 'channel', start, release: null, end: null, aim: 0, x, z, seed, lost: -1, pal: null };
+  return { caster, look, mode, start, release: start + swirl, end: null, aim, x, z, seed, lost: -1 };
 }
 
 /** The mode of a `Cast` event. */
-export const castMode = (primary: boolean, windupS: number): Exclude<RuneMode, 'channel'> => (primary ? 'primary' : windupS > 0 ? 'windup' : 'instant');
+export const castMode = (primary: boolean, windupS: number): RuneMode => (primary ? 'primary' : windupS > 0 ? 'windup' : 'instant');
 
 const rgb: [number, number, number] = [0, 0, 0];
 const core: [number, number, number] = [0, 0, 0];
@@ -130,12 +112,10 @@ const pb: [number, number, number] = [0, 0, 0];
 
 /**
  * When rune `i` of `n` shows, seconds after the cast's start. The sphere's runes come one by one over the time the cast has (the
- * same share of it for an instant cast and for a long wind-up); a primary's vortex pops in PRIMARY_SWIRL before its release; a
- * channel bears one every CHANNEL_GAP. Every rune of a cast that releases is whole (APPEAR) at least HOLD s before the release.
+ * same share of it for an instant cast and for a long wind-up); a primary's vortex pops in PRIMARY_SWIRL before its release. Every rune of a cast that releases is whole (APPEAR) at least HOLD s before the release.
  */
 export function runeBorn(r: RuneRec, i: number, n: number): number {
   const seed = r.seed | 0;
-  if (r.mode === 'channel') return i * CHANNEL_GAP;
   const W = r.release === null ? Infinity : r.release - r.start;
   const last = Math.max(0, W - APPEAR - HOLD);
   if (r.mode === 'primary') return Math.min(hash3(seed, i, 1) * 0.05 + Math.max(0, W - PRIMARY_SWIRL), last);
@@ -156,29 +136,21 @@ function gridPoint(p: [number, number, number], gx: number, gy: number, cx: numb
 export function runeTris(out: FxOut, ctx: FxCtx, r: RuneRec, fig: DrawnFig | null, now: number): number {
   const T = now - r.start;
   if (T < 0) return 0;
-  const channel = r.mode === 'channel';
   const releaseRel = r.release === null ? Infinity : r.release - r.start;
   const endRel = r.end === null ? Infinity : r.end - r.start;
   if (fig && T < releaseRel && T < endRel) { r.x = fig.x; r.z = fig.z; }
-  const pal = channel ? (r.pal ??= channelPalette(fig ? fig.def.base : 0xffffff)) : RUNE_PALETTES[r.look as RuneLookId] ?? RUNE_PALETTES[RUNE_LOOK.Fire];
+  const pal = RUNE_PALETTES[r.look as RuneLookId] ?? RUNE_PALETTES[RUNE_LOOK.Fire];
   const prim = r.mode === 'primary';
-  const n = channel ? 0 : RUNE_N[r.mode as 'windup' | 'instant' | 'primary'];
+  const n = RUNE_N[r.mode];
   const seed = r.seed | 0;
   const T_ = out.tris, ax = ctx.ax;
-  // channel: the runes alive now are those born in the last CHANNEL_LIFE seconds
-  let i0 = 0, i1 = n;
-  if (channel) {
-    const tEnd = Math.min(T, endRel);
-    i1 = Math.floor(tEnd / CHANNEL_GAP) + 1;
-    i0 = Math.max(0, Math.ceil((T - CHANNEL_LIFE) / CHANNEL_GAP));
-  }
   const px_ = -Math.sin(r.aim), pz_ = Math.cos(r.aim), ca = Math.cos(r.aim), sa = Math.sin(r.aim);
   let sum = 0;
-  for (let i = i0; i < i1; i++) {
+  for (let i = 0; i < n; i++) {
     const glyph = GLYPHS[Math.floor(hash3(seed, i, 0) * GLYPHS.length)];
     const born = runeBorn(r, i, n);
     // during a wind-up a few wink out early, irregularly; the rest burst on the release
-    const early = !channel && !prim && hash3(seed, i, 2) < 0.25 ? born + 0.3 + hash3(seed, i, 3) * 0.4 : Infinity;
+    const early = !prim && hash3(seed, i, 2) < 0.25 ? born + 0.3 + hash3(seed, i, 3) * 0.4 : Infinity;
     const life = prim ? 0.35 + hash3(seed, i, 4) * 0.15 : 0.3 + hash3(seed, i, 4) * 0.3;   // the burst's length, uneven per rune
     const ph = hash3(seed, i, 5) * 6.28;
     if (T < born) continue;
@@ -186,16 +158,10 @@ export function runeTris(out: FxOut, ctx: FxCtx, r: RuneRec, fig: DrawnFig | nul
     // seconds the rune stands (its swirl) before it bursts, ends or fades out
     const stop = Math.min(early, releaseRel, endRel);
     if (born >= stop) continue;
-    const burst = !channel && releaseRel <= early && releaseRel <= endRel;
-    let dying: number;
-    if (channel) {
-      dying = age > CHANNEL_LIFE - CHANNEL_FADE ? clamp01((age - (CHANNEL_LIFE - CHANNEL_FADE)) / CHANNEL_FADE) : 0;
-      if (T > endRel) dying = Math.max(dying, clamp01((T - endRel) / WINK));
-    } else {
-      const outS = T - stop;
-      if (outS > (burst ? life : WINK)) continue;
-      dying = outS > 0 ? clamp01(outS / (burst ? life : WINK)) : 0;
-    }
+    const burst = releaseRel <= early && releaseRel <= endRel;
+    const outS = T - stop;
+    if (outS > (burst ? life : WINK)) continue;
+    const dying = outS > 0 ? clamp01(outS / (burst ? life : WINK)) : 0;
     const appear = clamp01(age / APPEAR);
     const flick = 0.82 + 0.18 * Math.sin(age * 23 + ph) * Math.sin(age * 7.1 + ph * 2);
     const flash = burst ? Math.max(0, 1 - Math.abs(T - releaseRel) / FLARE) : 0;   // they flare as the spell leaves
@@ -222,7 +188,7 @@ export function runeTris(out: FxOut, ctx: FxCtx, r: RuneRec, fig: DrawnFig | nul
       const p0x = pr0 * Math.cos(pa0), p0y = pz0, p0z = pr0 * Math.sin(pa0);
       const rad = SPHERE_R0 + hash3(seed, i, 10) * (SPHERE_R1 - SPHERE_R0);
       const spin = (0.5 + hash3(seed, i, 11) * 0.5) * (i % 2 ? 1 : -1);
-      const rate = channel ? CHANNEL_RATE : Math.min(SPIN_MAX, Math.max(1, SPIN_REF / releaseRel));
+      const rate = Math.min(SPIN_MAX, Math.max(1, SPIN_REF / releaseRel));
       const ang = spin * rate * Math.min(age, stop - born), c = Math.cos(ang), s = Math.sin(ang);
       const dot = (p0x * kx_ + p0y * ky_ + p0z * kz_) * (1 - c);
       const tx = p0x * c + (ky_ * p0z - kz_ * p0y) * s + kx_ * dot;
@@ -263,7 +229,7 @@ export function runeTris(out: FxOut, ctx: FxCtx, r: RuneRec, fig: DrawnFig | nul
     pushGlow(out.glows, cx, cy, cz, prim ? 0.15 : 0.12 * big, rgb, ctx.cam);
     sum += alpha * (1 + flash);
   }
-  const k = Math.min(1.6, sum / ((channel ? CHANNEL_LIFE / CHANNEL_GAP : n) * 0.6));
+  const k = Math.min(1.6, sum / (n * 0.6));
   return prim ? k * 0.5 : k;
 }
 
@@ -299,9 +265,7 @@ function judge(r: RuneRec, frame: FxFrame, fig: DrawnFig | null, now: number): v
     return;
   }
   r.lost = -1;
-  if (r.mode === 'channel') {
-    if (fig.anim !== ANIM.Channel) r.end = now;
-  } else if ((r.mode === 'windup' || (r.mode === 'primary' && r.release !== null && r.release - r.start > PRIMARY_SWIRL + 1e-6)) && now - r.start > GRACE) {
+  if ((r.mode === 'windup' || (r.mode === 'primary' && r.release !== null && r.release - r.start > PRIMARY_SWIRL + 1e-6)) && now - r.start > GRACE) {
     if (fig.anim === ANIM.Idle || fig.anim === ANIM.Move || (e && (e.flags & FLAG.HURT) !== 0)) r.end = now;
   }
 }
@@ -324,16 +288,14 @@ export function drawRunes(out: FxOut, frame: FxFrame, rec: FxRec): boolean {
   if (frame.hidden.has(r.caster)) return true;
   const k = runeTris(out, frame.ctx, r, fig, now);
   if (k > 0.02 && out.lights.length < FX_LIGHT_CAP) {
-    const pal = r.mode === 'channel' ? r.pal : RUNE_PALETTES[r.look as RuneLookId] ?? RUNE_PALETTES[RUNE_LOOK.Fire];
-    if (pal) {
-      // like the runes, the light follows the caster until the release (or the end), then stays at the spot
-      const following = fig !== null && (r.release === null || now < r.release) && (r.end === null || now < r.end);
-      const lc: Cand = {
-        id: `m${r.caster}.9`, kind: LIGHT_KIND.Magic, carrier: r.caster, x: following ? fig.x : r.x, y: LIGHT_Y, z: following ? fig.z : r.z, radius: LIGHT_RADIUS,
-        r: pal.light[0] * k, g: pal.light[1] * k, b: pal.light[2] * k, shadow: true, skip: -1, base: Math.max(pal.light[0], pal.light[1], pal.light[2]) * k,
-      };
-      out.lights.push(lc);
-    }
+    const pal = RUNE_PALETTES[r.look as RuneLookId] ?? RUNE_PALETTES[RUNE_LOOK.Fire];
+    // like the runes, the light follows the caster until the release (or the end), then stays at the spot
+    const following = fig !== null && (r.release === null || now < r.release) && (r.end === null || now < r.end);
+    const lc: Cand = {
+      id: `m${r.caster}.9`, kind: LIGHT_KIND.Magic, carrier: r.caster, x: following ? fig.x : r.x, y: LIGHT_Y, z: following ? fig.z : r.z, radius: LIGHT_RADIUS,
+      r: pal.light[0] * k, g: pal.light[1] * k, b: pal.light[2] * k, shadow: true, skip: -1, base: Math.max(pal.light[0], pal.light[1], pal.light[2]) * k,
+    };
+    out.lights.push(lc);
   }
   return true;
 }

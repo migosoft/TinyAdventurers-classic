@@ -162,6 +162,7 @@ export const RANGER_EXTRA: readonly BoneDef[] = [
   ['stringUp', 'bowGrip', [GRIP[0], GRIP[1] + 0.45, GRIP[2] - 0.1]], ['stringLow', 'bowGrip', [GRIP[0], GRIP[1] - 0.45, GRIP[2] - 0.1]],
   ['arrow', 'bowGrip', [GRIP[0], GRIP[1] + 0.02, GRIP[2]]],
   ['blade', 'hips', [0.14, 1.02, 0.03]], ['sheath', 'hips', [0.14, 1.02, 0.03]], ['quiver', 'chest', [-0.09, 1.36, -0.14]],
+  ['shield', 'handL', GRIP],
 ];
 export const RIG: HumanRig = humanRig(RANGER_PROPS, RANGER_EXTRA);
 export const BONES = RIG.n;

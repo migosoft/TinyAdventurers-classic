@@ -33,13 +33,12 @@ describe('figure descriptions', () => {
   });
 
   it('the approved numbers', () => {
-    expect(DESCS.knight.visor).toEqual({ rows: [15, 18], half: 50, line: 0.6, slits: 3, slitWide: 0.8, frame: 0x2b3a4c, slit: 0x1a222c });
     expect(DESCS.wolf.eyes).toEqual({ rows: [17.1, 17.1], width: 2.5, colour: 0x9f294e, at: 29 });
     expect(DESCS.ogre.spikes?.[0].row).toBe(17.2);
   });
 
   it('sizes: the wizard is as tall as its card, the dwarf takes the least, the rest a little less', () => {
-    const want: Record<DescKey, number | undefined> = { wizard: undefined, dwarf: 0.77, knight: 0.87, skelet: 0.87, ogre: 0.87, wolf: 0.87 };
+    const want: Record<DescKey, number | undefined> = { wizard: undefined, dwarf: 0.77, skelet: 0.87, ogre: 0.87, wolf: 0.87 };
     for (const key of Object.keys(DESCS) as DescKey[]) expect(DESCS[key].size, key).toBe(want[key]);
   });
 
@@ -47,8 +46,8 @@ describe('figure descriptions', () => {
     for (const key of Object.keys(DESCS) as DescKey[]) expect(modelKeyOf(FIT_KIND[key]), key).toBe(key);
   });
 
-  it('twenty-three game kinds have a model (the Elven Ranger is built, #486)', () => {
-    expect(Object.keys(MODEL_OF_KIND).length).toBe(23);
+  it('twenty-two game kinds have a model (the Elven Ranger is built, #486)', () => {
+    expect(Object.keys(MODEL_OF_KIND).length).toBe(22);
     expect(modelKeyOf(KIND.ElvenRanger)).toBeNull();
     expect(modelKeyOf(KIND.Ghost)).toBe('ghost');
     expect(modelKeyOf(KIND.Shade)).toBe('shade');
@@ -58,7 +57,7 @@ describe('figure descriptions', () => {
     expect(modelKeyOf(KIND.Summoner)).toBe('summoner');
     expect(modelKeyOf(KIND.Disciple)).toBe('disciple');
     expect(modelKeyOf(KIND.Knight)).toBe('npcKnight');
-    expect(modelKeyOf(KIND.Paladin)).toBe('knight');
+    expect(modelKeyOf(KIND.Paladin)).toBeNull();   // built, not a model (#493)
     expect(modelKeyOf(KIND.GoblinArcher)).toBe('goblin');
     expect(modelKeyOf(KIND.OrcWarrior)).toBe('orc');
     expect(modelKeyOf(KIND.OrcArcher)).toBe('orc');   // the same orc, with the kind's bow

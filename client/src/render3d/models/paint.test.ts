@@ -26,21 +26,6 @@ describe('paint', () => {
     expect(eye[0]).toBeGreaterThan(p.w * 0.7);
     expect(rgb(p, eye[0] - 3, y)).toBe(d.colours.s);
   });
-
-  it('paints the knight\'s visor with three slits of equal width', () => {
-    const d = DESCS.knight, { grid, alpha } = baseOf(d), p = paintOf(d, grid, alpha, 1);
-    const y = Math.round(16.5 * 6), runs: number[] = [];
-    let len = 0;
-    for (let x = p.w / 2; x <= p.w; x++) {
-      if (x < p.w && rgb(p, x, y) === d.visor!.slit) len++;
-      else if (len) { runs.push(len); len = 0; }
-    }
-    // The middle slit is half here and half in the mirror, so three slits are two runs, the first twice the second.
-    expect(runs.length).toBe(2);
-    expect(runs[0]).toBe(runs[1] * 2);
-    expect(runs[1]).toBeGreaterThanOrEqual(2);
-  });
-
 });
 
 describe('stonePaint', () => {

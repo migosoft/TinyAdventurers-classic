@@ -15,7 +15,7 @@ import { buildTubeFigure } from './tubeModel';
 import { FOREARM } from './descs/shade';
 
 const SLOW = 120000;
-const KIND_OF: Record<DescKey, number> = { knight: KIND.Paladin, wizard: KIND.Wizard, dwarf: KIND.Barbarian, skelet: KIND.SkeletonWarrior, ogre: KIND.Ogre, wolf: KIND.DireWolf };
+const KIND_OF: Record<DescKey, number> = { wizard: KIND.Wizard, dwarf: KIND.Barbarian, skelet: KIND.SkeletonWarrior, ogre: KIND.Ogre, wolf: KIND.DireWolf };
 const KEYS = Object.keys(DESCS) as DescKey[];
 // Building a figure takes a while: each is built once for the whole file.
 const memo = new Map<DescKey, FigureModel>();
@@ -821,7 +821,7 @@ describe('facing', () => {
 
 describe('attacks', () => {
   it('swings the right arm out in front at half the sweep', () => {
-    const m = model('knight'), d = def('knight');
+    const m = model('dwarf'), d = def('dwarf');
     const p = poseFigure(m, d, view({ anim: ANIM.Melee, animT: MELEE_T / 2 }), 0, settled());
     expect(p.attack?.style).toBe('swing');
     const h = hand(m, p, 'R'), rest = pivot(m, 'handR');
@@ -856,15 +856,15 @@ describe('attacks', () => {
   }, SLOW);
 
   it('ends the attack once its time is up', () => {
-    const m = model('knight'), d = def('knight');
+    const m = model('dwarf'), d = def('dwarf');
     expect(poseFigure(m, d, view({ anim: ANIM.Melee, animT: 2 }), 0, settled()).attack).toBeNull();
   }, SLOW);
 
   it('moves the root by the game\'s scale, as the card scales its steps: a scaled creature lunges and shivers as far as its card', () => {
     const m = model('wolf'), d = { ...def('wolf'), scale: 2 };
     expect(poseFigure(m, d, view({ anim: ANIM.Melee, animT: 0.075 }), 0, settled()).root.x).toBeCloseTo(2 * def('wolf').lunge!, 5);
-    const k = model('knight');
-    const a = poseFigure(k, { ...def('knight'), scale: 1.5 }, view({ anim: ANIM.Windup }), 0, settled({ clock: 0 }));
+    const k = model('dwarf');
+    const a = poseFigure(k, { ...def('dwarf'), scale: 1.5 }, view({ anim: ANIM.Windup }), 0, settled({ clock: 0 }));
     expect(Math.abs(a.root.z)).toBeCloseTo(1.5, 6);
     // the fall shrink the card has in its scale too
     const f = poseFigure(m, d, view({ anim: ANIM.Melee, animT: 0.075, fall: 0.5 }), 0, settled());
@@ -872,7 +872,7 @@ describe('attacks', () => {
   }, SLOW);
 
   it('holds the wound-up pose in a wind-up, shivering and leaning back, without an attack for the effects', () => {
-    const m = model('knight'), d = def('knight');
+    const m = model('dwarf'), d = def('dwarf');
     const a = poseFigure(m, d, view({ anim: ANIM.Windup }), 0, settled({ clock: 0 }));
     const b = poseFigure(m, d, view({ anim: ANIM.Windup }), 0, settled({ clock: 0.03 }));
     expect(a.attack).toBeNull();
@@ -901,7 +901,7 @@ describe('attacks', () => {
   }, SLOW);
 
   it('runs a swing\'s sweep in MELEE_T and its return in MELEE_T', () => {
-    const m = model('knight'), d = def('knight');
+    const m = model('dwarf'), d = def('dwarf');
     const u = (animT: number): number | undefined => poseFigure(m, d, view({ anim: ANIM.Melee, animT }), 0, settled()).attack?.u;
     expect(u(0)).toBeCloseTo(0.2, 6);
     expect(u(MELEE_T)).toBeCloseTo(0.56, 6);
@@ -911,7 +911,7 @@ describe('attacks', () => {
   }, SLOW);
 
   it('blends an attack in over ATTACK_IN_SECS after idling, but not after a wind-up', () => {
-    const m = model('knight'), d = def('knight');
+    const m = model('dwarf'), d = def('dwarf');
     const rest = pivot(m, 'handR');
     const idleHand = hand(m, poseFigure(m, d, view(), 0, settled()), 'R');
     const cold = (animT: number): [number, number, number] => hand(m, poseFigure(m, d, view({ anim: ANIM.Melee, animT }), 0, settled()), 'R');
@@ -937,7 +937,7 @@ describe('attacks', () => {
   }, SLOW);
 
   it('freezes a figure in its swing: the pose of the frame the ice began in, attack and all', () => {
-    const m = model('knight'), d = def('knight'), mem = settled();
+    const m = model('dwarf'), d = def('dwarf'), mem = settled();
     const a = poseFigure(m, d, view({ anim: ANIM.Melee, animT: MELEE_T / 2, effects: 1 << EFFECT.Frozen }), 1 / 60, mem);
     expect(hand(m, a, 'R')[0]).toBeGreaterThan(pivot(m, 'handR')[0] + 0.5);
     const hx = hand(m, a, 'R');
@@ -1205,7 +1205,7 @@ describe('purity', () => {
 
 describe('restPose and skinVertex', () => {
   it('rests on the ground with identity bones, and moves no vertex but by the figure scale', () => {
-    for (const k of ['wizard', 'wolf', 'knight'] as DescKey[]) {
+    for (const k of ['wizard', 'wolf', 'dwarf'] as DescKey[]) {
       const m = model(k), p = restPose(m, 0.5);
       expect(p.yaw).toBe(0.5);
       expect(p.root).toEqual({ x: 0, y: 0, z: 0, roll: 0, sx: 1, sy: 1, sz: 1 });

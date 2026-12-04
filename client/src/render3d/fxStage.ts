@@ -102,7 +102,6 @@ function runeRows(): FxRow[] {
     { group: 'spells', name: 'runes: wind-up', period: 4, at: (t) => ({ ents: caster(t >= 0.3 && t < 1.5 ? ANIM.Windup : ANIM.Idle, t - 0.3), events: [cast(0.3, RUNE_LOOK.Fire, 1200, false)] }) },
     { group: 'spells', name: 'runes: instant', period: 2.5, at: (t) => ({ ents: caster(ANIM.Cast, t), events: [cast(0.3, RUNE_LOOK.Cold, 0, false)] }) },
     { group: 'spells', name: 'runes: primary', period: 2, at: (t) => ({ ents: caster(ANIM.Cast, t), events: [cast(0.3, RUNE_LOOK.Arcane, 0, true)] }) },
-    { group: 'spells', name: 'runes: channel', period: 5, at: (t) => ({ ents: caster(t >= 0.3 && t < 3.5 ? ANIM.Channel : ANIM.Idle, t), events: [] }) },
     { group: 'spells', name: 'runes: broken off', period: 4, at: (t) => ({ ents: caster(t >= 0.3 && t < 0.9 ? ANIM.Windup : ANIM.Idle, t - 0.3), events: [cast(0.3, RUNE_LOOK.Holy, 1200, false)] }) },
     ...spellRows(),
   ];

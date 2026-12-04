@@ -22,6 +22,14 @@ describe('r3dPage ranger', () => {
   });
 });
 
+describe('r3dPage paladin', () => {
+  it('names the Paladin page, and no longer the Blender comparison', () => {
+    expect(r3dPage('?r3d=paladin')).toBe('paladin');
+    expect(isR3dDemo('?r3d=paladin')).toBe(true);
+    expect(r3dPage('?r3d=blender')).toBeNull();
+  });
+});
+
 describe('r3dFlag', () => {
   it('isR3dDemo is true for a named dev page', () => {
     expect(isR3dDemo('?r3d=demo')).toBe(true);

@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { setPaladinSkin } from './paladin/skinFile';
+import { testGearSkin, testPaladinSkin } from './paladin/skins.testutil';
+import { setGearSkin as setPaladinGear } from './gear/skinFile';
 import { ANIM, CONST, EFFECT, FLAG } from '../generated/defs';
 import { isR3dDemo, r3dPage } from '../r3dFlag';
 import { parseParams, type R3dParams } from './params';
@@ -29,12 +32,14 @@ for (let i = 0; i < 4; i++) frames[`necromancer_anim_f${i}`] = { x: 0, y: 0, w: 
 const assets = { image: {} as HTMLImageElement, frames };
 
 // the skin files are not fetched here: coarse skins stand in
-beforeAll(() => { for (const k of ['red', 'white', 'gold'] as const) setDragonSkin(k, buildDragonSkin(LOOKS[k], 0.3)); }, 60_000);
-afterAll(() => { for (const k of ['red', 'white', 'gold'] as const) setDragonSkin(k, null); });
+beforeAll(() => { setPaladinSkin(testPaladinSkin()); setPaladinGear(testGearSkin()); for (const k of ['red', 'white', 'gold'] as const) setDragonSkin(k, buildDragonSkin(LOOKS[k], 0.3)); }, 60_000);
+afterAll(() => { setPaladinSkin(null); setPaladinGear(null); for (const k of ['red', 'white', 'gold'] as const) setDragonSkin(k, null); });
 
 const made: Stage[] = [];
 afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; });
 
+/** The hall's knight (owner 2) is a built Paladin too: the page under test is what the tests look at, so it is taken out of the frame. */
+const withoutKnight = (i: FrameInput): FrameInput => (i.models?.built ? { ...i, models: { ...i.models, built: i.models.built.filter((b) => b.owner !== 2) } } : i);
 function make(search: string) {
   (window as unknown as { __r3d: object }).__r3d = {};
   const params = parseParams(search);
@@ -44,7 +49,7 @@ function make(search: string) {
   made.push(stage);
   let now = 0;
   const out: FrameInput[] = [];
-  const view = { draw: (i: FrameInput) => (out.push(i), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
+  const view = { draw: (i: FrameInput) => (out.push(withoutKnight(i)), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
   const step = (n: number, dt = 1 / 30): FrameInput[] => {
     const mine: FrameInput[] = [];
     for (let k = 0; k < n; k++) {
@@ -112,8 +117,6 @@ describe('the ?r3d=dragon stage', () => {
     await r.wait(() => { last = r.step(1)[0]; return built(last) === 3; });
     expect(last!.models!.built!.map((b) => b.key).sort()).toEqual(['dragon', 'goldDragon', 'whiteDragon']);
     expect(last!.models!.built!.map((b) => b.temper).sort()).toEqual([-1, 1, 1]);
-    // the knight is a card beside them
-    expect(last!.dynamic.cards.count).toBeGreaterThan(0);
     expect(BUILT_AS.size).toBe(1);
     r.stage.dispose(); made.pop();
     expect(BUILT_AS.size).toBe(0);

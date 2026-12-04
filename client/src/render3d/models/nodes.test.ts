@@ -20,7 +20,7 @@ function seeOf() {
 }
 
 // The cheapest figure with bends is the knight (a plume); the skeleton is the cheapest without. Built once.
-const bent: FigureModel = buildFigure('knight', DESCS.knight);
+const bent: FigureModel = buildFigure('dwarf', DESCS.dwarf);
 const skelet: FigureModel = buildFigure('skelet', DESCS.skelet);
 
 function rowsTexture(): DataTexture {

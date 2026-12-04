@@ -11,7 +11,7 @@ import { MELEE_T } from '../../game/anim/pose';
 import { isWindup } from '../../game/anim/defs';
 import { TILE } from '../../sim/map';
 import { pushGlow } from '../cards';
-import { fangTris, FX_WHITE, swirlTris, swooshTris } from '../models/fx';
+import { fangTris, FX_WHITE, swooshTris } from '../models/fx';
 import { FX_KIND, registerFrameFx, registerFx, type Effects3d, type FxFrame, type FxRec } from './effects3d';
 import { hash3 } from './rand';
 import { burst, dot, groundDisc, groundRing, PX, streak, type BurstSpec, type MV3, type V3 } from './shapes';
@@ -330,7 +330,6 @@ export function drawFigureFx(out: FxOut, frame: FxFrame, fx: Effects3d): void {
     if (still(f)) continue;
     swoosh(T, f);
     if (f.bite >= 0 && f.mouth) fangTris(T, f.mouth, ctx.cam, f.bite);
-    if (f.anim === ANIM.Channel) swirlTris(T, f.x, f.z, f.animT, f.def.base, f.top, 0.6, f.foot);
     releases(fx, f, now, st);
     if (f.anim === ANIM.Slam && f.def.mount === 'staff') novaWindup(out, frame, f, 18 / TILE * st);
     telegraph(out, frame, f);
