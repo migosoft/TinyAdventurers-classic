@@ -9,12 +9,12 @@ import { gearSkin } from '../gear/skinFile';
 import { SWORD } from '../gear/shapes';
 import { GEAR_SLOT } from '../gear/slots';
 import { bladeGear, shieldGear, type BladeKey } from '../gear/table';
-import { newHumanPose, placeHuman, type HumanPose } from '../human/skeleton';
+import { placeHuman, type HumanPose } from '../human/skeleton';
 import { onBone } from '../skin/bones';
 import { restBuf } from '../skin/rest';
 import { B, BONES, FACE, GEAR_BASE, HELM_BIT, PALADIN_TOP, PALADIN_UNIT, RIG } from './body';
 import { PAINT_OF } from './paint';
-import { placeGear, standStance } from './pose';
+import { newPaladinMotion, paladinPose, placeGear, standStance, type PaladinMotion } from './pose';
 import { paladinSkin } from './skinFile';
 
 /** `unit`: game px per builder unit (the crown is 18 px); `top`, `hem`: game px; `outline`: game px the dev page's hull stands out. */
@@ -34,7 +34,7 @@ const HAND = at('handR'), CHEST = at('chest'), EYES: V3 = [0, FACE.eyeL[1], FACE
 const HELD = (1 << EFFECT.Frozen) | (1 << EFFECT.Petrified), STONE = 1 << EFFECT.Petrified;
 
 /** What one Paladin keeps between frames: its pose, bone matrices and what `draw` hands back (`paint`: `PAINT_OF`). */
-interface PaladinMem { pose: HumanPose; bones: Float32Array; drawn: BuiltDrawn; t: number; gear: Parameters<typeof placeGear>[2] }
+interface PaladinMem { pose: HumanPose; motion: PaladinMotion; bones: Float32Array; drawn: BuiltDrawn; t: number; gear: Parameters<typeof placeGear>[2] }
 
 function newMem(): PaladinMem {
   const bones = new Float32Array(BONES * 16);
@@ -42,7 +42,8 @@ function newMem(): PaladinMem {
     body: newBuiltBuf(0, 0), glow: null, levels: [0, 0, 0, 0], yaw: 0, bones, paint: Float32Array.of(0, 1, 0, 0), show: 0,
     anchors: { hand: v3(), eyes: v3(), chest: v3(), muzzle: v3() }, halos: [], magic: { gem: 0, flare: 0 },
   };
-  return { pose: newHumanPose(), bones, drawn, t: 0, gear: { blade: 'knightSword', shield: 'kiteShield', onBack: false } };
+  const motion = newPaladinMotion();
+  return { pose: motion.pose, motion, bones, drawn, t: 0, gear: { blade: 'knightSword', shield: 'kiteShield', onBack: false } };
 }
 
 function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
@@ -50,8 +51,7 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   // a hammer or an unknown frame is the Knight Sword (the Paladin's default), the off-hand a kite shield unless it is told to be none
   g.blade = PALADIN_DEV.melee ?? bladeGear(s.meleeWeapon ?? s.weapon, 'knightSword');
   g.shield = PALADIN_DEV.shield === undefined ? shieldGear(s.offHand) : PALADIN_DEV.shield;
-  standStance(m.pose, g.shield !== null);
-  placeHuman(RIG, m.pose, b);
+  paladinPose(s, dt, m.motion, g.shield !== null, b);
   d.show = placeGear(RIG, b, g) | ((PALADIN_DEV.helmetBelow !== undefined ? s.x < PALADIN_DEV.helmetBelow : PALADIN_DEV.helmet ?? s.helmet ?? true) ? HELM_BIT : 0);
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
   onBone(b, GEAR_BASE + GEAR_SLOT.blade, SWORD.tip, a.muzzle!);

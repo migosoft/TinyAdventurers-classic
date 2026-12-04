@@ -83,9 +83,9 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
       paladin.aim = (dev.aim ?? opts.face ?? Math.atan2(knight.z - paladin.z, knight.x - paladin.x)) + dev.turn;
     },
     ents(t) {
-      const act = paladinAct(state.act, actClock(t));
+      const { blow, ...act } = paladinAct(state.act, actClock(t));
       if (opts.none) return { ents: [], drain: null };
-      const one = (id: number, dx: number, aim: number): EntState => fxEnt(id, KIND.Paladin, paladin.x + dx, paladin.z, { side: SIDE.Hostile, aim, ...act });
+      const one = (id: number, dx: number, aim: number): EntState => fxEnt(id, KIND.Paladin, paladin.x + dx, paladin.z, { side: SIDE.Hostile, aim, hurtDir: blow === null ? null : aim + blow, ...act });
       // a figure's record, paint and lights are kept per entity id: the Paladins after the first get ids of their own (the knight is 2)
       const ents = opts.four ? [0, 1, 2, 3].map((i) => one(i === 0 ? BOSS_ID : MORE_ID + i, (i - 1.5) * GAP, paladin.aim + (i * Math.PI) / 2))
         : opts.two ? [one(BOSS_ID, -GAP / 2, paladin.aim), one(MORE_ID, GAP / 2, paladin.aim)] : [one(BOSS_ID, 0, paladin.aim)];
