@@ -5,8 +5,8 @@ import { LUM } from '../film';
 import { fragment, fragmentTextures, readsInBranches, type Builder } from '../shaderCode.testutil';
 import { readFileSync } from 'node:fs';
 import { float, vec3 } from 'three/tsl';
-import { GEAR_PAINT, LION, lionField, lionTexture, paintGear, rgbOf } from './paint';
-import { GEAR_BUILD, GEAR_MAT, SHIELD, buildGearSkin } from './shapes';
+import { GEAR_PAINT, paintGear, rgbOf } from './paint';
+import { GEAR_BUILD, GEAR_MAT, buildGearSkin } from './shapes';
 import { gearGeometry } from './skinFile';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -42,24 +42,6 @@ describe('the gear\'s paint table', () => {
       expect(Object.values(GEAR_MAT).filter((n) => Math.abs(n - GEAR_MAT[k]) < 0.15), k).toHaveLength(1);
     }
     expect(Math.round(GEAR_MAT.blade)).toBe(GEAR_MAT.steel); expect(Math.round(GEAR_MAT.gilt)).toBe(GEAR_MAT.brass); expect(Math.round(GEAR_MAT.scabbard)).toBe(GEAR_MAT.leather);
-  });
-
-  it('the lion is drawn inside the face, and is darker than the ivory by at least 0.3: a clear mark without hue', () => {
-    const L = GEAR_PAINT.arms.lion, f = lionField();
-    expect([f.w, f.h]).toEqual([L.box[0] * L.px, L.box[1] * L.px]);
-    // strokes: texels on a line (within a tenth of the reach), in every quarter of the box (a figure that fills it), none on the box's edge
-    const on = (i: number, j: number) => f.data[j * f.w + i] < 26;
-    const count = (x0: number, y0: number) => { let n = 0; for (let j = 0; j < f.h / 2; j++) for (let i = 0; i < f.w / 2; i++) if (on(x0 + i, y0 + j)) n++; return n; };
-    for (const [x0, y0] of [[0, 0], [f.w / 2, 0], [0, f.h / 2], [f.w / 2, f.h / 2]]) expect(count(x0, y0), `${x0},${y0}`).toBeGreaterThan(8);
-    for (let i = 0; i < f.w; i++) { expect(f.data[i]).toBeGreaterThan(0); expect(f.data[(f.h - 1) * f.w + i]).toBeGreaterThan(0); }
-    for (const p of LION) expect(p).toMatch(/^[MLHVZ\d. ]+$/);
-    // its box lies within the face's uv box, clear of the rim
-    expect(L.at[0]).toBeGreaterThan(0.1); expect(L.at[1]).toBeGreaterThan(0.1); expect(L.at[2]).toBeLessThan(0.9); expect(L.at[3]).toBeLessThan(0.9);
-    expect((L.at[2] - L.at[0]) * SHIELD.width / ((L.at[3] - L.at[1]) * (SHIELD.top - SHIELD.point))).toBeCloseTo(L.box[0] / L.box[1], 1);
-    expect(luminance(C.shieldFace) - luminance(C.lion)).toBeGreaterThanOrEqual(0.3);
-    expect(luminance(C.faceWorn) - luminance(C.lion)).toBeGreaterThanOrEqual(0.2);
-    // a stroke at its far width stays inside the field's reach
-    expect(L.farHalf).toBeLessThan(L.reach); expect(L.half).toBeLessThan(L.farHalf);
   });
 
   it('neighbouring materials differ in brightness, not only in hue', () => {
@@ -123,14 +105,14 @@ describe('the gear\'s paint', () => {
       mat.dispose();
     });
 
-    it(`with the swords' and the shield's layer it builds in ${name}: one more fbm, the lion's picture, no branch, no derivative of its own`, () => {
+    it(`with the swords' and the shield's layer it builds in ${name}: one more fbm, no picture, no branch, no derivative of its own`, () => {
       const shield = gearGeometry(buildGearSkin(0.05, JSON.parse(readFileSync(new URL('../../../assets-src/gear/gear.json', import.meta.url), 'utf8'))).kiteShield, 0);
       const mat = armsMaterial(), f = fragment(B, mat, { geometry: shield });
       expect(f.length).toBeLessThan(60000);
       expect(calls(f, 'gearVine')).toBe(1);
       expect(calls(f, 'demonFbm')).toBe(2);
       expect(f).not.toMatch(/demonVoro/);
-      expect(fragmentTextures(B, mat, { geometry: shield })).toEqual([lionTexture()]);
+      expect(fragmentTextures(B, mat, { geometry: shield })).toEqual([]);
       expect(readsInBranches(f)).toEqual([]);
       expect(f.match(/\b(dFdx|dFdy|dpdx|dpdy|fwidth)\s*\(/g)?.length).toBe(2);
       // without the layer the shader is shorter: a holder that hands in nothing pays nothing

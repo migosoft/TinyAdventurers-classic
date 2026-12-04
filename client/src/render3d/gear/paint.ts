@@ -10,29 +10,16 @@
 // one light. Neighbouring materials differ in brightness, not only in hue (paint.test.ts).
 //
 // The swords, the scabbard and the kite shield (#493) have a layer of their own, `paintArms`: forged steel, gilt and rust for a holder's
-// metal paint (../skin/metal.ts), the purple-grey scabbard, the worn ivory face with the lion, the rim with the holder's rune lines.
+// metal paint (../skin/metal.ts), the purple-grey scabbard, the worn ivory face, the rim with the holder's rune lines.
 // Only a holder that hands in `arms` gets it (the Paladin); without it the shader is the one of #486 to the letter, and those parts show
-// the old material their number rounds to. The layer costs one more `fbm`, one more `vnoise` and one read of the lion's picture.
-import { float, fract, max, mix, sin, smoothstep, step, texture, vec2, vec3 } from 'three/tsl';
-import { DataTexture, LinearFilter, RedFormat, UnsignedByteType, type Texture } from 'three/webgpu';
-import { fbm, one, rgbOf, seen, under, vineOf, vnoise } from '../skin/nodes';
-import { strokeField } from '../skin/strokes';
-import { GEAR_BUILD, GEAR_MAT, SHIELD } from './shapes';
+// the old material their number rounds to. The layer costs one more `fbm` and one more `vnoise`.
+import { float, fract, max, mix, sin, smoothstep, step, vec3 } from 'three/tsl';
+import { fbm, one, rgbOf, seen, vineOf, vnoise } from '../skin/nodes';
+import { GEAR_BUILD, GEAR_MAT } from './shapes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 type Mat = keyof typeof GEAR_MAT;
-
-/**
- * The shield's charge: a lion rampant in profile, facing the bearer's right (the viewer's left), as stroke paths in a 16 x 24 box
- * (x to the right, y down): the body's outline, the tail with its tuft, the eye, the mane's edge. Drawn for this game.
- */
-export const LION: readonly string[] = [
-  'M1.6 3.6L2.6 2.6L3.4 1.4L4.4 0.6L5 1.6L6.2 1.2L6.4 2.4L7.6 2.2L7.4 3.6L8.6 3.8L8 5L9.2 5.6L8.4 6.6L9.4 7.6L9.2 9.5L9.4 11.5L10.6 13.2L11 15L10.4 17L11.2 18.8L10.2 20.6L10 22.2L10.4 23.2L8.6 23.4L7.2 23.4L7.4 22.4L8.6 22L8.8 20.6L9.2 19L8 17.4L7.6 15.8L6.4 17L5 17.2L5.2 18.6L4 20.4L2.4 21L2.2 20L3.2 19.4L3.8 18L3.6 16.4L5 15L6 13.6L6.2 11.6L5 10.6L3.6 11.6L2 12.6L0.6 12.8L0.6 11.6L1.8 11.2L3 10L3.8 8.8L2.6 8.6L1.4 7.6L0.4 6.6L0.9 5.9L2 6.8L3.2 7.1L4 6.5L3.4 6L2.2 5.9L3.6 5L1.6 4.4Z',
-  'M10.6 13.2L12.4 13.4L13.8 12L14.2 10L13.4 8L13.6 6L14.6 4.6L15.4 3L14.4 1L13.2 2.6L13.6 4.2L14.6 4.6',
-  'M3.2 3.2L3.8 3',
-  'M4.8 2.2L5.2 3.8L4.6 5.2L5.2 6.6',
-];
 
 /** Every number of the gear's paint. Lengths in builder units (10 game px). */
 export const GEAR_PAINT = {
@@ -42,7 +29,7 @@ export const GEAR_PAINT = {
     carve: 0xe6cc94, tool: 0xcaa46a, stitch: 0xdcc898, serving: 0x77603c, steelShade: 0x8590a0, steelLight: 0xf2f5f7, quill: 0xa59c88, inside: 0x150e09,
     // the swords and the shield (#493): steel as a holder's metal paint lights it, so a little darker than `steel`
     blade: 0xbcc2ca, bladeWarm: 0xcdc3a3, edge: 0xdfe3e8, guard: 0x7f848c, gilt: 0xc9a23c, rust: 0x8a8580, stain: 0x6b3f22, pit: 0x2e1d12,
-    scabbard: 0x5a4f66, shieldFace: 0xd8cfb4, faceWorn: 0x9a8f72, lion: 0x7a1712, shieldRim: 0x9ca2aa, shieldBack: 0x3b2a1c,
+    scabbard: 0x5a4f66, shieldFace: 0xd8cfb4, faceWorn: 0x9a8f72, shieldRim: 0x9ca2aa, shieldBack: 0x3b2a1c,
   },
   /** The least a carved or tooled vine's relative luminance lies above its wood's or leather's. */
   vineGap: 0.25,
@@ -82,12 +69,6 @@ export const GEAR_PAINT = {
     stain: [0.38, 0.6], pit: [0.64, 0.76], pitDeep: 0.8,
     /** The shield's face: between which cloud values its paint is worn, and how much of the worn colour shows there. */
     worn: [0.52, 0.8], wornShow: 0.55,
-    /**
-     * The lion: its box, the field's texels per box unit and its reach (`strokeField`); where the box lies on the face (uv: left, bottom,
-     * right, top); a stroke's half width (box units); from afar (a pixel between `far` builder units wide) the stroke grows to
-     * `farHalf`, so the lion is one dark mark; how much of it the face's wear takes off.
-     */
-    lion: { box: [16, 24], px: 4, reach: 2, at: [0.19, 0.33, 0.81, 0.87], half: 0.32, far: [0.006, 0.025], farHalf: 1.1, worn: 0.45 },
     /** The rune lines round the rim: four between two rivets (shield.py sets 32 rivets). */
     runes: 128,
     /** How much of a wet holder's darkening the scabbard, the face and the back take (steel none). */
@@ -116,26 +97,9 @@ export interface GearPainted {
  */
 export interface GearArms { rune?: (along: N, across: N, count: number, on: N, px: N) => { groove: N; emit: N } }
 
-/** The lion as one distance field (`strokeField`'s cells, one per path, laid over each other): 0 on a stroke to 255 at the reach. */
-export function lionField(): { data: Uint8Array; w: number; h: number } {
-  const L = G.arms.lion, f = strokeField(LION, L.box, L.px, L.reach), data = new Uint8Array(f.cell * f.h).fill(255);
-  for (let j = 0; j < f.h; j++) for (let i = 0; i < f.w; i++) data[j * f.cell + (i % f.cell)] = Math.min(data[j * f.cell + (i % f.cell)], f.data[j * f.w + i]);
-  return { data, w: f.cell, h: f.h };
-}
-let lion: DataTexture | null = null;
-/** The lion's field as a picture: made once, shared by every shield. */
-export function lionTexture(): Texture {
-  if (lion) return lion;
-  const f = lionField();
-  lion = new DataTexture(f.data, f.w, f.h, RedFormat, UnsignedByteType);
-  lion.magFilter = lion.minFilter = LinearFilter;
-  lion.needsUpdate = true;
-  return lion;
-}
-
 /** The swords' and the shield's layer over `base` (the paint of #486 at the point): see the file's head. `any`: 1 on their materials. */
 function paintArms(tag: N, info: N, st: N, px: N, base: N, arms: GearArms): { albedo: N; wet: N; metal: N; scratch: N; recess: N; emit?: N; any: N } {
-  const A = G.arms, L = A.lion, u: N = st.x, v: N = st.y, aux: N = info.y;
+  const A = G.arms, u: N = st.x, v: N = st.y, aux: N = info.y;
   const near = (k: Mat): N => step(GEAR_MAT[k] - 0.1, tag).mul(step(tag, GEAR_MAT[k] + 0.1)).toVar();
   const blade = near('blade'), rust = near('rust'), guard = near('guard'), gilt = near('gilt'), scab = near('scabbard'), face = near('shieldFace'), rim = near('shieldRim'), back = near('shieldBack');
   const shield: N = face.add(rim).add(back).toVar(), any: N = blade.add(rust).add(guard).add(gilt).add(scab).add(shield).toVar();
@@ -145,21 +109,12 @@ function paintArms(tag: N, info: N, st: N, px: N, base: N, arms: GearArms): { al
   const stain: N = smoothstep(A.stain[0], A.stain[1], cloud).mul(rust).toVar(), pit: N = smoothstep(A.pit[0], A.pit[1], cloud).mul(rust).toVar();
   const worn: N = smoothstep(A.worn[0], A.worn[1], cloud).toVar();
 
-  // the lion on the face: an outline near, one dark mark from afar
-  const lu: N = u.sub(L.at[0]).div(L.at[2] - L.at[0]).toVar(), lv: N = v.sub(L.at[1]).div(L.at[3] - L.at[1]).toVar();
-  const inBox: N = step(0, lu).mul(step(lu, 1)).mul(step(0, lv)).mul(step(lv, 1));
-  // an explicit level: the picture has no mips, and the read may stand anywhere
-  const d: N = (texture(lionTexture(), vec2(lu, one(lv))) as N).level(0).r.mul(L.reach);
-  /** A box unit on the face, in builder units. */
-  const unit = ((L.at[2] - L.at[0]) * SHIELD.width) / L.box[0];
-  const drawn: N = under(d, mix(float(L.half), float(L.farHalf), smoothstep(L.far[0], L.far[1], px)), px.div(unit)).mul(inBox).mul(face).mul(one(worn.mul(L.worn)));
-
   let c: N = mix(col('blade'), col('bladeWarm'), info.z).mul(blade).add(col('guard').mul(guard)).add(col('gilt').mul(gilt)).add(mix(col('rust'), col('stain'), stain).mul(rust))
     .add(col('scabbard').mul(scab)).add(mix(col('shieldFace'), col('faceWorn'), worn.mul(A.wornShow)).mul(face)).add(col('shieldRim').mul(rim)).add(col('shieldBack').mul(back));
-  // the ground edge of a blade (a stained one's is dull), the cloud's mottle, fine streaks in paint and leather, the pits, the lion
+  // the ground edge of a blade (a stained one's is dull), the cloud's mottle, fine streaks in paint and leather, the pits
   c = mix(c, col('edge'), smoothstep(A.edge[0], A.edge[1], aux).mul(blade.add(rust)).mul(one(stain)).mul(A.edgeLight));
   c = c.mul(cloud.sub(0.5).mul(A.mottle).add(1)).mul(sv.mul(A.grain).mul(shield.add(scab)).add(1));
-  c = mix(mix(c, col('pit'), pit), col('lion'), drawn);
+  c = mix(c, col('pit'), pit);
 
   const runes = arms.rune?.(v, u, A.runes, rim.mul(aux), px);
   // the dark inside of the scabbard's mouth mirrors nothing

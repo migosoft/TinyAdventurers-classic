@@ -10,7 +10,6 @@ import { fragment, fragmentTextures, readsInBranches, vertex, type Builder } fro
 import { makeFigureShared } from '../models/nodes';
 import { geometryOf } from '../skin/layer';
 import { METAL } from '../skin/metal';
-import { lionTexture } from '../gear/paint';
 import { buildGearSkin } from '../gear/shapes';
 import { gearGeometry } from '../gear/skinFile';
 import { BONES, GEAR_BASE, SKIN_PARTS, buildPaladinSkin } from './body';
@@ -136,14 +135,13 @@ describe('the Paladin\'s materials', () => {
         expect(hull.f).not.toMatch(/lightAmbient|metalSky|demonFbm/);
       });
 
-      it('only the steel reads pictures of its own: the mirrored sky and the rune strip, each once; the gear the shield\'s lion too', () => {
+      it('only the steel reads pictures of its own: the mirrored sky and the rune strip, each once', () => {
         const plain = built.find((b) => b.k === 'hair')!.tex;
         for (const { k, tex } of built) {
           const own = tex.filter((t) => !plain.includes(t));
           if (STEEL.includes(k)) {
             expect(own.filter((t) => t === mirrorSky()), k).toHaveLength(1); expect(own.filter((t) => t === runeStrip()), k).toHaveLength(1);
-            expect(own.filter((t) => t === lionTexture()), k).toHaveLength(k === 'gear' ? 1 : 0);
-            expect(own, k).toHaveLength(k === 'gear' ? 3 : 2);
+            expect(own, k).toHaveLength(2);
           }
           else expect(own, k).toEqual([]);
         }
