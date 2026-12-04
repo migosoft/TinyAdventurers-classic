@@ -1,5 +1,5 @@
 // The Paladin's paint in TSL (#493): aged forged steel (its colour, scratches, dents and recesses for skin/metal.ts' mirror), the rune
-// lines on the plates' bands, burgundy mail, worn leather, the ivory tabard with its two red stripes, the torn rear panels with their red
+// lines on the plates' bands, burgundy mail, worn leather, the ivory tabard with its golden rune bands, the torn rear panels with their red
 // marks, the crimson plume, and the bare head: a young man's stern face and short dark hair. Painted from each point's place on the
 // resting body and its `info` (body.ts, plates.ts), so the paint sticks to the skin when the bones move.
 //
@@ -33,7 +33,7 @@ export const PALADIN_PAINT = {
     // the sun's gold (its grain and mirror: `METAL.gold`): warm and yellow, clear of the steel's silver; the shield's sun has the same (`GEAR_PAINT.colour.gold`)
     gold: 0xd9a431,
     mail: 0x62302b, mailDark: 0x2c1412, leather: 0x3e291b, belt: 0x6f5d30, strap: 0x2a1c13,
-    tabard: 0xd9cfb3, stripe: 0x8e211c, rear: 0xa79e89, mark: 0x93322b, dirt: 0x6b6352,
+    tabard: 0xd9cfb3, thread: 0xa5731c, rear: 0xa79e89, mark: 0x93322b, dirt: 0x6b6352,
     plume: 0xc42b26, plumeDark: 0x7c1618,
     skin: 0xd0a083, skinWarm: 0xc2846c, stubble: 0x937a6a, lip: 0xa97262, mouth: 0x4b2924, brow: 0x2f2118,
     eyeWhite: 0xe4dfd6, iris: 0x4b3725, pupil: 0x0a0a0a, lid: 0x2a1a12, eyeFar: 0x2c1f18,
@@ -56,7 +56,7 @@ export const PALADIN_PAINT = {
     /** How much of a recess the dark tag, a rivet and the slit are; how far a boss is polished (its scratches' share). */
     dark: 0.85, rivet: 0.65, bossScratch: 0.3,
   },  /**
-   * The rune lines on the plates' bands. `colour`: pale warm gold, linear light; `peak`: its light at a pulse's peak (before the cast's
+   * The rune lines on the plates' bands and the tabard's edges. `colour`: warm gold, linear light (the user, 2026-12-04: golden, a little brighter); `peak`: its light at a pulse's peak (before the cast's
    * doubling), `rest`: the share of it between pulses, `gain`: the glow's gain, `speed` (rad/s), `sharp` and `runs` (pulses along one
    * band): the travelling pulse; `cap`: the brightness no rune lifts a pixel over (under the bloom's threshold).
    * `count`: runes along a short band (gorget, pauldron layer, greave) and along the breastplate's rim, which is `breast` (y from, to; |x| under).
@@ -66,7 +66,7 @@ export const PALADIN_PAINT = {
    * the light reads by brightness); `gap`: the least the rune's colour lies above the steel's in relative luminance.
    */
   rune: {
-    colour: [1, 0.86, 0.55], peak: 0.3, rest: 0.3, gain: 1, speed: 0.9, sharp: 3, runs: 2, cap: 0.9,
+    colour: [1, 0.85, 0.42], peak: 0.38, rest: 0.4, gain: 1, speed: 0.9, sharp: 3, runs: 2, cap: 0.9,
     count: [15, 38], breast: [1.1, 1.4, 0.21], fill: [0.62, 0.7], half: 0.55, line: [0.1, 0.0012], band: 0.03, far: [0.006, 0.02], farShow: 0.4, groove: 0.9, gap: 0.25,
   },
   /**
@@ -85,8 +85,15 @@ export const PALADIN_PAINT = {
     threads: [90, 150], weave: 0.07, depth: 0.0003, cloud: [5, 7], mottle: 0.22,
     /** How dark the lining is; from which v the hem is dirty and how much (tabard, rear). */
     lining: 0.7, dirtFrom: 0.55, dirt: [0.3, 0.55],
-    /** The tabard's two stripes (v: middle, half width), how far their edges wander (waves across, their depth, the cloud's share), the tabard's length. */
-    stripes: [[0.76, 0.028], [0.87, 0.028]], wander: [3, 0.003, 0.008], tabardLong: 0.57,
+    /**
+     * The tabard's rune bands (the user, 2026-12-04; they took the two red stripes' place): `hem` the band along the lower edge (v from,
+     * to) with `hemN` runes across the tabard; `side` the band down each side (its distance from the side edge as a share of the width:
+     * from, to) between the heights `sideV` with `sideN` runes; `glow`: the share of the plates' rune light the thread gives; `show`:
+     * how many times a plate's the band's level is (capped at 1), so from afar it is a clear golden band on the ivory.
+     */
+    runes: { hem: [0.85, 0.945], hemN: 7, side: [0.03, 0.115], sideV: [0.1, 0.83], sideN: 22, glow: 0.7, show: 2.3 },
+    /** How far the edges of the rear panels' marks wander (waves across, their depth, the cloud's share); the tabard's length and its width at the hem. */
+    wander: [3, 0.003, 0.008], tabardLong: 0.57, tabardWide: 0.25,
     /** The rear panels' red marks: the band they lie in (v from, to), dashes across a panel, from which noise value a dash shows. */
     marks: [0.8, 0.86], markN: 3.5, markAt: 0.6, rearLong: 0.85,
     /** The torn lower edge: notches across, how deep (a share of v; tabard, rear), between which noise values a notch opens. */
@@ -165,10 +172,10 @@ export function runeStrip(): Texture {
 // ---------------------------------------------------------------- steel, the rune lines
 /**
  * How much of a rune line the point is (0..1): on a band (`on` 1), `n` runes in a row `along` it (0 to 1), read `across` it (0 to 1),
- * over a thin line; from afar one faint line.
+ * over a thin line; from afar one faint line. `band`: the band's width (builder units; the plates' without).
  */
-function runeBand(along: N, across: N, n: N, on: N, px: N): N {
-  const U = R.rune, w: N = across;
+function runeBand(along: N, across: N, n: N, on: N, px: N, band: N | number = R.rune.band): N {
+  const U = R.rune, w: N = across, wide: N = float(band);
   const s: N = along.mul(n).toVar(), k: N = floor(s), fu: N = fract(s).sub(0.5).toVar(), fw: N = w.sub(0.5).toVar();
   const inside: N = step(abs(fu), U.fill[0] / 2).mul(step(abs(fw), U.fill[1] / 2)).toVar();
   const glyph: N = min(floor(hash1(vec3(k, n, 7.3)).mul(RUNES.length)), RUNES.length - 1);
@@ -176,8 +183,8 @@ function runeBand(along: N, across: N, n: N, on: N, px: N): N {
   // an explicit level: the cells jump along the band, and the strip has no mips
   const d: N = (texture(runeStrip(), at) as N).level(0).r.mul(RUNE_STRIP.reach);
   // a box unit on the band (builder units)
-  const unit = (U.band * U.fill[1]) / RUNE_STRIP.box[1];
-  const near: N = max(under(d, U.half, px.div(unit)).mul(inside), under(abs(w.sub(U.line[0])).mul(U.band), U.line[1], px));
+  const unit: N = wide.mul(U.fill[1] / RUNE_STRIP.box[1]);
+  const near: N = max(under(d, U.half, px.div(unit)).mul(inside), under(abs(w.sub(U.line[0])).mul(wide), U.line[1], px));
   const far: N = step(abs(fw), U.fill[1] / 2).mul(U.farShow);
   return mix(near, far, smoothstep(U.far[0], U.far[1], px)).mul(step(0.98, on));
 }
@@ -242,25 +249,39 @@ export function paintMail(p: N, info: N, px: N): PaladinPainted {
 }
 
 // ---------------------------------------------------------------- the tabard and the rear panels
-/** The cloth's paint (`st`: u across a piece, v from the belt to the hem; `info.w` 1 on the outer face): the ivory tabard with two red stripes, the beige-grey rear panels with red marks and a torn hem. */
-export function paintCloth(p: N, info: N, st: N, px: N): PaladinPainted {
-  const K = R.cloth, u: N = st.x, v: N = st.y, rear: N = step(0.5, info.x.div(BUILD.tag)).toVar(), outer: N = step(0.5, info.w);
+/**
+ * The cloth's paint (`st`: u across a piece, v from the belt to the hem; `info.w` 1 on the outer face): the ivory tabard with a band of
+ * golden runes along its lower edge and a narrower one down each side, the beige-grey rear panels with red marks and a torn hem.
+ * `life`: `PAINT_OF` (the runes' light).
+ */
+export function paintCloth(p: N, info: N, st: N, px: N, life: N): PaladinPainted {
+  const K = R.cloth, u: N = st.x, v: N = st.y, rear: N = step(0.5, info.x.div(BUILD.tag)).toVar(), outer: N = step(0.5, info.w).toVar();
   const weave: N = sin(u.mul(TAU * K.threads[0])).mul(sin(v.mul(TAU * K.threads[1]))).mul(seen(0.5 / K.threads[1], px)).toVar();
   // each piece has its own stains (the panels share their uv: the place across the body tells them apart)
   const cloud: N = fbm(vec3(u.mul(K.cloud[0]), v.mul(K.cloud[1]), p.x.mul(9))).toVar();
-  // the tabard's stripes: painted by hand, their edges wander
+  // the tabard's rune bands, embroidered in gold thread on its outer face: one along the hem, a narrower one down each side; one read
+  // of the strip serves both (a point lies in one band at most)
+  const E = K.runes, edge: N = min(u, one(u)).toVar();
+  const inHem: N = step(E.hem[0], v).mul(step(v, E.hem[1])).toVar();
+  const inSide: N = step(E.side[0], edge).mul(step(edge, E.side[1])).mul(step(E.sideV[0], v)).mul(step(v, E.sideV[1])).toVar();
+  const hemWide = (E.hem[1] - E.hem[0]) * K.tabardLong, sideWide = (E.side[1] - E.side[0]) * K.tabardWide;
+  // across: 1 at the cloth's edge, as on a plate's rim
+  const across: N = mix(v.sub(E.hem[0]).div(E.hem[1] - E.hem[0]), one(edge.sub(E.side[0]).div(E.side[1] - E.side[0])), inSide);
+  const along: N = mix(u, v.sub(E.sideV[0]).div(E.sideV[1] - E.sideV[0]), inSide).toVar();
+  const runes: N = runeBand(along, across, mix(float(E.hemN), float(E.sideN), inSide), max(inHem, inSide).mul(one(rear)).mul(outer), px, mix(float(hemWide), float(sideWide), inSide))
+    .mul(E.show).min(1).mul(clamp(life.y, 0, 1)).toVar();
+  // the rear panels' marks are painted by hand: their edges wander
   const wander: N = sin(u.mul(TAU * K.wander[0])).mul(K.wander[1]).add(cloud.sub(0.5).mul(K.wander[2]));
-  const stripes: N = K.stripes.reduce((m: N, [at, half]) => max(m, under(abs(v.add(wander).sub(at)).mul(K.tabardLong), half * K.tabardLong, px)), float(0));
   // the panels' marks: short red dashes near the hem
   const dash: N = step(K.markAt, vnoise(vec3(u.mul(K.markN).add(p.x.mul(31)), 3.3, 0.7)));
   const marks: N = under(abs(v.add(wander).sub((K.marks[0] + K.marks[1]) / 2)).mul(K.rearLong), ((K.marks[1] - K.marks[0]) / 2) * K.rearLong, px).mul(dash);
-  const dye: N = mix(mix(col('tabard'), col('stripe'), stripes), mix(col('rear'), col('mark'), marks), rear);
+  const dye: N = mix(mix(col('tabard'), col('thread'), runes), mix(col('rear'), col('mark'), marks), rear);
   // worn: stains, a dirty hem, the lining darker
   const dirt: N = smoothstep(K.dirtFrom, 1, v).mul(mix(K.dirt[0], K.dirt[1], rear)).mul(cloud.add(0.5));
   const alb: N = mix(dye.mul(cloud.sub(0.5).mul(K.mottle).add(1)), col('dirt'), clamp(dirt, 0, 1)).mul(weave.mul(K.weave).add(1)).mul(mix(K.lining, 1, outer));
   // the torn lower edge: notches of uneven depth
   const notch: N = sstep(K.tearAt[0], K.tearAt[1], vnoise(vec3(u.mul(K.tearN), p.x.mul(23), 5.1))).mul(mix(K.tear[0], K.tear[1], rear));
-  return { albedo: alb, h: weave.mul(K.depth), keep: step(v, one(notch)) };
+  return { albedo: alb, h: weave.mul(K.depth), keep: step(v, one(notch)), emit: runeLight(runes, along, life).mul(E.glow) };
 }
 
 // ---------------------------------------------------------------- the plume

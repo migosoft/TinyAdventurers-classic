@@ -14,7 +14,7 @@ import { buildGearSkin } from '../gear/shapes';
 import { gearGeometry } from '../gear/skinFile';
 import { BONES, GEAR_BASE, SKIN_PARTS, buildPaladinSkin } from './body';
 import { PAINT_OF, PALADIN_PAINT, materialOf, mirrorSky, paladinMaterials } from './nodes';
-import { rgbOf, runeStrip } from './paint';
+import { RUNE_STRIP, rgbOf, runeStrip } from './paint';
 
 function make(o: { outline?: number; sun?: boolean } = {}) {
   const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: !!o.sun });
@@ -58,18 +58,23 @@ describe('the Paladin\'s paint table', () => {
     expect(G.colour[0]).toBeGreaterThan(G.colour[1]); expect(G.colour[1]).toBeGreaterThan(G.colour[2]);
   });
 
-  it('the tabard\'s two stripes lie in the lower third, apart from each other and above the hem\'s tear', () => {
-    expect(K.stripes.length).toBe(2);
-    const wander = K.wander[1] + K.wander[2] / 2, [a, b] = K.stripes;
-    for (const [at, half] of K.stripes) { expect(at - half - wander).toBeGreaterThan(2 / 3); expect(at + half + wander).toBeLessThan(1 - K.tear[0]); }
-    expect(b[0] - b[1] - (a[0] + a[1])).toBeGreaterThan(2 * wander);
+  it('the tabard\'s rune bands: one along the hem above its tear, a narrower one down each side that ends above it; the runes are about as tall as wide', () => {
+    const E = K.runes, fill = PALADIN_PAINT.rune.fill, box = RUNE_STRIP.box;
+    expect(E.hem[0]).toBeGreaterThan(2 / 3); expect(E.hem[1]).toBeLessThan(1 - K.tear[0]);
+    expect(E.sideV[1]).toBeLessThan(E.hem[0]); expect(E.side[0]).toBeGreaterThan(0); expect(E.side[1]).toBeLessThan(0.2);
+    const hemWide = (E.hem[1] - E.hem[0]) * K.tabardLong, sideWide = (E.side[1] - E.side[0]) * K.tabardWide;
+    expect(sideWide).toBeLessThan(hemWide);
+    // a rune's cell along a band against its height across it: the strip's box, within a third
+    const shape = (cell: number, wide: number) => (cell * fill[0]) / (wide * fill[1]) / (box[0] / box[1]);
+    for (const s of [shape(K.tabardWide / E.hemN, hemWide), shape(((E.sideV[1] - E.sideV[0]) * K.tabardLong) / E.sideN, sideWide)]) { expect(s).toBeGreaterThan(0.67); expect(s).toBeLessThan(1.5); }
+    expect(E.glow).toBeGreaterThan(0); expect(E.glow).toBeLessThanOrEqual(1);
     // the rear panels' marks too, above the deepest tear
     expect(K.marks[0]).toBeGreaterThan(2 / 3); expect(K.marks[1]).toBeLessThan(1 - K.tear[1]);
   });
 
   it('neighbouring materials differ in brightness, not only in hue', () => {
     const apart = (a: keyof typeof C, b: keyof typeof C, by: number) => expect(Math.max(lum(a), lum(b)) / Math.min(lum(a), lum(b)), `${a} against ${b}`).toBeGreaterThanOrEqual(by);
-    apart('steel', 'mail', 3); apart('steel', 'belt', 2); apart('tabard', 'stripe', 4); apart('tabard', 'steel', 1.5); apart('rear', 'mark', 2.5); apart('tabard', 'rear', 1.5);
+    apart('steel', 'mail', 3); apart('steel', 'belt', 2); apart('tabard', 'thread', 2.5); apart('tabard', 'steel', 1.5); apart('rear', 'mark', 2.5); apart('tabard', 'rear', 1.5);
     apart('belt', 'leather', 2); apart('skin', 'hair', 5); apart('skin', 'brow', 8); apart('steel', 'slit', 50);
   });
 
@@ -140,7 +145,7 @@ describe('the Paladin\'s materials', () => {
         expect(hull.f).not.toMatch(/lightAmbient|metalSky|demonFbm/);
       });
 
-      it('only the steel reads pictures of its own: the mirrored sky and the rune strip, each once', () => {
+      it('only the steel reads pictures of its own: the mirrored sky and the rune strip, each once; the cloth the rune strip once, for the tabard\'s bands', () => {
         const plain = built.find((b) => b.k === 'hair')!.tex;
         for (const { k, tex } of built) {
           const own = tex.filter((t) => !plain.includes(t));
@@ -148,6 +153,7 @@ describe('the Paladin\'s materials', () => {
             expect(own.filter((t) => t === mirrorSky()), k).toHaveLength(1); expect(own.filter((t) => t === runeStrip()), k).toHaveLength(1);
             expect(own, k).toHaveLength(2);
           }
+          else if (k === 'cloth') expect(own, k).toEqual([runeStrip()]);
           else expect(own, k).toEqual([]);
         }
       });
@@ -182,7 +188,7 @@ describe('the Paladin\'s materials', () => {
 
       it('a stone Paladin has no rune lines and no mirror: the rune\'s factor is 0 by the tint\'s stone flag; with the runes off the term is 0', () => {
         for (const { k, f } of built) {
-          if (!STEEL.includes(k)) { expect(f, k).not.toMatch(/paladinGlow|demonShown|metalSky/); continue; }
+          if (k !== 'cloth') { if (!STEEL.includes(k)) { expect(f, k).not.toMatch(/paladinGlow|demonShown|metalSky/); continue; } } else expect(f, k).not.toMatch(/metalSky/);
           const block = before(f, /^\s*paladinGlow = (\w+);/);
           const pick = /if \( (\w+) \) \{\s*(\w+) = 0\.0;\s*\} else \{\s*\2 = ([\d.]+);\s*\}\s*paladinGlow = \2;$/.exec(block);
           expect(pick, k).not.toBeNull();
@@ -208,7 +214,7 @@ describe('the Paladin\'s materials', () => {
       it('no rune lifts a pixel over the cap: what it adds is scaled by the room left under it', () => {
         for (const { k, f } of built) {
           const room = f.split('\n').filter((l) => /^\s*paladinRoom = /.test(l));
-          expect(room.length, k).toBe(STEEL.includes(k) ? 1 : 0);
+          expect(room.length, k).toBe(STEEL.includes(k) || k === 'cloth' ? 1 : 0);
           if (!room.length) continue;
           const r = /paladinRoom = clamp\( \( \( ([\d.]+) - dot\( (\w+), vec3(?:<f32>)?\( 0\.2126, 0\.7152, 0\.0722 \) \) \) \/ max\( dot\( (\w+), vec3(?:<f32>)?\( 0\.2126, 0\.7152, 0\.0722 \) \), 0\.0001 \) \), 0\.0, 1\.0 \);/.exec(room[0]);
           expect(r, k).not.toBeNull();
