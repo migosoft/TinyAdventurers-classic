@@ -47,10 +47,10 @@ def gem(pos, n, r, frame=GOLD, seg=8):
     p = revolve([(-0.002, r * 1.42), (r * 0.30, r * 1.38), (r * 0.42, r * 1.05)], pos, n, 12, [frame] * 3).pad()
     s = revolve([(r * 0.25, r * 1.02), (r * 0.62, r * 0.78), (r * 0.85, r * 0.36)], pos, n, seg, [GEM] * 3, cap_end=True).pad()
     p.add(s); p.q = [FREE] * len(p.v); return p
-def feather(centre, normal, L, W, tag, lift=0.0, rows=(0.0, 0.1, 0.3, 0.55, 0.8, 1.0), thick=0.003):
+def feather(centre, normal, L, W, tag, lift=0.0, rows=(0.0, 0.14, 0.45, 0.8, 0.93, 1.0), thick=0.003):
     """A feather as geometry: centre(s), normal(s) along it (s 0 root .. 1 tip), L long, W wide; a leaf with a keel along its shaft,
     its tip lifted `lift` off the surface. info B root to tip; uv: u across, v along (m)."""
-    wid = lambda s: W / 2 * curve([(0.0, 0.3), (0.12, 0.78), (0.4, 1.0), (0.75, 0.68), (1.0, 0.0)], s)
+    wid = lambda s: W / 2 * curve([(0.0, 0.25), (0.14, 0.85), (0.45, 1.0), (0.8, 0.86), (0.93, 0.5), (1.0, 0.0)], s, smooth=False)
     def fn(u, v):
         w = 2 * u - 1; c = centre(v); n = normal(v); t = (centre(min(1.0, v + 0.05)) - centre(max(0.0, v - 0.05))).normalized(); side = t.cross(n).normalized()
         return c + n * (lift * v * v + 0.11 * W * (1 - w * w) * (1 - 0.6 * v)) + side * (w * wid(v))
@@ -114,9 +114,9 @@ def build_leather():
     out = Part(); R_U = 0.16
     # the belt: wide, its edges turned in a little; the vine's band between them
     def belt(u, v):
-        z = lerp(1.008, 1.074, v); e = min(v, 1 - v); return trunk_pt(around(u), z, 0.016 if e > 0.1 else 0.011)
+        z = lerp(1.008, 1.074, v); e = min(v, 1 - v); return trunk_pt(around(u), z, 0.017 if e > 0.1 else 0.004)
     b = sheet(belt, 28, 0, close_u=True, vs=[0.0, 0.12, 0.5, 0.88, 1.0], tag=LEATHER, q=lambda u, v: (1.0 if 0.1 < v < 0.9 else 0.0, u, 1.0 if 0.1 < v < 0.9 else 0.6), out_from=Vector((0, 0, 1.04)))
-    metric(b, lambda u, v, P: (around(u) * R_U, P.z - 1.008)); thicken(b, 0.008, inner_q=lambda q: (0, q[1], 0))
+    metric(b, lambda u, v, P: (around(u) * R_U, P.z - 1.008))
     out.add(weigh(b, w_trunk))
     # the buckle: an old-gold plate with a green gem, in front
     c = trunk_pt(0.0, 1.041, 0.019)
@@ -130,16 +130,16 @@ def build_leather():
         stud = rivet(c + n * 0.028 + UP * 0.004, n, r=0.006, tag=GOLD).pad()
         for x in (po, flap, stud): out.add(rigid(x, 'hips'))
     # the chest strap: from over the right shoulder down to the left hip and up the back again; the vine's band along its middle
-    OFF = 0.014; N = 44; HALF = 0.018
+    OFF = 0.014; N = 36; HALF = 0.018
     line = [trunk_pt(around(i / N), strap_z(around(i / N), OFF), OFF) for i in range(N)]
     def strap(u, v):
         i = round(u * N) % N; th = around(i / N); a, b_ = line[(i - 1) % N], line[(i + 1) % N]; d = b_ - a
         steep = abs(d.z) / max(1e-6, math.hypot(d.x, d.y)); dz = HALF * math.sqrt(1 + min(steep, 3.0) ** 2) * (2 * v - 1)
-        z = min(1.53, line[i].z + dz); return trunk_pt(th, z, OFF + (0.004 if 0.1 < v < 0.9 else 0.0))
+        z = min(1.53, line[i].z + dz); return trunk_pt(th, z, OFF + 0.004 if 0.1 < v < 0.9 else 0.005)
     s = sheet(strap, N, 0, close_u=True, vs=[0.0, 0.14, 0.5, 0.86, 1.0], tag=LEATHER, q=lambda u, v: (1.0 if 0.1 < v < 0.9 else 0.0, u, 1.0 if 0.1 < v < 0.9 else 0.6), out_from=Vector((0, 0, 1.3)))
     lens = [0.0]
     for i in range(N): lens.append(lens[-1] + (line[(i + 1) % N] - line[i]).length)
-    metric(s, lambda u, v, P: (lens[round(u * N) % N], (v - 0.5) * 2 * HALF)); thicken(s, 0.006, inner_q=lambda q: (0, q[1], 0))
+    metric(s, lambda u, v, P: (lens[round(u * N) % N], (v - 0.5) * 2 * HALF))
     def w_strap(p):
         w = w_trunk(p); w['chest'] = w.get('chest', 0) + w.pop('neck', 0); return w
     out.add(weigh(s, w_strap))
@@ -166,23 +166,254 @@ def build_leather():
         def low_of(psi): return 0.235 + 0.155 * (abs(psi) / HALFW) ** 1.15
         def guard(u, v, m=m):
             psi = lerp(-HALFW, HALFW, u); z = lerp(top_of(psi), low_of(psi), v)
-            return leg_pt(m, z, psi, 0.017 + 0.005 * max(0.0, cos(psi * 1.6)) - (0.004 if min(u, 1 - u) < 0.03 or v > 0.97 or v < 0.03 else 0.0))
+            return leg_pt(m, z, psi, 0.017 + 0.005 * max(0.0, cos(psi * 1.6)) - (0.014 if min(u, 1 - u) < 0.03 or v > 0.97 or v < 0.03 else 0.0))
         us = [0.0, 0.06, 0.16, 0.28, 0.4, 0.5, 0.6, 0.72, 0.84, 0.94, 1.0]
         gd = sheet(guard, 0, 0, us=us, vs=[0.0, 0.07, 0.25, 0.45, 0.65, 0.82, 0.94, 1.0], tag=LEATHER, q=lambda u, v: (1.0 if 0.05 < u < 0.95 and 0.06 < v < 0.95 else 0.0, v, 1.0), out_from=Vector((cx, 0, 0.35)))
-        metric(gd, lambda u, v, P: (lerp(-HALFW, HALFW, u) * 0.06, P.z)); thicken(gd, 0.006, inner_q=lambda q: (0, q[1], 0))
+        metric(gd, lambda u, v, P: (lerp(-HALFW, HALFW, u) * 0.06, P.z))
         out.add(rigid(gd, 'shin' + L))
         out.add(rigid(gem(leg_pt(m, 0.405, 0.0, 0.024), FR, 0.0125), 'shin' + L))
         # the feather fringe round the boot's top: short feathers hanging from under the cuff, round the sides and the back
-        for k in range(9):
-            psi = rad(75 + k * 26.25) * (1 if m > 0 else -1) + 0.07 * noise(k * 1.7, 3 + m); Lf = 0.085 + 0.02 * noise(k * 2.3, 5 + m)
+        for k in range(8):
+            psi = rad(62 + k * 33.7) * (1 if m > 0 else -1) + 0.07 * noise(k * 1.7, 3 + m); Lf = 0.085 + 0.02 * noise(k * 2.3, 5 + m)
             root = leg_pt(m, 0.448, psi, 0.010); n = (leg_pt(m, 0.44, psi, 0.05) - leg_pt(m, 0.44, psi, 0.0)).normalized()
             way = (-UP + n * (0.30 + 0.12 * noise(k * 3.1, 8 + m))).normalized(); nn = (n + UP * 0.3).normalized()
             f = feather(lambda s, root=root, way=way, Lf=Lf: root + way * (Lf * s), lambda s, nn=nn: nn, Lf, 0.036, FEATHER_GREEN if k % 4 == 1 else FEATHER_DARK, lift=0.006)
             out.add(rigid(f, 'shin' + L))
     return out
 
+# ================================================================ the mantle: feathers on the shoulders
+# The surface the feathers lie on, round the shoulders: rows from the neck (v 0) out over the shoulder and down the upper arm (v 1):
+# (half width, height, to the front, to the back), about 5 cm apart along the shoulder's line; it clears the trunk and the arms.
+MH = [(0.070, 1.527, 0.060, 0.072), (0.115, 1.512, 0.082, 0.092), (0.165, 1.498, 0.100, 0.108), (0.215, 1.478, 0.114, 0.120), (0.252, 1.440, 0.124, 0.128),
+      (0.283, 1.395, 0.130, 0.134), (0.318, 1.340, 0.134, 0.138), (0.350, 1.295, 0.136, 0.140), (0.384, 1.250, 0.138, 0.142)]
+_MH = [[(i / (len(MH) - 1), r[k]) for i, r in enumerate(MH)] for k in range(4)]
+def hull(th, v, off=0.0):
+    X_, z, F, B = (curve(_MH[k], clamp(v)) for k in range(4)); c = cos(th); s = sin(th); e = 2.0 / 2.3
+    p = Vector((X_ * spow(s, e), -(F if c > 0 else B) * spow(c, e), z))
+    return p + hull_n(th, v) * off if off else p
+def hull_n(th, v):
+    a = hull(th + 0.04, v) - hull(th - 0.04, v); b = hull(th, min(1.0, v + 0.04)) - hull(th, max(0.0, v - 0.04)); n = a.cross(b).normalized()
+    return n if n.dot(hull(th, v) - Vector((0, 0, 1.3))) > 0 else -n
+def mantle_end(th): return 0.60 + 0.20 * sin(th) ** 2        # how far down the surface the feathers' tips reach: further on the shoulders
+# the rows, the lowest first: (root, tip as a share of mantle_end, how many round, width, how far off the surface, every n-th green)
+MANTLE_ROWS = [(None, 1.0, 16, 0.074, 0.004, 0), (0.20, 0.74, 13, 0.066, 0.010, 3), (0.05, 0.42, 9, 0.060, 0.015, 1)]
+def w_mantle(p):
+    L = 'L' if p.x > 0 else 'R'; x = abs(p.x); wa = 0.3 * sstep(0.24, 0.34, x); wc = 0.6 * sstep(0.08, 0.2, x) * (1 - wa)
+    return {'chest': 1 - wa - wc, 'collar' + L: wc, 'upperArm' + L: wa}
+def build_mantle():
+    out = Part()
+    # the bed under the feathers: what shows between them
+    def bed(u, v): th = around(u); return hull(th, v * (mantle_end(th) - 0.12), -0.002)
+    b = sheet(bed, 24, 4, close_u=True, tag=FEATHER_DARK, q=lambda u, v: (0, v, 0.45), out_from=Vector((0, 0, 1.3)))
+    out.add(metric(b, lambda u, v, P: (around(u) * 0.2, v * 0.2)))
+    for k, (root, tip, n, W, off, green) in enumerate(MANTLE_ROWS):
+        for i in range(n):
+            th = around((i + 0.5 * (k % 2) + 0.25 * noise(i * 1.9, 20 + k)) / n); end = mantle_end(th)
+            v1 = end * tip * (1 + 0.06 * noise(i * 2.7, 30 + k)); v0 = max(0.0, v1 - 0.42) if root is None else root
+            sway = 0.10 * noise(i * 3.3, 40 + k); lift = (0.010 + 0.016 * sin(th) ** 2 + 0.006 * noise(i * 4.1, 50 + k)) * (0.3 if k == 2 else 1.0)
+            centre = lambda s, th=th, v0=v0, v1=v1, sway=sway, off=off: hull(th + sway * s * s, lerp(v0, v1, s), off)
+            normal = lambda s, th=th, v0=v0, v1=v1: hull_n(th, lerp(v0, v1, s))
+            tag = FEATHER_GREEN if green and i % green == 0 else FEATHER_DARK
+            out.add(feather(centre, normal, (centre(1) - centre(0)).length, W, tag, lift=lift))
+    # a round clasp on each shoulder, in front: an old-gold ring round a dark boss
+    for m in (1, -1):
+        th = m * rad(37); n = hull_n(th, 0.34); c = hull(th, 0.34, 0.017); r = 0.027
+        cl = revolve([(-0.012, r), (0.002, r), (0.006, r * 0.86), (0.006, r * 0.62)], c, n, 14, [GOLD] * 4).pad(); cl.add(_dome(c + n * 0.004, n, r * 0.62, r * 0.42, METAL, 10).pad())
+        cl.q = [FREE] * len(cl.v); out.add(cl)
+    return weigh(out, w_mantle)
+
+# ================================================================ the cloak: long, to the ankles, behind the arms
+CLOAK_TOP = 1.475
+def cloak_y(z): return curve([(0.1, 0.192), (0.5, 0.178), (0.9, 0.166), (1.0, 0.150), (1.3, 0.124), (CLOAK_TOP, 0.100)], z)     # its middle, behind the body
+def cloak_w(z): return curve([(0.1, 0.36), (0.5, 0.31), (1.0, 0.26), (1.3, 0.215), (CLOAK_TOP, 0.17)], z)                         # its half width
+def cloak_bow(z): return curve([(0.1, 0.07), (0.5, 0.055), (1.0, 0.045), (1.3, 0.05), (CLOAK_TOP, 0.06)], z)                    # how far its edges come forward
+def cloak_hem(u):
+    # only slightly uneven: a soft wave and three soft notches
+    return 0.095 + 0.014 * noise(u * 5, 3) + sum(0.05 * math.exp(-((u - c) / 0.03) ** 2) for c in (0.19, 0.56, 0.83))
+def cloak_fold(u, v):
+    g = sstep(0.06, 0.6, v); return g * (0.016 * sin(2 * pi * 3.5 * u + 0.6) + 0.009 * sin(2 * pi * 5.5 * u + 2.0)), g
+def w_cloak(p):
+    s = clamp(p.x / cloak_w(p.z), -1.0, 1.0); c = (1 - s) * (CAPE_COLS - 1) / 2; c0 = min(CAPE_COLS - 2, int(c)); f = c - c0
+    zr = [BONE['cape2%d' % r].z for r in range(CAPE_ROWS)]; rows = {}; rest = 1.0
+    for r in range(CAPE_ROWS - 1, 0, -1):
+        x = rest * sstep(zr[r] + 0.06, zr[r] - 0.06, p.z); rows[r] = x; rest -= x
+    h = sstep(1.36, 1.44, p.z); rows[0] = rest * (1 - h); w = {'chest': rest * h}
+    for r, x in rows.items():
+        w['cape%d%d' % (c0, r)] = x * (1 - f); w['cape%d%d' % (c0 + 1, r)] = x * f
+    return w
+def build_cloak():
+    def fn(u, v):
+        s = 2 * u - 1; z = lerp(CLOAK_TOP, cloak_hem(u), v); f, g = cloak_fold(u, v)
+        return Vector((s * cloak_w(z) * (1 - 0.04 * g), cloak_y(z) - cloak_bow(z) * abs(s) ** 2.2 + f, z))
+    def q(u, v):
+        f, g = cloak_fold(u, v); return (0, v, 1 - 0.45 * g * clamp(0.5 - f / 0.05))
+    p = sheet(fn, 24, 0, vs=vrows(19, 0.03, 0.97), tag=CLOAK, q=q, out_from=Vector((0, 0, 0.8)))
+    metric(p, lambda u, v, P: ((2 * u - 1) * 0.3, CLOAK_TOP - P.z)); thicken(p, 0.006, inner=LINING, inner_q=lambda q: (0, q[1], 0))
+    return weigh(p, w_cloak)
+
+# ================================================================ the hood, worn up
+# Soft cloth close on the skull: the head's own surface HOOD_OFF outside it, joined softly to what hangs from the temples and the
+# back of the skull down to the shoulders and spreads there on the mantle; a modest point at the back of the crown. The face's
+# opening: what lies in front of HOOD_RIM (a line in the side view: (height, how far forward the rim is)). The ears pass through
+# slits: the cloth is parted round each ear where it crosses.
+HOOD_OFF = 0.0075
+HOOD_RIM = [(1.50, 0.30), (1.536, 0.30), (1.549, 0.064), (1.60, 0.048), (1.66, 0.040), (1.705, 0.046), (1.728, 0.060), (1.742, 0.085), (1.752, 0.30)]
+_RIM_Z = np.linspace(1.45, 1.80, 351); _RIM_Y = np.array([-curve(HOOD_RIM, z) for z in _RIM_Z])
+def hood_field(p):
+    d = field(PRIMS, p) - HOOD_OFF
+    d = smin(d, sd_cone(p, G(0, 1.68, -0.008), G(0, 1.52, -0.008), 0.070, 0.092), 0.05)          # from the temples and the skull's back down
+    d = smin(d, sd_ball(p, G(0, 1.515, -0.010), Gr(0.132, 0.045, 0.100)), 0.04)                   # lying on the shoulders, over the mantle's first feathers
+    return smin(d, sd_cone(p, G(0, 1.745, -0.066), G(0, 1.764, -0.116), 0.034, 0.011), 0.045)     # the point at the back of the crown
+def hull_z(x, y):
+    """The mantle's bed under (x, y): its height there (low where the bed does not reach)."""
+    inside = lambda v: (abs(x) / curve(_MH[0], v)) ** 2.3 + (abs(y) / curve(_MH[2 if y < 0 else 3], v)) ** 2.3 <= 1
+    if inside(0.0): return MH[0][1]
+    if not inside(1.0): return 1.2
+    lo, hi = 0.0, 1.0
+    for _ in range(18):
+        mid = (lo + hi) / 2
+        if inside(mid): hi = mid
+        else: lo = mid
+    return curve(_MH[1], hi)
+def ear_frame(m):
+    """body.py's ear: its root, its way, and the two ways across it (up its leaf, through its leaf to the front)."""
+    root = Vector(G(m * 0.054, 1.664, -0.010)); way = Vector((m * 0.86, 0.36, 0.36)).normalized()
+    upv = (UP - way * UP.dot(way)).normalized(); nrm = upv.cross(way); return root, way, upv, (nrm if nrm.dot(FR) > 0 else -nrm)
+def grid_part(P, drop, tag, q, uv, centre):
+    """A part of the point grid P[row][col] (closed round the columns; a row of one point is a pole); drop(face's grid places) -> leave it out."""
+    p = Part(); idx = {}; g = []
+    for j, row in enumerate(P):
+        r = []
+        for i, pt in enumerate(row):
+            k = (round(pt.x, 6), round(pt.y, 6), round(pt.z, 6))
+            if k not in idx: idx[k] = len(p.v); p.v.append(pt); p.t.append(tag); p.q.append(q(j, i)); p.uv.append(uv(j, i))
+            r.append(idx[k])
+        g.append(r)
+    C_ = len(P[0])
+    for j in range(len(P) - 1):
+        for i in range(C_):
+            i2 = (i + 1) % C_; cells = [(j, i), (j, i2), (j + 1, i2), (j + 1, i)]
+            if drop(cells): continue
+            f = []
+            for (a, b) in cells:
+                if g[a][b] not in f: f.append(g[a][b])
+            if len(f) >= 3: p.f.append(tuple(f))
+    out = []
+    for f in p.f:
+        mid = sum((p.v[i] for i in f), Vector((0, 0, 0))) / len(f); out.append(f if _face_n(p, f).dot(mid - centre) > 0 else tuple(reversed(f)))
+    p.f = out; used = sorted({i for f in p.f for i in f}); new = {i: k for k, i in enumerate(used)}
+    p.v = [p.v[i] for i in used]; p.t = [p.t[i] for i in used]; p.q = [p.q[i] for i in used]; p.uv = [p.uv[i] for i in used]; p.f = [tuple(new[i] for i in f) for f in p.f]
+    return p
+HOOD_HEM = 0.018                                # the hood's hem lies this far over the mantle's bed: on its first feathers
+HOOD_C = (0.0, 0.0, 1.635)                       # the hood's rays start here
+def hood_dirs(be, al):
+    """Ways from HOOD_C: `be` off the way forward (pi: straight back), `al` round it (0 up, + over the figure's left)."""
+    A_ = _unit(np.array((0.0, -1.0, -0.08))); up = _unit(np.array((0.0, 0.0, 1.0)) - A_ * A_[2]); x = np.array((1.0, 0.0, 0.0))
+    return np.cos(be)[..., None] * A_ + np.sin(be)[..., None] * (np.cos(al)[..., None] * up + np.sin(al)[..., None] * x)
+def hood_reach(d):
+    r = project(d, HOOD_C, hood_field, rmax=0.30, steps=80); return np.where(r > 0, r, 0.30)
+def build_hood():
+    NA = 40; vs = [0.0, 0.035, 0.085, 0.15, 0.22, 0.30, 0.38, 0.46, 0.54, 0.62, 0.70, 0.78, 0.85, 0.91, 0.96, 1.0]; C = np.array(HOOD_C)
+    al = np.arange(NA) / NA * 2 * pi; fine = np.linspace(0.02, pi, 260); B_, A_ = np.meshgrid(fine, al)
+    d = hood_dirs(B_, A_).reshape(-1, 3); P = (C + d * hood_reach(d)[:, None]).reshape(NA, len(fine), 3)
+    op = P[..., 1] < np.interp(P[..., 2], _RIM_Z, _RIM_Y)                                          # in the face's opening
+    rim = fine[(len(fine) - 1) - np.argmax(op[:, ::-1], axis=1)] + (fine[1] - fine[0])
+    rim = (np.roll(rim, 1) + 2 * rim + np.roll(rim, -1)) / 4
+    be = rim[None, :] + (pi - rim[None, :]) * np.array(vs)[:, None]; A2 = np.broadcast_to(al[None, :], be.shape)
+    def cast(be_, al_):
+        """The cloth's points along the ways (be_, al_), with its folds: soft, down what hangs from the skull to the shoulders."""
+        d = hood_dirs(be_, al_).reshape(-1, 3); r = hood_reach(d); Pn = C + d * r[:, None]; az = np.arctan2(Pn[:, 0], Pn[:, 1]); low = _ss(1.63, 1.53, Pn[:, 2])
+        fold = low * (0.0045 * np.sin(5 * az + 0.7) + 0.0025 * np.sin(9 * az + 2.1)); return C + d * (r + fold)[:, None], low, fold
+    Pn, low, fold = cast(be, A2); NV = len(vs)
+    over = lambda p: p[2] - hull_z(p[0], p[1]) - HOOD_HEM                                        # how far a point is over the hem's surface
+    pts = [Vector(x.tolist()) for x in Pn]; sunk = [over(x) < 0 for x in Pn]
+    # the hem: a point under the hem's surface next to one over it is laid on the line where the cloth meets that surface
+    for j in range(NV):
+        for i in range(NA):
+            if not sunk[j * NA + i]: continue
+            for dj, di in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
+                j2 = j + dj; i2 = (i + di) % NA
+                if 0 <= j2 < NV and not sunk[j2 * NA + i2]:
+                    b0, a0 = float(be[j2, i2]), float(al[i]) + di * 2 * pi / NA; b1, a1 = float(be[j, i]), float(al[i]); lo, hi = 0.0, 1.0
+                    for _ in range(14):
+                        mid = (lo + hi) / 2; x = cast(np.array([lerp(b0, b1, mid)]), np.array([lerp(a0, a1, mid)]))[0][0]
+                        if over(x) < 0: hi = mid
+                        else: lo = mid
+                    pts[j * NA + i] = Vector(cast(np.array([lerp(b0, b1, lo)]), np.array([lerp(a0, a1, lo)]))[0][0].tolist()); break
+    # the ears' slits: the cloth parted round each ear
+    side = [0] * len(pts); slit = {}
+    ears = {m: ear(m)[0] for m in (1, -1)}
+    for m in (1, -1):
+        root, way, upv, nrm = ear_frame(m); loc = lambda p: ((p - root).dot(way), (p - root).dot(upv), (p - root).dot(nrm))
+        near = [loc(p)[0] for p in pts if abs(loc(p)[1]) < 0.02 and abs(loc(p)[2]) < 0.02 and 0 < loc(p)[0] < 0.08]
+        t0 = sorted(near)[len(near) // 2]
+        sec = [loc(v) for v, t in zip(ears[m].v, ears[m].t) if t == SKIN and t0 - 0.012 < loc(v)[0] < t0 + 0.014]
+        a0, a1 = min(x[1] for x in sec), max(x[1] for x in sec); b0, b1 = min(x[2] for x in sec), max(x[2] for x in sec)
+        ac, bc = (a0 + a1) / 2, (b0 + b1) / 2; HA = (a1 - a0) / 2 + 0.005; HB = (b1 - b0) / 2 + 0.0025; REACH = 0.022
+        print('  check: ear slit', 'L' if m > 0 else 'R', 'at', round(t0, 4), 'along the ear; long', round(2 * HA, 4), 'wide', round(2 * HB, 4))
+        for k, p in enumerate(pts):
+            t, a, b = loc(p); a -= ac; b -= bc
+            if t0 - 0.05 < t < t0 + 0.05 and abs(a) < HA and abs(b) < 0.03: side[k] = (1 if b >= 0 else -1) * m * 2; slit[k] = (m, a, b, HB * (1 - (a / HA) ** 2))
+    Pg = [[pts[j * NA + i] for i in range(NA)] for j in range(NV)]; at = lambda c: c[0] * NA + c[1]
+    def spans(cells):
+        s_ = [side[at(c)] for c in cells]; return 0 not in s_ and len(set(s_)) == 2                # all of it beside an ear, on both sides of it
+    for j in range(NV - 1):                                                                       # the slit's two lips: the cloth's points next to the ear, laid on its outline
+        for i in range(NA):
+            cells = [(j, i), (j, (i + 1) % NA), (j + 1, (i + 1) % NA), (j + 1, i)]
+            if not spans(cells): continue
+            for c in cells:
+                k = at(c)
+                if k in slit:
+                    m, a, b, h = slit.pop(k); root, way, upv, nrm = ear_frame(m); nb = (1 if b >= 0 else -1) * (h + 0.001)
+                    pts[k] = pts[k] + nrm * (nb - b) + way * 0.003
+                    Pg[c[0]][c[1]] = pts[k]
+    def drop(cells): return all(sunk[at(c)] for c in cells) or spans(cells)
+    def q(j, i):
+        k = j * NA + i; return (0, vs[j], float(1 - 0.5 * low[k] * np.clip(0.5 - fold[k] / 0.012, 0, 1)))
+    p = grid_part(Pg, drop, CLOAK, q, lambda j, i: (float(al[i] if al[i] <= pi else al[i] - 2 * pi) * 0.085, float((be[j, i] - rim[i]) * 0.1)), Vector(HOOD_C))
+    thicken(p, 0.0035, inner=LINING, inner_q=lambda q: (0, q[1], 0))
+    return weigh(p, lambda v: {'head': sstep(1.55, 1.62, v.z), 'neck': 1 - sstep(1.55, 1.62, v.z)})
+
+# ================================================================ the hood, folded back
+# The same hood down: its rim a soft roll round the neck on the mantle, higher behind; the empty hood hangs from it down the back in
+# soft folds, its point lowest. One closed skin, cast from DOWN_C; where it meets the neck, the mantle or the cloak it ends in them.
+DOWN_C = (0.0, 0.035, 1.49)
+_TV = np.linspace(0, 1, 101); _TH = [np.array([curve(_MH[k], v) for v in _TV]) for k in range(4)]
+def hull_z_np(p):
+    x = np.abs(p[:, 0])[:, None]; y = p[:, 1][:, None]
+    ins = (x / _TH[0][None, :]) ** 2.3 + (np.abs(y) / np.where(y < 0, _TH[2][None, :], _TH[3][None, :])) ** 2.3 <= 1
+    first = np.argmax(ins, axis=1); return np.where(ins.any(axis=1), _TH[1][first], 1.2)
+_CZ = np.linspace(0.05, 1.5, 146); _CY = np.array([cloak_y(z) for z in _CZ])
+def down_cloth(p):
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]; yy = y - 0.012; th = np.arctan2(x, -yy); back = _ss(-0.02, 0.09, y)
+    R = 1.0 / np.sqrt((np.sin(th) / 0.090) ** 2 + (np.cos(th) / 0.080) ** 2)                       # the roll's middle line round the neck
+    rt = 0.019 + 0.017 * back + 0.003 * np.sin(5 * th + 1.0) * (0.4 + 0.6 * back)                               # thicker behind, where the hood's cloth gathers
+    roll = np.sqrt((np.hypot(x, yy) - R) ** 2 + (z - (1.531 + 0.22 * y)) ** 2) - rt
+    bag = smin(smin(sd_ball(p, G(0, 1.492, -0.124), Gr(0.092, 0.055, 0.036)), sd_ball(p, G(0, 1.415, -0.141), Gr(0.056, 0.075, 0.029)), 0.05), sd_ball(p, G(0.008, 1.335, -0.147), Gr(0.024, 0.050, 0.019)), 0.05)
+    bag = bag + 0.006 * np.exp(-(x / 0.012) ** 2) * _ss(1.52, 1.40, z)                               # the seam's crease down its middle
+    d = smin(roll, bag, 0.035)
+    # the folds across the hanging cloth: soft arcs, sagging in the middle
+    return d + 0.0028 * np.sin(2 * pi * (z + 7.0 * x * x + 0.15 * x) / 0.085 + 0.8) * _ss(0.10, 0.14, y) * _ss(1.52, 1.47, z)
+def down_core(p):
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    mantle = z - hull_z_np(p) - 0.008
+    cloak = np.maximum(np.maximum(y - (np.interp(z, _CZ, _CY) + 0.004), z - CLOAK_TOP), np.maximum(np.abs(x) - 0.3, 1.2 - z))
+    return np.minimum(np.minimum(mantle, cloak), sd_cone(p, (0, 0.016, 1.40), (0, 0.016, 1.68), 0.03, 0.03))
+def build_hood_down():
+    NA = 44; gam = np.linspace(0.12, 2.66, 29); al = np.arange(NA) / NA * 2 * pi; C = np.array(DOWN_C)
+    G_, A_ = np.meshgrid(gam, al, indexing='ij')                                                  # (rows, columns): from straight up, round (0 the front, + the figure's left)
+    d = np.stack([np.sin(G_) * np.sin(A_), -np.sin(G_) * np.cos(A_), np.cos(G_)], -1).reshape(-1, 3)
+    r = project(d, DOWN_C, lambda p: np.minimum(down_cloth(p), down_core(p)), rmax=0.46, steps=120); P = C + d * r[:, None]
+    sunk = (down_cloth(P) > 0.0015) | (r <= 0)
+    n = grad(down_cloth, P, e=0.002); deep = np.clip(down_cloth(P + n * 0.012) / 0.012, 0.2, 1.0)  # how open a point is: less in the folds and where the roll meets the neck
+    pts = [Vector(x.tolist()) for x in P]; Pg = [[pts[j * NA + i] for i in range(NA)] for j in range(len(gam))]; at = lambda c: c[0] * NA + c[1]
+    def q(j, i):
+        p = pts[j * NA + i]; return (0, clamp(0.4 * sstep(-0.09, 0.10, p.y) + 0.6 * sstep(1.50, 1.31, p.z) * sstep(0.08, 0.13, p.y)), float(deep[j * NA + i]))
+    p = grid_part(Pg, lambda cells: all(sunk[at(c)] for c in cells), CLOAK, q, lambda j, i: (float(al[i] if al[i] <= pi else al[i] - 2 * pi) * 0.1, float(gam[j]) * 0.1), Vector(DOWN_C))
+    return weigh(p, lambda v: {'neck': 0.5 * sstep(1.52, 1.56, v.z) * (1 - sstep(0.06, 0.12, v.y)), 'chest': 1 - 0.5 * sstep(1.52, 1.56, v.z) * (1 - sstep(0.06, 0.12, v.y))})
+
 # ================================================================ the file
-BUILDERS = {'cloth': build_cloth, 'leather': build_leather}
+BUILDERS = {'cloth': build_cloth, 'leather': build_leather, 'mantle': build_mantle, 'cloak': build_cloak, 'hood': build_hood, 'hoodDown': build_hood_down}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 coll = setup_scene()
 exec(open(os.path.join(HERE, '..', 'load-rig.py')).read(), {'RIG_JSON': RIG_FILE, '__name__': 'rig'})
@@ -206,3 +437,11 @@ for k, p in PARTS.items():
     assert len(p.uv) == len(p.v) and any(abs(u) + abs(v) > 0 for u, v in p.uv), k
     for w in p.b: assert w and abs(sum(w.values()) - 1) < 1e-6 and set(w) <= ALLOWED[k], (k, w)
     for t, q in zip(p.t, p.q): assert 0 <= t <= 16 and all(-1e-6 <= x <= 1 + 1e-6 for x in q), (k, t, q)
+
+# the hood lies over the head and `hairUp`: nothing of them stands through it (outside the face's opening)
+HAIR_UP = json.load(open(os.path.join(ASSETS, 'body.json')))['parts']['hairUp']['position']
+H = np.array(HAIR_UP).reshape(-1, 3); H = np.stack([H[:, 0], -H[:, 2], H[:, 1]], 1); dH = H - np.array(HOOD_C); rH = np.linalg.norm(dH, axis=1); dH = dH / rH[:, None]
+rhood = hood_reach(dH); Ph = np.array(HOOD_C) + dH * rhood[:, None]; covered = Ph[:, 1] >= np.interp(Ph[:, 2], _RIM_Z, _RIM_Y)
+gap = (rhood - rH)[covered]
+print('  check: hairUp under the hood:', int(covered.sum()), 'of', len(H), 'points covered; the cloth is', round(float(gap.min()), 4), 'to', round(float(gap.max()), 4), 'outside them')
+assert gap.min() > 0.0005, gap.min()
