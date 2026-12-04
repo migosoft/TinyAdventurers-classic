@@ -26,8 +26,10 @@ export function objOf(p: SkinPart): string {
 async function load(src: string): Promise<SkinPart> {
   const [kind, file, part, bones] = src.split(':');
   if (kind === 'json') {
-    const boneOf = new Proxy({}, { get: (_, k) => (bones ? Object.fromEntries(bones.split(',').map((b) => b.split('='))) : {})[k as string] ?? 0 }) as Record<string, number>;
-    return partFromBlend(JSON.parse(fs.readFileSync(file, 'utf8')), part, boneOf);
+    const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+    // every bone of the part at 0 unless named (an own property each: partFromBlend checks with Object.hasOwn)
+    const boneOf: Record<string, number> = { ...Object.fromEntries((json.parts?.[part]?.bones ?? []).map((b: string) => [b, 0])), ...(bones ? Object.fromEntries(bones.split(',').map((b) => { const [k, v] = b.split('='); return [k, Number(v)]; })) : {}) };
+    return partFromBlend(json, part, boneOf);
   }
   if (kind === 'skin') {
     const b = fs.readFileSync(file), s = decodeSkin(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
