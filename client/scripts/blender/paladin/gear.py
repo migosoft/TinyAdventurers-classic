@@ -15,7 +15,7 @@
 import bpy, bmesh, math, os
 from mathutils import Vector, kdtree
 HERE = os.path.dirname(os.path.abspath(__file__))
-exec(open(os.path.join(HERE, 'lib.py')).read())
+exec(open(os.path.join(HERE, '..', 'lib.py')).read())
 ASSETS = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'assets-src', 'gear'))
 pi = math.pi
 def sstep(a, b, x):

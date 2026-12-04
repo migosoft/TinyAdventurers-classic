@@ -12,8 +12,8 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__))
-exec(open(os.path.join(HERE, 'lib.py')).read())
-exec(open(os.path.join(HERE, 'fig.py')).read())
+exec(open(os.path.join(HERE, '..', 'lib.py')).read())
+exec(open(os.path.join(HERE, '..', 'fig.py')).read())
 ASSETS = os.path.normpath(os.path.join(HERE, '..', '..', '..', 'assets-src', 'paladin'))
 RIG_FILE = os.path.join(ASSETS, 'rig.json')
 BONE = {b['name']: Vector((b['head'][0], -b['head'][2], b['head'][1])) for b in json.load(open(RIG_FILE))['bones']}

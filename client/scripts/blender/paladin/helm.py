@@ -3,7 +3,7 @@
 import bpy, bmesh, math
 from mathutils import Vector
 import os
-exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib.py")).read())
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib.py")).read())
 pi=math.pi; rad=math.radians
 def lerp(a,b,t): return a+(b-a)*t
 def sstep(a,b,x):
