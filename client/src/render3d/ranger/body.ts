@@ -139,13 +139,15 @@ const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 // ---------------------------------------------------------------- bones
 const CAPE_LEFT: V[][] = [
-  // (round 3: the cloak hangs behind the arm, so the column's lower bones lie behind it)
-  [armAt(0), [0.3, 1.287, -0.06], [0.316, 1.037, -0.07], [0.329, 0.8, -0.08]],
-  [[0.123, 1.483, -0.129], [0.16, 1.209, -0.171], [0.178, 0.97, -0.19], [0.203, 0.731, -0.217]],
+  // (the Blender figure, #486 Task 3: the cloak is long, to the ankles, and hangs behind the arms: the rows are spread from the collar
+  // to the shin, the outer column under the shoulder joint behind the arm; before: armAt(0), [0.3, 1.287, -0.06], [0.316, 1.037, -0.07],
+  // [0.329, 0.8, -0.08] and [0.123, 1.483, -0.129], [0.16, 1.209, -0.171], [0.178, 0.97, -0.19], [0.203, 0.731, -0.217]; spine [0, 1.475, -0.16], [0, 1.198, -0.207], [0, 0.961, -0.228], [0, 0.724, -0.26])
+  [armAt(0), [0.235, 1.1, -0.095], [0.275, 0.75, -0.115], [0.31, 0.42, -0.125]],
+  [[0.1, 1.47, -0.1], [0.125, 1.1, -0.135], [0.14, 0.75, -0.155], [0.155, 0.42, -0.165]],
 ];
 /** The cape's bones in the bind pose, by column and row: the two left columns, the spine's, and the left ones mirrored. */
 const CAPE_AT: V[][] = [
-  ...CAPE_LEFT, [[0, 1.475, -0.16], [0, 1.198, -0.207], [0, 0.961, -0.228], [0, 0.724, -0.26]],
+  ...CAPE_LEFT, [[0, 1.47, -0.105], [0, 1.1, -0.14], [0, 0.75, -0.16], [0, 0.42, -0.17]],
   ...[CAPE_LEFT[1], CAPE_LEFT[0]].map((col) => col.map((p): V => [-p[0], p[1], p[2]])),
 ];
 const GRIP = armAt(ARM + 0.045, -0.03);
