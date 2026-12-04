@@ -83,7 +83,7 @@ describe('composeBones', () => {
 
 describe('bonePoint', () => {
   it('puts a rest point where skinVertex puts the vertex of the head and of the right hand, in a moved pose', () => {
-    const knight = buildFigure('knight', DESCS.knight), pose = restPose(knight, 0.4);
+    const dwarf = buildFigure('dwarf', DESCS.dwarf), pose = restPose(dwarf, 0.4);
     pose.root = { x: 1.5, y: 2, z: -1, roll: 0.3, sx: 1.2, sy: 0.9, sz: 0.8 };
     for (const name of ['head', 'handR'] as const) {
       const b = bone(name);
@@ -91,11 +91,11 @@ describe('bonePoint', () => {
     }
     for (const name of ['head', 'handR'] as const) {
       let tested = 0;
-      for (let i = 0; i < knight.position.length / 3 && tested < 5; i++) {
-        if (knight.skin[i * 4] !== bone(name) || knight.skin[i * 4 + 2] !== -1) continue;
+      for (let i = 0; i < dwarf.position.length / 3 && tested < 5; i++) {
+        if (dwarf.skin[i * 4] !== bone(name) || dwarf.skin[i * 4 + 2] !== -1) continue;
         const want: [number, number, number] = [0, 0, 0], got: [number, number, number] = [0, 0, 0];
-        skinVertex(knight, pose, i, want);
-        bonePoint(pose, knight.scale, bone(name), [knight.position[i * 3], knight.position[i * 3 + 1], knight.position[i * 3 + 2]], got);
+        skinVertex(dwarf, pose, i, want);
+        bonePoint(pose, dwarf.scale, bone(name), [dwarf.position[i * 3], dwarf.position[i * 3 + 1], dwarf.position[i * 3 + 2]], got);
         want.forEach((v, k) => expect(got[k]).toBeCloseTo(v, 5));
         tested++;
       }

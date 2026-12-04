@@ -25,22 +25,22 @@ describe('createKit', () => {
   it('builds in the background: null first, the model after the build, version up by one per arrival', async () => {
     const kit = createKit(noPixels, fake());
     expect(kit.version).toBe(0);
-    expect(kit.get('knight')).toBeNull();
+    expect(kit.get('dwarf')).toBeNull();
     expect(kit.get('wolf')).toBeNull();
     await settle();
-    expect(kit.get('knight')?.key).toBe('knight');
+    expect(kit.get('dwarf')?.key).toBe('dwarf');
     expect(kit.get('wolf')?.key).toBe('wolf');
     expect(kit.version).toBe(2);
-    expect(kit.times.has('knight')).toBe(true);
+    expect(kit.times.has('dwarf')).toBe(true);
   });
 
   it('starts one build per key', async () => {
     const log: string[] = [];
     const kit = createKit(noPixels, fake(log));
-    kit.get('knight'); kit.get('knight'); kit.get('skull');
+    kit.get('dwarf'); kit.get('dwarf'); kit.get('skull');
     await settle();
-    kit.get('knight');
-    expect(log.sort()).toEqual(['knight', 'skull']);
+    kit.get('dwarf');
+    expect(log.sort()).toEqual(['dwarf', 'skull']);
   });
 
   it('an unknown key stays null, known is false, and one warning is logged', async () => {
@@ -50,7 +50,7 @@ describe('createKit', () => {
     expect(kit.known('weapon_lich_staff')).toBe(false);
     for (let i = 0; i < 5; i++) expect(kit.get('weapon_lich_staff')).toBeNull();
     await settle();
-    expect(kit.known('knight')).toBe(true);
+    expect(kit.known('dwarf')).toBe(true);
     expect(kit.known('skull')).toBe(true);
     expect(kit.known('weapon_knight_sword')).toBe(true);
     expect(log).toEqual([]);
@@ -75,9 +75,9 @@ describe('createKit', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     let calls = 0;
     const kit = createKit(noPixels, async () => { calls++; throw new Error('boom'); });
-    for (let i = 0; i < 3; i++) expect(kit.get('knight')).toBeNull();
+    for (let i = 0; i < 3; i++) expect(kit.get('dwarf')).toBeNull();
     await settle();
-    for (let i = 0; i < 3; i++) expect(kit.get('knight')).toBeNull();
+    for (let i = 0; i < 3; i++) expect(kit.get('dwarf')).toBeNull();
     await settle();
     expect(calls).toBe(1);
     expect(kit.version).toBe(0);
@@ -87,19 +87,19 @@ describe('createKit', () => {
   it('a runner that throws at once is handled the same way', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const kit = createKit(noPixels, () => { throw new Error('sync boom'); });
-    expect(kit.get('knight')).toBeNull();
-    expect(kit.get('knight')).toBeNull();
+    expect(kit.get('dwarf')).toBeNull();
+    expect(kit.get('dwarf')).toBeNull();
     await settle();
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('dispose makes late arrivals do nothing', async () => {
     const kit = createKit(noPixels, fake());
-    expect(kit.get('knight')).toBeNull();
+    expect(kit.get('dwarf')).toBeNull();
     kit.dispose();
     await settle();
     expect(kit.version).toBe(0);
-    expect(kit.get('knight')).toBeNull();
+    expect(kit.get('dwarf')).toBeNull();
     expect(kit.times.size).toBe(0);
   });
 
@@ -184,7 +184,7 @@ describe('the height of a figure card', () => {
   it('is left out (null) when the sprite is unknown, and for skull and weapons', async () => {
     const jobs: { key: string; height?: number | null }[] = [];
     const kit = createKit(noPixels, async (job) => { jobs.push(job); return stub(job.key); });
-    kit.get('knight'); kit.get('skull'); kit.get('weapon_big_hammer');
+    kit.get('dwarf'); kit.get('skull'); kit.get('weapon_big_hammer');
     await settle();
     for (const j of jobs) expect(j.height ?? null, j.key).toBeNull();
   });
@@ -214,36 +214,36 @@ describe('workerRunner', () => {
 
   it('matches replies to requests by id and reports the worker\'s build time', async () => {
     const { kit, w } = setup();
-    kit.get('knight'); kit.get('wolf');
+    kit.get('dwarf'); kit.get('wolf');
     await settle();
-    expect(w.sent.map((m) => m.key)).toEqual(['knight', 'wolf']);
+    expect(w.sent.map((m) => m.key)).toEqual(['dwarf', 'wolf']);
     w.reply(w.sent[1].id, stub('wolf'), 42);
-    w.reply(w.sent[0].id, stub('knight'), 17);
+    w.reply(w.sent[0].id, stub('dwarf'), 17);
     await settle();
     expect(kit.get('wolf')?.key).toBe('wolf');
-    expect(kit.get('knight')?.key).toBe('knight');
+    expect(kit.get('dwarf')?.key).toBe('dwarf');
     expect(kit.times.get('wolf')).toBe(42);
-    expect(kit.times.get('knight')).toBe(17);
+    expect(kit.times.get('dwarf')).toBe(17);
     expect(kit.version).toBe(2);
   });
 
   it('a build error from the worker warns once', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { kit, w } = setup();
-    kit.get('knight');
+    kit.get('dwarf');
     w.onmessage?.({ data: { id: w.sent[0].id, error: 'bad' } });
     await settle();
-    expect(kit.get('knight')).toBeNull();
+    expect(kit.get('dwarf')).toBeNull();
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('after onerror pending and later jobs fail, one warning per key', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { kit, w } = setup();
-    kit.get('knight');
+    kit.get('dwarf');
     w.onerror?.({ message: 'load failed' });
     await settle();
-    kit.get('knight'); kit.get('wolf'); kit.get('wolf');
+    kit.get('dwarf'); kit.get('wolf'); kit.get('wolf');
     await settle();
     expect(warn).toHaveBeenCalledTimes(2);
     expect(w.sent.length).toBe(1);
@@ -253,7 +253,7 @@ describe('workerRunner', () => {
   it('messageerror fails the same way', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { kit, w } = setup();
-    kit.get('knight');
+    kit.get('dwarf');
     w.onmessageerror?.();
     await settle();
     kit.get('wolf');
@@ -266,16 +266,16 @@ describe('workerRunner', () => {
     FakeWorker.throwOnNew = true;
     vi.stubGlobal('Worker', FakeWorker);
     const kit = createKit(noPixels, workerRunner());
-    kit.get('knight'); kit.get('knight'); kit.get('wolf');
+    kit.get('dwarf'); kit.get('dwarf'); kit.get('wolf');
     await settle();
-    expect(kit.get('knight')).toBeNull();
+    expect(kit.get('dwarf')).toBeNull();
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
   it('dispose terminates the worker and rejects nothing visibly', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { kit, w } = setup();
-    kit.get('knight');
+    kit.get('dwarf');
     kit.dispose();
     await settle();
     expect(w.terminate).toHaveBeenCalledTimes(1);
