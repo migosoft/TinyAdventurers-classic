@@ -111,7 +111,7 @@ export const PALADIN_MOTION = {
   plates: { pauldron: 0.5, joint: 0.5, tasset: 0.6 },
   cloth: { tabard: [13, 10, 8], rear: [13, 10, 8, 6.5], plume: [16, 12], bendTabard: [0.5, 0.4, 0.3], bendRear: [0.2, 0.3, 0.4, 0.45], bendPlume: [0.4, 0.5],
     damping: 0.55, drag: 0.05, press: 0.02, trail: [0.2, 0.7, 1.2, 1.7], turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25, floor: -0.05, by: 0.9, with: 0.35, gap: 0.15, fall: [1, 0.9, 0.65, 0.4] },
-  walkArms: { shield: [-0.25, 0.25, 0.35, 0.9, 0, 0, 0.9], sword: [-0.3, -0.2, -0.1, 0.45, 0.1, -0.3, 0.9], keep: [0.4, 0.6] },
+  walkArms: { shield: [-0.25, 0.25, 0.35, 0.9, 0, 0, 0.9], sword: [-0.18, -0.35, -0.1, 0.4, 0.3, -0.3, 0.9], keep: [0.4, 0.6] },
   hurt: { give: 0.6, jerk: 25, recover: 3, shieldUp: 0.7, shieldSwing: 0.3 },
   breath: { shoulders: 0.03 },
 } as const;
