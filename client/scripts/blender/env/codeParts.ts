@@ -20,3 +20,19 @@ function partOf(a: BridgeArrays, cx: number, cz: number): SkinPart {
 }
 
 export const codeBridge = (): SkinPart => partOf(buildBridge(ROAD_DECK), 140.5, 54.5);
+
+/** The wall kit laid over a small room (spike518.ts's layout): a 6 x 4 room, a pillar (outer corners), a door in the south wall. */
+export async function kitRoom(): Promise<SkinPart> {
+  const { TileMap } = await import('../../../src/sim/map');
+  const { kitArrays } = await import('../../../src/render3d/spike518');
+  const rows = ['#########', '#.......#', '#..#....#', '#.......#', '#.......#', '####+####', '###...###', '#########'];
+  const w = rows[0].length, h = rows.length, tiles = new Uint8Array(w * h);
+  rows.forEach((r, z) => [...r].forEach((c, x) => { tiles[z * w + x] = c === '#' ? 2 : c === '+' ? 3 : 1; }));
+  const a = kitArrays(new TileMap(w, h, tiles));
+  const n = a.position.length / 3, info = new Float32Array(n * 4);
+  const tags = (a as unknown as { tags: number[] }).tags;
+  for (let i = 0; i < n; i++) info[i * 4] = tags[i] * 0.1;
+  const position = a.position.slice();
+  for (let i = 0; i < n; i++) { position[i * 3] -= w / 2; position[i * 3 + 2] -= h / 2; }
+  return { position, normal: a.normal, info, uv: null, skinIndex: new Uint8Array(n * 4), skinWeight: new Float32Array(n * 4), index: a.index };
+}

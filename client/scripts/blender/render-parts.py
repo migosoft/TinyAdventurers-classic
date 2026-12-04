@@ -24,12 +24,14 @@ def srgb(c):  # an OBJ vertex colour is read as sRGB and linearised: undo it to 
 def main():
     a = sys.argv[sys.argv.index('--') + 1:]
     opt = {}
-    for k in ('--palette', '--px', '--zoom'):
+    for k in ('--palette', '--px', '--zoom', '--elev'):
         if k in a:
             i = a.index(k); opt[k] = a[i + 1]; del a[i:i + 2]
     prefix, files = a[0], a[1:]
     pal = [tuple(float(x) for x in t.split(',')) for t in (opt.get('--palette') or DEFAULT).split(';')]
     px = int(opt.get('--px', 800))
+    global ELEV
+    ELEV = float(opt.get('--elev', ELEV))  # spike #518: a game-like camera from above
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene

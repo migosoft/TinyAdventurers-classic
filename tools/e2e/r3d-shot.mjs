@@ -24,7 +24,7 @@ watchPage(p, '', errs, () => !!lose);
 await p.goto(`${base}?r3d=${page}${extra}`);
 let ok = true;
 // The gallery draws every figure kind in every state: about 0.4 frames a second under SwiftShader (#403), so 10 frames take ~25 s.
-const frameWait = page === 'gallery' ? 90000 : 20000;
+const frameWait = Number(process.env.FRAME_WAIT) || (page === 'gallery' ? 90000 : 20000);
 try {
   await p.waitForFunction(() => window.__r3d?.frames > 10, null, { timeout: frameWait });
 } catch {
@@ -36,6 +36,8 @@ if (gpuOn) await printGpu(p);
 // WAIT_MS: more time before the picture (the woodland's plants are drawn a few per frame).
 if (process.env.WAIT_MS) await p.waitForTimeout(Number(process.env.WAIT_MS));
 if (page === 'cove') console.log(`plantTiles: ${await p.evaluate(() => window.__r3d?.plantTiles)}`);
+// HIDE=1: the dev panel folded away first (spike #518)
+if (process.env.HIDE) { await p.locator('button', { hasText: /^Hide$/ }).first().click(); await p.waitForTimeout(500); }
 await p.screenshot({ path: `${out}/r3d.png` });
 if (!(await saveReadback(p, `${out}/r3d-readback.png`))) {
   ok = false;

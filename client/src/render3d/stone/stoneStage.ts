@@ -25,7 +25,7 @@ const TILE = 16;
 
 export function createStoneStage(assets: Assets, p: R3dParams, search: string): Stage {
   const q = new URLSearchParams(search);
-  const map = withHall(withHeight(stoneMap(), wallhParam(q)), hallhParam(q), STONE_HALL);
+  const map = withHall(withHeight(stoneMap(), q.get('kit') === '1' ? 1 / 16 : wallhParam(q)), hallhParam(q), STONE_HALL);
   const mode = q.get('stone');
   const kinds = mode === 'rock' ? new Uint8Array(map.w * map.h).fill(ROCK) : mode === 'laid' ? null : zoneKinds(map);
   const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map, kinds, STONE_SEED) };

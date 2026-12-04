@@ -37,7 +37,7 @@ def course_blocks(b, x0, x1, k, z_face=0.0, phase=0.0):
     xs.append(x1)
     for a, c in zip(xs, xs[1:]):
         lvl = [-1, 0, 0, 0, 1][int(r.random() * 5)]
-        front = z_face + (0.0 if k == FRIEZE else -0.05 + (lvl - 1) * STEP * 0.5)
+        front = z_face + (0.0 if k == FRIEZE else -0.03 + (lvl - 1) * STEP * 0.4)
         tilt = (r.random() * 2 - 1) * 0.012
         ya, yb = y0 + JOINT, y1 - JOINT
         cz = front - DEEP / 2
@@ -136,7 +136,7 @@ def door():
                 cz = zf - (d / 2 + 0.02) * (1 if zf > 0 else -1)   # the arch stands 0.02 proud of the walling
                 b.box(((s0 + s1) / 2, (ya + yb) / 2, cz), ((s1 - s0) / 2 - JOINT, 0, 0), (0, (yb - ya) / 2, 0), (0, 0, d / 2), stone_tag(b.rnd))
     # the core between the faces above the arch (mortar), and the cap
-    b.box((0, (SPRING + R + VT + H) / 2, 0), (0.5 - 0.01, 0, 0), (0, (H - SPRING - R - VT) / 2 + 0.03, 0), (0, 0, 0.5 - 0.15), MORTAR)
+    b.box((0, (SPRING + R + VT + H) / 2, 0), (0.5 - 0.01, 0, 0), (0, (H - SPRING - R - VT) / 2 - 0.06, 0), (0, 0, 0.5 - 0.15), MORTAR)
     return b.finish('door', coll, bevel=0.012)
 
 

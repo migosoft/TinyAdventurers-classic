@@ -26,8 +26,8 @@ for w0 in widths:
     w = w0 * fit; gap = 0.012 + 0.018 * r.random()
     joint = 0.5 * (1 if r.random() < 0.5 else -1)
     boards = [(-W - 0.05 * r.random(), W + 0.05 * r.random())] if r.random() < 0.2 else [(-W - 0.05 * r.random(), joint), (joint, W + 0.05 * r.random())]
-    for a, c in boards:
-        half = (c - a) / 2 - 0.004; turn = ev(0.03); y = TOP - r.random() * 0.006 - PTH / 2
+    for a, c in boards:  # a board turns never so far that an end closes the gap or doubles it
+        half = (c - a) / 2 - 0.004; turn = ev(min(0.03, 0.4 * gap / half)); y = TOP - r.random() * 0.006 - PTH / 2
         tag = DARK if r.random() < 0.18 else PLANK
         b.box((x + w / 2, y, (a + c) / 2), (math.sin(turn) * half, 0, math.cos(turn) * half), (0, PTH / 2, 0), (math.cos(turn) * (w - gap) / 2, 0, -math.sin(turn) * (w - gap) / 2), tag, CUT)
     x += w
