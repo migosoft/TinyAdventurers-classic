@@ -2,7 +2,7 @@
 # pointed front panel and the two embroidered side panels under the belt), `leather` (the belt with its gem buckle and pouches, the
 # chest strap with its gem pendant, the bracers, the tall boots, the shin guards with a gem and a feather fringe each), `mantle`
 # (the short shoulder mantle of feathers, a round clasp on each shoulder), `cloak` (to the ankles, behind the arms), `hood` (worn up:
-# close on the skull, the ears through slits in its sides) and `hoodDown` (folded back on the nape and the mantle). Run headless:
+# close on the skull, the ears through small holes in its sides) and `hoodDown` (folded back on the nape and the mantle). Run headless:
 #   ~/opt/blender-5.2.5-linux-x64/blender --background --python client/scripts/blender/ranger/clothes.py
 # It writes client/assets-src/ranger/clothes.blend; then export:
 #   ~/opt/blender-5.2.5-linux-x64/blender --background client/assets-src/ranger/clothes.blend --python client/scripts/blender/export-skin.py -- client/assets-src/ranger/clothes.json
@@ -261,8 +261,10 @@ def build_cloak():
 # Soft cloth close on the skull: the head's own surface HOOD_OFF outside it, joined softly to what hangs from the temples and the
 # back of the skull down to the shoulders and spreads there on the mantle; a modest point at the back of the crown. The face's
 # opening: what lies in front of HOOD_RIM (a line in the side view: (height, how far forward the rim is)). The ears pass through
-# slits: the cloth is parted round each ear where it crosses.
+# small holes: an oval opening round each ear where it crosses, with a turned hem.
 HOOD_OFF = 0.0075
+EAR_HOLE = 0.0055                               # the ears' holes: how far the opening stands off the ear all round (0.001: as tight as the old slits)
+EAR_HEM = 0.0035                                # the hem round an ear's hole: its width
 HOOD_RIM = [(1.50, 0.30), (1.536, 0.30), (1.549, 0.064), (1.60, 0.048), (1.66, 0.040), (1.705, 0.046), (1.728, 0.060), (1.742, 0.085), (1.752, 0.30)]
 _RIM_Z = np.linspace(1.45, 1.80, 351); _RIM_Y = np.array([-curve(HOOD_RIM, z) for z in _RIM_Z])
 HOOD_POINT = (0.034, 0.034)                     # the rim's point over the forehead's middle: how far it comes down, its half width at the rim
@@ -354,38 +356,74 @@ def build_hood():
     over = lambda p: p[2] - hull_z(p[0], p[1]) - HOOD_HEM                                        # how far a point is over the hem's surface
     pts = [Vector(x.tolist()) for x in Pn]; sunk = [over(x) < 0 for x in Pn]
     lay_rim(pts, sunk, NV, NA, lambda j, i: (float(be[j, i]), float(al[i])), lambda b_, a_: cast(np.array([b_]), np.array([a_]))[0][0], lambda x: over(x) < 0)
-    # the ears' slits: the cloth parted round each ear
-    side = [0] * len(pts); slit = {}
-    ears = {m: ear(m)[0] for m in (1, -1)}
-    for m in (1, -1):
-        root, way, upv, nrm = ear_frame(m); loc = lambda p: ((p - root).dot(way), (p - root).dot(upv), (p - root).dot(nrm))
-        near = [loc(p)[0] for p in pts if abs(loc(p)[1]) < 0.02 and abs(loc(p)[2]) < 0.02 and 0 < loc(p)[0] < 0.08]
-        t0 = sorted(near)[len(near) // 2]
-        sec = [loc(v) for v, t in zip(ears[m].v, ears[m].t) if t == SKIN and t0 - 0.012 < loc(v)[0] < t0 + 0.014]
-        a0, a1 = min(x[1] for x in sec), max(x[1] for x in sec); b0, b1 = min(x[2] for x in sec), max(x[2] for x in sec)
-        ac, bc = (a0 + a1) / 2, (b0 + b1) / 2; HA = (a1 - a0) / 2 + 0.005; HB = (b1 - b0) / 2 + 0.0025; REACH = 0.022
-        print('  check: ear slit', 'L' if m > 0 else 'R', 'at', round(t0, 4), 'along the ear; long', round(2 * HA, 4), 'wide', round(2 * HB, 4))
-        for k, p in enumerate(pts):
-            t, a, b = loc(p); a -= ac; b -= bc
-            if abs(t - t0) < 0.025 and abs(a) < HA and abs(b) < 0.022: side[k] = (1 if b >= 0 else -1) * m * 2; slit[k] = (m, a, b, HB * (1 - (a / HA) ** 2))
+    # the ears' holes: a small oval opening round each ear where it crosses the cloth, EAR_HOLE off the ear all round. It follows the
+    # ear's leaf (long up its rising line, bent with its bowl); its edge is a turned hem with the cloth's thickness in the lining's colour.
     Pg = [[pts[j * NA + i] for i in range(NA)] for j in range(NV)]; at = lambda c: c[0] * NA + c[1]
-    def spans(cells):
-        s_ = [side[at(c)] for c in cells]; return 0 not in s_ and len(set(s_)) == 2                # all of it beside an ear, on both sides of it
-    for j in range(NV - 1):                                                                       # the slit's two lips: the cloth's points next to the ear, laid on its outline
-        for i in range(NA):
-            cells = [(j, i), (j, (i + 1) % NA), (j + 1, (i + 1) % NA), (j + 1, i)]
-            if not spans(cells): continue
-            for c in cells:
-                k = at(c)
-                if k in slit:
-                    m, a, b, h = slit.pop(k); root, way, upv, nrm = ear_frame(m); nb = (1 if b >= 0 else -1) * (h + 0.001)
-                    pts[k] = pts[k] + nrm * (nb - b) + way * 0.003
-                    Pg[c[0]][c[1]] = pts[k]
-    def drop(cells): return all(sunk[at(c)] for c in cells) or spans(cells)
+    ears = {m: ear(m)[0] for m in (1, -1)}; holes = {}; gone = set()
+    for m in (1, -1):
+        root, way, upv, nrm = ear_frame(m); loc = lambda p, root=root, way=way, upv=upv, nrm=nrm: ((p - root).dot(way), (p - root).dot(upv), (p - root).dot(nrm))
+        near = np.array([loc(p) for p in pts if abs(loc(p)[1]) < 0.03 and abs(loc(p)[2]) < 0.02 and 0 < loc(p)[0] < 0.08])
+        lie = np.linalg.lstsq(np.stack([np.ones(len(near)), near[:, 1], near[:, 2]], 1), near[:, 0], rcond=None)[0]; t0 = float(lie[0])   # the cloth there, as a plane across the ear
+        E = np.array([loc(v) for v in ears[m].v]); off = E[:, 0] - lie[0] - lie[1] * E[:, 1] - lie[2] * E[:, 2]; sec = []
+        for f in ears[m].f:                                                                       # the ear's outline where it crosses the cloth
+            for x, y in zip(f, f[1:] + f[:1]):
+                if ears[m].t[x] == SKIN and ears[m].t[y] == SKIN and off[x] * off[y] < 0: sec.append(E[x] + (E[y] - E[x]) * (off[x] / (off[x] - off[y])))
+        sec = np.array(sec)
+        ac = (sec[:, 1].min() + sec[:, 1].max()) / 2; HA = (sec[:, 1].max() - sec[:, 1].min()) / 2 + EAR_HOLE
+        bend = np.polyfit(sec[:, 1] - ac, sec[:, 2], 2); HB = float(np.abs(sec[:, 2] - np.polyval(bend, sec[:, 1] - ac)).max()) + EAR_HOLE
+        def inside(p, grow=0.0, loc=loc, t0=t0, ac=ac, HA=HA, HB=HB, bend=bend):
+            t, a, b = loc(p); a -= ac
+            return abs(t - t0) < 0.04 and abs(a) < HA + grow and abs(b - np.polyval(bend, a)) < (HB + grow) * (1 - (a / (HA + grow)) ** 2) ** 0.35
+        print('  check: ear hole', 'L' if m > 0 else 'R', 'at', round(t0, 4), 'along the ear; long', round(2 * HA, 4), 'wide', round(2 * HB, 4))
+        touch = [(j, i) for j in range(NV - 1) for i in range(NA - 1)                               # the grid's cells the opening and its hem touch
+                 if any(inside(Pg[j][i].lerp(Pg[j][i + 1], u).lerp(Pg[j + 1][i].lerp(Pg[j + 1][i + 1], u), v), EAR_HEM + 0.003) for u in np.linspace(0, 1, 6) for v in np.linspace(0, 1, 6))]
+        holes[m] = (loc, t0, ac, HA, HB, bend, min(j for j, _ in touch), max(j for j, _ in touch) + 1, min(i for _, i in touch), max(i for _, i in touch) + 1)
+        j0, j1, i0, i1 = holes[m][6:]; assert j0 > 0 and not any(sunk[j * NA + i] for j in range(j0, j1 + 1) for i in range(i0, i1 + 1))
+        gone |= {(j, i) for j in range(j0, j1) for i in range(i0, i1)}                            # a block of cells: laid anew round the opening, below
+    def drop(cells): return all(sunk[at(c)] for c in cells) or cells[0] in gone
     def q(j, i):
         k = j * NA + i; return (0, vs[j], float(1 - 0.5 * low[k] * np.clip(0.5 - fold[k] / 0.02, 0, 1)))
     p = grid_part(Pg, drop, CLOAK, q, lambda j, i: (float(al[i] if al[i] <= pi else al[i] - 2 * pi) * 0.085, float((be[j, i] - rim[i]) * 0.1)), Vector(HOOD_C))
-    lined = [x[1] <= 0.31 for x in p.q]                                                           # the lining: only round the face, where one looks into the hood
+    key = lambda v: (round(v.x, 6), round(v.y, 6), round(v.z, 6)); idx = {key(v): k for k, v in enumerate(p.v)}; C_ = Vector(HOOD_C); grid_n = len(p.v)
+    AX = _unit(np.array((0.0, -1.0, -0.08))); UPh = _unit(np.array((0.0, 0.0, 1.0)) - AX * AX[2])
+    for m in (1, -1):
+        loc, t0, ac, HA, HB, bend, j0, j1, i0, i1 = holes[m]; root, way, upv, nrm = ear_frame(m)
+        def lay(b_, a_, lift=0.0, tag=CLOAK, dark=False):
+            """A new point of the cloth at the hood's own (be, al), with its info and uv; returns its index."""
+            Pc, lw, fd = cast(np.array([b_]), np.array([a_])); r_ = float(np.interp(a_ % (2 * pi), np.append(al, 2 * pi), np.append(rim, rim[0])))
+            p.v.append(Vector(Pc[0].tolist()) + way * lift); p.t.append(tag); p.uv.append((float(a_ if a_ <= pi else a_ - 2 * pi) * 0.085, float((b_ - r_) * 0.1)))
+            p.q.append((0, float((b_ - r_) / (pi - r_)), 0.0 if dark else float(1 - 0.5 * lw[0] * np.clip(0.5 - fd[0] / 0.02, 0, 1)))); return len(p.v) - 1
+        def on_oval(ph, grow):
+            """The hood's (be, al) of the point at `ph` round the opening, `grow` outside its edge."""
+            a = (HA + grow) * cos(ph); b = float(np.polyval(bend, a)) + (HB + grow) * abs(sin(ph)) ** 0.7 * (1 if sin(ph) >= 0 else -1)
+            X = root + way * t0 + upv * (ac + a) + nrm * b
+            for _ in range(12):
+                d = _unit(np.array((X - C_)[:])); b_ = math.acos(float(d.dot(AX))); a_ = math.atan2(float(d[0]), float(d.dot(UPh))) % (2 * pi)
+                Pc = Vector(cast(np.array([b_]), np.array([a_]))[0][0].tolist()); _, a1, b1 = loc(Pc); X = Pc + upv * (ac + a - a1) + nrm * (b - b1)
+            return b_, a_
+        # the block's edge (the grid's own points) and, between each two, a point more: the rings inside it have twice as many
+        edge = [(j0, i) for i in range(i0, i1)] + [(j, i1) for j in range(j0, j1)] + [(j1, i) for i in range(i1, i0, -1)] + [(j, i0) for j in range(j1, j0, -1)]; K = len(edge)
+        par = [(float(be[j, i]), float(al[i])) for j, i in edge]; par2 = []
+        for k in range(K): par2 += [par[k], ((par[k][0] + par[(k + 1) % K][0]) / 2, (par[k][1] + par[(k + 1) % K][1]) / 2)]
+        ang = lambda v: math.atan2((loc(v)[2] - float(np.polyval(bend, clamp(loc(v)[1] - ac, -HA, HA)))) / HB, (loc(v)[1] - ac) / HA)   # round the opening, in its own measure
+        phs = [ang(Vector(cast(np.array([b_]), np.array([a_]))[0][0].tolist())) for b_, a_ in par2]
+        turn = [(phs[(k + 1) % (2 * K)] - phs[k] + pi) % (2 * pi) - pi for k in range(2 * K)]
+        assert all(t > 0 for t in turn) or all(t < 0 for t in turn), ('the block round an ear hole does not go round it', (j0, j1, i0, i1), [round(t, 2) for t in turn])
+        hem_at = [on_oval(ph, EAR_HEM) for ph in phs]; rim_at = [on_oval(ph, 0.0) for ph in phs]
+        B = [idx[key(Pg[j][i])] for j, i in edge]
+        mid = [lay(lerp(par2[k][0], hem_at[k][0], 0.5), lerp(par2[k][1], hem_at[k][1], 0.5)) for k in range(2 * K)]
+        hem = [lay(*x) for x in hem_at]; lip = [lay(*x, lift=0.0012) for x in rim_at]
+        top = [lay(*x, lift=0.0012, tag=LINING, dark=True) for x in rim_at]; deep = [lay(*x, lift=-0.0038, tag=LINING, dark=True) for x in rim_at]
+        new = []; n2 = 2 * K
+        for r0, r1 in ((top, deep), (mid, hem), (hem, lip)): new += [(r0[k], r0[(k + 1) % n2], r1[(k + 1) % n2], r1[k]) for k in range(n2)]
+        for k in range(K):
+            x, y = B[k], B[(k + 1) % K]; e = mid
+            new += [(x, e[2 * k], e[2 * k + 1]), (x, e[2 * k + 1], y), (y, e[2 * k + 1], e[(2 * k + 2) % n2])]
+        mid_ = root + way * t0 + upv * ac
+        for k, f in enumerate(new):                                                               # the cloth faces out, the hem's inside faces the ear
+            cen = sum((p.v[i_] for i_ in f), Vector((0, 0, 0))) / len(f)
+            p.f.append(f if _face_n(p, f).dot((mid_ - cen) if k < n2 else (cen - C_)) > 0 else tuple(reversed(f)))
+    lined = [k < grid_n and x[1] <= 0.31 for k, x in enumerate(p.q)]                                                           # the lining: only round the face, where one looks into the hood
     thicken(p, 0.003, inner=LINING, inner_q=lambda q: (0, q[1], 0), where=lambda f: all(lined[i] for i in f))
     return weigh(p, lambda v: {'head': sstep(1.55, 1.62, v.z), 'neck': 1 - sstep(1.55, 1.62, v.z)})
 
