@@ -340,7 +340,7 @@ def hair_field(p):
 # flow (rows along a lock), so no edge is cut by another surface. All locks of a ring swing in one wave field, a swirl turns the
 # whole; the last ring hangs past the hairline: far over the forehead (parted left of the middle, down to just above the brows),
 # a little over the temples and the nape. Angles: `th` from the crown, `ph` round it (0 the front, + the figure's left).
-HAIRDO = dict(seed=5, crown=G(0.012, 1.0, -0.30), rings=((0.03, 0.74, 13), (0.50, 1.0, 19)), rows=13, across=(-1.0, -0.74, -0.40, 0.0, 0.40, 0.74, 1.0),
+HAIRDO = dict(seed=5, crown=G(0.012, 1.0, -0.30), rings=((0.012, 0.74, 13), (0.50, 1.0, 19)), rows=13, across=(-1.0, -0.74, -0.40, 0.0, 0.40, 0.74, 1.0),
               lift=(0.0060, 0.0095), sink=0.004, top=0.0042, tip=(0.0005, 0.0060), swirl=0.32, wave=0.011, wavelength=0.105, over=0.019, fringe=0.058, brow=1.6935, part=0.30, sweep=0.20,
               stand=0.0035, hook=0.16, up_flat=0.3, R=0.09)
 def _unit(a): return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
@@ -383,12 +383,13 @@ def build_hairdo(cap, skin, up=False):
             flat = L['up_flat'] if up else 1.0
             base = rsk + 0.0012 if up else np.maximum(rcp, rsk + L['stand'] * _ss(0.0, 0.5, u)[:, None])
             lift = (L['lift'][0] + (L['lift'][1] - L['lift'][0]) * jit[4]) * flat; tipl = (L['tip'][0] + (L['tip'][1] - L['tip'][0]) * jit[5] ** 2) * flat
-            lay = (-L['sink'] + (L['sink'] + L['top']) * _ss(0.0, 0.7, u)) * (flat if up else 1.0)
+            # (the crown's locks start on top of the cap, in one point: sunk under it like the others' roots they left the dark cap bare, a patch on the crown)
+            lay = ((0.0008 + L['top'] * _ss(0.0, 0.3, u)) if k == 0 else (-L['sink'] + (L['sink'] + L['top']) * _ss(0.0, 0.7, u))) * (flat if up else 1.0)
             rise = _ss(0.12 if k == 0 else 0.3, 0.5 if k == 0 else 0.8, u) * (1 - 0.7 * _ss(split, 1.0, u))
             r = base + lay[:, None] + lift * rise[:, None] * prof[None, :] + (tipl * t ** 2)[:, None]
             o = len(p.v); P = dirs.reshape(NR + 1, C, 3) * r[:, :, None]
             for j in range(NR):
-                for x in range(C): p.v.append(c0 + Vector(P[j, x].tolist())); p.q.append((0, j / NR, (0.4 + 0.6 * prof[x]) * (0.5 + 0.5 * float(_ss(0.0, 0.4, u[j])))))   # info: along, openness
+                for x in range(C): p.v.append(c0 + Vector(P[j, x].tolist())); p.q.append((0, j / NR, (0.4 + 0.6 * prof[x]) * (1.0 if k == 0 else 0.5 + 0.5 * float(_ss(0.0, 0.4, u[j])))))   # info: along, openness
             p.v.append(c0 + Vector(P[NR, C // 2].tolist())); p.q.append((0, 1, 1)); tip = o + NR * C
             for j in range(NR - 1):
                 for x in range(C - 1): p.f.append((o + j * C + x, o + j * C + x + 1, o + (j + 1) * C + x + 1, o + (j + 1) * C + x))
