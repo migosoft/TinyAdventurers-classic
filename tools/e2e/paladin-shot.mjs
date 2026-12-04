@@ -3,7 +3,7 @@
 // the four three-quarter views (zoom 16, QZOOM), the hull (`&outline=1`), four Paladins side by side, and a lost device (the built layer's drawn count before and after equal). Every page is
 // pinned (`&t=3`), so a shot is the same picture every time. Fails on a console error, a "3D model <key>: ..." / "built figure <key>: ..."
 // warning, a device-lost warning (but in the `lose` run) and a page whose `window.__r3d.built` is not the expected count (only the page's own
-// Paladins are built figures; the hall's knight is a model).
+// Paladins plus the hall's knight, itself a built Paladin, are built figures).
 // Usage: node paladin-shot.mjs [baseUrl] [outDir] [mode]     mode: webgl (default) or webgpu
 // Env: BROWSER (the executable), GPU=1 (a visible window on the real GPU with the notebook's start line, gpu.mjs), HEADED=1,
 //      READBACK=1 (also saves <name>-readback.png: the frame re-drawn off-screen and read back; a WebGPU canvas capture may be black),
@@ -35,9 +35,9 @@ shots.push({ name: 'outline-game', q: `&face=90&outline=1${T}` });
 for (const deg of [0, 90, 180, 270]) shots.push({ name: `bare-${deg}`, q: `&face=${deg}&helmet=0${T}`, zoom: '48' });
 shots.push({ name: 'bare-game', q: `&face=90&helmet=0${T}` });
 // a helmeted and a bare-headed Paladin side by side, from the front and the back
-shots.push({ name: 'two-front', q: `&two=1&face=90${T}`, zoom: '16', built: 2 });
-shots.push({ name: 'two-back', q: `&two=1&face=270${T}`, zoom: '16', built: 2 });
-shots.push({ name: 'two-game', q: `&two=1&face=90${T}`, built: 2 });
+shots.push({ name: 'two-front', q: `&two=1&face=90${T}`, zoom: '16', built: 3 });
+shots.push({ name: 'two-back', q: `&two=1&face=270${T}`, zoom: '16', built: 3 });
+shots.push({ name: 'two-game', q: `&two=1&face=90${T}`, built: 3 });
 // without the shield (the left hand free), each sword, without the rune lines
 for (const deg of [90, 270]) shots.push({ name: `noshield-${deg}`, q: `&face=${deg}&shield=none${T}`, zoom: '16' });
 for (const s of ['knight', 'golden', 'rusty']) {
@@ -68,8 +68,8 @@ const CUTS = { 'ritualcut': { act: 'ritual', extra: '&cut=1.5', at: [1.4, 1.6, 1
 for (const [name, at] of Object.entries(STRIPS)) at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${name.split('-')[0]}&at=${s}${STRIP_Q[name.split('-')[1]] ?? '&face=90'}&light=work`, zoom: '16' }));
 for (const [name, c] of Object.entries(CUTS)) c.at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${c.act}&at=${s}${c.extra}&face=90&light=work`, zoom: '16' }));
 shots.push({ name: 'act-walk-game', q: `&act=walk&at=1.2` });
-shots.push({ name: 'four', q: `&four=1&face=0${T}`, zoom: '12', built: 4 });
-shots.push({ name: 'four-game', q: `&four=1&face=0${T}`, built: 4 });
+shots.push({ name: 'four', q: `&four=1&face=0${T}`, zoom: '12', built: 5 });
+shots.push({ name: 'four-game', q: `&four=1&face=0${T}`, built: 5 });
 
 const b = await launch(mode);
 // GPU=1 launches one start line for both modes: the page's own `backend` parameter then picks WebGL2 (webgl) or WebGPU (auto).
@@ -112,7 +112,7 @@ for (const s of shots) {
     await snap(p, s.name);
     const r = await p.evaluate(() => ({ built: window.__r3d.built, paladinMs: window.__r3d.paladinMs, draws: window.__r3d.models?.draws, fx: window.__r3d.fx }));
     console.log(`${s.name}: ${((Date.now() - t0) / 1000).toFixed(1)} s, built ${r.built}, paladinMs ${r.paladinMs?.toFixed(2)}, draws ${r.draws}, fx tris ${r.fx?.tris} dropped ${r.fx?.dropped}`);
-    if (r.built !== (s.built ?? 1)) errs.push(`${s.name}: ${r.built} built Paladins, ${s.built ?? 1} expected`);
+    if (r.built !== (s.built ?? 2)) errs.push(`${s.name}: ${r.built} built Paladins, ${s.built ?? 2} expected`);
     errs.push(...p._mine.splice(0));
   } catch (e) {
     errs.push(`${s.name}: ${e.message}`);
