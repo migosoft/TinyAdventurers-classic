@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { setPaladinSkin } from './paladin/skinFile';
+import { testGearSkin, testPaladinSkin } from './paladin/skins.testutil';
+import { setGearSkin } from './gear/skinFile';
 import { KIND, LIGHT_KIND } from '../generated/defs';
 import { TILE } from '../sim/map';
 import { isR3dDemo, r3dPage } from '../r3dFlag';
@@ -20,6 +23,9 @@ vi.mock('./stageKit', async (orig) => ({
 
 // jsdom has no canvas: the atlas bounds fall back to whole frames, without a "not implemented" message
 vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => null);
+// the hall's knight is a built Paladin: a page waits for its skins (test skins stand in)
+beforeAll(() => { setPaladinSkin(testPaladinSkin()); setGearSkin(testGearSkin()); });
+afterAll(() => { setPaladinSkin(null); setGearSkin(null); });
 
 const frames: Record<string, { x: number; y: number; w: number; h: number }> = {};
 for (const n of ['lich', 'knight_m', 'necromancer', 'imp', 'chort', 'wizzard_m']) for (const a of ['idle', 'run']) for (let i = 0; i < 4; i++) frames[`${n}_${a}_anim_f${i}`] = { x: 0, y: 0, w: 16, h: 28 };
@@ -29,6 +35,8 @@ const assets = { image: {} as HTMLImageElement, frames };
 const made: Stage[] = [];
 afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; });
 
+/** The hall's knight (owner 2) is a built Paladin too: the page under test is what the tests look at, so it is taken out of the frame. */
+const withoutKnight = (i: FrameInput): FrameInput => (i.models?.built ? { ...i, models: { ...i.models, built: i.models.built.filter((b) => b.owner !== 2) } } : i);
 function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: number, dt?: number) => FrameInput[]; wait: (until: () => boolean) => Promise<void> } {
   (window as unknown as { __r3d: object }).__r3d = {};
   const params = parseParams(search);
@@ -38,7 +46,7 @@ function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: 
   made.push(stage);
   let now = 0;
   const out: FrameInput[] = [];
-  const view = { draw: (i: FrameInput) => (out.push(i), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
+  const view = { draw: (i: FrameInput) => (out.push(withoutKnight(i)), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
   const step = (n: number, dt = 1 / 30): FrameInput[] => {
     const mine: FrameInput[] = [];
     for (let k = 0; k < n; k++) {
@@ -98,7 +106,7 @@ describe('the ?r3d=lich stage', () => {
     expect(built(last!)).toBe(1);
     expect(last!.models!.built![0].key).toBe('lich');
     expect(last!.models!.built![0].owner).toBe(1);
-    expect((window as unknown as { __r3d: { built: number } }).__r3d.built).toBe(1);
+    expect((window as unknown as { __r3d: { built: number } }).__r3d.built).toBe(2); // the page's figure and the hall's knight
     expect(last!.dynamic.cards.count).toBeLessThan(first.dynamic.cards.count);
   });
 

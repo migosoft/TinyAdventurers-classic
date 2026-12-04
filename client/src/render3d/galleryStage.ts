@@ -202,12 +202,12 @@ const VARIETY_KINDS = [KIND.Stag, KIND.Deer, KIND.Boar, KIND.Bunny, KIND.GoblinA
  * The size line-up (#356, `&focus=lineup`): every model key once, shortest left, by the built model's `baseHeight` (a test builds them and
  * checks the order). Each stands for the first kind that wears it; the line is one row at equal depth, idle, facing right.
  */
-export const LINEUP_KEYS: readonly (ModelKey | 'ranger')[] = [
-  'bunny', 'boar', 'imp', 'chest', 'mimic', 'goblin', 'skelet', 'wolf', 'deer', 'wizard', 'dwarf', 'shade', 'knight', 'barrel', 'ogre', 'stag',
-  'npcKnight', 'ghost', 'ranger', 'necromancer', 'summoner', 'disciple', 'chort', 'orc',
+export const LINEUP_KEYS: readonly (ModelKey | 'ranger' | 'paladin')[] = [
+  'bunny', 'boar', 'imp', 'chest', 'mimic', 'goblin', 'skelet', 'wolf', 'deer', 'wizard', 'dwarf', 'shade', 'barrel', 'ogre', 'stag',
+  'npcKnight', 'ghost', 'ranger', 'paladin', 'necromancer', 'summoner', 'disciple', 'chort', 'orc',
 ];
 /** The kind that stands for a model key in the line-up (the objects' kinds from `OBJECT_MODEL`, #317). */
-export const lineupKind = (key: ModelKey | 'ranger'): number => Number([...MODEL_KINDS, ...Object.keys(OBJECT_MODEL).map(Number)].find((k) => (figureKeyOf(k) ?? OBJECT_MODEL[k]) === key));
+export const lineupKind = (key: ModelKey | 'ranger' | 'paladin'): number => Number([...MODEL_KINDS, ...Object.keys(OBJECT_MODEL).map(Number)].find((k) => (figureKeyOf(k) ?? OBJECT_MODEL[k]) === key));
 /** The server's hit circle of a kind in game px: a monster's exported radius; a hero's `PLAYER_RADIUS` (the Dire Wolf's `WOLF_RADIUS` on the server is the same 5). */
 export const circleOf = (kind: number): number => HITBOX[kind]?.r ?? CONST.PLAYER_RADIUS;
 const RING: readonly [number, number, number] = [1, 0.9, 0.2];

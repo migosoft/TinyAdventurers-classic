@@ -25,10 +25,9 @@ const bind = (name: string): V3 => { const at = RIG.bs.at, i = B[name] * 3; retu
 
 describe('the Paladin figure', () => {
   it('is the figure of the Paladin kind: 18 px tall, no picture, key paladin', () => {
-    // found by its key, in no kind's slot until it has motion (#493): the other pages keep the model
     expect(builtWithKey('paladin')).toBe(PALADIN_FIGURE);
-    expect(builtOf(KIND.Paladin)).toBeNull();
-    expect(figureKeyOf(KIND.Paladin)).toBe('knight');
+    expect(builtOf(KIND.Paladin)).toBe(PALADIN_FIGURE);
+    expect(figureKeyOf(KIND.Paladin)).toBe('paladin');
     expect(PALADIN_FIGURE).toMatchObject({ key: 'paladin', picture: null, unit: PALADIN.unit, top: 18, hem: 6 });
     expect(PALADIN.unit).toBeCloseTo(10, 12);
   });

@@ -128,22 +128,23 @@ export interface BuiltFigure {
 }
 
 /**
- * The built figures by entity kind: the lich (#358), the demons (#379, #442), the dragons (#377) and the Ranger (#486); a run draws cards
- * for the heroes (#355). The built Paladin (#493) is not here until it has motion (stage 2): `?r3d=paladin` draws it through `BUILT_AS`.
+ * The built figures by entity kind: the lich (#358), the demons (#379, #442), the dragons (#377), the Ranger (#486) and the Paladin (#493); a run draws cards
+ * for the heroes (#355).
  */
 export const BUILT_OF_KIND: Partial<Record<number, BuiltFigure>> = {
   [KIND.Lich]: LICH_FIGURE, [KIND.FireDemon]: DEMON_FIGURE, [KIND.IceDemon]: ICE_DEMON_FIGURE,
   [KIND.RedDragon]: DRAGON_FIGURES.red, [KIND.WhiteDragon]: DRAGON_FIGURES.white, [KIND.ElvenRanger]: RANGER_FIGURE,
+  [KIND.Paladin]: PALADIN_FIGURE,
 };
 export const builtOf = (kind: number): BuiltFigure | null => BUILT_OF_KIND[kind] ?? null;
-/** The kinds a models page draws as a figure of their own, ascending: the ones with a model description and the Ranger, which is built (#486). */
+/** The kinds a models page draws as a figure of their own, ascending: the ones with a model description and the Ranger (#486), which is built; the Paladin (#493) has both, and its figure's key wins. */
 export const MODEL_KINDS: readonly number[] = [...new Set([...Object.keys(MODEL_OF_KIND).map(Number), KIND.ElvenRanger])].sort((a, b) => a - b);
 /** The key a models page draws a kind under, as `Figures3d` chooses: its built figure's, else its model's; null: none. */
 export const figureKeyOf = (kind: number): string | null => BUILT_OF_KIND[kind]?.key ?? MODEL_OF_KIND[kind] ?? null;
 /** Dev pages: entity ids drawn as another built figure than their kind's (the dragon page's gold dragon, which has no kind). Empty in a run. */
 export const BUILT_AS = new Map<number, BuiltFigure>();
-/** The built figure of a key (`BuiltFigure.key`); the gold dragon and the Paladin (#493) are in no kind's slot and are found here only. */
-export const builtWithKey = (key: string): BuiltFigure | null => [...Object.values(BUILT_OF_KIND), DRAGON_FIGURES.gold, PALADIN_FIGURE].find((f) => f?.key === key) ?? null;
+/** The built figure of a key (`BuiltFigure.key`); the gold dragon has no kind and is found here only. */
+export const builtWithKey = (key: string): BuiltFigure | null => [...Object.values(BUILT_OF_KIND), DRAGON_FIGURES.gold].find((f) => f?.key === key) ?? null;
 
 /** How bright a halo with a face is (the demon spike's `eyeGlows`): `toward` is its face against the way to the camera, 1 straight at it. */
 export const haloFade = (toward: number): number => Math.max(0, toward + 0.25) ** 0.7;

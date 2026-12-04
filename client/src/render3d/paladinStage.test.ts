@@ -41,6 +41,8 @@ const made: Stage[] = [];
 const reset = (): void => { Object.assign(PALADIN_DEV, { outline: false, helmet: undefined, runes: true, shield: undefined, melee: undefined, castLen: undefined, helmetBelow: undefined }); };
 afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; reset(); });
 
+/** The hall's knight (owner 2) is a built Paladin too: the page under test is what the tests look at, so it is taken out of the frame. */
+const withoutKnight = (i: FrameInput): FrameInput => (i.models?.built ? { ...i, models: { ...i.models, built: i.models.built.filter((b) => b.owner !== 2) } } : i);
 function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: number, dt?: number) => FrameInput[]; wait: (until: () => boolean) => Promise<void> } {
   (window as unknown as { __r3d: object }).__r3d = {};
   const params = parseParams(search);
@@ -50,7 +52,7 @@ function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: 
   made.push(stage);
   let now = 0;
   const out: FrameInput[] = [];
-  const view = { draw: (i: FrameInput) => (out.push(i), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
+  const view = { draw: (i: FrameInput) => (out.push(withoutKnight(i)), 0), tileChanged(): void {}, figuresDrawn: { figures: 0, draws: 0 } };
   const step = (n: number, dt = 1 / 30): FrameInput[] => {
     const mine: FrameInput[] = [];
     for (let k = 0; k < n; k++) {
@@ -65,7 +67,7 @@ function make(search: string): { stage: Stage; buttons: PageButton[]; step: (n: 
   return { stage, buttons, step, wait };
 }
 
-/** The page's own Paladins: every built figure (the hall's knight, a Paladin too, stays a model). */
+/** The page's own Paladins: every built figure (the hall's knight, a Paladin too, is left out by `make`). */
 const mine = (f: FrameInput) => [...(f.models?.built ?? [])];
 
 describe('the ?r3d=paladin stage', () => {
@@ -109,8 +111,8 @@ describe('the ?r3d=paladin stage', () => {
     expect(b.bones!.length).toBe(BONES * 16);
     expect(b.show! & HELM_BIT).toBe(HELM_BIT);
     expect(b.show! & GEAR_BIT.knightSword).not.toBe(0);
-    // the knight of the hall stays a model: only the page's own Paladin is built
-    expect((window as unknown as { __r3d: { built: number; paladinMs: number } }).__r3d.built).toBe(1);
+    // the knight of the hall is built too
+    expect((window as unknown as { __r3d: { built: number; paladinMs: number } }).__r3d.built).toBe(2);
     expect((window as unknown as { __r3d: { paladinMs: number } }).__r3d.paladinMs).toBeGreaterThanOrEqual(0);
   });
 
