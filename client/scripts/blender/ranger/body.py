@@ -323,7 +323,7 @@ def build_head():
     marks['mouth'] = one(Vector(G(0, MOUTH_Z, 0.09)) - Vector(HC))
     return p, normals_, marks
 
-# ================================================================ the hair: short, messy and wavy, falling over the forehead
+# ================================================================ the hair: short, tousled and spiky, falling over the forehead
 HAIR_THIN = (0.0075, 0.045)                   # how much thinner the hair is at the hairline, and how far above it that ends
 def hairline(p): return (p[:, 2] - (1.676 - 0.70 * p[:, 1])) / 1.22                   # how far above the hairline over the ears and down the nape
 def hair_field(p):
@@ -335,14 +335,18 @@ def hair_field(p):
     line = hairline(p)
     d = d + HAIR_THIN[0] * (1 - np.clip(line / HAIR_THIN[1], 0, 1)) ** 2             # cut close towards the ears and the nape: no shelf
     return -smin(-d, smin(face, line, 0.012), 0.012)
-# The hairdo: large smooth locks in three rings round the crown, laid like shingles: each lock rises from under the ring before it,
-# is a half-round across, shares its valleys with its neighbours and ends in a free point on the ring after it. The mesh follows the
-# flow (rows along a lock), so no edge is cut by another surface. All locks of a ring swing in one wave field, a swirl turns the
-# whole; the last ring hangs past the hairline: far over the forehead (parted left of the middle, down to just above the brows),
-# a little over the temples and the nape. Angles: `th` from the crown, `ph` round it (0 the front, + the figure's left).
-HAIRDO = dict(seed=5, crown=G(0.012, 1.0, -0.30), rings=((0.012, 0.74, 13), (0.50, 1.0, 19)), rows=13, across=(-1.0, -0.74, -0.40, 0.0, 0.40, 0.74, 1.0),
-              lift=(0.0060, 0.0095), sink=0.004, top=0.0042, tip=(0.0005, 0.0060), swirl=0.32, wave=0.011, wavelength=0.105, over=0.019, fringe=0.058, brow=1.6935, part=0.30, sweep=0.20,
-              stand=0.0035, hook=0.16, up_flat=0.3, R=0.09)
+# The hairdo: a young man's tousled hair. Pointed locks in rings round the crown: each rises from under the ring before it, is a
+# half-round across and tapers to a free point that flicks up and out. They are uneven: in width, in length, in the way they lean and
+# hook, in how high they lie (some over their neighbours) and in their wave; thin strands lie over them and break the outline. The
+# crown's ring starts in one point and turns: the whorl. The mesh follows the flow (rows along a lock). The `bangs` ring hangs past
+# the hairline: over the forehead (parted left of the middle, down to just above the brows), a little over the temples and the nape.
+# Angles: `th` from the crown, `ph` round it (0 the front, + the figure's left).
+# rings: (from, to: shares of the way from the crown to the hair's end; locks; width: 1 the locks lie side by side, less: thin strands)
+HAIRDO = dict(seed=5, crown=G(0.012, 1.0, -0.30), rings=((0.012, 0.52, 9, 1.0), (0.26, 0.80, 13, 1.0), (0.50, 1.0, 17, 1.0), (0.10, 0.62, 7, 0.38), (0.45, 0.98, 9, 0.34)), bangs=2,
+              rows=9, across=(-1.0, -0.6, 0.0, 0.6, 1.0), lift=(0.0055, 0.0095), sink=0.004, top=0.0042, over_=0.0035,
+              flick=(0.003, 0.014), back=0.10, lean=0.22, length=0.24, hook=0.8,   # the mess: a tip's lift off the head, how far it turns back up, a lock's lean, the lengths' spread, the tip's hook
+              swirl=0.32, whorl=0.7, wave=0.009, wavelength=0.085, over=0.019, fringe=0.058, brow=1.6935, part=0.30, sweep=0.20,
+              stand=0.0035, up_flat=0.3, up_flick=0.002, R=0.09)
 def _unit(a): return a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
 def _ss(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def build_hairdo(cap, skin, up=False):
@@ -361,35 +365,38 @@ def build_hairdo(cap, skin, up=False):
     end = np.minimum(line + (L['over'] + (L['fringe'] - L['over']) * front) / R, lim)
     end = sum(np.roll(end, k) for k in (-1, 0, 1)) / 3
     end_at = lambda ph: np.interp((ph + pi) % (2 * pi) - pi, np.append(PH, pi), np.append(end, end[0]))
-    wave = lambda th, ph: L['wave'] / (R * np.maximum(np.sin(th), 0.4)) * np.sin(2 * pi * th * R / L['wavelength'] + 2.2 * np.sin(ph + 0.7) + 1.3 * np.sin(2 * ph))
+    wave = lambda th, ph, at: L['wave'] / (R * np.maximum(np.sin(th), 0.4)) * np.sin(2 * pi * th * R / L['wavelength'] + 2.2 * np.sin(ph + 0.7) + 1.3 * np.sin(2 * ph) + at)
     X_ = np.array(L['across']); C = len(X_); NR = 6 if up else L['rows']; u = np.arange(NR + 1) / NR; prof = np.sqrt(1 - X_ ** 2)
-    p = Part(); c0 = Vector(HC); last = len(L['rings']) - 1
-    for k, (s0, s1, N) in enumerate(L['rings']):
-        w = 0.78 + 0.44 * rng.rand(N); edge = np.cumsum(w) / w.sum() * 2 * pi; edge = edge - edge[-1] + (L['part'] if k == last else rng.rand() * 2 * pi)   # the last ring parts at `part`
+    p = Part(); c0 = Vector(HC); bangs = L['bangs']
+    for k, (s0, s1, N, wd) in enumerate(L['rings']):
+        w = 0.6 + 0.8 * rng.rand(N); edge = np.cumsum(w) / w.sum() * 2 * pi; edge = edge - edge[-1] + (L['part'] if k == bangs else rng.rand() * 2 * pi)   # the bangs part at `part`
         for i in range(N):
-            hi = edge[i]; lo = edge[i - 1] - (2 * pi if i == 0 else 0); mid = (lo + hi) / 2; half = (hi - lo) / 2
+            hi = edge[i]; lo = edge[i - 1] - (2 * pi if i == 0 else 0); mid = (lo + hi) / 2; half = (hi - lo) / 2 * wd
             midw = (mid - L['part'] + pi) % (2 * pi) - pi                                   # from the parting
-            jit = rng.rand(6)
-            if up and (k != last or abs((mid + pi) % (2 * pi) - pi) > 1.9): continue
-            a0 = s0 + (0.04 * (jit[0] - 0.5) if k else 0.0); a1 = (1.0 - 0.20 * jit[1] ** 1.5) if k == last else s1 + 0.16 * (jit[1] - 0.5)
-            th = float(end_at(mid)) * (a0 + (a1 - a0) * u)                                  # along the lock
-            split = 0.36 + 0.2 * jit[2]; t = np.clip((u - split) / (1 - split), 0, 1); wide = (1 - t ** 2) ** 0.7
-            hook = L['hook'] * (2 * jit[3] - 1) * t ** 2 * half
-            sweep = L['sweep'] * np.sign(midw) * math.exp(-(midw / 1.1) ** 2) * _ss(0.0, 1.0, u) if k == last else 0.0
+            jit = rng.rand(10); thin = wd < 1
+            if up and (k != bangs or abs((mid + pi) % (2 * pi) - pi) > 1.9): continue
+            a0 = s0 + (0.06 * (jit[0] - 0.5) if k else 0.0); a1 = (1.0 - 0.2 * jit[1] ** 1.5) if up else (0.97 - L['length'] * jit[1] ** 1.5) if k == bangs else min(s1 + L['length'] * (jit[1] - 0.5), 0.9 if thin else 9.0)
+            split = (0.36 + 0.2 * jit[2]) if up else 0.15 + 0.3 * jit[2]; t = np.clip((u - split) / (1 - split), 0, 1)
+            wide = (1 - t ** 2) ** 0.7 if up else (1 - t) ** 0.8                              # a long taper: a spike (under the hood the bangs lie flat and full)
+            th = float(end_at(mid)) * (a0 + (a1 - a0) * u) - (0.0 if up else L['back'] * jit[7] ** 2 * t ** 2)   # along the lock; the tip turns back up
+            hook = L['hook'] * (2 * jit[3] - 1) * t ** 2 * half; lean = L['lean'] * (2 * jit[6] - 1) * u
+            sweep = L['sweep'] * np.sign(midw) * math.exp(-(midw / 1.1) ** 2) * _ss(0.0, 1.0, u) if k == bangs else 0.0 * u
             base_ph = mid + half * X_[None, :] * wide[:, None] + hook[:, None]             # (rows, across)
             TH_ = np.broadcast_to(th[:, None], base_ph.shape)
-            ph = base_ph + L['swirl'] * TH_ + wave(TH_, base_ph) + (sweep[:, None] if k == last else 0.0)
+            ph = base_ph + (L['whorl'] if k == 0 else L['swirl']) * TH_ + wave(TH_, base_ph, pi * jit[8]) + (lean + sweep)[:, None]
             dirs = way(TH_, ph).reshape(-1, 3); rsk = skin(dirs).reshape(base_ph.shape); rcp = cap(dirs).reshape(base_ph.shape)
             flat = L['up_flat'] if up else 1.0
             base = rsk + 0.0012 if up else np.maximum(rcp, rsk + L['stand'] * _ss(0.0, 0.5, u)[:, None])
-            lift = (L['lift'][0] + (L['lift'][1] - L['lift'][0]) * jit[4]) * flat; tipl = (L['tip'][0] + (L['tip'][1] - L['tip'][0]) * jit[5] ** 2) * flat
+            lift = (L['lift'][0] + (L['lift'][1] - L['lift'][0]) * jit[4]) * flat * (0.6 if thin else 1.0)
+            flick = L['up_flick'] if up else (L['flick'][0] + (L['flick'][1] - L['flick'][0]) * jit[5] ** 1.5) * (1.25 if k == 0 or thin else 1.0)
             # (the crown's locks start on top of the cap, in one point: sunk under it like the others' roots they left the dark cap bare, a patch on the crown)
             lay = ((0.0008 + L['top'] * _ss(0.0, 0.3, u)) if k == 0 else (-L['sink'] + (L['sink'] + L['top']) * _ss(0.0, 0.7, u))) * (flat if up else 1.0)
+            if not up: lay = lay + ((0.003 if thin else L['over_'] * jit[9]) * _ss(0.1, 0.5, u))          # some lie over their neighbours, the strands over all
             rise = _ss(0.12 if k == 0 else 0.3, 0.5 if k == 0 else 0.8, u) * (1 - 0.7 * _ss(split, 1.0, u))
-            r = base + lay[:, None] + lift * rise[:, None] * prof[None, :] + (tipl * t ** 2)[:, None]
+            r = base + lay[:, None] + lift * rise[:, None] * prof[None, :] + (flick * t ** 2)[:, None]
             o = len(p.v); P = dirs.reshape(NR + 1, C, 3) * r[:, :, None]
             for j in range(NR):
-                for x in range(C): p.v.append(c0 + Vector(P[j, x].tolist())); p.q.append((0, j / NR, (0.4 + 0.6 * prof[x]) * (1.0 if k == 0 else 0.5 + 0.5 * float(_ss(0.0, 0.4, u[j])))))   # info: along, openness
+                for x in range(C): p.v.append(c0 + Vector(P[j, x].tolist())); p.q.append((0, j / NR, (0.45 + 0.55 * prof[x]) * (1.0 if k == 0 else 0.75 + 0.25 * float(_ss(0.0, 0.4, u[j])))))   # info: along, openness
             p.v.append(c0 + Vector(P[NR, C // 2].tolist())); p.q.append((0, 1, 1)); tip = o + NR * C
             for j in range(NR - 1):
                 for x in range(C - 1): p.f.append((o + j * C + x, o + j * C + x + 1, o + (j + 1) * C + x + 1, o + (j + 1) * C + x))
@@ -411,7 +418,7 @@ def build_hair():
             for i in fc:
                 if i not in used: used[i] = len(h.v); h.v.append(Vector(HC) + Vector(hd[i].tolist()) * float(rr[i])); h.t.append(HAIR)
             h.f.append(tuple(used[i] for i in fc))
-    outward(h, Vector(HC)); h.q = [(0, 0, 0.35)] * len(h.v)
+    outward(h, Vector(HC)); h.q = [(0, 0, 0.5)] * len(h.v)   # (the cap shows between the tousled locks: a shade, not a dark patch)
     h.add(build_hairdo(cap, skin)); rigid(h, 'head')
     return h, rigid(build_hairdo(cap, skin, up=True), 'head')
 
