@@ -9,7 +9,7 @@ import { GEAR_BIT } from '../gear/table';
 import { onBone } from '../skin/bones';
 import { B, BONES, GEAR_BASE, RIG } from './body';
 import { PALADIN_FIGURE } from './figure';
-import { PALADIN_STANCE, PALM_R } from './pose';
+import { PALADIN_STANCE, PALM_R, type PaladinMotion } from './pose';
 
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
 const ROWS: Record<string, Partial<BuiltIn>> = {
@@ -51,6 +51,43 @@ describe('the Paladin off its feet', () => {
   it('in a fall the cloth streams up: the tabard\'s and a rear panel\'s last row are far over where they hang', () => {
     const { b } = drawn(idle(ROWS.fall), 1.5), stand = drawn(idle(), 1.5);
     for (const name of ['tabard02', 'tabard12', 'rear03', 'rear13', 'rear23']) expect(boneAt(b, name)[1], name).toBeGreaterThan(boneAt(stand.b, name)[1] + 0.2);
+  });
+
+  it('lying, every body bone is low, the sword and the shield lie flat on the floor; standing up, both come back', () => {
+    const m = PALADIN_FIGURE.newMem(), { b } = drawn(idle(ROWS.lying), 1.5, m);
+    for (const [name, i] of Object.entries(B)) if (i < GEAR_BASE) expect(boneAt(b, name)[1], name).toBeLessThan(0.5);
+    const at = (slot: number, i: number): number => b[(GEAR_BASE + slot) * 16 + i];
+    expect(slotAt(b, GEAR_SLOT.blade)[1]).toBeLessThan(0.1);
+    expect(slotAt(b, GEAR_SLOT.blade)[1]).toBeGreaterThan(0);
+    expect(dist(slotAt(b, GEAR_SLOT.blade), palm(b))).toBeGreaterThan(0.1);
+    // the blade (the part's y) is level, the shield's face (its z) is up
+    expect(Math.abs(at(GEAR_SLOT.blade, 5))).toBeLessThan(1e-3);
+    expect(at(GEAR_SLOT.shield, 9)).toBeGreaterThan(0.999);
+    expect(slotAt(b, GEAR_SLOT.shield)[1]).toBeLessThan(0.1);
+    // the cloth is spread: the outer rear panels' hems lie further apart than standing
+    const wide = (x: Float32Array): number => Math.abs(boneAt(x, 'rear03')[2] - boneAt(x, 'rear23')[2]);
+    expect(wide(b)).toBeGreaterThan(wide(drawn(idle(), 1).b) + 0.2);
+    const up = drawn(idle(), 1.5, m).b;
+    expect(dist(slotAt(up, GEAR_SLOT.blade), palm(up))).toBeLessThan(0.01);
+    expect(dist(slotAt(up, GEAR_SLOT.shield), strap(up))).toBeLessThan(0.01);
+  });
+
+  it('the cloth\'s chains and the plates hold no NaN through a long frame and one of no time, and Frozen under water holds them', () => {
+    type Mem = { motion: PaladinMotion };
+    const all = (m: unknown): number[] => { const q = (m as Mem).motion; return [...q.tabard, ...q.tabardV, ...q.panels, ...q.panelsV, ...q.plume, ...q.plumeV].flatMap((a) => Array.from(a)).concat(Array.from(q.thigh), Array.from(q.knee), q.stream); };
+    const PLATES = ['pauldronL', 'pauldronR', 'elbowL', 'elbowR', 'kneeL', 'kneeR', 'tassetL', 'tassetR'];
+    for (const o of Object.values(ROWS)) {
+      const m = PALADIN_FIGURE.newMem(), s = idle(o);
+      for (const dt of [1 / 60, 0.5, 0, 1 / 60, 0.5, 0]) {
+        const b = PALADIN_FIGURE.draw(s, dt, m).bones!;
+        for (const v of all(m)) expect(Number.isFinite(v)).toBe(true);
+        for (const p of PLATES) for (let i = 0; i < 16; i++) expect(Number.isFinite(b[B[p] * 16 + i])).toBe(true);
+      }
+      drawn(s, 1, m);
+      const frozen = idle({ ...o, effects: 1 << EFFECT.Frozen }), was = (PALADIN_FIGURE.draw(frozen, 1 / 60, m), all(m));
+      for (const dt of [1 / 60, 0.5, 0, 1 / 30]) PALADIN_FIGURE.draw(frozen, dt, m);
+      expect(all(m)).toEqual(was);
+    }
   });
 
   it('drowning and falling, the sword stays in the closed fist', () => {

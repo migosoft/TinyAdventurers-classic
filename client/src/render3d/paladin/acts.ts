@@ -77,11 +77,12 @@ const ACTS = { none: 0, strike: 1, judgement: 2, cast: 3 } as const;
  * weight (0..1), `carry` how far the new act's hand starts off where the last one's was (P6 + pole + the body's share), `u` the ritual hold's phase (0..1).
  * `plant` (0..1): how far the shield is off the forearm and planted in the floor (the kneel's weight), `tw` the aim off the legs' heading it is planted by.
  * `sheathed` (0..1): how far the sword is out of the fist and in the scabbard (swimming and diving; `paladinPose` writes it).
+ * `ground` (0..1): how far the sword and the shield lie on the floor beside it (lying; `paladinPose` writes it).
  */
-export interface PaladinActs { blow: number; stroke: number; thrust: number; cast: number; ritual: number; lastAnim: number; lastAnimT: number; glow: number; act: number; hand: number; carry: Float64Array; u: number; plant: number; tw: number; sheathed: number }
+export interface PaladinActs { blow: number; stroke: number; thrust: number; cast: number; ritual: number; lastAnim: number; lastAnimT: number; glow: number; act: number; hand: number; carry: Float64Array; u: number; plant: number; tw: number; sheathed: number; ground: number }
 export function newPaladinActs(): PaladinActs {
   // (the stroke counter starts at 2 so that the first blow seen from standing is stroke 0)
-  return { blow: NEVER, stroke: 2, thrust: NEVER, cast: NEVER, ritual: 0, lastAnim: ANIM.Idle, lastAnimT: 0, glow: 0, act: ACTS.none, hand: 0, carry: new Float64Array(15), u: 0, plant: 0, tw: 0, sheathed: 0 };
+  return { blow: NEVER, stroke: 2, thrust: NEVER, cast: NEVER, ritual: 0, lastAnim: ANIM.Idle, lastAnimT: 0, glow: 0, act: ACTS.none, hand: 0, carry: new Float64Array(15), u: 0, plant: 0, tw: 0, sheathed: 0, ground: 0 };
 }
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);

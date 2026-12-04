@@ -150,6 +150,23 @@ export const PALADIN_MOTION = {
     swim: { sink: [0.07, 0.2], lean: 0.3, reach: [0.3, 0.16], elbow: [0.55, 0.3], slow: 0.25, grip: 0.9 },
     wet: { tabard: 0.3, rear: 0.25, plume: 0.5, swell: 0.14, swellRate: 1.7, swellStep: 0.8, wave: 3, drag: 1.5 },
     fall: { tabard: 1.9, rear: 2.4, plume: 2.2, flap: 0.3, flapRate: 14, flapStep: 1.9, most: 3 },
+    /**
+     * Lying (a fallen hero), in place of the shared row's pose: flat on its back in its plate, a little askew, the head rolled to the
+     * side, the sword arm flung out with the hand open, the shield arm out and bent, the right knee a little up. `hips` (x, the hip
+     * joint's height over the floor, z, yaw, lean, roll), then `spine`, `head`, the arms, `leg` (left, right) and `foot` (yaw, pitch,
+     * toe each) as `HUMAN_MOTION.lie`'s. The cloth: the tabard's columns (left, right) spread `tabard` rad apart and `sag` rad onto the legs, the
+     * rear panels (left, middle, right) fan `rear` rad out from under the body and lie `rearBack` rad back onto the floor, the plume
+     * falls `plume` rad to the floor. The gear, the Ranger's bow's way: the `sword` lies beside the open hand (`ahead` and `right` of
+     * the palm, builder units; `up` off the floor; the blade `turn` rad from pointing ahead), the `shield` face up on the floor half
+     * under the forearm (the same off its strap's place on the arm; its top `turn` rad from pointing ahead).
+     */
+    lie: {
+      hips: [0, 0.2, 0.1, 0.15, -1.54, 0.08], spine: [0.08, 0.03, 0.05, 0.1, 0.03, 0.06, 0, 0.02, 0], head: [0.6, 0.05, 0.1],
+      armL: [0.35, -0.55, 1.2, 0.9, 0, 0, 0.4], armR: [0.45, -0.6, 0, 0.5, 0, 0, 0.25],
+      leg: [0.24, -0.1, 0.1, 0.2, 0.35, 0.8], foot: [-0.5, 0.45, 0, 0.5, 0.2, 0],
+      tabard: [0.5, -0.5], sag: 0.35, rear: [0.9, 0.1, -0.9], rearBack: -0.05, plume: 0.6,
+      sword: { ahead: 0.1, right: 0.12, up: 0.03, turn: 0.5 }, shield: { ahead: -0.06, right: -0.05, up: 0.04, turn: -2.7 },
+    },
   },
 } as const;
 const M = PALADIN_MOTION, TAU = 2 * Math.PI;
@@ -216,7 +233,8 @@ export function paladinPose(s: BuiltIn, dt: number, m: PaladinMotion, shield: bo
     const grip = mv.loose * (1 - mv.lie);
     if (shield) a[6] += (K.grip - a[6]) * grip;
     a[13] += (K.grip - a[13]) * grip * (1 - stow);
-    m.act.sheathed = stow;
+    m.act.sheathed = stow; m.act.ground = mv.lie;
+    if (mv.lie > 0) lieDown(pose, mv.lie);
     // the arms go with the gait: the shield forward and up, the sword trailing low, both swinging less than a runner's
     const sw = Math.cos(TAU * mv.phase + W.phase) * feet * (W.base + (1 - W.base) * Math.min(1, mv.speed / HUMAN_MOTION.pace));
     // a blow: in plate the body gives less far than the shared jolt and comes back more slowly (`brace` holds the jolt's level and lets it go slowly)
@@ -264,6 +282,20 @@ export function paladinPose(s: BuiltIn, dt: number, m: PaladinMotion, shield: bo
   return mv;
 }
 
+/**
+ * The Paladin's own lying pose (`PALADIN_MOTION.off.lie`) in place of the shared row's: `humanMotion` laid that one last, by the same
+ * weight `w`, so the difference of the two laid by `w` leaves the Paladin's.
+ */
+function lieDown(pose: HumanPose, w: number): void {
+  const Y = M.off.lie, H = HUMAN_MOTION.lie, h = pose.hips;
+  h[0] += (Y.hips[0] - H.x) * w; h[1] += (Y.hips[1] - H.y) * w; h[2] += Y.hips[2] * w;
+  h[3] += (Y.hips[3] - H.yaw) * w; h[4] += (Y.hips[4] - H.lean) * w; h[5] += (Y.hips[5] - H.roll) * w;
+  for (let i = 0; i < 9; i++) pose.spine[i] += (Y.spine[i] - H.spine[i]) * w;
+  for (let i = 0; i < 3; i++) pose.head[i] += (Y.head[i] - H.head[i]) * w;
+  for (let i = 0; i < 7; i++) { pose.arm[i] += (Y.armL[i] - H.armL[i]) * w; pose.arm[7 + i] += (Y.armR[i] - H.armR[i]) * w; }
+  for (let i = 0; i < 6; i++) { pose.leg[i] += (Y.leg[i] - H.leg[i]) * w; pose.foot[(i < 3 ? 3 : 6) + i] += (Y.foot[i] - H.foot[i]) * w; }
+}
+
 /** How far forward (rad) the tabard's column over thigh `k` is pushed by it (0: the thigh is not forward). */
 const pushOf = (fwd: number): number => (fwd > 0 ? M.cloth.by * fwd : 0);
 /** How far back (rad) rear panel `c` (0 left, 1 middle, 2 right) is pushed by the thigh going back (the middle one: the further of the two). */
@@ -286,6 +318,8 @@ function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
   const W = M.off.wet, wet = mv.afloat, wave = 1 + W.wave * wet;
   // in a fall the air from below streams it upward and it flaps
   const F = M.off.fall, fl = mv.fall, flap = t * F.flapRate;
+  // lying, it is spread on the floor
+  const Y = M.off.lie, lie = mv.lie;
   AIR.ahead = mv.ahead * (1 - wet); AIR.aside = mv.aside; AIR.most = C.most + (F.most - C.most) * fl; AIR.floor = undefined;
   m.gait = g;
   // the tabard: its own thigh pushes a column forward, the other thigh lifts it a little (it is one cloth); the air presses it on the legs
@@ -294,11 +328,13 @@ function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
     AIR.wind = C.wind[0] * wave * Math.sin(t * C.wind[1] + k * C.windStep);
     const l = m.tabard[k], v = m.tabardV[k], keep = Math.max(pushOf(m.thigh[k]), C.floor);
     const off = wet * (W.tabard + W.swell * Math.sin(t * W.swellRate + k * W.swellStep)) + fl * (F.tabard + F.flap * Math.sin(flap + k * F.flapStep));
-    clothStep(l, v, jy, jp - off - C.with * g * pushOf(m.thigh[1 - k]) + C.flutter * g * Math.sin(2 * TAU * mv.phase + k * C.flutterStep), C.tabard, cdt, AIR);
+    clothStep(l, v, jy + lie * Y.tabard[k], jp - off + lie * Y.sag - C.with * g * pushOf(m.thigh[1 - k]) + C.flutter * g * Math.sin(2 * TAU * mv.phase + k * C.flutterStep), C.tabard, cdt, AIR);
     let rest = 0;
     for (let r = 0; r < 3; r++) {
       rest += (1 - g) * S.tabard[k][r];
-      if (l[r * 2 + 1] > rest - keep) { l[r * 2 + 1] = rest - keep; if (v[r * 2 + 1] > 0) v[r * 2 + 1] = 0; }
+      // (lying on its back the tabard sags onto the legs: `sag` behind where a standing thigh's front would stop it)
+      const most = rest - keep + lie * Y.sag;
+      if (l[r * 2 + 1] > most) { l[r * 2 + 1] = most; if (v[r * 2 + 1] > 0) v[r * 2 + 1] = 0; }
     }
   }
   // the rear panels (left, middle, right): a thigh going back pushes its panel back, and lifts the other side's a little
@@ -309,7 +345,7 @@ function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
     AIR.wind = C.wind[0] * wave * Math.sin(t * C.wind[1] + C.windRear + c * C.windStep);
     const l = m.panels[c], v = m.panelsV[c], keep = pushedBack(m, c);
     const off = wet * (W.rear + W.swell * Math.sin(t * W.swellRate + C.windRear + c * W.swellStep)) + fl * (F.rear + F.flap * Math.sin(flap + C.flutterRear + c * F.flapStep));
-    clothStep(l, v, jy, jp + off + (c === 1 ? 0 : C.with * g * pushedBack(m, 2 - c)) + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterRear + c * C.flutterStep), C.rear, cdt, AIR);
+    clothStep(l, v, jy + lie * Y.rear[c], jp + off + lie * Y.rearBack + (c === 1 ? 0 : C.with * g * pushedBack(m, 2 - c)) + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterRear + c * C.flutterStep), C.rear, cdt, AIR);
     for (let r = 0; r < 4; r++) { const least = Math.max(C.fall[r] * keep, C.floor), i = r * 2 + 1; if (l[i] < least) { l[i] = least; if (v[i] < 0) v[i] = 0; } }
   }
   // the plume is free
@@ -317,7 +353,7 @@ function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
   for (let c = 0; c < 3; c++) {
     AIR.wind = C.wind[0] * C.plumeWind * wave * Math.sin(t * C.wind[1] + C.windPlume + c * C.windStep);
     const off = wet * (W.plume + W.swell * Math.sin(t * W.swellRate + C.windPlume + c * W.swellStep)) + fl * (F.plume + F.flap * Math.sin(flap + C.flutterPlume + c * F.flapStep));
-    clothStep(m.plume[c], m.plumeV[c], jy, jp * C.plumeJolt + off + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterPlume + c * C.flutterStep), C.plume, cdt, AIR);
+    clothStep(m.plume[c], m.plumeV[c], jy, jp * C.plumeJolt + off + lie * Y.plume + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterPlume + c * C.flutterStep), C.plume, cdt, AIR);
   }
 }
 
@@ -395,12 +431,25 @@ function plantShield(k: number, tw: number): void {
 }
 
 /**
+ * `HELD` goes `k` (0..1) of the way to lying flat on the floor by where it is: `g.ahead` and `g.right` of its place (the model's
+ * frame: front +x, right +z; builder units), `g.up` off the floor, its y axis level and `g.turn` rad from pointing ahead, the axis at
+ * `up` (the matrix's entry: 1 the part's x, 9 its z) straight up and the third (`side`: 2 or 0) level.
+ * shortcut: the frame is blended entry by entry (a slight shear on the way), upgrade if the change is ever seen slowly
+ */
+function floored(g: { ahead: number; right: number; up: number; turn: number }, up: number, side: number, k: number): void {
+  const c = Math.cos(g.turn), s = Math.sin(g.turn), x = HELD[12] + g.ahead, z = HELD[14] + g.right, sg = up === 1 ? 1 : -1;
+  FLAT.fill(0); FLAT[up] = 1; FLAT[4] = c; FLAT[6] = s; FLAT[side * 4] = sg * s; FLAT[side * 4 + 2] = -sg * c; FLAT[12] = x; FLAT[13] = g.up; FLAT[14] = z; FLAT[15] = 1;
+  for (let i = 0; i < 16; i++) HELD[i] += (FLAT[i] - HELD[i]) * k;
+}
+const FLAT = new Float64Array(16);
+
+/**
  * Places the ten gear slot bones in `bones` (the matrices `placeHuman` just wrote for `rig`) and returns the `show` mask (`GEAR_BIT`):
  * the blade in the right hand, the scabbard at the left hip (it hangs empty), the shield on the left forearm when `shield` is not
  * null. `onBack`: the shield is slung on the back. `act`: the acts' memory; in the ritual's kneel the shield is planted in the floor
  * (`act.plant`). A Paladin shows no bow, string, arrow or quiver: their slots ride the hips.
  */
-export function placeGear(rig: HumanRig, bones: Float32Array, o: { blade: BladeKey; shield: 'kiteShield' | null; onBack: boolean }, act?: { plant: number; tw: number; sheathed?: number }): number {
+export function placeGear(rig: HumanRig, bones: Float32Array, o: { blade: BladeKey; shield: 'kiteShield' | null; onBack: boolean }, act?: { plant: number; tw: number; sheathed?: number; ground?: number }): number {
   hold(bones, rig.B.hips, BASE_DOWN, S.sheath, 0, 0, 0);
   put(bones, SLOT.sheath);
   // the sword in the scabbard: the scabbard's own frame (it is modelled round the blade in the blade's frame)
@@ -409,11 +458,16 @@ export function placeGear(rig: HumanRig, bones: Float32Array, o: { blade: BladeK
   hold(bones, rig.B.handR, BASE_DOWN, S.hand, PALM_R[0], PALM_R[1], PALM_R[2]);
   // shortcut: the sword's frame is blended entry by entry on its way from the fist (a slight shear for a moment), upgrade if the change is ever seen slowly
   if (sheathed > 0) for (let i = 0; i < 16; i++) HELD[i] += (WAS[i] - HELD[i]) * sheathed;
+  // lying: the sword flat on the floor beside the open hand (part x up, the blade level)
+  const ground = act?.ground ?? 0, G = M.off.lie;
+  if (ground > 0) floored(G.sword, 1, 2, ground);
   put(bones, SLOT.blade);
   if (o.shield && o.onBack) hold(bones, rig.B.chest, BASE_BACK, S.slung, 0, 0, 0);
   else {
     hold(bones, rig.B.foreArmL, BASE_SHIELD, S.shield, rig.bs.at[rig.B.shield * 3], rig.bs.at[rig.B.shield * 3 + 1], rig.bs.at[rig.B.shield * 3 + 2]);
     if (o.shield && act && act.plant > 0) plantShield(act.plant, act.tw);
+    // lying: the shield face up on the floor, half under the forearm (part z up, its top level)
+    if (ground > 0) floored(G.shield, 9, 0, ground);
   }
   put(bones, SLOT.shield);
   for (let s = 0; s <= SLOT.arrow; s++) follow(bones, s, rig.B.hips);
