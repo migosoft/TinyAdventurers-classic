@@ -24,3 +24,10 @@ export function partFromBlend(file: BlendFile, name: string, boneOf: Record<stri
   }
   return { position: Float32Array.from(p.position), normal: Float32Array.from(p.normal), info: Float32Array.from(p.info), uv: p.uv ? Float32Array.from(p.uv) : null, skinIndex: si, skinWeight: sw, index: Uint32Array.from(p.index) };
 }
+
+/** Several exported files as one (a figure's parts or the gear's are exported by more than one .blend); a part in two files throws. */
+export function mergeBlend(files: BlendFile[]): BlendFile {
+  const parts: BlendFile['parts'] = {};
+  for (const f of files) for (const k of Object.keys(f.parts)) { if (Object.hasOwn(parts, k)) throw new Error(`blend part '${k}' is in two files`); parts[k] = f.parts[k]; }
+  return { version: 1, parts };
+}

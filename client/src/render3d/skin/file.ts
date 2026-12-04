@@ -1,12 +1,14 @@
 // A skin figure's skin as a file, built ahead of time by a script in client/scripts and fetched by the game (#377, generalized from the
-// demon's file of #379). Little endian, version 2: 'TADS', version, hash of the sources that built it, the part count; then per part
+// demon's file of #379). Little endian, version 3: 'TADS', version, hash of the sources that built it, the part count; then per part
 // its name (a length, then the ASCII name padded with zeros to 4 bytes), points, indices, `solid` (0xffffffff if none), whether it has
-// uvs; then position f32x3, uv f32x2, index u32, normal i8x4 (x127), info u8x4 (x127: values from 0 to 2 fit), skinIndex u8x4,
+// uvs; then position f32x3, uv f32x2, index u32, normal i8x4 (x127), info u8x4 (x127, but x63.75 for the first value, the material: it fits 0 to 4; the Ranger's ids run to 16 times 0.18), skinIndex u8x4,
 // skinWeight u8x4 (x255). The 4-byte arrays come first and the names are padded so each array stays aligned (a typed array on an odd
 // offset throws). shortcut: assumes a little-endian host (every browser we support is), upgrade never.
 import type { Skin, SkinPart } from './mesh';
 
-export const SKIN_VERSION = 2;
+export const SKIN_VERSION = 3;
+/** What `info` is multiplied by in its byte: the first value (the material tag) up to 4, the others up to 2. */
+const INFO_SCALE = [63.75, 127, 127, 127];
 const MAGIC = 0x53444154; // 'TADS' read little endian
 const NO_SOLID = 0xffffffff;
 const HEAD = 16, PART_HEAD = 16, MAX_NAME = 64, MAX_PARTS = 64;
@@ -40,7 +42,7 @@ export function encodeSkin(s: Skin, hash = 0): ArrayBuffer {
     for (let v = 0; v < nv; v++) {
       for (let c = 0; c < 3; c++) u8[o + v * 4 + c] = q(p.normal[v * 3 + c], 127, -127, 127) & 255;
       for (let c = 0; c < 4; c++) {
-        u8[o + nv * 4 + v * 4 + c] = q(p.info[v * 4 + c], 127, 0, 255);
+        u8[o + nv * 4 + v * 4 + c] = q(p.info[v * 4 + c], INFO_SCALE[c], 0, 255);
         u8[o + nv * 8 + v * 4 + c] = p.skinIndex[v * 4 + c];
         u8[o + nv * 12 + v * 4 + c] = q(p.skinWeight[v * 4 + c], 255, 0, 255);
       }
@@ -88,7 +90,7 @@ export function decodeSkin(buf: ArrayBuffer, parts?: readonly string[]): Skin {
     const b = new Uint8Array(buf, o, nv * 16), normal = new Float32Array(nv * 3), info = new Float32Array(nv * 4), skinWeight = new Float32Array(nv * 4);
     for (let v = 0; v < nv; v++) {
       for (let c = 0; c < 3; c++) normal[v * 3 + c] = ((b[v * 4 + c] << 24) >> 24) / 127;
-      for (let c = 0; c < 4; c++) { info[v * 4 + c] = b[nv * 4 + v * 4 + c] / 127; skinWeight[v * 4 + c] = b[nv * 12 + v * 4 + c] / 255; }
+      for (let c = 0; c < 4; c++) { info[v * 4 + c] = b[nv * 4 + v * 4 + c] / INFO_SCALE[c]; skinWeight[v * 4 + c] = b[nv * 12 + v * 4 + c] / 255; }
     }
     const skinIndex = b.slice(nv * 8, nv * 12);
     o += nv * 16;
