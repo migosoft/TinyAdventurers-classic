@@ -3,7 +3,7 @@
 // `placeGear`) and hands the matrices to the layer, which skins on the GPU. One memory per Paladin, so a frame allocates nothing.
 // `built.ts` imports this file, and so do `view.ts` and the dev page's stage (for `PALADIN_DEV`, `PALADIN`). Its import of `../built` is a cycle
 // that is safe only because it is used lazily: every importer must load `./built` first (`view.ts` and the stage do).
-import { EFFECT } from '../../generated/defs';
+import { ANIM, EFFECT } from '../../generated/defs';
 import { newBuiltBuf, type BuiltBuf, type BuiltDrawn, type BuiltFigure, type BuiltIn, type V3 } from '../built';
 import { gearSkin } from '../gear/skinFile';
 import { SWORD } from '../gear/shapes';
@@ -51,6 +51,8 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   // a hammer or an unknown frame is the Knight Sword (the Paladin's default), the off-hand a kite shield unless it is told to be none
   g.blade = PALADIN_DEV.melee ?? bladeGear(s.meleeWeapon ?? s.weapon, 'knightSword');
   g.shield = PALADIN_DEV.shield === undefined ? shieldGear(s.offHand) : PALADIN_DEV.shield;
+  // the dev page's Channel length (the run's comes with the entity: figures.ts)
+  if (PALADIN_DEV.castLen !== undefined && s.anim === ANIM.Channel) s.castLen = PALADIN_DEV.castLen;
   paladinPose(s, dt, m.motion, g.shield !== null, b);
   d.show = placeGear(RIG, b, g) | ((PALADIN_DEV.helmetBelow !== undefined ? s.x < PALADIN_DEV.helmetBelow : PALADIN_DEV.helmet ?? s.helmet ?? true) ? HELM_BIT : 0);
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
@@ -58,6 +60,7 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   // frozen or stone: the paint's clock holds
   if (!(s.effects & HELD)) m.t += dt;
   d.paint![PAINT_OF.clock] = m.t;
+  d.paint![PAINT_OF.cast] = m.motion.act.glow;
   d.paint![PAINT_OF.runes] = PALADIN_DEV.runes && !(s.effects & STONE) ? 1 : 0;
   d.yaw = s.aim;
   return d;

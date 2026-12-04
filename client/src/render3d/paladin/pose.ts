@@ -5,7 +5,6 @@
 // Frames and signs are the human skeleton's (../human/skeleton.ts): builder units, left +x, up +y, front +z; a turn + to the figure's
 // right, a lean + forward, a roll + to its right. Of the plate and cloth bones the stance turns only the elbow guards, the tassets and the
 // tabard (`pose.extra`); the rest follow their parents until the style task.
-import { ANIM } from '../../generated/defs';
 import type { BuiltIn } from '../built';
 import { about, euler, mul3 } from '../skin/bones';
 import { CHAIN } from '../skin/chain';
@@ -16,6 +15,7 @@ import { HUMAN, HUMAN_BONES, newHumanPose, placeHuman, type HumanPose, type Huma
 import type { HumanStyle } from '../human/style';
 import { GEAR_SLOT } from '../gear/slots';
 import { GEAR_BIT, SHEATH_OF, type BladeKey } from '../gear/table';
+import { actArms, actBody, actShield, armAngles, newPaladinActs, type PaladinActs } from './acts';
 import { B, GEAR_BASE, PALADIN_UNIT, RIG } from './body';
 
 /** Where a gear part's own frame sits on its bone in the bind pose: `at` a point (builder units), `turn` about the part's own axes (x, y, z; `euler`'s order) on top of the hold's base frame. */
@@ -124,12 +124,10 @@ export const PALADIN_MOTION = {
 } as const;
 const M = PALADIN_MOTION, TAU = 2 * Math.PI;
 
-/** What the Paladin's acts keep (stage 2, #493: the strike, smite, judgement, cast and ritual fill it in). */
-export interface PaladinActs { lastAnim: number }
-export const newPaladinActs = (): PaladinActs => ({ lastAnim: ANIM.Idle });
 
 /** What one Paladin's motion keeps between frames: the shared motion's memory, the pose shown, the chains ([yaw, pitch] per link, and their speeds), the thighs' forward swing and knees' bend of the last frame (rad), how much it went then (`gait`, 0..1), the level of a blow's jolt it still braces against (`brace`, 0..1) and the way it came (`braceAhead`, `braceAside`: the blow's direction, eased so a second blow from another side turns it smoothly), and how far the air lays the rear panels back (`stream`, rad). */
 export interface PaladinMotion { human: HumanMem; pose: HumanPose; act: PaladinActs; tabard: Float32Array[]; tabardV: Float32Array[]; panels: Float32Array[]; panelsV: Float32Array[]; plume: Float32Array[]; plumeV: Float32Array[]; thigh: Float64Array; knee: Float64Array; gait: number; brace: number; braceAhead: number; braceAside: number; stream: number }
+export { newPaladinActs, type PaladinActs };
 export function newPaladinMotion(): PaladinMotion {
   const arrays = (n: number, len: number): Float32Array[] => Array.from({ length: n }, () => new Float32Array(len));
   return { human: newHumanMem(PALADIN_UNIT), pose: newHumanPose(), act: newPaladinActs(), tabard: arrays(2, 6), tabardV: arrays(2, 6), panels: arrays(3, 8), panelsV: arrays(3, 8), plume: arrays(3, 4), plumeV: arrays(3, 4), thigh: new Float64Array(2), knee: new Float64Array(2), gait: 0, brace: 0, braceAhead: 0, braceAside: 0, stream: 0 };
@@ -157,7 +155,7 @@ export function ridePlates(pose: HumanPose, stance: HumanPose, thigh: ArrayLike<
 }
 
 const STANCE = newHumanPose(), AIR = { wind: 0, drag: 0, ahead: 0, aside: 0, damping: M.cloth.damping as number, floor: undefined as number | undefined, most: 1.2 };
-const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
+const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x), wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 /**
  * One Paladin's frame: the stance, the shared motion on it (`humanMotion` with `PALADIN_STYLE`), the arms going or guarding, the plates
  * riding the limbs and the cloth's chains, then the bones into `bones` (`placeHuman`; the gear's slots are `placeGear`'s). Frozen or
@@ -195,9 +193,13 @@ export function paladinPose(s: BuiltIn, dt: number, m: PaladinMotion, shield: bo
     }
     for (let i = 0; i < 7; i++) a[7 + i] += feet * (W.sword[i] - HUMAN_MOTION.arm[i]);
     a[8] -= PALADIN_STYLE.armSwing * sw * (1 - W.keep[1]); a[10] -= HUMAN_MOTION.elbow * sw * (1 - W.keep[1]);
+    // the acts (strike, judgement, cast, the ritual's kneel): the trunk and the feet first, then the arms to the hands' points, as the Ranger's
+    const tw = wrap(m.human.aim - mv.face), acting = actBody(s, step, first, m.act, mv, tw, pose);
+    actShield(m.act, pose, shield, lo);
     // the legs of this frame (the cloth and the plates ride them): the thighs' forward swing and the knees' bend
     pose.extra = extra;
     placeHuman(RIG, pose, bones);
+    if (acting) { actArms(m.act, tw, pose, S.hand, lo); placeHuman(RIG, pose, bones); armAngles(pose); }
     const wp = RIG.bs.wp;
     for (let k = 0; k < 2; k++) {
       const th = (k ? B.thighR : B.thighL) * 3, sh = (k ? B.shinR : B.shinL) * 3, ft = (k ? B.footR : B.footL) * 3;

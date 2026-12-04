@@ -1,0 +1,221 @@
+// The Paladin's acts (#493 stage 3): the machinery around the poses (clocks, memory, continuity), as the figure draws them frame by frame.
+// What the poses look like is Fable's: the tests that need the pose values are `it.todo`s with the plan's numbers.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ANIM, EFFECT } from '../../generated/defs';
+import type { BuiltDrawn, BuiltIn } from '../built';
+import { CAST_RELEASE, CAST_START } from '../castPhase';
+import { HUMAN_BONES } from '../human/skeleton';
+import { B, RIG } from './body';
+import { PALADIN_ACT, type PaladinActs } from './acts';
+import { PALADIN_DEV, PALADIN_FIGURE } from './figure';
+import { PAINT_OF } from './paint';
+import type { PaladinMotion } from './pose';
+
+const A = PALADIN_ACT, FPS = 60;
+const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
+const reset = (): void => { Object.assign(PALADIN_DEV, { outline: false, helmet: undefined, runes: true, shield: undefined, melee: undefined, castLen: undefined, helmetBelow: undefined }); };
+beforeEach(reset);
+afterEach(reset);
+
+type Mem = { motion: PaladinMotion };
+const actOf = (m: unknown): PaladinActs => (m as Mem).motion.act;
+const boneOf = (b: Float32Array, bone: number): number[] => Array.from(b.subarray(bone * 16, bone * 16 + 16));
+/** A bone's pivot in the placed pose. */
+const joint = (b: Float32Array, name: string): number[] => { const m = B[name] * 16; return [b[m + 12], b[m + 13], b[m + 14]]; };
+const ARMS = ['upperArmL', 'foreArmL', 'handL', 'upperArmR', 'foreArmR', 'handR'];
+const armBones = (b: Float32Array): number[] => ARMS.flatMap((n) => boneOf(b, B[n]));
+const worst = (a: number[], b: number[]): number => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
+const FIG = PALADIN_FIGURE;
+
+/** A Paladin seen standing that then begins `anim` at `starts` (s), shown for `secs` of `dur` s each; `each` sees every frame with the seconds. */
+function played(anim: number, dur: number, starts: number[], secs: number, o: Partial<BuiltIn> = {}, each?: (d: BuiltDrawn, t: number) => void, m = FIG.newMem()) {
+  const s = idle(o);
+  let d = FIG.draw(s, 1 / FPS, m);
+  for (let k = 0; k <= Math.round(secs * FPS); k++) {
+    const t = k / FPS, from = Math.max(-1, ...starts.filter((x) => x <= t + 1e-9)), since = t - from;
+    s.anim = from >= 0 && since < dur ? anim : ANIM.Idle; s.animT = since;
+    d = FIG.draw(s, 1 / FPS, m);
+    each?.(d, t);
+  }
+  return { d, m, s };
+}
+/** The motion's pose after a frame: every angle that can leap (the trunk, the head, the arms, the hand points) as numbers. */
+const angles = (m: unknown): number[] => { const p = (m as Mem).motion.pose; return [...p.hips, ...p.spine, ...p.head, ...p.arm, ...p.foot]; };
+
+describe('the Paladin strikes', () => {
+  it('three blows in a row use the strokes 0, 1, 2 and the fourth 0 again', () => {
+    const m = FIG.newMem(), got: number[] = [], s = idle();
+    FIG.draw(s, 1 / FPS, m);
+    for (let n = 0; n < 4; n++) {
+      for (let k = 0; k < 10; k++) { s.anim = ANIM.Melee; s.animT = k / FPS; FIG.draw(s, 1 / FPS, m); if (k === 1) got.push(actOf(m).stroke); }
+      s.anim = ANIM.Idle; for (let k = 0; k < 20; k++) FIG.draw(s, 1 / FPS, m);
+    }
+    expect(got).toEqual([0, 1, 2, 0]);
+  });
+
+  it('first seen 0.1 s into a blow: stroke 0 at that instant\'s pose, as a Paladin that saw it from the start', () => {
+    const late = FIG.newMem(), dl = FIG.draw(idle({ anim: ANIM.Melee, animT: 0.1 }), 1 / FPS, late);
+    expect(actOf(late).stroke).toBe(0);
+    const early = FIG.newMem();
+    FIG.draw(idle(), 1 / FPS, early);
+    let de!: BuiltDrawn;
+    for (let k = 0; k <= 6; k++) de = FIG.draw(idle({ anim: ANIM.Melee, animT: k / FPS }), 1 / FPS, early);
+    // the act's own memory is the same; the arm bones differ only by the shared motion's breath over those frames
+    for (const k of ['blow', 'stroke', 'hand', 'act', 'glow'] as const) expect(actOf(late)[k], k).toBeCloseTo(actOf(early)[k], 6);
+    expect(worst(armBones(dl.bones!), armBones(de.bones!))).toBeLessThan(0.02);
+    // and it is no blend from standing: the right hand is already off its stance
+    const calm = FIG.draw(idle(), 1 / FPS, FIG.newMem());
+    expect(worst(boneOf(dl.bones!, B.handR), boneOf(calm.bones!, B.handR))).toBeGreaterThan(0.05);
+  });
+
+  it('`guard` s after the last blow the sword hand goes back to the stance\'s', () => {
+    const calm = FIG.newMem();
+    let still!: BuiltDrawn;
+    const end = A.guard + A.settle + 0.1;
+    const { d } = played(ANIM.Melee, 0.25, [0], end, {}, () => { still = FIG.draw(idle(), 1 / FPS, calm); });
+    expect(actOf(calm).hand).toBe(0);
+    // (the shared motion's own sway differs a hair between two Paladins drawn in step only when they are not: here they are)
+    expect(worst(boneOf(d.bones!, B.handR), boneOf(still.bones!, B.handR))).toBeLessThan(1e-3);
+    // while on guard (just before `guard`) it is not
+    const mid = played(ANIM.Melee, 0.25, [0], A.guard - 0.2);
+    expect(mid.d.bones && worst(boneOf(mid.d.bones, B.handR), boneOf(still.bones!, B.handR))).toBeGreaterThan(0.05);
+  });
+
+  it('a second blow while the first is still going does not leap', () => {
+    const w = FIG.newMem(), s = idle();
+    FIG.draw(s, 1 / FPS, w);
+    let last: number[] | null = null, most = 0;
+    for (let k = 0; k < Math.round(2.2 * FPS); k++) {
+      const t = k / FPS, since = t % 0.6;
+      s.anim = t < 1.8 ? ANIM.Melee : ANIM.Idle; s.animT = t < 1.8 ? since : t - 1.8;
+      FIG.draw(s, 1 / FPS, w);
+      const now = [...(w as unknown as Mem).motion.pose.hand.slice(6, 9)];
+      if (last && k > 5) most = Math.max(most, worst(last, now));
+      last = now;
+    }
+    // (a blow's hand moves some units a second: a leap would be units in one frame)
+    expect(most).toBeLessThan(0.2);
+  });
+});
+
+describe('Judgement', () => {
+  it('is Anim::Shoot: the sword hand is out at once and the muzzle leads the hand\'s way', () => {
+    const m = FIG.newMem(), d = FIG.draw(idle({ anim: ANIM.Shoot, animT: 0 }), 1 / FPS, m);
+    expect(actOf(m).act).toBe(2);
+    expect(actOf(m).hand).toBeGreaterThan(0.99);
+    const calm = FIG.draw(idle(), 1 / FPS, FIG.newMem());
+    expect(worst(boneOf(d.bones!, B.handR), boneOf(calm.bones!, B.handR))).toBeGreaterThan(0.05);
+    expect(d.anchors.muzzle!.every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe('the cast', () => {
+  it('the cast level is above 0.5 at its peak and gone `castOut` after the anim ended', () => {
+    const peak: number[] = [];
+    let end = 0;
+    const { m } = played(ANIM.Cast, A.anim, [0.3], 0.3 + A.anim + A.castOut + 0.05, {}, (d, t) => {
+      peak.push(d.paint![PAINT_OF.cast]);
+      if (Math.abs(t - (0.3 + A.anim + A.castOut)) < 1e-6) end = d.paint![PAINT_OF.cast];
+    });
+    expect(Math.max(...peak)).toBeGreaterThan(0.5);
+    expect(end).toBeCloseTo(0, 6);
+    expect(actOf(m).glow).toBeCloseTo(0, 6);
+  });
+});
+
+describe('the Revivification Ritual', () => {
+  const LEN = 4;
+  const chan = (animT: number, o: Partial<BuiltIn> = {}): BuiltIn => idle({ anim: ANIM.Channel, animT, castLen: LEN, ...o });
+
+  it('a Channel of unknown length is in its hold at first sight: kneeling at once', () => {
+    const m = FIG.newMem();
+    FIG.draw(idle({ anim: ANIM.Channel, animT: 0.1, castLen: undefined }), 1 / FPS, m);
+    expect(actOf(m).ritual).toBe(1);
+  });
+
+  it('first seen in the hold it kneels at once, and the pose of `u` and of one `holdPeriod` later is the same', () => {
+    const a = FIG.newMem(), b = FIG.newMem(), t0 = 1.5;
+    const da = FIG.draw(chan(t0), 1 / FPS, a), pa = armBones(da.bones!), ha = joint(da.bones!, 'hips');
+    expect(actOf(a).ritual).toBe(1);
+    const db = FIG.draw(chan(t0 + A.holdPeriod), 1 / FPS, b);
+    expect(worst(pa, armBones(db.bones!))).toBeLessThan(1e-5);
+    expect(worst(ha, joint(db.bones!, 'hips'))).toBeLessThan(1e-5);
+  });
+
+  it('kneeling: the hips are down, both hands are claimed, the rune light is up', () => {
+    const m = FIG.newMem(), d = FIG.draw(chan(2), 1 / FPS, m), calm = FIG.draw(idle(), 1 / FPS, FIG.newMem());
+    expect(joint(d.bones!, 'hips')[1]).toBeLessThan(joint(calm.bones!, 'hips')[1] - 0.2);
+    expect(Array.from((m as Mem).motion.pose.handOn)).toEqual([1, 1]);
+    expect(d.paint![PAINT_OF.cast]).toBeGreaterThan(0.5);
+  });
+
+  it('the Channel cut at ten instants across the start, the hold and the release rises without a leap, the hips only going up', () => {
+    const cuts = [0.05, 0.15, 0.3, 0.5, 1, 1.7, 2.6, 3.5, 3.8, 3.9];
+    for (const cut of cuts) {
+      const m = FIG.newMem(), s = chan(0);
+      FIG.draw(s, 1 / FPS, m);
+      let last: number[] | null = null, lastH = 0, rising = false, most = 0;
+      for (let k = 0; k <= Math.round((cut + A.rise + 0.4) * FPS); k++) {
+        const t = k / FPS;
+        s.anim = t < cut ? ANIM.Channel : ANIM.Idle; s.animT = t < cut ? t : t - cut;
+        const d = FIG.draw(s, 1 / FPS, m), now = angles(m), h = joint(d.bones!, 'hips')[1];
+        if (last) { most = Math.max(most, worst(last.slice(0, 43), now.slice(0, 43))); if (rising) expect(h).toBeGreaterThan(lastH - 1e-3); }
+        if (t >= cut) rising = true;
+        last = now; lastH = h;
+      }
+      expect(most, `cut ${cut}`).toBeLessThan(0.35);
+      expect(actOf(m).ritual).toBe(0);
+    }
+    expect(CAST_START + CAST_RELEASE).toBeLessThan(LEN);
+  });
+
+  it('a Channel that ends eases the kneel out over `rise`, from where it was', () => {
+    const m = FIG.newMem(), s = chan(1);
+    FIG.draw(s, 1 / FPS, m);
+    s.anim = ANIM.Idle;
+    for (let k = 0; k < Math.round((A.rise / 2) * FPS); k++) FIG.draw(s, 1 / FPS, m);
+    expect(actOf(m).ritual).toBeCloseTo(0.5, 1);
+    for (let k = 0; k < Math.round(A.rise * FPS); k++) FIG.draw(s, 1 / FPS, m);
+    expect(actOf(m).ritual).toBe(0);
+  });
+});
+
+describe('every act: holding, long frames, no shield', () => {
+  it('Frozen mid-stroke and mid-kneel hold the pose and every clock', () => {
+    for (const [anim, at] of [[ANIM.Melee, 0.1], [ANIM.Channel, 1]] as const) {
+      const m = FIG.newMem(), s = idle({ anim, animT: at, castLen: 4 });
+      FIG.draw(s, 1 / FPS, m);
+      for (let k = 0; k < 6; k++) { s.animT = at + k / FPS; FIG.draw(s, 1 / FPS, m); }
+      const before = { ...actOf(m), carry: undefined }, bones = Array.from((FIG.draw(s, 0, m)).bones!);
+      s.effects = 1 << EFFECT.Frozen;
+      for (let k = 0; k < 30; k++) { s.animT += 1 / FPS; s.anim = ANIM.Idle; FIG.draw(s, 1 / FPS, m); }
+      const after = { ...actOf(m), carry: undefined };
+      expect(after.blow).toBe(before.blow); expect(after.ritual).toBe(before.ritual); expect(after.cast).toBe(before.cast); expect(after.lastAnim).toBe(before.lastAnim);
+      const d = FIG.draw(s, 1 / FPS, m);
+      expect(worst(Array.from(d.bones!).slice(HUMAN_BONES.length * 16, RIG.n * 16), bones.slice(HUMAN_BONES.length * 16, RIG.n * 16)) < 10).toBe(true);
+      expect(worst(armBones(d.bones!), armBones(new Float32Array(bones)))).toBeLessThan(1e-6);
+    }
+  });
+
+  it('a long frame, a frame of no time and a NaN frame leave every bone finite, in every act', () => {
+    const acts: Partial<BuiltIn>[] = [{ anim: ANIM.Melee }, { anim: ANIM.Shoot }, { anim: ANIM.Cast }, { anim: ANIM.Channel, castLen: 4 }, { anim: ANIM.Channel, castLen: undefined }];
+    for (const o of acts) for (const shield of [undefined, null] as const) {
+      PALADIN_DEV.shield = shield;
+      const m = FIG.newMem(), s = idle(o);
+      for (const dt of [1 / 60, 0, 0.5, NaN, -1, 1 / 30, 0.5]) {
+        s.animT += 0.1;
+        const d = FIG.draw(s, dt, m);
+        expect(d.bones!.every(Number.isFinite), JSON.stringify(o)).toBe(true);
+        expect(Number.isFinite(d.paint![PAINT_OF.cast])).toBe(true);
+      }
+    }
+  });
+});
+
+// ---- the pose-dependent tests: Fable's, once the poses are set (numbers from the plan)
+describe('pose-dependent (Fable)', () => {
+  it.todo('the sword\'s tip travels at least 1 unit during `cut`');
+  it.todo('the step\'s front foot is back on its stance point `recover` after the blow');
+  it.todo('Judgement at animT 0: the vector hand to muzzle is within 0.15 rad of the aim, for four aims, and within 0.3 with the torso twisted to its limit');
+  it.todo('ritual at the end of start: the rear knee\'s bone is under 0.15 units, both hands within 0.03 of the hilt, the tip under 0.05 units above the floor, the head\'s nod over 0.3 rad');
+});

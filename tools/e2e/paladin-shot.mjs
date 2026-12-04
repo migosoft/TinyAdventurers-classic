@@ -52,8 +52,14 @@ shots.push({ name: 'runes-off-game', q: `&face=90&runes=0${T}` });
 const STRIPS = {
   walk: [2.4, 2.48, 2.56, 2.64, 2.72, 2.8], hurt: [0.05, 0.12, 0.25, 0.97, 1.87, 2.77],
   frozen: [1.1, 1.3, 2.9, 3.02, 3.1, 3.3], stone: [1.1, 1.3, 2.9, 3.02, 3.1, 3.3], entangled: [0.45, 0.8, 1.3, 1.8, 2.3, 3.7], sleep: [0.45, 0.9, 1.5, 3, 4.9, 5.4],
+  // stage 3's acts (#493): three blows 0.6 s apart (the strokes 0, 1, 2); the thrust at its release; the cast; the ritual's kneel, hold and rise
+  strike: [0.03, 0.1, 0.2, 0.4, 0.65, 1.3], judgement: [0, 0.05, 0.12, 0.25, 0.5, 1.2], cast: [0.3, 0.4, 0.6, 0.9, 1.2, 1.6],
+  ritual: [0.1, 0.3, 0.45, 1.2, 3.85, 4.2],
 };
+// the ritual's Channel ended early (`&cut=1.5`): the kneel rises from where it is
+const CUTS = { 'ritualcut': { act: 'ritual', extra: '&cut=1.5', at: [1.4, 1.6, 1.8, 2.0, 2.3, 2.7] } };
 for (const [name, at] of Object.entries(STRIPS)) at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${name}&at=${s}&face=90&light=work`, zoom: '16' }));
+for (const [name, c] of Object.entries(CUTS)) c.at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${c.act}&at=${s}${c.extra}&face=90&light=work`, zoom: '16' }));
 shots.push({ name: 'act-walk-game', q: `&act=walk&at=1.2` });
 shots.push({ name: 'four', q: `&four=1&face=0${T}`, zoom: '12', built: 4 });
 shots.push({ name: 'four-game', q: `&four=1&face=0${T}`, built: 4 });

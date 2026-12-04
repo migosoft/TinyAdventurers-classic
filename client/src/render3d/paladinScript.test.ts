@@ -3,6 +3,30 @@ import { ANIM, MOVE_MODE } from '../generated/defs';
 import { BUILT_ACTS, PALADIN_ACTS, PALADIN_SCRIPT, actPeriod, paladinAct, paladinDev, playable } from './paladinScript';
 
 describe('the Paladin\'s acts (?r3d=paladin)', () => {
+  it('strike and smite play three blows 0.6 s apart, each a Melee anim of 0.25 s with its clock from the blow', () => {
+    for (const a of ['strike', 'smite'] as const) {
+      expect(actPeriod(a)).toBe(PALADIN_SCRIPT.strike.loop);
+      for (const [at, melee] of [[0.1, true], [0.3, false], [0.7, true], [1.3, true], [1.6, false]] as const) expect(paladinAct(a, at).anim === ANIM.Melee, `${a} ${at}`).toBe(melee);
+      expect(paladinAct(a, 0.7).animMs).toBeCloseTo(100, 6);
+    }
+  });
+
+  it('judgement is a Shoot anim, the cast a Cast anim', () => {
+    expect(paladinAct('judgement', 0.1).anim).toBe(ANIM.Shoot);
+    expect(paladinAct('judgement', 0.5).anim).toBe(ANIM.Idle);
+    expect(paladinAct('cast', 0.4).anim).toBe(ANIM.Cast);
+    expect(paladinAct('cast', 1).anim).toBe(ANIM.Idle);
+  });
+
+  it('the ritual is a Channel of `len` s, ended earlier by `cut`', () => {
+    expect(paladinAct('ritual', 0.1).anim).toBe(ANIM.Channel);
+    expect(paladinAct('ritual', 3.9).anim).toBe(ANIM.Channel);
+    expect(paladinAct('ritual', 4.1).anim).toBe(ANIM.Idle);
+    expect(paladinAct('ritual', 1.4, 1.5).anim).toBe(ANIM.Channel);
+    expect(paladinAct('ritual', 1.6, 1.5).anim).toBe(ANIM.Idle);
+    expect(actPeriod('ritual')).toBe(PALADIN_SCRIPT.ritual.loop);
+  });
+
   it('lists the plan\'s eighteen acts once each, stand first', () => {
     expect(new Set(PALADIN_ACTS).size).toBe(PALADIN_ACTS.length);
     expect(PALADIN_ACTS).toHaveLength(18);
@@ -11,7 +35,7 @@ describe('the Paladin\'s acts (?r3d=paladin)', () => {
   });
 
   it('stand and the shared motion\'s acts are built, and every other act plays as stand', () => {
-    expect(BUILT_ACTS).toEqual(['stand', 'walk', 'hurt', 'frozen', 'stone', 'entangled', 'sleep']);
+    expect(BUILT_ACTS).toEqual(['stand', 'walk', 'strike', 'smite', 'judgement', 'cast', 'ritual', 'hurt', 'frozen', 'stone', 'entangled', 'sleep']);
     for (const a of PALADIN_ACTS) expect(playable(a)).toBe(BUILT_ACTS.includes(a) ? a : 'stand');
   });
 
@@ -19,7 +43,7 @@ describe('the Paladin\'s acts (?r3d=paladin)', () => {
     expect(actPeriod('stand')).toBe(PALADIN_SCRIPT.stand);
     expect(paladinAct('stand', 1)).toEqual({ anim: ANIM.Idle, animMs: 1000, flags: 0, mode: MOVE_MODE.Ground, effects: 0, drown: 0, blow: null });
     expect(paladinAct('stand', PALADIN_SCRIPT.stand + 1).animMs).toBeCloseTo(1000, 6);
-    expect(paladinAct('strike', 1)).toEqual(paladinAct('stand', 1));
+    expect(paladinAct('wade', 1)).toEqual(paladinAct('stand', 1));
   });
 
   it('the page does nothing to a standing Paladin: no turn, no move, the page\'s own aim', () => {

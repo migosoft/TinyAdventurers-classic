@@ -4,13 +4,13 @@
 // Query: `&act=` (paladinScript.ts), `&at=<s>` (pins the act's clock), `&face=<deg>` (a fixed aim), `&t=<s>` (pins the page's clock), `&zoom=`,
 // `&light=work|game`, `&slow=<n>`, `&px=&pz=` (the Paladin's place, tiles), `&helmet=0` (the bare head), `&shield=kite|none`,
 // `&melee=knight|golden|rusty` (the sword), `&runes=0` (no rune lines), `&two=1` (a helmeted and a bare-headed Paladin side by side),
-// `&four=1` (four Paladins side by side, each a quarter turn on), `&outline=1` (the hull on every Paladin drawn), `&none=1` (no Paladin: the hall alone).
+// `&four=1` (four Paladins side by side, each a quarter turn on), `&outline=1` (the hull on every Paladin drawn), `&none=1` (no Paladin: the hall alone), `&cut=<s>` (the ritual's Channel ends then).
 // Readouts: `window.__r3d.built` (every built figure drawn: the page's Paladins; the hall's knight is a model) and `window.__r3d.paladinMs`.
 // `&at=` without `&t=` pins the page at 3 s.
 import { KIND, SIDE } from '../generated/defs';
 import { BUILT_AS } from './built';
 import { PALADIN_DEV, PALADIN_FIGURE } from './paladin/figure';
-import { BUILT_ACTS, PALADIN_ACTS, actPeriod, paladinAct, paladinDev, playable, type PaladinAct } from './paladinScript';
+import { BUILT_ACTS, PALADIN_ACTS, PALADIN_SCRIPT, actPeriod, paladinAct, paladinDev, playable, type PaladinAct } from './paladinScript';
 import type { BladeKey } from './gear/table';
 import type { EntState } from '../game/world';
 import { fxEnt } from './fxStage';
@@ -33,6 +33,8 @@ export interface PaladinOpts {
   shield: 'kiteShield' | null | undefined; melee: BladeKey | undefined; helmet: boolean; runes: boolean; two: boolean; four: boolean; outline: boolean;
   /** No Paladin at all: the hall alone. */
   none: boolean;
+  /** The ritual's Channel ends this many seconds into its loop (null: it runs its length). */
+  cut: number | null;
 }
 
 export function parsePaladin(search: string): PaladinOpts {
@@ -43,7 +45,7 @@ export function parsePaladin(search: string): PaladinOpts {
     act: PALADIN_ACTS.includes(act) ? act : 'stand', at: num('at'), pinned: num('t'), face: face === null ? null : (face * Math.PI) / 180,
     px: num('px'), pz: num('pz'), slow: slow !== null && slow > 0 ? slow : 1,
     shield: Object.hasOwn(SHIELDS, shield) ? SHIELDS[shield] : undefined, melee: Object.hasOwn(SWORDS, melee) ? SWORDS[melee] : undefined,
-    helmet: q.get('helmet') !== '0', runes: q.get('runes') !== '0', two: q.get('two') === '1', four: q.get('four') === '1', outline: q.get('outline') === '1', none: q.get('none') === '1',
+    helmet: q.get('helmet') !== '0', runes: q.get('runes') !== '0', two: q.get('two') === '1', four: q.get('four') === '1', outline: q.get('outline') === '1', none: q.get('none') === '1', cut: num('cut'),
   };
 }
 
@@ -83,7 +85,9 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
       paladin.aim = (dev.aim ?? opts.face ?? Math.atan2(knight.z - paladin.z, knight.x - paladin.x)) + dev.turn;
     },
     ents(t) {
-      const { blow, ...act } = paladinAct(state.act, actClock(t));
+      const { blow, ...act } = paladinAct(state.act, actClock(t), opts.cut ?? undefined);
+      // the ritual's announced length: the run's figures.ts gives it with the entity; the page gives it through the dev switches
+      PALADIN_DEV.castLen = state.act === 'ritual' ? PALADIN_SCRIPT.ritual.len : undefined;
       if (opts.none) return { ents: [], drain: null };
       const one = (id: number, dx: number, aim: number): EntState => fxEnt(id, KIND.Paladin, paladin.x + dx, paladin.z, { side: SIDE.Hostile, aim, hurtDir: blow === null ? null : aim + blow, ...act });
       // a figure's record, paint and lights are kept per entity id: the Paladins after the first get ids of their own (the knight is 2)
