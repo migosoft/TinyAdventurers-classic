@@ -29,8 +29,8 @@ SUN_AT, SUN_R, SUN_LIFT = 1.338, 0.082, 1.2    # the chest's sun: its middle's h
 
 # ================================================================ the body's measures
 # the trunk's half widths by height: across, to the front, to the back
-TR = [(0.83, 0.150, 0.092, 0.105), (0.92, 0.186, 0.106, 0.116), (1.00, 0.176, 0.105, 0.106), (1.08, 0.152, 0.096, 0.088), (1.16, 0.162, 0.105, 0.090),
-      (1.26, 0.190, 0.128, 0.100), (1.36, 0.212, 0.140, 0.114), (1.44, 0.208, 0.128, 0.116), (1.50, 0.165, 0.100, 0.104), (1.54, 0.112, 0.076, 0.084),
+TR = [(0.83, 0.150, 0.092, 0.105), (0.92, 0.186, 0.106, 0.116), (1.00, 0.170, 0.102, 0.104), (1.08, 0.142, 0.092, 0.086), (1.16, 0.154, 0.103, 0.090),
+      (1.26, 0.196, 0.134, 0.104), (1.36, 0.230, 0.152, 0.120), (1.44, 0.230, 0.138, 0.124), (1.50, 0.186, 0.104, 0.108), (1.54, 0.120, 0.078, 0.086),
       (1.565, 0.080, 0.062, 0.066), (1.59, 0.060, 0.058, 0.060)]
 _TR = [[(r[0], r[k]) for r in TR] for k in (1, 2, 3)]
 def trunk(z): return curve(_TR[0], z), curve(_TR[1], z), curve(_TR[2], z)
@@ -48,11 +48,11 @@ def arm_pt(m, d, phi, ro, rf=None):
     S, a, o = arm(m)
     return S + a * d + o * (cos(phi) * ro) + BK * (sin(phi) * (ro if rf is None else rf))
 ELBOW, WRIST, KNUCKLE, TIP = 0.30, 0.56, 0.6455, 0.75
-ARM_R = [(-0.065, 0.0), (-0.045, 0.040), (0.0, 0.066), (0.10, 0.064), (0.25, 0.055), (0.30, 0.054), (0.36, 0.053), (0.50, 0.041), (0.57, 0.035)]
+ARM_R = [(-0.065, 0.0), (-0.045, 0.040), (0.0, 0.071), (0.10, 0.076), (0.25, 0.062), (0.30, 0.059), (0.36, 0.063), (0.50, 0.046), (0.57, 0.038)]
 
 # the leg's half widths by height: sideways, to the front, to the back
-LEG = [(0.06, 0.036, 0.042, 0.040), (0.11, 0.035, 0.039, 0.039), (0.17, 0.038, 0.040, 0.043), (0.26, 0.050, 0.045, 0.062), (0.365, 0.063, 0.050, 0.077), (0.45, 0.053, 0.054, 0.060),
-       (0.495, 0.060, 0.064, 0.056), (0.54, 0.062, 0.064, 0.060), (0.66, 0.074, 0.076, 0.074), (0.80, 0.084, 0.086, 0.086), (0.90, 0.088, 0.090, 0.094), (0.97, 0.090, 0.092, 0.098)]
+LEG = [(0.06, 0.037, 0.042, 0.041), (0.11, 0.039, 0.040, 0.043), (0.17, 0.046, 0.043, 0.050), (0.26, 0.062, 0.050, 0.073), (0.365, 0.078, 0.057, 0.094), (0.45, 0.063, 0.060, 0.069),
+       (0.495, 0.067, 0.071, 0.063), (0.54, 0.070, 0.072, 0.068), (0.66, 0.085, 0.089, 0.088), (0.80, 0.091, 0.097, 0.098), (0.90, 0.093, 0.099, 0.102), (0.97, 0.094, 0.099, 0.104)]
 _LEG = [[(r[0], r[k]) for r in LEG] for k in (1, 2, 3)]
 HIP_X = BONE['thighL'].x; KNEE_Z = BONE['shinL'].z; ANKLE_Z = BONE['footL'].z; BALL = -BONE['toeL'].y
 def leg_pt(m, z, psi, off=0.0):
@@ -238,7 +238,7 @@ def build_plate():
             z = lerp(z0, z1, v) - dip * max(0.0, c) ** 2 * v - point * pt
             return Vector((rx * s, GC.y - (rf if c > 0 else rb) * c * (1 + 0.5 * point / 0.03 * pt * 0.1), z))
         return fn
-    out.add(rigid(sheet(ring(1.468, 1.552, (0.212, 0.150, 0.138), (0.094, 0.098, 0.090), point=0.035, bow=1.3), 48, 0, close_u=True, thick=THICK, inner=T_DARK,
+    out.add(rigid(sheet(ring(1.468, 1.552, (0.240, 0.160, 0.144), (0.094, 0.098, 0.090), point=0.035, bow=1.3), 48, 0, close_u=True, thick=THICK, inner=T_DARK,
                         q=band_lo(0.3), vs=vrows(5, 0.15, 0.3), out_from=GC), 'chest'))
     out.add(rigid(sheet(ring(1.528, 1.568, (0.096, 0.100, 0.092), (0.087, 0.092, 0.084), lip=0.003), 40, 2, close_u=True, thick=THICK, inner=T_DARK, out_from=GC), 'chest'))
     out.add(rigid(sheet(ring(1.557, 1.594, (0.088, 0.093, 0.085), (0.083, 0.089, 0.081), dip=0.024, lip=0.004), 40, 3, close_u=True, thick=THICK, inner=T_DARK, out_from=GC), 'chest'))
@@ -247,9 +247,9 @@ def build_plate():
 
     # ---- the left pauldron: large and round, a dome over the shoulder and three lames down the arm, a rune band on each layer's rim, a boss in front
     S, a, o = arm(1); c = S + Vector((0.020, 0, -0.012)); ap = Vector((sin(rad(55)), 0, -cos(rad(55)))); op = Vector((cos(rad(55)), 0, sin(rad(55))))
-    dome, dome_fn = cap(c, -ap, op, BK, 0.108, 0.120, 0.136, rad(4), rad(124), -rad(136), rad(136), nu=30, nv=0, lip=0.035, q=band_hi(0.13), vs=vrows(10, 0.87, 0.935))
+    dome, dome_fn = cap(c, -ap, op, BK, 0.114, 0.126, 0.142, rad(4), rad(124), -rad(136), rad(136), nu=30, nv=0, lip=0.035, q=band_hi(0.13), vs=vrows(10, 0.87, 0.935))
     out.add(rigid(dome, 'pauldronL'))
-    for k, (d, R) in enumerate(((0.070, 0.100), (0.124, 0.090), (0.174, 0.081))):
+    for k, (d, R) in enumerate(((0.070, 0.106), (0.124, 0.097), (0.174, 0.089))):
         ck = S + a * d + o * 0.012
         lame, lame_fn = cap(ck, -a, o, BK, R, R, R * 1.12, rad(74), rad(119), -rad(124 - 3 * k), rad(124 - 3 * k), nu=24, nv=0, lip=0.04, q=band_hi(0.34), vs=[0, 0.33, 0.66, 0.83, 1.0])
         out.add(rigid(lame, 'pauldronL'))
@@ -257,27 +257,27 @@ def build_plate():
     bp = dome_fn(0.2, 0.66); out.add(rigid(boss(bp, normal_of(dome_fn, 0.2, 0.66, out_from=c), 0.042), 'pauldronL'))
     # ---- the right pauldron: small and angular, a roof-ridged plate in flat facets and one pointed lame, its own smaller boss
     S, a, o = arm(-1); c = S + Vector((-0.006, 0, -0.008)); ap = Vector((-sin(rad(50)), 0, -cos(rad(50)))); op = Vector((-cos(rad(50)), 0, sin(rad(50))))
-    dome, dome_fn = cap(c, -ap, op, BK, 0.074, 0.070, 0.090, rad(14), rad(100), -rad(118), rad(118), nu=6, nv=2, ridge=0.2, lip=0.03, peak=rad(26))
+    dome, dome_fn = cap(c, -ap, op, BK, 0.084, 0.080, 0.100, rad(14), rad(100), -rad(118), rad(118), nu=6, nv=2, ridge=0.2, lip=0.03, peak=rad(26))
     out.add(rigid(dome, 'pauldronR'))
-    out.add(rigid(arm_band(-1, 0.050, 0.104, 0.068, 0.074, -rad(104), rad(104), fb=1.12, nu=6, nv=1, point=0.03), 'pauldronR'))
+    out.add(rigid(arm_band(-1, 0.050, 0.104, 0.080, 0.085, -rad(104), rad(104), fb=1.12, nu=6, nv=1, point=0.03), 'pauldronR'))
     bp = dome_fn(0.25, 0.7); out.add(rigid(boss(bp - normal_of(dome_fn, 0.25, 0.7, out_from=c) * 0.004, normal_of(dome_fn, 0.25, 0.7, out_from=c), 0.026, rivets=6), 'pauldronR'))
 
     for m in (1, -1):
         L = 'L' if m > 0 else 'R'; S, a, o = arm(m); E = S + a * ELBOW
         # ---- the elbow guard: a pointed cup behind the joint, a round wing in the bend, a lame above and below
         pole = (BK * 0.85 + o * 0.5).normalized(); e2 = pole.cross(a).normalized()
-        cup, _ = cap(E, pole, a, e2, 0.066, 0.072, 0.064, 0, rad(86), nu=12, nv=4, spike=0.22)
+        cup, _ = cap(E, pole, a, e2, 0.071, 0.077, 0.069, 0, rad(86), nu=12, nv=4, spike=0.22)
         out.add(rigid(cup, 'elbow' + L))
         wn = (FR * 0.92 + o * 0.38).normalized()
-        out.add(rigid(revolve([(-0.003, 0.036), (0.002, 0.036), (0.004, 0.030), (0.009, 0.012), (0.012, 0.004)], E + FR * 0.052 + o * 0.012, wn, 8, [T_STEEL] * 5, cap_end=True), 'elbow' + L))
-        out.add(rigid(_dome(E + FR * 0.052 + o * 0.012 + wn * 0.012, wn, 0.0045, 0.003, T_RIV, 6), 'elbow' + L))
-        out.add(rigid(arm_band(m, 0.252, 0.288, 0.063, 0.067, -rad(38), rad(158), nu=10, nv=1), 'elbow' + L))
-        out.add(rigid(arm_band(m, 0.350, 0.314, 0.063, 0.067, -rad(38), rad(158), nu=10, nv=1), 'elbow' + L))
+        out.add(rigid(revolve([(-0.003, 0.036), (0.002, 0.036), (0.004, 0.030), (0.009, 0.012), (0.012, 0.004)], E + FR * 0.057 + o * 0.012, wn, 8, [T_STEEL] * 5, cap_end=True), 'elbow' + L))
+        out.add(rigid(_dome(E + FR * 0.057 + o * 0.012 + wn * 0.012, wn, 0.0045, 0.003, T_RIV, 6), 'elbow' + L))
+        out.add(rigid(arm_band(m, 0.252, 0.288, 0.070, 0.073, -rad(38), rad(158), nu=10, nv=1), 'elbow' + L))
+        out.add(rigid(arm_band(m, 0.350, 0.314, 0.071, 0.073, -rad(38), rad(158), nu=10, nv=1), 'elbow' + L))
         # ---- the forearm: three bands, each over the next towards the wrist
-        for d0, d1, r0, r1 in ((0.336, 0.424, 0.066, 0.059), (0.408, 0.494, 0.060, 0.053), (0.478, 0.548, 0.054, 0.047)):
+        for d0, d1, r0, r1 in ((0.336, 0.424, 0.076, 0.068), (0.408, 0.494, 0.069, 0.059), (0.478, 0.548, 0.060, 0.051)):
             out.add(rigid(arm_band(m, d0, d1, r0, r1, nu=16, nv=2, lip=0.003), 'foreArm' + L))
         # ---- the gauntlet: a flared cuff and the plate over the back of the hand, three finger lames, a thumb
-        out.add(rigid(arm_band(m, 0.500, 0.574, 0.067, 0.045, nu=16, nv=3), 'hand' + L))
+        out.add(rigid(arm_band(m, 0.500, 0.574, 0.071, 0.048, nu=16, nv=3), 'hand' + L))
         out.add(rigid(arm_band(m, 0.556, 0.654, 0.032, 0.029, -rad(108), rad(108), fb=1.72, nu=12, nv=2, lip=0.002), 'hand' + L))
         for i in range(4):
             out.add(rigid(_dome(arm_pt(m, 0.647, rad(-66 + 44 * i), 0.033, 0.055), (o * cos(rad(-66 + 44 * i)) + BK * sin(rad(-66 + 44 * i))).normalized(), 0.0058, 0.005, T_STEEL, 6), 'hand' + L))
@@ -292,16 +292,16 @@ def build_plate():
         out.add(rigid(leg_band(m, 0.612, 0.548, 0.009, 0.011, -rad(88), rad(128), nu=16, nv=1), 'thigh' + L))
         # ---- the knee guard: a pointed cup and a wing on the outside (the left knee's larger), a lame below
         k = 1.16 if m > 0 else 1.0; K = Vector((m * HIP_X, -0.010, KNEE_Z))
-        cup, _ = cap(K, FR, X * m, UP, 0.072 * k, 0.064 * k, 0.074 * k, 0, rad(86), nu=14, nv=4, spike=0.14, keel=0.10)
+        cup, _ = cap(K, FR, X * m, UP, 0.081 * k, 0.077 * k, 0.081 * k, 0, rad(86), nu=14, nv=4, spike=0.14, keel=0.10)
         out.add(rigid(cup, 'knee' + L))
-        wc = K + X * (m * 0.060 * k) + BK * 0.016
+        wc = K + X * (m * 0.073 * k) + BK * 0.016
         out.add(rigid(revolve([(-0.004, 0.040 * k), (0.002, 0.040 * k), (0.004, 0.034 * k), (0.011, 0.012 * k), (0.015, 0.004)], wc, X * m, 8, [T_STEEL] * 5, cap_end=True), 'knee' + L))
         out.add(rigid(_dome(wc + X * (m * 0.015), X * m, 0.0048, 0.003, T_RIV, 6), 'knee' + L))
         kz = lambda z: KNEE_Z + (z - KNEE_Z) * k
         out.add(rigid(leg_band(m, kz(0.452), kz(0.405), 0.020, 0.016, -rad(95), rad(95), nu=12, nv=1), 'knee' + L))
         out.add(rigid(leg_band(m, kz(0.535), kz(0.578), 0.016, 0.020, -rad(95), rad(100), nu=12, nv=1), 'knee' + L))
         # ---- the greave: closed round the shin, a sharp crest down the front, flared over the ankle; a rune band under its top rim
-        out.add(rigid(leg_band(m, 0.462, 0.092, 0.011, 0.010, nu=24, nv=0, ridge=0.007, ridge_w=rad(48), lip=0.007, lip_from=0.86, q=band_lo(0.09), vs=vrows(11, 0.045, 0.09, 0.86, 0.93)), 'shin' + L))
+        out.add(rigid(leg_band(m, 0.462, 0.092, 0.013, 0.011, nu=24, nv=0, ridge=0.007, ridge_w=rad(48), lip=0.009, lip_from=0.86, q=band_lo(0.09), vs=vrows(11, 0.045, 0.09, 0.86, 0.93)), 'shin' + L))
         # ---- the sabaton: a heel piece and two lames on the foot, two on the toes, the last drawn out to a point; iron soles
         cx = m * HIP_X
         def arch(f0, f1, w, h, lift=(0, 0), nu=10, nv=3, m=m, cx=cx):
@@ -309,7 +309,7 @@ def build_plate():
                 f = lerp(f0, f1, v); ww = curve(w, f); hh = curve(h, f); a_ = pi * u
                 return Vector((cx + m * ww * spow(cos(a_), 0.85), -f, lerp(lift[0], lift[1], v) + hh * abs(sin(a_)) ** 0.8))
             return sheet(fn, nu, nv, thick=0.004, inner=T_DARK, out_from=Vector((cx, -(f0 + f1) / 2, 0.0)))
-        W = [(-0.084, 0.0), (-0.074, 0.032), (-0.04, 0.046), (0.03, 0.051), (0.075, 0.054), (0.13, 0.055), (0.19, 0.043), (0.222, 0.026), (0.252, 0.003)]
+        W = [(-0.084, 0.0), (-0.074, 0.036), (-0.04, 0.051), (0.03, 0.056), (0.075, 0.059), (0.13, 0.060), (0.19, 0.047), (0.222, 0.028), (0.252, 0.003)]
         H = [(-0.084, -0.006), (-0.074, 0.07), (-0.04, 0.104), (0.0, 0.106), (0.03, 0.092), (0.075, 0.072), (0.13, 0.054), (0.19, 0.040), (0.222, 0.027), (0.252, 0.008)]
         grow = lambda t, e: [(x, y + e) for x, y in t]
         out.add(rigid(arch(-0.084, 0.032, grow(W, 0.006), grow(H, 0.006), nv=6), 'foot' + L))
@@ -328,7 +328,7 @@ def build_plate():
             def fn(u, v, k=k, zt=zt, zb=zb, m=m):
                 th = m * lerp(rad(9), rad(82), u); z = lerp(zt, zb, v) - (0.04 * (1 - abs(2 * u - 1)) ** 0.8 * v if k == 2 else 0)
                 off = -0.005 + 0.011 * v - 0.004 * k
-                return Vector(((0.214 + off) * sin(th), -(0.139 + off) * cos(th), z))
+                return Vector(((0.222 + off) * sin(th), -(0.150 + off) * cos(th), z))
             out.add(rigid(sheet(fn, 12, 2, thick=THICK, inner=T_DARK, out_from=Vector((0, 0, 0.85))), 'tasset' + L))
             for u in (0.14, 0.86): out.add(rigid(stud(fn, u, 0.35, Vector((0, 0, 0.85)), 0.0038), 'tasset' + L))
     return out
@@ -350,7 +350,7 @@ def build_cloth():
         s = 2 * u - 1; hem = 0.505 + 0.012 * noise(u * 5, 3) + 0.01 * s * s
         z = lerp(1.07, hem, v); x = s * lerp(0.088, 0.124, sstep(0.0, 0.9, v))
         rx, rf, rb = trunk(z)
-        f = curve([(hem, 0.150), (0.80, 0.163), (0.93, rf + 0.049), (0.99, rf + 0.042), (1.03, rf + 0.019), (1.07, rf + 0.017)], z) - 0.55 * x * x
+        f = curve([(hem, 0.158), (0.80, 0.174), (0.93, rf + 0.057), (0.99, rf + 0.048), (1.03, rf + 0.019), (1.07, rf + 0.017)], z) - 0.55 * x * x
         g = sstep(0.12, 0.85, v)
         f += g * (0.011 * sin(2 * pi * 2.5 * u + 0.6) + 0.006 * sin(2 * pi * 4 * u + 2.0)) + 0.006 * g * noise(v * 3, 5)
         return Vector((x + 0.006 * g * sin(2 * pi * 1.5 * v + 1), -f, z))
@@ -368,7 +368,7 @@ def build_cloth():
             hem = 0.225 + 0.035 * noise(u * 4 + k * 7, 11) + 0.02 * noise(u * 13 + k, 4) + (0.13 * max(0.0, 1 - abs(u - 0.42) / 0.07) if k == 1 else 0) \
                 + (0.07 * max(0.0, 1 - abs(u - (0.7 if k == 0 else 0.3)) / 0.05) if k != 1 else 0)
             z = lerp(1.07, hem, v); rx, rf, rb = trunk(max(z, 0.93)); t = clamp((0.93 - z) / 0.7)
-            off = curve([(0.93, 0.046), (0.99, 0.042), (1.03, 0.019), (1.07, 0.017)], z)
+            off = curve([(0.93, 0.056), (0.99, 0.050), (1.03, 0.019), (1.07, 0.017)], z)
             Rx = rx + off + 0.045 * t; Rb = rb + off + 0.075 * t
             g = sstep(0.1, 0.8, v); fold = g * (0.014 * sin(2 * pi * 2.2 * u + k * 1.9) + 0.008 * sin(2 * pi * 4.3 * u + k)) + 0.008 * g * noise(v * 4 + k, 8)
             c = cos(th)

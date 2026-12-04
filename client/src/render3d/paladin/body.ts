@@ -19,9 +19,9 @@ export type { SkinPart } from '../skin/mesh';
 export type { BlendFile } from '../skin/blendPart';
 export { GEAR_SLOTS };
 
-/** A broad adult man, about 8 heads tall: wide shoulders and hips, a long deep chest, a short neck inside the gorget, a small head. */
+/** A broad, muscular adult man, about 8 heads tall: very wide shoulders over a narrower waist, a long deep chest, a short neck inside the gorget, a small head. */
 export const PALADIN_PROPS: Proportions = { crown: 1.8, hip: 1, hipWidth: 0.2, spine: 0.17, chest: 0.24, neck: 0.07, head: 0.19,
-  shoulderWidth: 0.42, upperArm: 0.3, foreArm: 0.26, hand: 0.19, thigh: 0.455, shin: 0.42, ankle: 0.075, foot: 0.27 };
+  shoulderWidth: 0.46, upperArm: 0.3, foreArm: 0.26, hand: 0.19, thigh: 0.455, shin: 0.42, ankle: 0.075, foot: 0.27 };
 const P = PALADIN_PROPS;
 /** The figure's height in game px (the crown; the plume rises above it), and game px per builder unit. */
 export const PALADIN_TOP = 18, PALADIN_UNIT = PALADIN_TOP / PALADIN_PROPS.crown;
@@ -33,7 +33,7 @@ export const CLOTH_MAT = { tabard: 0, rear: 1 } as const;
 export const PALADIN_BUILD = {
   /** info.x is the material tag times this: the skin file keeps 0 to 2, the tags go to 4. */ tag: 0.5,
   /** The plate bones' pivots on the left (the right ones mirrored): the pauldron's over the shoulder joint, the tasset's hinge at the fauld's lower edge. */
-  pauldron: [0.215, 1.525, 0] as V, tasset: [0.115, 0.925, 0.075] as V,
+  pauldron: [0.235, 1.525, 0] as V, tasset: [0.115, 0.925, 0.075] as V,
   /** The tabard's two chains (the left one; x mirrored for the right): its bones' places down the cloth, from under the belt. */
   tabard: [[0.055, 1.03, 0.125], [0.055, 0.86, 0.15], [0.055, 0.68, 0.158]] as V[],
   /** The rear panels' chains: the left panel's and the middle one's (the right panel is the left one mirrored). */
