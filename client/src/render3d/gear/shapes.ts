@@ -71,13 +71,13 @@ export const GEAR_BUILD = {
    * The arrow: from the nock to the head's point, the shaft's radius, the fletching's place along it and its height, a vane's half
    * thickness, how deep its quill sits in the shaft (a share of the radius), the head's length with its socket.
    */
-  arrow: { length: 0.78, r: 0.0072, fletch: [0.035, 0.165], vane: 0.03, vaneHalf: 0.0013, quill: 0.6, head: 0.085 },
+  arrow: { length: 0.86, r: 0.0072, fletch: [0.035, 0.165], vane: 0.03, vaneHalf: 0.0013, quill: 0.6, head: 0.085 },
   /** A limb's working stretch (shares of its length from the riser to the nock): where its skin goes over from `bowGrip` to its own bone. */
   limb: [0, 1],
   /** The carving on the bow's limbs: between these heights (it fades in and out over `fade`). */
   carve: [0.15, 0.49], carveFade: 0.03,
   /** The quiver: how far its mouth is over the origin, its length, the arrows' nocks over the mouth, the tooled panel's heights. */
-  quiver: { mouth: 0.2, length: 0.5, nocks: [0.11, 0.16], panel: [-0.21, 0.14] },
+  quiver: { mouth: 0.2, length: 0.6, nocks: [0.11, 0.16], panel: [-0.21, 0.14] },
   /** The blades: where the sheath's mouth is, where the blade ends (so its length is `tip` less `from`). */
   rapier: { mouth: 0.078, from: 0.07, tip: 0.925 }, knife: { mouth: 0.066, from: 0.064, tip: 0.346 },
   /** The three swords (gear.py's measures): the scabbard's mouth, the blade's ends. */
@@ -108,8 +108,8 @@ const BUILD = GEAR_BUILD, N = BUILD.round;
  * would have to bend more than looks right: the string's halves grow a little longer instead (`bowBones`).
  */
 export const BOW: Record<'bow' | 'longbow', { tipUp: V; tipLow: V; rest: V; nock: V; draw: number; bend: number; hingeUp: V; hingeLow: V; root: number }> = {
-  bow: { tipUp: [0, 0.535, -0.125], tipLow: [0, -0.535, -0.125], rest: [0.0112, 0.056, 0], nock: [0, 0.056, -0.125], draw: 0.6, bend: 0.5, hingeUp: [0, 0.241, -0.015], hingeLow: [0, -0.241, -0.015], root: 0.115 },
-  longbow: { tipUp: [0, 0.75, -0.15], tipLow: [0, -0.75, -0.15], rest: [0.0265, 0.056, 0], nock: [0, 0.056, -0.15], draw: 0.575, bend: 0.4, hingeUp: [0, 0.295, -0.028], hingeLow: [0, -0.295, -0.028], root: 0.1 },
+  bow: { tipUp: [0, 0.555, -0.16], tipLow: [0, -0.555, -0.16], rest: [0.0237, 0.056, 0], nock: [0, 0.056, -0.16], draw: 0.6, bend: 0.5, hingeUp: [0, 0.36, -0.014], hingeLow: [0, -0.36, -0.014], root: 0.168 },
+  longbow: { tipUp: [0, 0.84, -0.13], tipLow: [0, -0.84, -0.13], rest: [0.0258, 0.056, 0], nock: [0, 0.056, -0.13], draw: 0.575, bend: 0.4, hingeUp: [0, 0.36, -0.0317], hingeLow: [0, -0.36, -0.0317], root: 0.13 },
 };
 
 const SLOT = GEAR_SLOT;
