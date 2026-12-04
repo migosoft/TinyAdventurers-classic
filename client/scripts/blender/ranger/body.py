@@ -160,8 +160,8 @@ def build_body():
 
 # ================================================================ the head
 HC = (0.0, 0.012, 1.690)                       # the centre the head's surface is cast from
-EYE_X, EYE_Z, EYE_R, EYE_UV = 0.0310, 1.667, 0.015, 0.033   # the eyeballs: across, up, their radius; the uv square's size
-EYE_C = G(EYE_X, EYE_Z, 0.0630)                # the left eyeball's middle
+EYE_X, EYE_Z, EYE_R, EYE_UV = 0.0325, 1.667, 0.021, 0.037   # the eyeballs: across, up, their radius; the uv square's size
+EYE_C = G(EYE_X, EYE_Z, 0.0597)                # the left eyeball's middle
 MOUTH_Z = 1.6065
 NECK_CUT = 1.47
 def head_prims():
@@ -170,37 +170,40 @@ def head_prims():
     ps = [
         # a narrow skull, the face's mass in front of it, a slim jaw down to a narrow chin that neither juts nor falls back
         b(G(0, 1.690, -0.012), Gr(0.0665, 0.085, 0.090), 0.04), b(G(0, 1.652, 0.028), Gr(0.0525, 0.066, 0.060), 0.04),
-        c(G(0, 1.632, 0.040), G(0, 1.599, 0.053), 0.037, 0.0225, 0.03), b(G(0, 1.5785, 0.0625), Gr(0.0125, 0.0115, 0.0140), 0.02),
+        c(G(0, 1.632, 0.040), G(0, 1.600, 0.053), 0.034, 0.0175, 0.03), b(G(0, 1.5790, 0.0630), Gr(0.0110, 0.0115, 0.0135), 0.02),
         # a slender neck and the throat
         c(G(0, 1.61, -0.016), G(0, 1.45, -0.020), 0.034, 0.043, 0.03), c(G(0, 1.560, 0.012), G(0, 1.520, 0.014), 0.009, 0.009, 0.02),
         # a straight nose: the bridge, the tip; the lips' mound
         c(G(0, 1.680, 0.0765), G(0, 1.643, 0.0960), 0.0052, 0.0062, 0.011), b(G(0, 1.6385, 0.0968), Gr(0.0072, 0.0060, 0.0074), 0.006),
-        b(G(0, MOUTH_Z, 0.0725), Gr(0.019, 0.012, 0.0075), 0.04)]
+        b(G(0, MOUTH_Z, 0.0735), Gr(0.019, 0.012, 0.0090), 0.04)]
     for s in (1, -1):
         ps += [
             # the jaw's line tapering gently to the chin, the cheekbone, a straight low brow, the nose's wing
-            c(G(s * 0.042, 1.624, -0.002), G(s * 0.006, 1.577, 0.053), 0.012, 0.009, 0.03), b(G(s * 0.037, 1.648, 0.050), Gr(0.015, 0.010, 0.013), 0.035),
-            b(G(s * 0.025, 1.624, 0.042), Gr(0.014, 0.020, 0.017), 0.05),
-            c(G(s * 0.007, 1.6825, 0.0780), G(s * 0.045, 1.6838, 0.064), 0.0078, 0.0055, 0.013), b(G(s * 0.0072, 1.6355, 0.0885), Gr(0.0046, 0.0042, 0.0054), 0.005),
+            c(G(s * 0.040, 1.627, -0.002), G(s * 0.005, 1.5795, 0.053), 0.0105, 0.008, 0.025), b(G(s * 0.037, 1.648, 0.050), Gr(0.015, 0.010, 0.013), 0.035),
+            b(G(s * 0.022, 1.626, 0.042), Gr(0.013, 0.020, 0.017), 0.04),
+            c(G(s * 0.007, 1.6845, 0.0780), G(s * 0.046, 1.6858, 0.064), 0.0078, 0.0055, 0.013), b(G(s * 0.0072, 1.6355, 0.0885), Gr(0.0046, 0.0042, 0.0054), 0.005),
             # the eye's opening: an almond, its outer corner a little higher
-            b(G(s * (EYE_X - 0.0050), EYE_Z - 0.0006, 0.081), Gr(0.0115, 0.0070, 0.0105), 0.004, True), b(G(s * (EYE_X + 0.0055), EYE_Z + 0.0009, 0.0805), Gr(0.0108, 0.0061, 0.0100), 0.004, True),
+            b(G(s * (EYE_X - 0.0055), EYE_Z - 0.0006, 0.081), Gr(0.0125, 0.0072, 0.0105), 0.006, True), b(G(s * (EYE_X + 0.0060), EYE_Z + 0.0010, 0.0805), Gr(0.0120, 0.0064, 0.0100), 0.006, True),
             # the upper lid: low over the eye
-            c(G(s * (EYE_X - 0.0145), EYE_Z + 0.0054, 0.0775), G(s * (EYE_X + 0.0155), EYE_Z + 0.0068, 0.0725), 0.0027, 0.0025, 0.004)]
+            c(G(s * (EYE_X - 0.0165), EYE_Z + 0.0060, 0.0790), G(s * (EYE_X + 0.0175), EYE_Z + 0.0072, 0.0735), 0.0027, 0.0025, 0.005)]
     ps += [
         # the lips: a full upper and a fuller lower one, meeting in a level, firm line
-        b(G(0, MOUTH_Z + 0.0036, 0.0812), Gr(0.0140, 0.0040, 0.0056), 0.003), b(G(0, MOUTH_Z - 0.0046, 0.0798), Gr(0.0118, 0.0049, 0.0062), 0.003)]
+        b(G(0, MOUTH_Z + 0.0036, 0.0835), Gr(0.0140, 0.0040, 0.0056), 0.003), b(G(0, MOUTH_Z - 0.0046, 0.0820), Gr(0.0118, 0.0049, 0.0062), 0.003),
+        # the hollow under the jaw, between the chin and the throat
+        b(G(0, 1.531, 0.058), Gr(0.042, 0.031, 0.041), 0.014, True)]
     return ps
 PRIMS = head_prims()
 def head_field(p): return np.maximum(field(PRIMS, p), NECK_CUT - p[:, 2])
 # The face's marks are thin sheets laid on the skin (LAY off it), so their outlines are their own and no id blends into another:
 # the lips, the brows (straight, low over the eyes) and the lash line along the upper lid. Each is (x, up) -> the two edges' heights.
 LAY = 0.0006
+def mouth_line(x): return MOUTH_Z - 0.0003 - 0.0013 * (x / 0.0185) ** 2
 def lip_top(x): return MOUTH_Z - 0.0003 + 0.0066 * max(0.0, 1 - (x / 0.0185) ** 2) ** 0.6 - 0.0012 * math.exp(-(x / 0.0035) ** 2)
 def lip_low(x): return MOUTH_Z - 0.0003 - 0.0076 * max(0.0, 1 - (x / 0.0160) ** 2) ** 0.7
-def brow_mid(x): return 1.6822 + 0.0006 * (abs(x) - 0.03) / 0.022
+def brow_mid(x): return 1.6838 + 0.0006 * (abs(x) - 0.03) / 0.022
 def brow_half(x): return float(np.interp(abs(x), [0.0065, 0.011, 0.038, 0.0515], [0.0005, 0.0036, 0.0030, 0.0004]))
 def lash_mid(x, s):
-    t = (x * s - EYE_X - 0.0005) / 0.0168; return EYE_Z + 0.0006 + 0.0052 * math.sqrt(max(0.0, 1 - t * t)) + 0.0009 * t
+    t = (x * s - EYE_X - 0.0003) / 0.0186; return EYE_Z + 0.0004 + 0.0056 * math.sqrt(max(0.0, 1 - t * t)) + 0.0009 * t
 def on_face(x, up, lay=LAY):
     d = np.array([(Vector(G(x, up, 0.088)) - Vector(HC)).normalized()[:]]); P = np.array(HC) + d * project(d, HC, head_field, rmax=0.26, steps=64)[0]
     n = grad(head_field, P)[0]; return Vector((P[0] + n * lay).tolist()), Vector(n.tolist())
@@ -208,7 +211,7 @@ def mark(x0, x1, lo, hi, nx, nv, tag, q, lay=LAY):
     """A sheet on the face between the heights lo(x) and hi(x); returns the part and its points' normals (the skin's)."""
     N = {}
     def fn(u, v):
-        x = lerp(x0, x1, u); P, n = on_face(x, lerp(lo(x), hi(x), v), lay); N[(round(P.x, 6), round(P.y, 6), round(P.z, 6))] = n; return P
+        x = lerp(x0, x1, u); P, n = on_face(x, lerp(lo(x), hi(x), v), lay(u, v) if callable(lay) else lay); N[(round(P.x, 6), round(P.y, 6), round(P.z, 6))] = n; return P
     p = sheet(fn, nx, nv, tag=tag, q=q, out_from=Vector(HC))
     return p, [N[(round(v.x, 6), round(v.y, 6), round(v.z, 6))] for v in p.v]
 
@@ -233,20 +236,27 @@ def grad(f, P, e=0.0006):
     n = np.stack([f(P + np.eye(3)[a] * e) - f(P - np.eye(3)[a] * e) for a in range(3)], 1)
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
 
+# the ear's section, from its lower edge over the front to the upper edge and back behind: (across -1..1, the side: 1 front, -1 back)
+EAR_SEC = [(-1.0, 1), (-0.82, 1), (-0.45, 1), (0.0, 1), (0.42, 1), (0.66, 1), (0.84, 1), (0.96, 1), (1.0, -1), (0.72, -1), (0.2, -1), (-0.4, -1), (-0.85, -1)]
 def ear(m):
-    """A long pointed ear: out sideways, a little back and up; a shallow bowl open to the front, its rim rounded. Returns the part and its tip."""
-    root = Vector(G(m * 0.056, 1.667, -0.012)); way = Vector((m * 0.80, 0.40, 0.31)).normalized(); L = 0.110
+    """A long elf ear: a leaf that stands out sideways, a little back and clearly up, curving up to its point. It has thickness, a
+    rolled rim along its upper edge, a shallow bowl open to the front and a lobe below at the root (the earring's). Returns the part and its tip."""
+    root = Vector(G(m * 0.054, 1.664, -0.010)); way = Vector((m * 0.86, 0.36, 0.36)).normalized(); L = 0.100
     upv = (UP - way * UP.dot(way)).normalized(); nrm = upv.cross(way); nrm = nrm if nrm.dot(FR) > 0 else -nrm
-    ts = [0.0, 0.1, 0.2, 0.3, 0.42, 0.55, 0.68, 0.8, 0.9, 0.96, 1.0]
+    ts = [0.0, 0.08, 0.16, 0.25, 0.35, 0.47, 0.6, 0.72, 0.83, 0.92, 1.0]
+    top = lambda t: curve([(0.0, 0.019), (0.14, 0.0235), (0.4, 0.017), (0.75, 0.0075), (1.0, 0.0)], t)
+    bot = lambda t: -curve([(0.0, 0.026), (0.13, 0.030), (0.3, 0.017), (0.6, 0.0075), (1.0, 0.0)], t)
     def fn(u, v):
-        t = ts[round(v * (len(ts) - 1))]; a_ = 2 * pi * u; s = sin(a_)
-        top = 0.021 * (1 - t) + 0.005 * sin(pi * t); bot = -0.025 * (1 - t) ** 1.45
-        th = lerp(0.0048, 0.0014, t); dent = 0.0075 * sin(pi * clamp(t * 1.2)) ** 0.8 * (1 - 0.55 * t)
-        return root + way * (L * t) + upv * (0.012 * t * t + (top + bot) / 2 + (top - bot) / 2 * cos(a_)) + nrm * (th * s - dent * s * s * (1.0 if s > 0 else 0.75))
-    def q(u, v): s = sin(2 * pi * u); return (0, v, 1 - 0.55 * max(0.0, s) ** 2 * sin(pi * clamp(v * 1.2)))
-    p = sheet(fn, 10, 0, close_u=True, vs=[i / (len(ts) - 1) for i in range(len(ts))], tag=SKIN, q=q, out_from=root + way * (L * 0.4) - nrm * 0.004)
+        t = ts[round(v * (len(ts) - 1))]; w, side = EAR_SEC[round(u * len(EAR_SEC)) % len(EAR_SEC)]
+        th = lerp(0.0048, 0.0016, t) * (1 - t ** 6); cup = 0.0075 * (1 - 0.55 * t) * sin(pi * min(1.0, 0.35 + t)) ** 0.5
+        helix = 0.0042 * (1 - t) ** 0.6 * math.exp(-((w - 0.80) / 0.17) ** 2) + 0.0015 * (1 - t) * math.exp(-((w + 0.85) / 0.2) ** 2)
+        off = cup * (w * w - 0.45) + side * th * math.sqrt(max(0.0, 1 - w * w)) + (helix if side > 0 else 0.0)
+        return root + way * (L * t) + upv * (0.010 * t * t + (top(t) + bot(t)) / 2 + (top(t) - bot(t)) / 2 * w) + nrm * (off - 0.004 * t * t)
+    def q(u, v):
+        w, side = EAR_SEC[round(u * len(EAR_SEC)) % len(EAR_SEC)]; return (0, v, 1 - (0.5 * (1 - v) * max(0.0, 1 - (w / 0.7) ** 2) if side > 0 else 0.0))
+    p = sheet(fn, len(EAR_SEC), 0, close_u=True, vs=[i / (len(ts) - 1) for i in range(len(ts))], tag=SKIN, q=q, out_from=root + way * (L * 0.4) - nrm * 0.001)
     # the earring: a fine gold wire from the ear's lower edge, a small blue drop
-    hook = fn(0.5, 0.3) + UP * 0.002; wire = 0.022
+    hook = fn(0.0, 0.2) + UP * 0.003; wire = 0.020
     p.add(revolve([(0.0, 0.0011), (wire, 0.0011)], hook, -UP, 4, [GOLD] * 2).pad())
     drop = revolve([(0.0, 0.0012), (0.004, 0.0024), (0.011, 0.0046), (0.016, 0.0040), (0.020, 0.0016)], hook - UP * wire, -UP, 6, [EARRING] * 5, cap_end=True).pad()
     p.add(drop); p.q = [x if t == SKIN else FREE for x, t in zip(p.q, p.t)]
@@ -259,7 +269,7 @@ def eyeball(m):
             be = lerp(b0, b1, v); ph = 2 * pi * u
             return c + (g * cos(be) + (e1 * cos(ph) + e2 * sin(ph)) * sin(be)) * EYE_R
         return sheet(fn, 12, nv, close_u=True, tag=tag, q=(0, 0, a_), out_from=c)
-    p = cap(0.0, 0.39, 2, IRIS, 1.0).add(cap(0.39, 1.3, 3, WHITE, 0.8))
+    p = cap(0.0, 0.38, 2, IRIS, 1.0).add(cap(0.38, 1.12, 3, WHITE, 0.8))
     front = c + g * EYE_R
     p.uv = [(0.5 + (v.x - front.x) / EYE_UV, 0.5 + (v.z - front.z) / EYE_UV) for v in p.v]
     return p, front
@@ -270,19 +280,31 @@ def build_head():
     p = Part(); p.v = [Vector(HC) + Vector(dirs[i].tolist()) * float(r[i]) for i in range(len(dirs))]; p.t = [SKIN] * len(p.v); p.f = faces; outward(p, Vector(HC))
     def keep(P):   # fine where the face's features are
         front = np.clip((-P[:, 1] - 0.035) / 0.03, 0, 1) * np.clip((0.062 - np.abs(P[:, 0])) / 0.02, 0, 1) * np.clip((P[:, 2] - 1.572) / 0.015, 0, 1) * np.clip((1.705 - P[:, 2]) / 0.015, 0, 1)
-        return front
+        fine = np.maximum(np.exp(-(((np.abs(P[:, 0]) - EYE_X) / 0.024) ** 2 + ((P[:, 2] - EYE_Z) / 0.014) ** 2)), np.exp(-((P[:, 0] / 0.026) ** 2 + ((P[:, 2] - MOUTH_Z) / 0.013) ** 2)))
+        return front * (0.5 + 0.5 * fine)
     p = decimated(p, HEAD_TRIS, keep)
     D = _unit(np.array([v[:] for v in p.v]) - np.array(HC)); r = project(D, HC, f, rmax=0.26, steps=64)   # the collapse moved them off it
     p.v = [Vector(HC) + Vector(D[i].tolist()) * float(r[i]) for i in range(len(p.v))]
+    # the neck's lower edge: the faces in the cut's plane go, their points left on the neck stand on its rim
+    low = [v.z < NECK_CUT + 1e-4 for v in p.v]; p.f = [fc for fc in p.f if not all(low[i] for i in fc)]
+    used = sorted({i for fc in p.f for i in fc}); new = {i: k for k, i in enumerate(used)}
+    p.v = [p.v[i] for i in used]; p.t = [SKIN] * len(used); p.f = [tuple(new[i] for i in fc) for fc in p.f]
+    rim = [i for i, v in enumerate(p.v) if v.z < NECK_CUT + 1e-4]; mid = (0.0, 0.0195, NECK_CUT + 0.0005)
+    out = _unit(np.array([(p.v[i].x - mid[0], p.v[i].y - mid[1], 0.0) for i in rim])); rr = project(out, mid, lambda q: field(PRIMS, q), rmax=0.1)
+    for k, i in enumerate(rim): p.v[i] = Vector((mid[0] + out[k, 0] * rr[k], mid[1] + out[k, 1] * rr[k], NECK_CUT))
     P = np.array([v[:] for v in p.v]); N = grad(f, P)
     ao = np.clip(f(P + N * 0.012) / 0.012, 0.15, 1.0)
     p.q = [(0, 0, float(a)) for a in ao]; p.uv = [(0, 0)] * len(p.v)
     weigh(p, lambda v: {'head': sstep(1.575, 1.615, v.z), 'chest': sstep(1.52, 1.485, v.z), 'neck': max(0.0, 1 - sstep(1.575, 1.615, v.z) - sstep(1.52, 1.485, v.z))})
     normals_ = [Vector(n.tolist()) for n in N]; marks = {}
-    lays = [mark(-0.0185, 0.0185, lambda x: MOUTH_Z - 0.0003, lip_top, 16, 2, LIP, lambda u, v: (0, 0, 0.3 + 0.7 * min(1.0, 2 * v)), 0.0011), mark(-0.0160, 0.0160, lip_low, lambda x: MOUTH_Z - 0.0003, 14, 2, LIP, lambda u, v: (0, 0, 0.3 + 0.7 * min(1.0, 2 - 2 * v)), 0.0011)]
+    # the lips swell off the skin (the lower one fuller) and meet in the mouth's line; their normals are their own
+    swell = lambda h: lambda u, v: 0.0004 + h * sin(pi * min(1.0, v) ** 0.75) ** 0.8 * (1 - (2 * u - 1) ** 4)
+    lips = [mark(-0.0185, 0.0185, mouth_line, lip_top, 16, 4, LIP, lambda u, v: (0, 0, 0.3 + 0.7 * min(1.0, 2 * v)), swell(0.0022)),
+            mark(-0.0160, 0.0160, mouth_line, lip_low, 14, 4, LIP, lambda u, v: (0, 0, 0.3 + 0.7 * min(1.0, 2 * v)), swell(0.0034))]
+    lays = [(part, normals(part)) for part, _ in lips]
     for s_ in (1, -1):
         lays.append(mark(s_ * 0.0065, s_ * 0.0515, lambda x: brow_mid(x) - brow_half(x), lambda x: brow_mid(x) + brow_half(x), 10, 2, HAIR, (0, 0, 1)))
-        lays.append(mark(s_ * (EYE_X - 0.0160), s_ * (EYE_X + 0.0170), lambda x, s_=s_: lash_mid(x, s_) - 0.0009, lambda x, s_=s_: lash_mid(x, s_) + 0.0011, 10, 1, HAIR, (0, 0, 0.7)))
+        lays.append(mark(s_ * (EYE_X - 0.0178), s_ * (EYE_X + 0.0184), lambda x, s_=s_: lash_mid(x, s_) - 0.0009, lambda x, s_=s_: lash_mid(x, s_) + 0.0011, 10, 1, HAIR, (0, 0, 0.7)))
     for part, ns in lays:
         part.pad(); rigid(part, 'head'); normals_ += ns; p.add(part)
     for m in (1, -1):
@@ -386,7 +408,7 @@ def build_hair():
     return h, rigid(build_hairdo(cap, skin, up=True), 'head')
 
 # ================================================================ the file
-HEAD_TRIS = 6200
+HEAD_TRIS = 5900
 bpy.ops.wm.read_factory_settings(use_empty=True)
 coll = setup_scene()
 exec(open(os.path.join(HERE, '..', 'load-rig.py')).read(), {'RIG_JSON': RIG_FILE, '__name__': 'rig'})
@@ -408,7 +430,7 @@ lo = min(v.z for v in PARTS['body'].v); top = max(v.z for v in PARTS['hair'].v)
 assert -0.01 <= lo <= 0.02, lo
 assert 1.785 <= top <= 1.815, top
 assert max(v.z for v in PARTS['hairUp'].v) < top - 0.005
-assert abs(marks['earL'].x) > 0.14
+assert abs(marks['earL'].x) > 0.125 and marks['earL'].z > 1.70   # the ear's tip: well outside the head, above its root
 SLOTS = {b['name'] for b in RIG_BONES[RIG_BONES.index(next(b for b in RIG_BONES if b['name'] == 'bowGrip')):]}
 for k, p in PARTS.items():
     for w in p.b:

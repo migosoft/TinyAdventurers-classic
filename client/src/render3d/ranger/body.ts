@@ -240,7 +240,7 @@ const BROOCH = (() => {
   return { way, raw, across };
 })();
 /** Bind points the paint and the anchors use (the left eye is on +x); the brooch's leaf: its middle, its way to the tip and the way across it (unit vectors). */
-export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; broochAcross: V } = { eyeL: [0.0313, 1.667, 0.078], eyeR: [-0.0313, 1.667, 0.078] /* the Blender head's (scripts/blender/ranger/body.py prints them) */, mouth: [0, 1.6047, 0.0922], brooch: mantleAt(0.5, 0.9, BUILD.broochOff), broochWay: BROOCH.way, broochAcross: BROOCH.across };
+export const FACE: { eyeL: V; eyeR: V; mouth: V; brooch: V; broochWay: V; broochAcross: V } = { eyeL: [0.0329, 1.667, 0.0807], eyeR: [-0.0329, 1.667, 0.0807] /* the Blender head's (scripts/blender/ranger/body.py prints them) */, mouth: [0, 1.6051, 0.0917], brooch: mantleAt(0.5, 0.9, BUILD.broochOff), broochWay: BROOCH.way, broochAcross: BROOCH.across };
 
 /** The pelvis and the thighs in their trousers: the body's, and what the skirt lies on. */
 function legPrims(): Prim[] {

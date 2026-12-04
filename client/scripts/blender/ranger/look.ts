@@ -3,7 +3,7 @@
 //   bash -lic 'npx tsx scripts/blender/parts-obj.ts <dir> figure=build:scripts/blender/ranger/look.ts:down'
 //   ~/opt/blender-5.2.5-linux-x64/blender --background --python scripts/blender/render-parts.py -- <dir>/figure <dir>/figure.obj --palette "<PALETTE>"
 // Exports: down (the whole figure, the hair of the hood folded back), up (with `hairUp`), downHead, upHead (the head and shoulders),
-// face, faceUp (the head and its hair alone, for `--zoom`), hands (the left forearm and hand).
+// face, faceUp (the head and its hair alone, for `--zoom`), mug (the bare head without the ears' length), hands (the left forearm and hand).
 // PALETTE: skin; lip; eye white; iris; hair; dark cloth; boot leather; earring; old gold; brow
 //   0.86,0.66,0.55;0.70,0.40,0.38;0.92,0.92,0.90;0.22,0.50,0.20;0.86,0.72,0.42;0.13,0.14,0.16;0.25,0.16,0.10;0.15,0.25,0.75;0.75,0.60,0.25;0.30,0.21,0.12
 import fs from 'node:fs';
@@ -41,6 +41,7 @@ export const down = () => merged(['body', 'head', 'hair']);
 export const up = () => merged(['body', 'head', 'hairUp']);
 export const downHead = () => merged(['body', 'head', 'hair'], 1.36, 9, 0.3);
 export const upHead = () => merged(['body', 'head', 'hairUp'], 1.36, 9, 0.3);
-export const face = () => merged(['head', 'hair'], 1.55);
-export const faceUp = () => merged(['head', 'hairUp'], 1.55);
+export const face = () => merged(['head', 'hair']);
+export const faceUp = () => merged(['head', 'hairUp']);
+export const mug = () => merged(['head'], 1.5, 9, 0.075);
 export const hands = () => merged(['body'], 0.8, 1.2, 9, 0.36);
