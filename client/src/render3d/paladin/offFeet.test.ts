@@ -3,8 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { ANIM, EFFECT, MOVE_MODE } from '../../generated/defs';
 import type { BuiltIn } from '../built';
-import { BONES } from './body';
+import type { V3 } from '../built';
+import { GEAR_SLOT } from '../gear/slots';
+import { GEAR_BIT } from '../gear/table';
+import { onBone } from '../skin/bones';
+import { B, BONES, GEAR_BASE, RIG } from './body';
 import { PALADIN_FIGURE } from './figure';
+import { PALADIN_STANCE, PALM_R } from './pose';
 
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
 const ROWS: Record<string, Partial<BuiltIn>> = {
@@ -12,9 +17,42 @@ const ROWS: Record<string, Partial<BuiltIn>> = {
   drown: { mode: MOVE_MODE.Ground, swim: 0.5, depth: 1 }, fall: { falling: true }, lying: { fallen: true },
 };
 const finite = (b: Float32Array): boolean => { for (let i = 0; i < BONES * 16; i++) if (!Number.isFinite(b[i])) return false; return true; };
+const slotAt = (b: Float32Array, slot: number): V3 => { const k = (GEAR_BASE + slot) * 16; return [b[k + 12], b[k + 13], b[k + 14]]; };
+const dist = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+/** Draws a Paladin for `secs` at 60 fps with what `s` says. */
+function drawn(s: BuiltIn, secs: number, m = PALADIN_FIGURE.newMem()) {
+  let d = PALADIN_FIGURE.draw(s, 1 / 60, m);
+  for (let i = 1; i < Math.round(secs * 60); i++) d = PALADIN_FIGURE.draw(s, 1 / 60, m);
+  return { d, m, b: d.bones! };
+}
+/** The shield's strap on the left forearm, where the stance's hold puts it. */
+const strap = (b: Float32Array): V3 => { const i = B.shield * 3, a = RIG.bs.at, h = PALADIN_STANCE.shield.at; return onBone(b, B.foreArmL, [a[i] + h[0], a[i + 1] + h[1], a[i + 2] + h[2]], [0, 0, 0]); };
+const palm = (b: Float32Array): V3 => onBone(b, B.handR, PALM_R, [0, 0, 0]);
 
 describe('the Paladin off its feet', () => {
   it('is a figure with the fallen row', () => { expect(PALADIN_FIGURE.fallenRow).toBe(true); });
+
+  it('swimming and diving, the shield stays on the left forearm and the sword is in the scabbard; back on its feet the sword is in the fist', () => {
+    const m = PALADIN_FIGURE.newMem();
+    for (const o of [ROWS.swim, { ...ROWS.swim, anim: ANIM.Move, x: 3.4 }, ROWS.dive]) {
+      const { b, d } = drawn(idle(o), 1, m);
+      expect(dist(slotAt(b, GEAR_SLOT.shield), strap(b))).toBeLessThan(0.05);
+      expect(dist(slotAt(b, GEAR_SLOT.blade), slotAt(b, GEAR_SLOT.sheath))).toBeLessThan(1e-3);
+      expect(dist(slotAt(b, GEAR_SLOT.blade), palm(b))).toBeGreaterThan(0.2);
+      expect(d.show! & GEAR_BIT.knightSword).toBeTruthy();
+    }
+    const { b } = drawn(idle(), 1.5, m);
+    expect(dist(slotAt(b, GEAR_SLOT.blade), palm(b))).toBeLessThan(0.01);
+    expect(dist(slotAt(b, GEAR_SLOT.shield), strap(b))).toBeLessThan(0.05);
+  });
+
+  it('drowning and falling, the sword stays in the closed fist', () => {
+    for (const o of [ROWS.drown, ROWS.fall]) {
+      const { b, m } = drawn(idle(o), 1);
+      expect(dist(slotAt(b, GEAR_SLOT.blade), palm(b))).toBeLessThan(0.01);
+      expect((m as { pose: { arm: Float64Array } }).pose.arm[13]).toBeGreaterThan(0.8);
+    }
+  });
 
   for (const [name, o] of Object.entries(ROWS)) for (const dt of [1 / 60, 1 / 30]) {
     it(`${name} at ${Math.round(1 / dt)} fps: first sight shows the row at once, no bone is NaN, through a long frame and one of no time`, () => {

@@ -61,8 +61,7 @@ export const PALADIN_STANCE = {
   /** The sword in the right fist: `at` off the fist's grip point (`PALM_R`), `turn` the fist's grip line (`fistTurn`), so the grip runs through the closed fingers. Base frame: the blade straight down, its flat to the sides. (The shield's hold was solved for the stance's arm: change that arm and the shield turns with it.) */
   hand: { at: [0, 0, 0], turn: fistTurn(PALADIN_BUILD.fist.turn) } as Hold,
   /** The scabbard at the left hip (on the hips): `at` its mouth. Base frame: straight down, the opening up. */
-  sheath: { at: [0.24, 1.04, 0], turn: [-0.45, 0, 0.1] } as Hold,
-  /** The shield on the left forearm: `at` its strap off the shield bone's bind place (down the forearm to the wrist, so the shield hangs to the knee). Base frame: the forearm level across the body, the face outward; the turn stands it upright on the hanging arm. */
+  sheath: { at: [0.24, 1.04, 0], turn: [-0.45, 0, 0.1] } as Hold,  /** The shield on the left forearm: `at` its strap off the shield bone's bind place (down the forearm to the wrist, so the shield hangs to the knee). Base frame: the forearm level across the body, the face outward; the turn stands it upright on the hanging arm. */
   shield: { at: [0.063, -0.09, 0], turn: [-0.125, 0.306, -1.504] } as Hold,
   /** The shield slung on the back (in deep water; on the chest). */
   slung: { at: [0, 1.2, -0.17], turn: [0, 0, 0] } as Hold,
@@ -140,6 +139,12 @@ export const PALADIN_MOTION = {
    * rad apart); the idle sway is `wave` times wider and the free cloth drags `drag` times more.
    */
   off: {
+    /**
+     * The stroke in plate is laboured: the body lies `sink` units lower (treading, going) and `lean` rad less level (the legs hang),
+     * each arm (shield, sword) reaches `reach` of its swing less far and stays `elbow` rad more bent, the cycle runs `slow` of its rate
+     * slower. `grip`: the curl of a fist that holds on to its gear off its feet.
+     */
+    swim: { sink: [0.07, 0.2], lean: 0.3, reach: [0.3, 0.16], elbow: [0.55, 0.3], slow: 0.25, grip: 0.9 },
     wet: { tabard: 0.3, rear: 0.25, plume: 0.5, swell: 0.14, swellRate: 1.7, swellStep: 0.8, wave: 3, drag: 1.5 },
   },
 } as const;
@@ -176,6 +181,8 @@ export function ridePlates(pose: HumanPose, stance: HumanPose, thigh: ArrayLike<
 }
 
 const STANCE = newHumanPose(), AIR = { wind: 0, drag: 0, ahead: 0, aside: 0, damping: M.cloth.damping as number, floor: undefined as number | undefined, most: 1.2 };
+/** A row's laid weight from its eased one, and the swimmer's and the diver's places in `HumanMem.rows` (wade, drown, swim, dive, fall, lie). */
+const sm = (x: number): number => x * x * (3 - 2 * x), SWIM = 2, DIVE = 3;
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x), wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 /**
  * One Paladin's frame: the stance, the shared motion on it (`humanMotion` with `PALADIN_STYLE`), the arms going or guarding, the plates
@@ -189,6 +196,23 @@ export function paladinPose(s: BuiltIn, dt: number, m: PaladinMotion, shield: bo
   const mv = humanMotion(s, step, m.human, PALADIN_STYLE, RIG, STANCE, pose);
   if (!mv.held) {
     const a = pose.arm, W = M.walkArms, lo = 1 - mv.loose, feet = lo * mv.gait;
+    // swimming in plate: lower in the water, the legs hanging, a short bent-armed stroke at a slower beat; the shield stays on its arm
+    const K = M.off.swim, hr = m.human.rows, swim = sm(hr[SWIM]), stow = Math.max(swim, sm(hr[DIVE]));
+    if (swim > 0) {
+      const HS = HUMAN_MOTION.swim, g = mv.gait, dl = swim * K.lean * g;
+      pose.hips[1] -= swim * (K.sink[0] + (K.sink[1] - K.sink[0]) * g); pose.hips[4] -= dl;
+      // (the head stays level: the neck and the head give back what the trunk lost)
+      pose.spine[7] += HS.neck * dl; pose.head[1] += (1 - HS.neck) * dl;
+      for (let k = 0; k < 2; k++) { a[k * 7 + 1] *= 1 - swim * K.reach[k]; a[k * 7 + 3] += swim * K.elbow[k] * g; }
+      const back = m.human.stroke - step * swim * K.slow * (HS.rate[0] + (HS.rate[1] - HS.rate[0]) * Math.min(1, mv.speed / HS.fast));
+      m.human.stroke = back < 0 ? back + 1 : back;
+    }
+    // off its feet the fists hold on: the left on the shield's grip, the right on the sword, but swimming and diving, when the sword is
+    // in its scabbard, and lying, when the hand has let go
+    const grip = mv.loose * (1 - mv.lie);
+    if (shield) a[6] += (K.grip - a[6]) * grip;
+    a[13] += (K.grip - a[13]) * grip * (1 - stow);
+    m.act.sheathed = stow;
     // the arms go with the gait: the shield forward and up, the sword trailing low, both swinging less than a runner's
     const sw = Math.cos(TAU * mv.phase + W.phase) * feet * (W.base + (1 - W.base) * Math.min(1, mv.speed / HUMAN_MOTION.pace));
     // a blow: in plate the body gives less far than the shared jolt and comes back more slowly (`brace` holds the jolt's level and lets it go slowly)
@@ -320,7 +344,7 @@ const BASE_DOWN = new Float64Array([-1, 0, 0, 0, -1, 0, 0, 0, 1]);
 /** The shield: its x runs from the hand to the elbow (back), its y up, its face (z) out to the left. */
 const BASE_SHIELD = new Float64Array([0, 1, 0, 0, 0, 1, 1, 0, 0]);
 const BASE_BACK = new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
-const TURN = new Float64Array(9), ROT = new Float64Array(9), HELD = new Float64Array(16);
+const TURN = new Float64Array(9), ROT = new Float64Array(9), HELD = new Float64Array(16), WAS = new Float64Array(16);
 const SLOT = GEAR_SLOT;
 /** The right palm point in the bind pose (the sword's grip): the `blade` slot's bind place. */
 export const PALM_R: V = [RIG.bs.at[B.blade * 3], RIG.bs.at[B.blade * 3 + 1], RIG.bs.at[B.blade * 3 + 2]];
@@ -370,10 +394,15 @@ function plantShield(k: number, tw: number): void {
  * null. `onBack`: the shield is slung on the back. `act`: the acts' memory; in the ritual's kneel the shield is planted in the floor
  * (`act.plant`). A Paladin shows no bow, string, arrow or quiver: their slots ride the hips.
  */
-export function placeGear(rig: HumanRig, bones: Float32Array, o: { blade: BladeKey; shield: 'kiteShield' | null; onBack: boolean }, act?: { plant: number; tw: number }): number {
+export function placeGear(rig: HumanRig, bones: Float32Array, o: { blade: BladeKey; shield: 'kiteShield' | null; onBack: boolean }, act?: { plant: number; tw: number; sheathed?: number }): number {
   hold(bones, rig.B.hips, BASE_DOWN, S.sheath, 0, 0, 0);
   put(bones, SLOT.sheath);
+  // the sword in the scabbard: the scabbard's own frame (it is modelled round the blade in the blade's frame)
+  const sheathed = act?.sheathed ?? 0;
+  WAS.set(HELD);
   hold(bones, rig.B.handR, BASE_DOWN, S.hand, PALM_R[0], PALM_R[1], PALM_R[2]);
+  // shortcut: the sword's frame is blended entry by entry on its way from the fist (a slight shear for a moment), upgrade if the change is ever seen slowly
+  if (sheathed > 0) for (let i = 0; i < 16; i++) HELD[i] += (WAS[i] - HELD[i]) * sheathed;
   put(bones, SLOT.blade);
   if (o.shield && o.onBack) hold(bones, rig.B.chest, BASE_BACK, S.slung, 0, 0, 0);
   else {
