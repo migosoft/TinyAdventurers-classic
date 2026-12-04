@@ -385,47 +385,68 @@ def build_hood():
     return weigh(p, lambda v: {'head': sstep(1.55, 1.62, v.z), 'neck': 1 - sstep(1.55, 1.62, v.z)})
 
 # ================================================================ the hood, folded back
-# The same hood down: its rim a soft roll round the neck on the mantle, higher behind; the empty hood hangs from it down the back in
-# soft folds, its point lowest. One closed skin, cast from DOWN_C; where it meets the neck, the mantle or the cloak it ends in them.
-DOWN_C = (0.0, 0.035, 1.49)
-_TV = np.linspace(0, 1, 101); _TH = [np.array([curve(_MH[k], v) for v in _TV]) for k in range(4)]
-def hull_z_np(p):
-    x = np.abs(p[:, 0])[:, None]; y = p[:, 1][:, None]
-    ins = (x / _TH[0][None, :]) ** 2.3 + (np.abs(y) / np.where(y < 0, _TH[2][None, :], _TH[3][None, :])) ** 2.3 <= 1
-    first = np.argmax(ins, axis=1); return np.where(ins.any(axis=1), _TH[1][first], -9.0)
-_CZ = np.linspace(0.05, 1.5, 146); _CY = np.array([cloak_y(z) for z in _CZ])
-def down_cloth(p):
-    x, y, z = p[:, 0], p[:, 1], p[:, 2]; yy = y - 0.012; th = np.arctan2(x, -yy); back = _ss(-0.02, 0.09, y)
-    R = 1.0 / np.sqrt((np.sin(th) / 0.090) ** 2 + (np.cos(th) / 0.080) ** 2)                       # the roll's middle line round the neck
-    rt = 0.019 + 0.017 * back + 0.003 * np.sin(5 * th + 1.0) * (0.4 + 0.6 * back)                               # thicker behind, where the hood's cloth gathers
-    roll = np.sqrt((np.hypot(x, yy) - R) ** 2 + (z - (1.524 + 0.22 * y)) ** 2) - rt
-    bag = smin(smin(sd_ball(p, G(0, 1.492, -0.124), Gr(0.080, 0.055, 0.034)), sd_ball(p, G(0, 1.415, -0.141), Gr(0.056, 0.075, 0.029)), 0.05), sd_ball(p, G(0.008, 1.335, -0.147), Gr(0.024, 0.050, 0.019)), 0.05)
-    bag = bag + 0.006 * np.exp(-(x / 0.012) ** 2) * _ss(1.52, 1.40, z)                               # the seam's crease down its middle
-    d = smin(roll, bag, 0.035)
-    # the folds across the hanging cloth: soft arcs, sagging in the middle
-    return d + 0.0028 * np.sin(2 * pi * (z + 7.0 * x * x + 0.15 * x) / 0.085 + 0.8) * _ss(0.10, 0.14, y) * _ss(1.52, 1.47, z)
-def down_core(p):
-    x, y, z = p[:, 0], p[:, 1], p[:, 2]
-    mantle = z - hull_z_np(p) - 0.008
-    cloak = np.maximum(np.maximum(y - (np.interp(z, _CZ, _CY) + 0.004), z - CLOAK_TOP), np.maximum(np.abs(x) - 0.3, 1.2 - z))
-    return np.minimum(np.minimum(mantle, cloak), sd_cone(p, (0, 0.016, 1.40), (0, 0.016, 1.68), 0.03, 0.03))
+# The same hood down, a thin cloth fallen back: its face opening lies open behind the neck. Two sheets that meet in the rim: the
+# inside (the lining, facing up) from the neck out over the mantle's feathers, a loose flat collar round the back and the sides of the
+# neck that narrows to nothing under the chin; and behind, from the rim, the crown hanging down the upper back over the mantle in
+# broad folds that run to its modest point. Angles are from the back (+ the figure's left), about the neck's axis.
+DOWN_AX = 0.018                                  # the neck's axis: this far behind the figure's middle
+DOWN_R = 0.102                                   # the rim's distance from it
+DOWN_BAG = rad(80)                               # the crown hangs between these angles
+DOWN_TIP = 1.372                                 # its point's height
+DOWN_FOLDS = (0.2, 0.4, 0.012)                   # the folds' creases: the first (share of DOWN_BAG), their spacing, their depth
+DOWN_AS = [-150, -136, -122, -108, -94] + [8 * i for i in range(-10, 11)] + [94, 108, 122, 136, 150]
+def bed_y(x, z):
+    """The mantle's bed behind the figure at (x, z): how far back it is."""
+    lo, hi = 0.0, 1.0
+    for _ in range(16):
+        mid = (lo + hi) / 2
+        if curve(_MH[1], mid) > z: lo = mid
+        else: hi = mid
+    X_ = curve(_MH[0], lo); return curve(_MH[3], lo) * max(0.0, 1 - (abs(x) / X_) ** 2.3) ** (1 / 2.3)
+def down_fold(th):
+    """(how far the cloth stands out in a fold at th: 0 in a crease, 1 on a ridge; how much of the crown is there)."""
+    a = th / DOWN_BAG; return 0.5 - 0.5 * cos(2 * pi * (a - DOWN_FOLDS[0]) / DOWN_FOLDS[1]), sstep(1.0, 0.8, abs(a))
+def down_over(x, y):
+    """The height that clears the mantle's feathers at (x, y)."""
+    near = _DOWN_ALL[np.hypot(_DOWN_ALL[:, 0] - x, _DOWN_ALL[:, 1] - y) < 0.016]; return float(near[:, 2].max()) + 0.004 if len(near) else 0.0
+def down_rim(th):
+    w = sstep(rad(150), rad(100), abs(th)); c, bag = down_fold(th)
+    r = lerp(0.056, DOWN_R + 0.006 * sstep(rad(60), 0.0, abs(th)), w) + 0.3 * DOWN_FOLDS[2] * (c - 0.5) * bag; x = r * sin(th); y = DOWN_AX + r * cos(th)
+    z = hull_z(x, y) + lerp(0.022, 0.046, w) + 0.004 * noise(th * 2.2, 7) * w
+    near = _DOWN_ON[(np.abs(_DOWN_ON[:, 0] - x) < 0.02) & (_DOWN_ON[:, 2] > z - 0.02)] if bag > 0 else []           # behind, the rim clears the feathers' tips
+    y = max(y, float(near[:, 1].max()) + 0.004) if len(near) else y; return Vector((x, y, max(z, down_over(x, y) if abs(th) < rad(100) else 0)))
+def down_inside(th, s):
+    """From the neck (s 0) out to the rim (s 1): it dips onto the feathers between them."""
+    R = down_rim(th); w = sstep(rad(150), rad(100), abs(th)); r0 = 0.045
+    n = Vector((r0 * sin(th), DOWN_AX + r0 * cos(th), lerp(1.537, 1.562, w * (0.6 + 0.4 * cos(th)))))
+    if s >= 1: return R
+    p = n.lerp(R, s); p = p - UP * (lerp(n.z, R.z, s) - max(hull_z(p.x, p.y) + 0.038, lerp(n.z, R.z, s) - 0.012 * w)) * sin(pi * s) ** 2
+    p.z = max(p.z, down_over(p.x, p.y)); return p
+def down_outside(th, t):
+    """From the rim (t 0) down the back to the crown's fold (t 1); beside the crown only the rim's turn under."""
+    R = down_rim(th); c, bag = down_fold(th); a = min(1.0, abs(th) / DOWN_BAG); d = Vector((sin(th), cos(th), 0))
+    turn = R - d * 0.010 * t - UP * 0.007 * sin(pi / 2 * t)
+    if bag <= 0: return turn
+    E = Vector((R.x * (0.45 + 0.55 * a * a) + 0.006 * (1 - a), 0, lerp(DOWN_TIP, R.z - 0.012, a ** 2.2)))
+    tt = min(1.0, t / 0.9); x = lerp(R.x, E.x, tt ** 1.3); z = lerp(R.z, E.z, tt)
+    y = bed_y(x, max(z, 1.41)) + lerp(0.024, 0.029, sstep(1.44, 1.48, z)) - 0.25 * max(0.0, 1.41 - z) + DOWN_FOLDS[2] * (c - 0.5) * lerp(0.3, 1.0, sstep(0.0, 0.3, t)) * (1 - 0.5 * sstep(0.7, 0.9, t))
+    near = _DOWN_ON[(np.abs(_DOWN_ON[:, 0] - x) < 0.02) & (np.abs(_DOWN_ON[:, 2] - z) < 0.02)]                # the feathers under it there: it lies on them
+    y = lerp(R.y, max(y, R.y - 0.004), sstep(0.0, 0.35, t))
+    if len(near) and t > 0: y = max(y, float(near[:, 1].max()) + 0.005)
+    y -= 0.012 * sstep(0.9, 1.0, t)                   # (its last row: the fold at the crown's bottom, turned in)
+    return turn.lerp(Vector((x, y, z + 0.006 * sstep(0.9, 1.0, t))), bag)
 def build_hood_down():
-    NA = 44; gam = np.linspace(0.12, 2.66, 29); al = np.arange(NA) / NA * 2 * pi; C = np.array(DOWN_C)
-    G_, A_ = np.meshgrid(gam, al, indexing='ij')                                                  # (rows, columns): from straight up, round (0 the front, + the figure's left)
-    def cast(g_, a_):
-        d = np.stack([np.sin(g_) * np.sin(a_), -np.sin(g_) * np.cos(a_), np.cos(g_)], -1).reshape(-1, 3)
-        r = project(d, DOWN_C, lambda p: np.minimum(down_cloth(p), down_core(p)), rmax=0.46, steps=120); P = C + d * r[:, None]
-        return P, (down_cloth(P) > 0.0015) | (r <= 0)
-    P, sunk = cast(G_, A_)
-    n = grad(down_cloth, P, e=0.002); deep = np.clip(down_cloth(P + n * 0.012) / 0.012, 0.2, 1.0)  # how open a point is: less in the folds and where the roll meets the neck
-    pts = [Vector(x.tolist()) for x in P]; at = lambda c: c[0] * NA + c[1]
-    one = lambda g_, a_: cast(np.array([g_]), np.array([a_]))
-    lay_rim(pts, sunk, len(gam), NA, lambda j, i: (float(gam[j]), float(al[i])), lambda g_, a_: one(g_, a_)[0][0], lambda x: bool(down_cloth(x[None, :])[0] > 0.0015))
-    Pg = [[pts[j * NA + i] for i in range(NA)] for j in range(len(gam))]
-    def q(j, i):
-        p = pts[j * NA + i]; return (0, clamp(0.4 * sstep(-0.09, 0.10, p.y) + 0.6 * sstep(1.50, 1.31, p.z) * sstep(0.08, 0.13, p.y)), float(deep[j * NA + i]))
-    p = grid_part(Pg, lambda cells: all(sunk[at(c)] for c in cells), CLOAK, q, lambda j, i: (float(al[i] if al[i] <= pi else al[i] - 2 * pi) * 0.1, float(gam[j]) * 0.1), Vector(DOWN_C))
-    return weigh(p, lambda v: {'neck': 0.5 * sstep(1.52, 1.56, v.z) * (1 - sstep(0.06, 0.12, v.y)), 'chest': 1 - 0.5 * sstep(1.52, 1.56, v.z) * (1 - sstep(0.06, 0.12, v.y))})
+    global _DOWN_ON, _DOWN_ALL
+    m = build_mantle(); _DOWN_ON = np.array([tuple(v) for v in m.v] + [tuple(sum((m.v[i] for i in f), Vector((0, 0, 0))) / len(f)) for f in m.f]); _DOWN_ALL = _DOWN_ON; _DOWN_ON = _DOWN_ON[_DOWN_ON[:, 1] > 0.05]
+    us = [(a + 150) / 300 for a in DOWN_AS]; th_of = lambda u: rad(lerp(-150, 150, u)); far = Vector((0, 0.05, 1.3))
+    ins = sheet(lambda u, v: down_inside(th_of(u), v), 0, 0, us=us, vs=[0, 0.3, 0.6, 0.85, 1], tag=LINING, q=lambda u, v: (0, 0, 0), out_from=far)
+    metric(ins, lambda u, v, P: (th_of(u) * DOWN_R, -(1 - v) * 0.06))
+    def q(u, v):
+        c, bag = down_fold(th_of(u)); return (0, v, 1 - 0.55 * bag * (1 - c) * sstep(0.0, 0.3, v))
+    out = sheet(lambda u, v: down_outside(th_of(u), v), 0, 0, us=us, vs=[0, 0.1, 0.25, 0.42, 0.6, 0.76, 0.9, 1], tag=CLOAK, q=q, out_from=far)
+    metric(out, lambda u, v, P: (th_of(u) * DOWN_R, v * 0.15))
+    ins.add(out)
+    return weigh(ins, lambda v: {'neck': 0.5 * sstep(0.075, 0.05, math.hypot(v.x, v.y - DOWN_AX)), 'chest': 1 - 0.5 * sstep(0.075, 0.05, math.hypot(v.x, v.y - DOWN_AX))})
 
 # ================================================================ the file
 BUILDERS = {'cloth': build_cloth, 'leather': build_leather, 'mantle': build_mantle, 'cloak': build_cloak, 'hood': build_hood, 'hoodDown': build_hood_down}
@@ -460,3 +481,8 @@ rhood = hood_reach(dH); Ph = np.array(HOOD_C) + dH * rhood[:, None]; covered = P
 gap = (rhood - rH)[covered]
 print('  check: hairUp under the hood:', int(covered.sum()), 'of', len(H), 'points covered; the cloth is', round(float(gap.min()), 4), 'to', round(float(gap.max()), 4), 'outside them')
 assert gap.min() > 0.0005, gap.min()
+
+# the hood folded back lies on the mantle, not in it: how far its points are from the mantle's
+M = np.array([tuple(v) for v in PARTS['mantle'].v]); D = np.array([tuple(v) for v in PARTS['hoodDown'].v]); near = np.sqrt(((D[:, None, :] - M[None, :, :]) ** 2).sum(-1)).min(1)
+print('  check: hoodDown', sum(len(f) - 2 for f in PARTS['hoodDown'].f), 'triangles; its points are', round(float(near.min()), 4), 'to', round(float(near.max()), 4), 'from the mantle\'s')
+assert sum(len(f) - 2 for f in PARTS['hoodDown'].f) <= 1000
