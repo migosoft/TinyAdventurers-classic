@@ -49,7 +49,7 @@ export const PALADIN_ACT = {
     // 1: a rising back cut from the low left
     { from: [0.28, -0.32, -0.4, -0.75, -1.6, 0], to: [0.5, 0.02, -0.08, 0.35, 0.2, 0], through: [0.27, 0.24, 0.1, 1.1, 1.1, 0], pole: 0.6, turn: -0.32, lean: 0.14, in: 0.12, sink: 0.07, step: 0.2, lift: 0.04, nod: 0.02, pull: [0.05, 0.2, 0, 0.5] },
     // 2: a level cut from the right across
-    { from: [0.15, 0.3, -0.05, 0.1, 0.9, 0], to: [0.45, -0.25, -0.05, 0.05, -0.6, 0], through: [0.35, -0.4, -0.05, 0.05, -0.9, 0], pole: 0.3, turn: 0.9, lean: 0.2, in: 0.1, sink: 0.05, step: 0.2, lift: 0.04, nod: 0.03, pull: [0.2, -0.25, 0, 0.3] },
+    { from: [0.08, 0.36, -0.1, 0.2, 2.0, 0], to: [0.5, -0.04, -0.16, 0, -0.3, 0], through: [0.3, -0.34, -0.22, -0.12, -1.5, 0], pole: 0.9, turn: 0.55, lean: 0.16, in: 0.14, sink: 0.1, step: 0.24, lift: 0.04, nod: 0.03, pull: [0.2, -0.5, 0, 0.3] },
   ],
   thrust: 0.1, hold: 0.05, recoil: 0.25,
   judgement: { point: [0.5, 0, -0.05, 0.05, 0, 0] as readonly number[], start: 0.85, kick: 0.1, pole: 0.3, turn: 0.4, lean: 0.25, in: 0.1, sink: 0.04, step: 0.18, lift: 0.03, nod: 0.02 },

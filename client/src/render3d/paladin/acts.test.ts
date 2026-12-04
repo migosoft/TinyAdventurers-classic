@@ -5,6 +5,7 @@ import { ANIM, EFFECT } from '../../generated/defs';
 import type { BuiltDrawn, BuiltIn } from '../built';
 import { CAST_RELEASE, CAST_START } from '../castPhase';
 import { HUMAN_BONES } from '../human/skeleton';
+import { onBone } from '../skin/bones';
 import { B, RIG } from './body';
 import { PALADIN_ACT, type PaladinActs } from './acts';
 import { PALADIN_DEV, PALADIN_FIGURE } from './figure';
@@ -22,6 +23,8 @@ const actOf = (m: unknown): PaladinActs => (m as Mem).motion.act;
 const boneOf = (b: Float32Array, bone: number): number[] => Array.from(b.subarray(bone * 16, bone * 16 + 16));
 /** A bone's pivot in the placed pose. */
 const joint = (b: Float32Array, name: string): number[] => { const m = B[name] * 16; return [b[m + 12], b[m + 13], b[m + 14]]; };
+/** Where a bone's bind point (or `p`, a point in the builder frame riding it) is in the placed pose. */
+const at = (b: Float32Array, name: string, p?: readonly number[]): number[] => { const a = RIG.bs.at, i = B[name] * 3, o: [number, number, number] = [0, 0, 0]; onBone(b, B[name], (p ?? [a[i], a[i + 1], a[i + 2]]) as [number, number, number], o); return o; };
 const ARMS = ['upperArmL', 'foreArmL', 'handL', 'upperArmR', 'foreArmR', 'handR'];
 const armBones = (b: Float32Array): number[] => ARMS.flatMap((n) => boneOf(b, B[n]));
 const worst = (a: number[], b: number[]): number => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
@@ -214,8 +217,40 @@ describe('every act: holding, long frames, no shield', () => {
 
 // ---- the pose-dependent tests: Fable's, once the poses are set (numbers from the plan)
 describe('pose-dependent (Fable)', () => {
-  it.todo('the sword\'s tip travels at least 1 unit during `cut`');
-  it.todo('the step\'s front foot is back on its stance point `recover` after the blow');
+  /** Blow number `n` (stroke `n`) alone after the ones before it have settled; `each` sees every frame of it with the seconds since it began. */
+  const blowN = (n: number, secs: number, each: (d: BuiltDrawn, t: number) => void): void => {
+    const gap = A.guard + A.settle + 0.5, starts = Array.from({ length: n + 1 }, (_, i) => i * gap);
+    const m = FIG.newMem();
+    played(ANIM.Melee, 0.25, starts, n * gap + secs, {}, (d, t) => { if (t >= n * gap - 1e-9) { expect(actOf(m).stroke).toBe(n); each(d, t - n * gap); } }, m);
+  };
+
+  it('the sword\'s tip travels at least 1 unit during `cut`, in every stroke', () => {
+    for (let n = 0; n < 3; n++) {
+      let way = 0, last: number[] | null = null;
+      blowN(n, A.wind + A.cut, (d, t) => {
+        const tip = [...d.anchors.muzzle!];
+        if (last && t > A.wind - 1e-9) way += Math.hypot(tip[0] - last[0], tip[1] - last[1], tip[2] - last[2]);
+        last = tip;
+      });
+      expect(way, `stroke ${n}`).toBeGreaterThan(1);
+    }
+  });
+
+  it('the step\'s front foot goes forward with the blow and is back on its stance point `recover` after it, in every stroke', () => {
+    const toe = (d: BuiltDrawn): number[] => at(d.bones!, 'toeL');
+    for (let n = 0; n < 3; n++) {
+      let home: number[] = [], far = 0, end: number[] = [];
+      const done = A.wind + A.cut + A.follow + A.recover;
+      blowN(n, done, (d, t) => {
+        if (t < 1e-9) home = toe(d);
+        far = Math.max(far, toe(d)[0] - home[0]);
+        end = toe(d);
+      });
+      // (anchors and bones are in the aim's frame: ahead is +x)
+      expect(far, `stroke ${n}`).toBeGreaterThan(0.15);
+      expect(worst(end, home), `stroke ${n}`).toBeLessThan(0.01);
+    }
+  });
   it.todo('Judgement at animT 0: the vector hand to muzzle is within 0.15 rad of the aim, for four aims, and within 0.3 with the torso twisted to its limit');
   it.todo('ritual at the end of start: the rear knee\'s bone is under 0.15 units, both hands within 0.03 of the hilt, the tip under 0.05 units above the floor, the head\'s nod over 0.3 rad');
 });
