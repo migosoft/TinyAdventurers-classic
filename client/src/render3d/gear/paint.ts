@@ -94,14 +94,15 @@ export interface GearPainted {
   metal?: N; scratch?: N; recess?: N;
   /** With `arms`: how much of the point is the sun's matte gold (`METAL.gold` of ../skin/metal.ts). */
   gold?: N;
-  /** With `arms.rune`: the light of the rune lines on the shield's rim (linear). */
+  /** With `arms.rune` or `arms.glimmer`: the light of the rune lines on the shield's rim and of the sun's gold (linear). */
   emit?: N;
 }
 /**
  * What a holder hands in whose material paints the swords and the shield (the Paladin's). `rune`: the holder's rune lines on a band
  * (`along` and `across` it, 0 to 1; `count` runes along it; `on` 1 on the band): how much of a groove the point is, and its light.
+ * `glimmer`: the holder's light in the gold of the shield's sun (`gold` 1 on it; `q`: the place on the face, builder units), linear.
  */
-export interface GearArms { rune?: (along: N, across: N, count: number, on: N, px: N) => { groove: N; emit: N } }
+export interface GearArms { rune?: (along: N, across: N, count: number, on: N, px: N) => { groove: N; emit: N }; glimmer?: (gold: N, q: N) => N }
 
 /** The swords' and the shield's layer over `base` (the paint of #486 at the point): see the file's head. `any`: 1 on their materials. */
 function paintArms(tag: N, info: N, st: N, px: N, base: N, arms: GearArms): { albedo: N; wet: N; metal: N; scratch: N; recess: N; emit?: N; any: N; gold: N; h: N } {
@@ -109,7 +110,7 @@ function paintArms(tag: N, info: N, st: N, px: N, base: N, arms: GearArms): { al
   const near = (k: Mat): N => step(GEAR_MAT[k] - 0.1, tag).mul(step(tag, GEAR_MAT[k] + 0.1)).toVar();
   const blade = near('blade'), rust = near('rust'), guard = near('guard'), gilt = near('gilt'), scab = near('scabbard'), face = near('shieldFace'), rim = near('shieldRim'), back = near('shieldBack');
   // the sun's gold lies on the face and has its uv
-  const gold = near('gold'), grain = goldGrain(vec3(u.mul(SHIELD.width), v.mul(SHIELD.top - SHIELD.point), 0), px);
+  const gold = near('gold'), onFace: N = vec3(u.mul(SHIELD.width), v.mul(SHIELD.top - SHIELD.point), 0).toVar(), grain = goldGrain(onFace, px);
   const shield: N = face.add(rim).add(back).toVar(), any: N = blade.add(rust).add(guard).add(gilt).add(scab).add(shield).add(gold).toVar();
   const freq: N = mix(float(A.cloud[0]), float(A.cloud[1]), shield.add(gold));
   const cloud: N = fbm(vec3(u.mul(freq), v.mul(freq), tag.mul(3.1))).toVar();
@@ -130,7 +131,8 @@ function paintArms(tag: N, info: N, st: N, px: N, base: N, arms: GearArms): { al
   const metal: N = blade.mul(A.metal.blade).add(guard.mul(A.metal.guard)).add(gilt.mul(A.metal.gilt)).add(rust.mul(A.metal.rust).mul(one(stain.mul(A.rustDull)))).add(rim.mul(A.metal.shieldRim)).add(gold.mul(A.metal.gold)).mul(open);
   const recess: N = runes ? max(pit.mul(A.pitDeep), runes.groove) : pit.mul(A.pitDeep);
   const wet: N = scab.mul(A.wet.scabbard).add(face.mul(A.wet.shieldFace)).add(back.mul(A.wet.shieldBack));
-  return { albedo: mix(base, c, any), wet, metal, scratch: mix(sv.mul(A.scratch).add(0.5), grain.scratch, gold), recess, emit: runes?.emit, any, gold, h: grain.h.mul(gold) };
+  const glimmer = arms.glimmer?.(gold, onFace), emit: N | undefined = runes && glimmer ? runes.emit.add(glimmer) : runes?.emit ?? glimmer;
+  return { albedo: mix(base, c, any), wet, metal, scratch: mix(sv.mul(A.scratch).add(0.5), grain.scratch, gold), recess, emit, any, gold, h: grain.h.mul(gold) };
 }
 
 /** The gear's vine (`vineOf` of ../skin/nodes with `GEAR_PAINT.vine`): x how much of stem or leaf the point is, y of a leaf's midrib. */

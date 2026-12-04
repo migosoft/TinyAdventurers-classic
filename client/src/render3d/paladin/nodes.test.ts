@@ -51,6 +51,11 @@ describe('the Paladin\'s paint table', () => {
     expect(U.peak * U.gain * 2 * light).toBeLessThan(BLOOM.threshold);
     expect(U.cap).toBeLessThan(BLOOM.threshold);
     expect(U.peak).toBeGreaterThan(0); expect(U.rest).toBeLessThan(1);
+    // the sun's glimmer too: a slight warm light, never off between its waves, slow
+    const G = PALADIN_PAINT.glimmer, glim = G.colour.reduce((s, c, i) => s + c * LUM[i], 0);
+    expect(G.peak * U.gain * glim).toBeLessThan(BLOOM.threshold / 2);
+    expect(G.rest).toBeGreaterThan(0); expect(G.rest).toBeLessThan(1); expect(G.speed).toBeLessThan(U.speed);
+    expect(G.colour[0]).toBeGreaterThan(G.colour[1]); expect(G.colour[1]).toBeGreaterThan(G.colour[2]);
   });
 
   it('the tabard\'s two stripes lie in the lower third, apart from each other and above the hem\'s tear', () => {

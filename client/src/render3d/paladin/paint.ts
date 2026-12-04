@@ -69,6 +69,13 @@ export const PALADIN_PAINT = {
     colour: [1, 0.86, 0.55], peak: 0.3, rest: 0.3, gain: 1, speed: 0.9, sharp: 3, runs: 2, cap: 0.9,
     count: [15, 38], breast: [1.1, 1.4, 0.21], fill: [0.62, 0.7], half: 0.55, line: [0.1, 0.0012], band: 0.03, far: [0.006, 0.02], farShow: 0.4, groove: 0.9, gap: 0.25,
   },
+  /**
+   * The sun's glimmer: warm gold light in the paint of the sun's gold (chest and shield), a slow wave that wanders over it. `colour`:
+   * linear light; `peak`: its light at a wave's crest, `rest`: the share of it between crests; `speed` (rad/s), `waves` (per builder
+   * unit across the sun) and `sharp`: the wave. It goes through the rune lines' cap (`rune.cap`), stands still with the paint's clock
+   * (Frozen, Petrified) and is off with the rune lines (`PAINT_OF.runes`). No scene light, no halo.
+   */
+  glimmer: { colour: [1, 0.74, 0.3], peak: 0.11, rest: 0.4, speed: 0.6, waves: 3.5, sharp: 2 },
   mail: {
     /** The rings' size, how much they show; the leather's grain (per unit), how much it mottles, how high it stands; the worn edges' cloud. */
     ring: 0.011, show: 0.45, depth: 0.0008, grain: 40, mottle: 0.4, grainDepth: 0.001,
@@ -186,6 +193,12 @@ function runeLight(mask: N, along: N, life: N): N {
   return v3(U.colour).mul(mask.mul(mix(U.rest, 1, pulse)).mul(U.peak).mul(clamp(life.y, 0, 1)).mul(clamp(life.z, 0, 1).add(1)));
 }
 
+/** The sun's glimmer (`PALADIN_PAINT.glimmer`) where `gold` is, at the place `q` on the resting surface (builder units). `life`: `PAINT_OF`. */
+export function sunGlimmer(gold: N, q: N, life: N): N {
+  const G = R.glimmer, wave: N = pow(sin(q.x.add(q.y).mul(TAU * G.waves).sub(life.x.mul(G.speed))).mul(0.5).add(0.5), G.sharp);
+  return v3(G.colour).mul(gold.mul(mix(G.rest, 1, wave)).mul(G.peak).mul(clamp(life.y, 0, 1)));
+}
+
 /**
  * The Paladin's rune lines for the shared gear's paint (`GearArms.rune` of ../gear/paint.ts; the shield's rim): the same strip, pulse
  * and groove as on the plates. `life`: `PAINT_OF`.
@@ -213,7 +226,7 @@ export function paintPlate(p: N, info: N, px: N, life: N): PaladinPainted {
   alb = mix(mix(mix(mix(mix(alb, col('steelDark'), dark), col('boss'), boss), col('rivet'), rivet), col('slit'), slit), col('gold').mul(grain.tone), gold);
   // a lit rune is cut into the steel: its groove mirrors nothing (and with the runes off there is none); the gold has neither pit nor rune
   const recess: N = max(max(max(dark.mul(S.dark), rivet.mul(S.rivet)), max(slit, pit.mul(one(gold)))), runes.mul(clamp(life.y, 0, 1)).mul(R.rune.groove));
-  return { albedo: alb, h: mix(dent.mul(S.dentDepth), grain.h, gold), emit: runeLight(runes, info.z, life), wet: float(0), metal: { scratch: mix(scratch, grain.scratch, gold), recess, gold } };
+  return { albedo: alb, h: mix(dent.mul(S.dentDepth), grain.h, gold), emit: runeLight(runes, info.z, life).add(sunGlimmer(gold, p, life)), wet: float(0), metal: { scratch: mix(scratch, grain.scratch, gold), recess, gold } };
 }
 
 // ---------------------------------------------------------------- mail and leather

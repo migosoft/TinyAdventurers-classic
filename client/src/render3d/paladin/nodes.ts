@@ -22,7 +22,7 @@ import { metalPaint } from '../skin/metal';
 import { bumped, shown, skinned } from '../skin/nodes';
 import { BONES, PALADIN_UNIT as UNIT, type SKIN_PARTS } from './body';
 import { paintGear } from '../gear/paint';
-import { PALADIN_PAINT, gearRunes, paintCloth, paintHair, paintHead, paintMail, paintPlate, paintPlume, rgbOf, type PaladinPainted } from './paint';
+import { PALADIN_PAINT, gearRunes, paintCloth, paintHair, paintHead, paintMail, paintPlate, paintPlume, rgbOf, sunGlimmer, type PaladinPainted } from './paint';
 
 export { PAINT_OF, PALADIN_PAINT } from './paint';
 
@@ -82,7 +82,7 @@ export function paladinMaterials(o: { lighting: Lighting; sight: Sight; shared: 
       // how wide a pixel is on the resting skin (builder units): what the paint fades its fine patterns by
       const px: N = max(length(dFdx(rest)), length(dFdy(rest))).toVar('paladinPx');
       const gear = (): PaladinPainted => {
-        const g = paintGear(info, uv(), px, { rune: gearRunes(life) });
+        const g = paintGear(info, uv(), px, { rune: gearRunes(life), glimmer: (gold: N, q: N) => sunGlimmer(gold, q, life) });
         return { albedo: g.albedo, h: g.h, wet: g.wet, emit: g.emit, metal: { scratch: g.scratch, recess: g.recess, share: g.metal, gold: g.gold } };
       };
       const s: PaladinPainted = part === 'plate' ? paintPlate(rest, info, px, life) : part === 'mail' ? paintMail(rest, info, px) : part === 'cloth' ? paintCloth(rest, info, uv(), px)
