@@ -1,6 +1,6 @@
 // Spike #518 (throwaway, untested): environment pieces modelled in Blender, drawn with the bridges' materials.
 //   ?r3d=pond&blend=1   every wooden road bridge is the Blender bridge (client/assets-src/env/bridge.json), moved onto its deck.
-//   ?r3d=stone&kit=1    the laid-stone wall kit (wallkit.json) laid over the map: a `wall` on every wall/floor edge, `outer` and `inner`
+//   ?r3d=stone&kit=1    the laid-stone wall kit (wallkit.json) laid over the map: a `wall` (one of three variants by place) on every wall/floor edge, `outer` and `inner`
 //                       at convex and concave vertices, `door` on door cells, `cap` on solid cells near the open. The page lowers the
 //                       code-built walls to a stub (stone/stoneStage.ts) so the kit stands in their place.
 import bridgeFile from '../../assets-src/env/bridge.json';
@@ -62,7 +62,7 @@ export function kitArrays(map: TileMap): BridgeArrays {
     if (!near) continue;
     out.put(P.cap, x + 0.5, 0, z + 0.5, 0);
     if (isDoor(x, z)) { out.put(P.door, x + 0.5, 0, z + 0.5, solid(x - 1, z) ? 0 : 1); continue; }
-    for (const [dx, dz, turn] of DIRS) if (!solid(x + dx, z + dz)) out.put(P.wall, x + 0.5 + dx / 2, 0, z + 0.5 + dz / 2, turn);
+    for (const [dx, dz, turn] of DIRS) if (!solid(x + dx, z + dz)) out.put([P.wall, P.wall2, P.wall3][((Math.imul(x * 31 + dx + 7, 73856093) ^ Math.imul(z * 17 + dz + 3, 19349663)) >>> 0) % 3], x + 0.5 + dx / 2, 0, z + 0.5 + dz / 2, turn);
   }
   // vertices: the cell (vx + qx, vz + qz) for qx, qz in {-1, 0} is the quadrant (2qx + 1, 2qz + 1)
   const quad = (turn: number): [number, number] => [Math.round(-Math.cos(turn * Math.PI / 2) - Math.sin(turn * Math.PI / 2)), Math.round(Math.sin(turn * Math.PI / 2) - Math.cos(turn * Math.PI / 2))];
