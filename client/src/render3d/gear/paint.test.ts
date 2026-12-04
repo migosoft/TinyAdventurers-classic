@@ -3,11 +3,11 @@ import { GLSLNodeBuilder, MeshBasicNodeMaterial, WGSLNodeBuilder } from 'three/w
 import { Fn, attribute, dFdx, dFdy, length, max, uv, vec4 } from 'three/tsl';
 import { LUM } from '../film';
 import { fragment, fragmentTextures, readsInBranches, type Builder } from '../shaderCode.testutil';
-import { readFileSync } from 'node:fs';
 import { float, vec3 } from 'three/tsl';
 import { GEAR_PAINT, paintGear, rgbOf } from './paint';
-import { GEAR_BUILD, GEAR_MAT, buildGearSkin } from './shapes';
+import { GEAR_BUILD, GEAR_MAT } from './shapes';
 import { gearGeometry } from './skinFile';
+import { testGearSkin } from '../paladin/skins.testutil';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -96,7 +96,7 @@ function armsMaterial(): MeshBasicNodeMaterial {
 const calls = (code: string, name: string): number => (code.match(new RegExp(`\\b${name}\\s*\\(`, 'g'))?.length ?? 0) - (new RegExp(`^\\s*(fn|\\w+) ${name}\\s*\\(`, 'm').test(code) ? 1 : 0);
 
 describe('the gear\'s paint', () => {
-  const g = gearGeometry(buildGearSkin(0.05).bow, 0);
+  const g = gearGeometry(testGearSkin().bow, 0);
   for (const [name, B] of [['GLSL', GLSLNodeBuilder], ['WGSL', WGSLNodeBuilder]] as [string, Builder][]) {
     it(`builds in ${name}: cheap, no picture, no branch, no derivative of its own`, () => {
       const mat = material(), f = fragment(B, mat, { geometry: g });
@@ -113,7 +113,7 @@ describe('the gear\'s paint', () => {
     });
 
     it(`with the swords' and the shield's layer it builds in ${name}: one more fbm, no picture, no branch, no derivative of its own`, () => {
-      const shield = gearGeometry(buildGearSkin(0.05, JSON.parse(readFileSync(new URL('../../../assets-src/gear/gear.json', import.meta.url), 'utf8'))).kiteShield, 0);
+      const shield = gearGeometry(testGearSkin().kiteShield, 0);
       const mat = armsMaterial(), f = fragment(B, mat, { geometry: shield });
       expect(f.length).toBeLessThan(60000);
       expect(calls(f, 'gearVine')).toBe(1);

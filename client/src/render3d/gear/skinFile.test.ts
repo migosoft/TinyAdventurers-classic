@@ -1,14 +1,15 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { GEAR_BUILD, GEAR_MAT, buildGearSkin, type GearSkin } from './shapes';
+import { GEAR_BUILD, GEAR_MAT, type GearSkin } from './shapes';
 import { GEAR_PARTS, decodeSkin, encodeSkin, gearGeometry, gearSkin, setGearSkin, skinFileHash } from './skinFile';
+import { testGearSkin } from '../paladin/skins.testutil';
 
 let s: GearSkin, buf: ArrayBuffer;
-beforeAll(() => { s = buildGearSkin(0.05); buf = encodeSkin(s, 4321); });
+beforeAll(() => { s = testGearSkin(); buf = encodeSkin(s, 4321); });
 afterEach(() => { vi.unstubAllGlobals(); setGearSkin(null); });
 
 describe("the gear's skin file", () => {
   it('is the same bytes every time', () => {
-    expect(Buffer.from(encodeSkin(buildGearSkin(0.05), 4321)).equals(Buffer.from(buf))).toBe(true);
+    expect(Buffer.from(encodeSkin(testGearSkin(), 4321)).equals(Buffer.from(buf))).toBe(true);
   });
 
   it('survives the file, with its parts in order', () => {
