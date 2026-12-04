@@ -20,7 +20,7 @@ import { B, RIG } from './body';
  * POSE VALUES: FIRST PLACEHOLDERS, FABLE SETS THEM (the Ranger's rapier numbers copied as a start; the timings are the plan's).
  *
  * Strike and Smite (`Anim::Melee`, both alike). Each blow begins `wind` s with the hand going from `guard` to the stroke's `from`, then
- * `cut` s to `to`, `follow` s on to `through`, `recover` s back to `guard`; the sword stays on guard until `guard` s after the blow began,
+ * `cut` s to `to` (gathering speed), `follow` s on to `through` (easing out), `recover` s back to `guard`; the sword stays on guard until `guard` s after the blow began,
  * then the arm goes back to the stance in `settle`. `strokes` are three variants (0 a down cut, 1 a rising back cut, 2 a level cut) that a
  * counter steps through with each new blow. Per stroke: `from`, `to`, `through` (P6), `pole` (the elbow's turn), the trunk's `turn` (the
  * right shoulder comes forward) and `lean`, how far the hips go `in` and `sink`, the front foot's `step` and its `lift` on the way,
@@ -45,7 +45,7 @@ export const PALADIN_ACT = {
   guardHand: { at: [0.3, 0.04, -0.42, 0.6, -0.3, 0] as readonly number[], pole: 0.5 },
   strokes: [
     // 0: a down cut from the high right
-    { from: [0.2, 0.2, 0.25, 1.1, 0.2, 0], to: [0.47, -0.05, -0.2, -0.6, -0.1, 0], through: [0.4, -0.25, -0.35, -0.9, -0.3, 0], pole: 0.3, turn: 0.75, lean: 0.3, in: 0.12, sink: 0.06, step: 0.22, lift: 0.05, nod: 0.05, pull: [0.2, -0.2, 0, 0.3] },
+    { from: [0.0, 0.14, 0.24, 2.1, -0.45, 0], to: [0.5, -0.1, -0.16, -0.25, -0.5, 0], through: [0.3, -0.32, -0.4, -0.95, -1.0, 0], pole: 0.7, turn: 0.5, lean: 0.32, in: 0.16, sink: 0.11, step: 0.26, lift: 0.05, nod: 0.1, pull: [0.15, -0.5, 0, 0.4] },
     // 1: a rising back cut from the low left
     { from: [0.35, -0.2, -0.45, -0.6, -0.5, 0], to: [0.45, 0.2, 0.15, 0.8, 0.3, 0], through: [0.3, 0.3, 0.3, 1.1, 0.4, 0], pole: 0.3, turn: -0.5, lean: 0.2, in: 0.1, sink: 0.04, step: 0.18, lift: 0.04, nod: 0.03, pull: [0.15, -0.15, 0, 0.2] },
     // 2: a level cut from the right across
@@ -97,7 +97,9 @@ function handAt(a: PaladinActs, act: number, t: number, o: Float64Array): void {
   const G = A.guardHand.at;
   if (act === ACTS.strike) {
     const K = A.strokes[a.stroke], w = A.wind, c = w + A.cut, f = c + A.follow, r = f + A.recover;
-    const e0 = smooth(0, w, t), e1 = smooth(w, c, t), e2 = smooth(c, f, t), e3 = smooth(f, r, t);
+    // the cut gathers speed up to the blow and the follow-through eases out of it (a weight swung: the blade never stands still at `to`)
+    const u1 = clamp01((t - w) / A.cut), u2 = 1 - clamp01((t - c) / A.follow);
+    const e0 = smooth(0, w, t), e1 = u1 * u1, e2 = 1 - u2 * u2 * u2, e3 = smooth(f, r, t);
     for (let i = 0; i < 6; i++) o[i] = mix(mix(mix(mix(G[i], K.from[i], e0), K.to[i], e1), K.through[i], e2), G[i], e3);
     o[6] = mix(A.guardHand.pole, K.pole, e0 * (1 - e3)); o[7] = smooth(0, c, t) * (1 - smooth(c, r, t));
   } else if (act === ACTS.judgement) {
