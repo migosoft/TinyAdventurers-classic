@@ -190,8 +190,11 @@ describe('runes', () => {
   it('a Holy cast with a 4 s wind-up gives one record while the figure channels; a Channel without a cast gives none', () => {
     const fx = new Effects3d(map);
     cast(fx, 4000, false, 1, RUNE_LOOK.Holy);
-    for (const t of [1, 1.5, 3, 4.9]) run(fx, t, [fig({ anim: ANIM.Channel })]);
+    let last = 0;
+    for (const t of [1, 1.5, 3, 4.9]) last = run(fx, t, [fig({ anim: ANIM.Channel })]).tris.n;
     expect(fx.records).toBe(1);
+    // the channel does not end the cast's runes: the sphere still stands near the release
+    expect(last).toBeGreaterThan(0);
     const bare = new Effects3d(map);
     for (const t of [1, 1.5, 12]) expect(run(bare, t, [fig({ anim: ANIM.Channel })]).tris.n).toBe(0);
     expect(bare.records).toBe(0);

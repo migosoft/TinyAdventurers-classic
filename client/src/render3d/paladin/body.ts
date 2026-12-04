@@ -43,8 +43,8 @@ export const PALADIN_BUILD = {
   plume: [[[0.012, 1.8, -0.11], [0.034, 1.76, -0.235]], [[0, 1.8, -0.11], [0, 1.775, -0.245]]] as V[][],
   /** The sheath's place at the left hip, the quiver's on the back (no Paladin shows one), the shield's along the left forearm from the elbow. */
   sheath: [0.2, 1, 0.02] as V, quiver: [-0.09, 1.36, -0.14] as V, shieldAt: 0.13,
-  /** The gauntlets are closed fists (body.py's `FIST_TURN`, `FIST_GRIP`, `FIST_CURL`): the right fist is turned at the wrist toward the little finger by `turn` (rad), the grip runs across it to the thumb's side through `grip` (along the turned hand from the wrist, off its middle the palm's way), and the finger plates are closed at the curl `curl`. */
-  fist: { turn: 0.7, grip: [0.062, 0.034] as readonly number[], curl: 0.9 },
+  /** The gauntlets are closed fists (body.py's `FIST_TURN`, `FIST_GRIP`; the fingers' curl is the arms' own, 0.9 in the poses): the right fist is turned at the wrist toward the little finger by `turn` (rad), the grip runs across it to the thumb's side through `grip` (along the turned hand from the wrist, off its middle the palm's way). */
+  fist: { turn: 0.7, grip: [0.062, 0.034] as readonly number[] },
   /** The left pauldron's bounding box is at least this many times the right one's, in width and in height (body.test.ts). */
   pauldronRatio: 1.3,
 } as const;

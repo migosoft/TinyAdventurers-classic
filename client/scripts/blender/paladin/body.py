@@ -75,7 +75,7 @@ def arm_band(m, d0, d1, r0, r1, phi0=-pi, phi1=pi, fb=1.0, nu=16, nv=2, thick=TH
 # shield's hand strap). The fist's frame: x along the hand from the wrist, y the palm's way, z to the thumb's side. The right fist is turned
 # at the wrist towards the little finger by FIST_TURN, so the sword runs forward of the forearm, not square to it. The grip runs along z
 # through FIST_GRIP (x, y). The fingers ride the `fingers` bone, which the poses hold closed at FIST_CURL (rad): they are stored opened by
-# that much about the knuckles' hinge. (PALADIN_BUILD.fist repeats the three; pose.test.ts holds the sword's grip to the fist.)
+# that much about the knuckles' hinge. (PALADIN_BUILD.fist repeats the turn and the grip; acts.test.ts holds the sword's grip to the fist.)
 FIST_TURN = {1: 0.0, -1: 0.7}; FIST_GRIP = (0.062, 0.034); FIST_CURL = 0.9
 FIST_C, FIST_R, FIST_W = (0.062, 0.015), (0.037, 0.048), 0.052     # the closed fist's outline: its middle, its half sizes (x, y), its half width (z)
 def fist_pt(m, x, y, z):

@@ -80,6 +80,7 @@ export const FX_LIFE: Readonly<Record<FxKind, number>> = {
   [FX_KIND.DiedBoss]: 1,
   [FX_KIND.Raise]: 0.9,
   [FX_KIND.Immune]: 0.3,
+  // must outlive the longest wind-up (Revivification's 5 s): a cast's record dies at this age, sphere or not
   [FX_KIND.Cast]: 8,
   [FX_KIND.ShotHit]: 0.45,
   [FX_KIND.Spark]: 0.35,
