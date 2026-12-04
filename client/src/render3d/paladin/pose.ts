@@ -103,14 +103,17 @@ export const PALADIN_STYLE: HumanStyle = { stride: 3.5, track: 0.2, bounce: 0.04
  * of its forward swing forward and its rear panel `by` of its swing back beyond `gap` (rad: the panel hangs that far behind the thigh),
  * a rear row by its `fall` share of that (below the thigh the panel hangs off it), and the other side's cloth goes `with` of a push along.
  * `walkArms`: the arms going (the shield arm: a little forward and up; the sword arm trailing low), `keep` the share of the runner's
- * swing each keeps. `hurt`: the shield arm's `shieldUp` (elbow) and `shieldSwing` (forward) rad at a blow from the front or the left.
+ * swing each keeps. `hurt`: the trunk and the hips give `give` of the shared jolt's way, into it at `jerk` 1/s and back at `recover` 1/s (plate: less far,
+ * more slowly); the shield arm's `shieldUp` (elbow) and `shieldSwing` (forward) rad at a blow from the front or the left, lowered as slowly.
+ * `breath`: `shoulders` rad the upper arms (and by their share the pauldrons) rise with a breath while it stands.
  */
 export const PALADIN_MOTION = {
   plates: { pauldron: 0.5, joint: 0.5, tasset: 0.6 },
   cloth: { tabard: [13, 10, 8], rear: [13, 10, 8, 6.5], plume: [16, 12], bendTabard: [0.5, 0.4, 0.3], bendRear: [0.2, 0.3, 0.4, 0.45], bendPlume: [0.4, 0.5],
     damping: 0.55, drag: 0.05, press: 0.02, trail: [0.2, 0.7, 1.2, 1.7], turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25, floor: -0.05, by: 0.9, with: 0.35, gap: 0.15, fall: [1, 0.9, 0.65, 0.4] },
   walkArms: { shield: [-0.25, 0.25, 0.35, 0.9, 0, 0, 0.9], sword: [-0.3, -0.2, -0.1, 0.45, 0.1, -0.3, 0.9], keep: [0.4, 0.6] },
-  hurt: { shieldUp: 0.4, shieldSwing: 0.15 },
+  hurt: { give: 0.6, jerk: 25, recover: 3, shieldUp: 0.7, shieldSwing: 0.3 },
+  breath: { shoulders: 0.03 },
 } as const;
 const M = PALADIN_MOTION, TAU = 2 * Math.PI;
 
@@ -161,12 +164,21 @@ export function paladinPose(s: BuiltIn, dt: number, m: PaladinMotion, shield: bo
     const a = pose.arm, W = M.walkArms, feet = (1 - mv.loose) * mv.gait;
     // the arms go with the gait: the shield forward and up, the sword trailing low, both swinging less than a runner's
     const sw = Math.cos(TAU * mv.phase + 0.3) * feet * (0.5 + 0.5 * Math.min(1, mv.speed / HUMAN_MOTION.pace));
+    // a blow: in plate the body gives less far than the shared jolt and comes back more slowly (`brace` holds the jolt's level and lets it go slowly)
+    const X = M.hurt, J = HUMAN_MOTION.hurt, sp = pose.spine, h = pose.hips, fx = mv.hurtAhead, fr = mv.hurtAside;
+    m.brace = first ? 0 : mv.hurt > m.brace ? m.brace + (mv.hurt - m.brace) * (1 - Math.exp(-dt * X.jerk)) : m.brace * Math.exp(-dt * X.recover);
+    const more = X.give * m.brace - mv.hurt;
+    sp[4] += J.chest * fx * more; sp[5] += J.chest * fr * more; sp[1] += J.spine * fx * more; sp[2] += J.spine * fr * more;
+    h[1] -= J.dip * more; h[2] += J.push * fx * more; h[0] -= J.push * fr * more;
+    // it breathes in the shoulders (the breastplate does not heave): the shared breath's clock, still while it sleeps
+    const br = M.breath.shoulders * Math.sin(m.human.t * HUMAN_MOTION.breath) * (1 - mv.gait) * (1 - m.human.asleep);
+    a[0] += br; a[7] += br;
     if (shield) {
       for (let i = 0; i < 7; i++) a[i] += feet * (W.shield[i] - HUMAN_MOTION.arm[i]);
       a[1] += PALADIN_STYLE.armSwing * sw * (1 - W.keep[0]); a[3] += HUMAN_MOTION.elbow * sw * (1 - W.keep[0]);
       // a blow from the front or the left: the shield comes up (a blow's `hurtAhead` is the way it travelled, so from the front it is negative)
-      const up = mv.hurt * clamp01(Math.max(-mv.hurtAhead, mv.hurtAside));
-      a[3] += M.hurt.shieldUp * up; a[1] += M.hurt.shieldSwing * up;
+      const up = m.brace * clamp01(Math.max(-fx, fr));
+      a[3] += X.shieldUp * up; a[1] += X.shieldSwing * up;
     }
     for (let i = 0; i < 7; i++) a[7 + i] += feet * (W.sword[i] - HUMAN_MOTION.arm[i]);
     a[8] -= PALADIN_STYLE.armSwing * sw * (1 - W.keep[1]); a[10] -= HUMAN_MOTION.elbow * sw * (1 - W.keep[1]);
