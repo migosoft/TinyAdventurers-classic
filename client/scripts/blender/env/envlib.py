@@ -66,9 +66,10 @@ class Builder:
         if cap_b:
             s._face(Bb, et, seed, x)
 
-    def finish(s, name, coll, bevel=0.0, seg=1):
+    def finish(s, name, coll, bevel=0.0, seg=1, recalc=True):
         bmesh.ops.remove_doubles(s.bm, verts=s.bm.verts, dist=1e-5)  # pieces become closed solids, so the bevel finds their edges
-        bmesh.ops.recalc_face_normals(s.bm, faces=s.bm.faces)
+        if recalc:  # v3's open surfaces are wound by hand
+            bmesh.ops.recalc_face_normals(s.bm, faces=s.bm.faces)
         me = bpy.data.meshes.new(name)
         s.bm.to_mesh(me); s.bm.free()
         for p in me.polygons:
@@ -94,3 +95,52 @@ def fresh_scene(coll_name='export'):
     coll = bpy.data.collections.new(coll_name)
     bpy.context.scene.collection.children.link(coll)
     return coll
+
+
+def pframe(s, pts, zf, tag, ch=0.025, lean=0.0, tf=None, seed=None):
+    """A lean stone face (v3, #518): the convex polygon `pts` (x, y, counter-clockwise seen from +z) inset by `ch` at z = zf (its top
+    pushed out by `lean`), chamfers down to the full polygon `ch` behind; nothing behind that (a storey's mortar plane hides the rest).
+    `tf` maps the local (x, y, z) to game axes (a face turned to +x or +y). n + 1 faces for n corners."""
+    import math as _m
+    sd = s.rnd.random() if seed is None else seed
+    cx = sum(p[0] for p in pts) / len(pts); cy = sum(p[1] for p in pts) / len(pts)
+    y0 = min(p[1] for p in pts); y1 = max(p[1] for p in pts)
+    def ins(p):
+        dx, dy = cx - p[0], cy - p[1]; d = _m.hypot(dx, dy) or 1
+        return (p[0] + dx / d * ch * 1.4, p[1] + dy / d * ch * 1.4)
+    t = tf or (lambda q: q)
+    F = [t((x, y, zf + lean * (y - y0) / max(1e-6, y1 - y0))) for x, y in map(ins, pts)]
+    R = [t((x, y, zf - ch)) for x, y in pts]
+    s._face(F, tag, sd, t((1, 0, 0)) if tf is None else _dir(tf))
+    n = len(pts)
+    for i in range(n):
+        j = (i + 1) % n
+        s._face([R[i], R[j], F[j], F[i]], tag, sd, (0, 1, 0))
+
+
+def _dir(tf):
+    a, o = tf((1, 0, 0)), tf((0, 0, 0))
+    return (a[0] - o[0], a[1] - o[1], a[2] - o[2])
+
+
+def rect(x0, x1, y0, y1, chip=None):
+    """A rectangle's corners counter-clockwise from bottom left; `chip` (corner 0..3, size) cuts that corner off."""
+    c = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    if chip is None:
+        return c
+    k, d = chip
+    a, b, nx = c[k - 1], c[k], c[(k + 1) % 4]
+    step = lambda p, q: (b[0] + (p[0] - b[0]) / max(1e-6, abs(p[0] - b[0]) + abs(p[1] - b[1])) * d, b[1] + (p[1] - b[1]) / max(1e-6, abs(p[0] - b[0]) + abs(p[1] - b[1])) * d)
+    return c[:k] + [step(a, b), step(nx, b)] + c[k + 1:]
+
+
+FACE_X = lambda q: (q[2], q[1], -q[0])       # a face looking along +x; local x runs toward -z
+FACE_UP = lambda q: (q[0], q[2], -q[1])      # a face looking up; local y runs toward -z
+
+
+def quad(s, a, b, c, d, tag, seed=0.5):
+    s._face([a, b, c, d], tag, seed, (1, 0, 0))
+
+
+Builder.pframe = pframe
+Builder.quad = quad

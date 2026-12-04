@@ -18,6 +18,7 @@ import { tilesSeed } from '../cover/moss';
 import { marksOf, type Assets, type View, type WorldInput } from '../view';
 import { Water3d } from '../water/water';
 import { ROCK, stoneField } from './field';
+import { setKitSource } from '../spike518';
 import { CRYSTAL_TILES, PLACES, STONE_HALL, STONE_SEED, STONE_SPAWN, STONE_TORCHES, stoneMap, zoneKinds } from './stoneMap';
 import { makeStoneRun } from './stoneRun';
 
@@ -25,7 +26,10 @@ const TILE = 16;
 
 export function createStoneStage(assets: Assets, p: R3dParams, search: string): Stage {
   const q = new URLSearchParams(search);
-  const map = withHall(withHeight(stoneMap(), q.get('kit') === '1' ? 1 / 16 : wallhParam(q)), hallhParam(q), STONE_HALL);
+  // spike #518: with &kit= the kit stands on the real heights and the drawn walls are lowered to a stub
+  const real = withHall(withHeight(stoneMap(), wallhParam(q)), hallhParam(q), STONE_HALL);
+  if (q.get('kit')) setKitSource(real);
+  const map = q.get('kit') ? withHeight(real, 1 / 16) : real;
   const mode = q.get('stone');
   const kinds = mode === 'rock' ? new Uint8Array(map.w * map.h).fill(ROCK) : mode === 'laid' ? null : zoneKinds(map);
   const world: WorldInput = { map, painted: false, clear: 'stone', stone: stoneField(map, kinds, STONE_SEED) };

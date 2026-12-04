@@ -99,7 +99,7 @@ import { crystalMaterial } from './stone/crystalNodes';
 import { buildTorchChunk, torchChunkOf } from './torch/torch';
 import { FLAME_ORDER, FLAME_REACH, flameMaterial, holderMaterial } from './torch/torchNodes';
 import { BRIDGE_ATTRS, bridgesOf } from './bridge/bridge';
-import { blendBridge, kitArrays, spikeFlag } from './spike518';
+import { blendBridge, kit3Arrays, kitArrays, kitVersion, spikeFlag } from './spike518';
 import { bridgeCasterMaterial, bridgeMaterial, stoneBridgeMaterial } from './bridge/bridgeNodes';
 import { makeSheets, type Sheets } from './stone/sheets';
 import type { StoneJobResult } from './stone/stoneJob';
@@ -825,7 +825,7 @@ async function buildView(renderer: WebGPURenderer, assets: Assets, world: WorldI
   // The river's stone bridge (#361) is one of them, with its own paint.
   // spike #518: the Blender bridge and wall kit
   const bridgeArrays = bridgesOf(pondFieldOf(map)).map((a, i) => { const d = pondFieldOf(map)!.decks[i]; return spikeFlag('blend') && !a.stone && d.road && d.kind === 0 ? blendBridge(d) : a; });
-  if (spikeFlag('kit') && world.stone) bridgeArrays.push(kitArrays(map));
+  if (world.stone && kitVersion()) bridgeArrays.push(kitVersion() === '3' ? kit3Arrays(map, world.stone) : kitArrays(map));
   const bridges = bridgeArrays.map((a) => {
     const g = new BufferGeometry();
     for (const [name, size] of BRIDGE_ATTRS) g.setAttribute(name, new BufferAttribute(a[name], size));
