@@ -82,7 +82,7 @@ function rest(): BuiltBuf {
 }
 
 export const PALADIN_FIGURE: BuiltFigure = {
-  key: 'paladin', picture: null, unit: PALADIN.unit, top: PALADIN.top, hem: PALADIN.hem, images: true,
+  key: 'paladin', picture: null, unit: PALADIN.unit, top: PALADIN.top, hem: PALADIN.hem, images: true, fallenRow: true,
   newMem, draw, rest,
   // starts loading both skin files (once each) and says when both are there
   ready: () => { const body = paladinSkin(), gear = gearSkin(); return body !== null && gear !== null; },

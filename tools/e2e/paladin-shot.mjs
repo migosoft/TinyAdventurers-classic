@@ -56,9 +56,16 @@ const STRIPS = {
   strike: [0.03, 0.1, 0.2, 0.4, 0.65, 1.3], judgement: [0, 0.05, 0.12, 0.25, 0.5, 1.2], cast: [0.3, 0.4, 0.6, 0.9, 1.2, 1.6],
   ritual: [0.1, 0.3, 0.45, 1.2, 3.85, 4.2],
 };
+// the acts of stage 4, off its feet (the shared rows; the look is a later task): wading the shallow lane, the stroke's cycle and treading water, the dive,
+// a drowning, the fall into the chasm (the last ones after its entity has left: the kept faller), lying (it goes down, lies, fades, stands up)
+Object.assign(STRIPS, {
+  wade: [1.0, 1.1, 1.2, 1.3, 2.5, 4.5], swim: [0.6, 0.85, 1.05, 1.25, 1.45, 4.5], 'swim-side': [0.6, 0.85, 1.05, 1.25, 1.45, 4.5], dive: [0.8, 0.95, 1.1, 4.5], 'dive-side': [0.8, 0.95, 1.1, 4.5],
+  drown: [0.4, 0.7, 1.0, 1.6, 2.4, 3.5], fall: [0.5, 0.7, 0.85, 1.0, 1.15, 1.25], lying: [0.7, 0.9, 1.1, 2, 4.9, 5.7], 'lying-back': [2],
+});
+const STRIP_Q = { side: '&face=0', back: '&face=270' };
 // the ritual's Channel ended early (`&cut=1.5`): the kneel rises from where it is
 const CUTS = { 'ritualcut': { act: 'ritual', extra: '&cut=1.5', at: [1.4, 1.6, 1.8, 2.0, 2.3, 2.7] } };
-for (const [name, at] of Object.entries(STRIPS)) at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${name}&at=${s}&face=90&light=work`, zoom: '16' }));
+for (const [name, at] of Object.entries(STRIPS)) at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${name.split('-')[0]}&at=${s}${STRIP_Q[name.split('-')[1]] ?? '&face=90'}&light=work`, zoom: '16' }));
 for (const [name, c] of Object.entries(CUTS)) c.at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${c.act}&at=${s}${c.extra}&face=90&light=work`, zoom: '16' }));
 shots.push({ name: 'act-walk-game', q: `&act=walk&at=1.2` });
 shots.push({ name: 'four', q: `&four=1&face=0${T}`, zoom: '12', built: 4 });

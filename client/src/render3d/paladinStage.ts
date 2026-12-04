@@ -6,27 +6,37 @@
 // `&melee=knight|golden|rusty` (the sword), `&runes=0` (no rune lines), `&two=1` (a helmeted and a bare-headed Paladin side by side),
 // `&four=1` (four Paladins side by side, each a quarter turn on), `&outline=1` (the hull on every Paladin drawn), `&none=1` (no Paladin: the hall alone), `&cut=<s>` (the ritual's Channel ends then).
 // Readouts: `window.__r3d.built` (every built figure drawn: the page's Paladins; the hall's knight is a model) and `window.__r3d.paladinMs`.
-// `&at=` without `&t=` pins the page at 3 s.
-import { ANIM, KIND, RUNE_LOOK, SIDE } from '../generated/defs';
+// `&at=` without `&t=` pins the page at 3 s. The acts off its feet are played in the shallows, the deep pool and the chasm (`PALADIN_PLACES`).
+import { ANIM, CONST, KIND, RUNE_LOOK, SIDE } from '../generated/defs';
+import { TERRAIN } from '../game/terrain-layers';
+import type { FallenView } from '../game/revive';
 import type { PictureEv } from '../run/view';
 import { BUILT_AS } from './built';
 import { PALADIN_DEV, PALADIN_FIGURE } from './paladin/figure';
-import { BUILT_ACTS, PALADIN_ACTS, PALADIN_SCRIPT, actPeriod, paladinAct, paladinDev, playable, type PaladinAct } from './paladinScript';
+import { BUILT_ACTS, PALADIN_ACTS, PALADIN_SCRIPT, actPeriod, paladinAct, paladinDev, paladinFate, playable, type PaladinAct } from './paladinScript';
 import type { BladeKey } from './gear/table';
 import type { EntState } from '../game/world';
 import { fxEnt } from './fxStage';
 import type { Host, Stage } from './host';
-import { BOSS_ID, createHallStage, HALL_CENTRE, HALL_H, HALL_W, hallMap, queryNum, WALL } from './lichStage';
+import { BOSS_ID, createHallStage, HALL_CENTRE, HALL_H, HALL_W, hallMap, queryNum, WALL, type HallPool } from './lichStage';
 import { hallhParam, wallhParam, withHall, withHeight } from './heights';
 import type { R3dParams } from './params';
 import type { Assets } from './view';
 
 /** The facing of a Paladin when nothing fixes it, rad; `&two=1`, `&four=1`: the gap between Paladins (tiles) and the ids of the ones after the first. */
 const FACE = (30 * Math.PI) / 180, GAP = 1.2, MORE_ID = 4;
+/** The deep pool east of the Paladin, the chasm west of it and the shallows south of it (map tiles, both ends included): where the acts off its feet are played. */
+const POOLS: HallPool[] = [
+  { x0: 19, x1: 22, z0: 10, z1: 13, tile: TERRAIN.Deep },
+  { x0: 7, x1: 10, z0: 12, z1: 15, tile: TERRAIN.Chasm },
+  { x0: 11, x1: 19, z0: 17, z1: 18, tile: TERRAIN.Shallow },
+];
+/** Tiles the camera looks south of the Paladin in the acts that play below the floor's height. */
+const LOW: Partial<Record<PaladinAct, number>> = { wade: 0.4, swim: 0.9, dive: 1.4, drown: 1.2, fall: 0.8 };
 const SWORDS = { knight: 'knightSword', golden: 'goldenSword', rusty: 'rustySword' } as const satisfies Record<string, BladeKey>;
 const SHIELDS = { kite: 'kiteShield', none: null } as const;
 
-export const paladinMap = (): ReturnType<typeof hallMap> => hallMap([]);
+export const paladinMap = (): ReturnType<typeof hallMap> => hallMap(POOLS);
 
 export interface PaladinOpts {
   act: PaladinAct; at: number | null; pinned: number | null; face: number | null; px: number | null; pz: number | null; slow: number;
@@ -56,7 +66,8 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
   /** Where it is (the act may move it off its place `home`; the camera follows it) and its aim. */
   const home = { x: opts.px ?? HALL_CENTRE.x, z: opts.pz ?? HALL_CENTRE.z }, paladin = { ...home, aim: opts.face ?? FACE };
   const state = { act: playable(opts.act), origin: 0 };
-  let channeling = false;
+  let channeling = false, last = 0;
+  const fallen = new Map<number, FallenView>();
   const look = { x: paladin.x, z: paladin.z };
   // `&at=` without `&t=` pins the page too (at 3 s).
   const pin = opts.pinned ?? (opts.at !== null ? 3 : null);
@@ -83,14 +94,22 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
       // it looks at the knight unless the page or the act fixes its aim; the act may move it over the floor
       const dev = paladinDev(state.act, actClock(t));
       paladin.x = home.x + dev.x; paladin.z = home.z + dev.z;
-      look.x = paladin.x; look.z = paladin.z;
+      // the camera looks at the floor's height: a figure down in the water or the chasm is drawn lower in the picture, so it looks that much further south
+      look.x = paladin.x; look.z = paladin.z + (LOW[state.act] ?? 0);
       paladin.aim = (dev.aim ?? opts.face ?? Math.atan2(knight.z - paladin.z, knight.x - paladin.x)) + dev.turn;
     },
     ents(t) {
       const { blow, ...act } = paladinAct(state.act, actClock(t), opts.cut ?? undefined);
       // the ritual's announced length: the run's figures.ts gives it with the entity; the page gives it through the dev switches
       PALADIN_DEV.castLen = state.act === 'ritual' ? PALADIN_SCRIPT.ritual.len : undefined;
-      if (opts.none) return { ents: [], drain: null };
+      // what a run would tell beside the snapshot: the fall's `Sink`, the entity gone after it, and a fallen hero's revive window
+      const fate = paladinFate(state.act, actClock(t), t - last);
+      last = t;
+      const sink: PictureEv[] = [];
+      if (fate.back || fate.sink) sink.push({ t: 'Sink', id: BOSS_ID, x: paladin.x * CONST.TILE, y: paladin.z * CONST.TILE, how: fate.sink ? 0 : 2 });
+      fallen.clear();
+      if (fate.fallen !== null) fallen.set(BOSS_ID, { ms: fate.fallen, ritual: 0, lit: false });
+      if (opts.none || fate.gone) return { ents: [], drain: null, events: sink, fallen };
       const one = (id: number, dx: number, aim: number): EntState => fxEnt(id, KIND.Paladin, paladin.x + dx, paladin.z, { side: SIDE.Hostile, aim, hurtDir: blow === null ? null : aim + blow, ...act });
       // a figure's record, paint and lights are kept per entity id: the Paladins after the first get ids of their own (the knight is 2)
       const ents = opts.four ? [0, 1, 2, 3].map((i) => one(i === 0 ? BOSS_ID : MORE_ID + i, (i - 1.5) * GAP, paladin.aim + (i * Math.PI) / 2))
@@ -98,8 +117,8 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
       // a ritual that begins is announced as a run's server does (a cast whose wind-up is the ritual's length): its runes are the cast's sphere
       const begins = act.anim === ANIM.Channel && !channeling;
       channeling = act.anim === ANIM.Channel;
-      const events: PictureEv[] = begins ? ents.map((e) => ({ t: 'Cast', id: e.id, x: e.x, y: e.y, look: RUNE_LOOK.Holy, windup_ms: PALADIN_SCRIPT.ritual.len * 1000, primary: false, aim: e.aim })) : [];
-      return { ents, drain: null, events };
+      const events: PictureEv[] = [...sink, ...(begins ? ents.map((e): PictureEv => ({ t: 'Cast', id: e.id, x: e.x, y: e.y, look: RUNE_LOOK.Holy, windup_ms: PALADIN_SCRIPT.ritual.len * 1000, primary: false, aim: e.aim })) : [])];
+      return { ents, drain: null, events, fallen };
     },
     label: (clock) => `paladin (#493): ${state.act}; act ${actClock(clock).toFixed(2)} of ${actPeriod(state.act).toFixed(2)} s; t ${clock.toFixed(2)} s; WASD moves the knight`,
   }, host);

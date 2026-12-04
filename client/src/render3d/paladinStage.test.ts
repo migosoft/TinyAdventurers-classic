@@ -12,7 +12,8 @@ import { PALADIN_DEV } from './paladin/figure';
 import { setPaladinSkin } from './paladin/skinFile';
 import { testGearSkin, testPaladinSkin } from './paladin/skins.testutil';
 import { setGearSkin } from './gear/skinFile';
-import { BUILT_ACTS } from './paladinScript';
+import { BUILT_ACTS, PALADIN_PLACES } from './paladinScript';
+import { HALL_CENTRE } from './lichStage';
 import { TERRAIN } from '../game/terrain-layers';
 import type { FrameInput } from './view';
 import { BONES, HELM_BIT } from './paladin/body';
@@ -84,10 +85,13 @@ describe('the ?r3d=paladin stage', () => {
     expect(parsePaladin('?act=strike').act).toBe('strike');
   });
 
-  it('is the hall with four torches and no water', () => {
+  it('is the hall with four torches, a deep pool, a chasm and shallows where the acts off its feet are played', () => {
     const m = paladinMap();
     expect([m.w, m.h]).toEqual([36, 30]);
-    expect(m.tiles.filter((x) => x === TERRAIN.Deep || x === TERRAIN.Chasm || x === TERRAIN.Shallow)).toHaveLength(0);
+    const count = (t: number): number => m.tiles.filter((x) => x === t).length;
+    expect([count(TERRAIN.Deep), count(TERRAIN.Chasm), count(TERRAIN.Shallow)]).toEqual([16, 16, 18]);
+    const tileAt = (p: { x: number; z: number }): number => m.get(Math.floor(HALL_CENTRE.x + p.x), Math.floor(HALL_CENTRE.z + p.z));
+    expect([tileAt(PALADIN_PLACES.pool), tileAt(PALADIN_PLACES.chasm), tileAt(PALADIN_PLACES.wade)]).toEqual([TERRAIN.Deep, TERRAIN.Chasm, TERRAIN.Shallow]);
     expect(make('?r3d=paladin').stage.world.taken!.lights.filter((l) => l.kind === LIGHT_KIND.Torch)).toHaveLength(4);
   });
 
