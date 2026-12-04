@@ -114,8 +114,8 @@ describe('paladinPose', () => {
         if (last) most = Math.max(most, snap(last, now));
         last = now;
       }
-      // (the cloth and the plates follow the thighs, which turn as fast as the legs do: at 30 fps a step turns a thigh by 0.5 rad)
-      expect(most).toBeLessThan(fps === 60 ? 0.35 : 0.5);
+      // (the plates ride the thighs and the knees, and a thigh pushes its cloth, as fast as the legs go: at 30 fps a step turns a thigh by 0.5 rad)
+      expect(most).toBeLessThan(fps === 60 ? 0.25 : 0.4);
     });
   }
 

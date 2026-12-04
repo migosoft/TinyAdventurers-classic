@@ -88,8 +88,8 @@ for (let i = 0; i < EXTRA.length; i += 9) EXTRA[i] = EXTRA[i + 4] = EXTRA[i + 8]
 const extra = (bone: number, o: Float64Array): void => { const k = (bone - BODY) * 9; for (let i = 0; i < 9; i++) o[i] = EXTRA[k + i]; };
 
 // ---------------------------------------------------------------- motion
-/** The Paladin's way of moving: heavy. A wide track, a short heavy stride, little on the toes, the trunk turning little from the legs, a weight shifted rarely. (Placeholders until the look task, #493.) */
-export const PALADIN_STYLE: HumanStyle = { stride: 3.3, track: 0.13, bounce: 0.03, sway: 0.045, upright: 0.45, shiftEvery: [7, 14], settle: 1.6, twist: 0.35, toes: 0.4, breath: 0.022, armSwing: 0.35 };
+/** The Paladin's way of moving: heavy and grounded. A wide track, a long slow stride that drops its weight on a flat foot, the hips rolling over the standing leg and the shoulders against them, an upright trunk that turns little from the legs (plate), a weight shifted rarely and slowly. (The look task's numbers, #493.) */
+export const PALADIN_STYLE: HumanStyle = { stride: 3.5, track: 0.2, bounce: 0.04, sway: 0.06, upright: 0.7, shiftEvery: [9, 17], settle: 1.1, twist: 0.3, toes: 0.3, breath: 0.016, armSwing: 0.3 };
 
 /**
  * The Paladin's own motion numbers (the look task's, #493). `plates`: the share of the upper arm's raise its pauldron
