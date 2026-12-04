@@ -3,8 +3,8 @@
 //   bash -lic 'npx tsx scripts/blender/parts-obj.ts <dir> figure=build:scripts/blender/ranger/look.ts:down'
 //   ~/opt/blender-5.2.5-linux-x64/blender --background --python scripts/blender/render-parts.py -- <dir>/figure <dir>/figure.obj --palette "<PALETTE>"
 // Exports: down (the whole dressed figure, the hood folded back), up (the hood worn up), downHead, upHead (the head and shoulders),
-// bareDown, bareUp (the body without its clothes), dressed (the clothes without mantle, cloak and hood), face, faceUp (the head and its
-// hair alone, for `--zoom`), mug (the bare head without the ears' length), hands (the left forearm and hand).
+// bareDown, bareUp (the body without its clothes), dressed (the clothes without mantle, cloak and hood), caped (no hood), hoodUp, hoodDown
+// (head, hood and mantle), hoodClose, hoodDownClose (the head sheets), face, faceUp (the head and its hair alone, for `--zoom`), mug (the bare head without the ears' length), hands (the left forearm and hand).
 // PALETTE: skin; lip; eye white; iris; hair; dark cloth; boot leather; earring; old gold; brow; tunic; cloak; lining; leather; dark metal; gem; dark feather; green feather
 //   0.86,0.66,0.55;0.70,0.40,0.38;0.92,0.92,0.90;0.22,0.50,0.20;0.86,0.72,0.42;0.13,0.14,0.16;0.25,0.16,0.10;0.15,0.25,0.75;0.75,0.60,0.25;0.30,0.21,0.12;0.24,0.44,0.20;0.14,0.29,0.15;0.07,0.14,0.08;0.38,0.24,0.12;0.22,0.22,0.25;0.25,0.90,0.45;0.21,0.15,0.10;0.20,0.40,0.26
 import fs from 'node:fs';
@@ -51,6 +51,8 @@ export const bareUp = () => merged(['body', 'head', 'hairUp']);
 export const face = () => merged(['head', 'hair']);
 export const faceUp = () => merged(['head', 'hairUp']);
 export const hoodUp = () => merged(['head', 'hairUp', 'hood', 'mantle'], 1.42);
+export const hoodClose = () => merged(['head', 'hairUp', 'hood'], 1.5);
+export const hoodDownClose = () => merged(['head', 'hair', 'hoodDown', 'mantle', 'cloak'], 1.25, 9, 0.2);
 export const hoodDown = () => merged(['head', 'hair', 'hoodDown', 'mantle'], 1.3);
 export const mug = () => merged(['head'], 1.5, 9, 0.075);
 export const hands = () => merged(['body'], 0.8, 1.2, 9, 0.36);

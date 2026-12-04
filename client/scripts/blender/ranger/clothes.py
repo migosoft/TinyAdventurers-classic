@@ -18,16 +18,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 exec(open(os.path.join(HERE, 'body.py')).read().split('# ================================================================ the file')[0])   # body.py's measures and shapes, not its build
 CAPE_COLS, CAPE_ROWS = 5, 4
 
-def thicken(p, thick, inner=None, inner_q=lambda q: (0, q[1], 0)):
-    """The sheet p gets an inner face `thick` inside (tag `inner`, a lining's info) and the rim between them (fig.py's `sheet` does the same on a whole grid)."""
+def thicken(p, thick, inner=None, inner_q=lambda q: (0, q[1], 0), where=None):
+    """The sheet p gets an inner face `thick` inside (tag `inner`, a lining's info) and the rim between them (fig.py's `sheet` does the same
+    on a whole grid). where(face) -> it gets an inner face (the others, never seen from inside, stay one sheet)."""
     p.pad(); n = normals(p); m = len(p.v)
     p.v += [p.v[i] - n[i] * thick for i in range(m)]; p.t += [p.t[i] if inner is None else inner for i in range(m)]
     p.q += [inner_q(p.q[i]) for i in range(m)]; p.uv += p.uv[:m]; p.b += p.b[:m]
     edges = set()
     for f in p.f:
         for a, b in zip(f, f[1:] + f[:1]): edges.add((a, b))
-    rim = [(b, a, a + m, b + m) for (a, b) in edges if (b, a) not in edges]
-    p.f += [tuple(i + m for i in reversed(f)) for f in p.f] + rim
+    kept = [f for f in p.f if where is None or where(f)]; mine = {e for f in kept for e in zip(f, f[1:] + f[:1])}
+    rim = [(b, a, a + m, b + m) for (a, b) in edges if (b, a) not in edges and (a, b) in mine]
+    p.f += [tuple(i + m for i in reversed(f)) for f in kept] + rim
+    if where is not None:                                                                         # the inner points no face uses go
+        used = sorted({i for f in p.f for i in f}); new = {i: k for k, i in enumerate(used)}
+        for name in ('v', 't', 'q', 'uv', 'b'): setattr(p, name, [getattr(p, name)[i] for i in used])
+        p.f = [tuple(new[i] for i in f) for f in p.f]
     return p
 def metric(p, fn):
     """uv in metres: fn(u, v, point) of the sheet's own 0..1 uv."""
@@ -263,7 +269,7 @@ def hood_field(p):
     d = field(PRIMS, p) - HOOD_OFF
     d = smin(d, sd_cone(p, G(0, 1.68, -0.008), G(0, 1.52, -0.008), 0.070, 0.092), 0.05)          # from the temples and the skull's back down
     d = smin(d, sd_ball(p, G(0, 1.515, -0.010), Gr(0.132, 0.045, 0.100)), 0.04)                   # lying on the shoulders, over the mantle's first feathers
-    return smin(d, sd_cone(p, G(0, 1.745, -0.066), G(0, 1.764, -0.116), 0.034, 0.011), 0.045)     # the point at the back of the crown
+    return smin(d, sd_cone(p, G(0, 1.748, -0.060), G(0, 1.770, -0.106), 0.032, 0.010), 0.045)     # the point at the back of the crown
 def hull_z(x, y):
     """The mantle's bed under (x, y): its height there (low where the bed does not reach)."""
     inside = lambda v: (abs(x) / curve(_MH[0], v)) ** 2.3 + (abs(y) / curve(_MH[2 if y < 0 else 3], v)) ** 2.3 <= 1
@@ -298,12 +304,27 @@ def grid_part(P, drop, tag, q, uv, centre):
             for (a, b) in cells:
                 if g[a][b] not in f: f.append(g[a][b])
             if len(f) >= 3: p.f.append(tuple(f))
-    out = []
-    for f in p.f:
-        mid = sum((p.v[i] for i in f), Vector((0, 0, 0))) / len(f); out.append(f if _face_n(p, f).dot(mid - centre) > 0 else tuple(reversed(f)))
-    p.f = out; used = sorted({i for f in p.f for i in f}); new = {i: k for k, i in enumerate(used)}
+    # the grid winds one way everywhere: all its faces are turned together, to face away from `centre`
+    if sum(_face_n(p, f).dot(sum((p.v[i] for i in f), Vector((0, 0, 0))) / len(f) - centre) for f in p.f) < 0: p.f = [tuple(reversed(f)) for f in p.f]
+    used = sorted({i for f in p.f for i in f}); new = {i: k for k, i in enumerate(used)}
     p.v = [p.v[i] for i in used]; p.t = [p.t[i] for i in used]; p.q = [p.q[i] for i in used]; p.uv = [p.uv[i] for i in used]; p.f = [tuple(new[i] for i in f) for f in p.f]
     return p
+def lay_rim(pts, sunk, NV, NA, par, cast1, under):
+    """A clean rim for a cast skin: each sunk point next to a free one (its row, its column, then across) is laid on the line where the
+    cloth ends between them. par(j, i) -> the point's two parameters (the second runs round, 2 pi over NA columns); cast1(b, a) -> the
+    cloth's point there; under(point) -> it is sunk."""
+    for j in range(NV):
+        for i in range(NA):
+            if not sunk[j * NA + i]: continue
+            for dj, di in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
+                j2 = j + dj; i2 = (i + di) % NA
+                if 0 <= j2 < NV and not sunk[j2 * NA + i2]:
+                    b1, a1 = par(j, i); b0 = par(j2, i2)[0]; a0 = a1 + di * 2 * pi / NA; lo, hi = 0.0, 1.0
+                    for _ in range(14):
+                        mid = (lo + hi) / 2
+                        if under(cast1(lerp(b0, b1, mid), lerp(a0, a1, mid))): hi = mid
+                        else: lo = mid
+                    pts[j * NA + i] = Vector(cast1(lerp(b0, b1, lo), lerp(a0, a1, lo)).tolist()); break
 HOOD_HEM = 0.018                                # the hood's hem lies this far over the mantle's bed: on its first feathers
 HOOD_C = (0.0, 0.0, 1.635)                       # the hood's rays start here
 def hood_dirs(be, al):
@@ -322,24 +343,12 @@ def build_hood():
     be = rim[None, :] + (pi - rim[None, :]) * np.array(vs)[:, None]; A2 = np.broadcast_to(al[None, :], be.shape)
     def cast(be_, al_):
         """The cloth's points along the ways (be_, al_), with its folds: soft, down what hangs from the skull to the shoulders."""
-        d = hood_dirs(be_, al_).reshape(-1, 3); r = hood_reach(d); Pn = C + d * r[:, None]; az = np.arctan2(Pn[:, 0], Pn[:, 1]); low = _ss(1.63, 1.53, Pn[:, 2])
-        fold = low * (0.0045 * np.sin(5 * az + 0.7) + 0.0025 * np.sin(9 * az + 2.1)); return C + d * (r + fold)[:, None], low, fold
+        d = hood_dirs(be_, al_).reshape(-1, 3); r = hood_reach(d); Pn = C + d * r[:, None]; az = np.arctan2(Pn[:, 0], Pn[:, 1]); low = _ss(1.70, 1.60, Pn[:, 2]) * _ss(1.52, 1.55, Pn[:, 2])                              # (none at the hem: it lies even)
+        fold = low * (-0.008 * np.cos(6 * az) + 0.002 * np.sin(4 * az + 1.0)); return C + d * (r + fold)[:, None], low, fold   # (a crest at either side: clear of the earrings under it)
     Pn, low, fold = cast(be, A2); NV = len(vs)
     over = lambda p: p[2] - hull_z(p[0], p[1]) - HOOD_HEM                                        # how far a point is over the hem's surface
     pts = [Vector(x.tolist()) for x in Pn]; sunk = [over(x) < 0 for x in Pn]
-    # the hem: a point under the hem's surface next to one over it is laid on the line where the cloth meets that surface
-    for j in range(NV):
-        for i in range(NA):
-            if not sunk[j * NA + i]: continue
-            for dj, di in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
-                j2 = j + dj; i2 = (i + di) % NA
-                if 0 <= j2 < NV and not sunk[j2 * NA + i2]:
-                    b0, a0 = float(be[j2, i2]), float(al[i]) + di * 2 * pi / NA; b1, a1 = float(be[j, i]), float(al[i]); lo, hi = 0.0, 1.0
-                    for _ in range(14):
-                        mid = (lo + hi) / 2; x = cast(np.array([lerp(b0, b1, mid)]), np.array([lerp(a0, a1, mid)]))[0][0]
-                        if over(x) < 0: hi = mid
-                        else: lo = mid
-                    pts[j * NA + i] = Vector(cast(np.array([lerp(b0, b1, lo)]), np.array([lerp(a0, a1, lo)]))[0][0].tolist()); break
+    lay_rim(pts, sunk, NV, NA, lambda j, i: (float(be[j, i]), float(al[i])), lambda b_, a_: cast(np.array([b_]), np.array([a_]))[0][0], lambda x: over(x) < 0)
     # the ears' slits: the cloth parted round each ear
     side = [0] * len(pts); slit = {}
     ears = {m: ear(m)[0] for m in (1, -1)}
@@ -353,7 +362,7 @@ def build_hood():
         print('  check: ear slit', 'L' if m > 0 else 'R', 'at', round(t0, 4), 'along the ear; long', round(2 * HA, 4), 'wide', round(2 * HB, 4))
         for k, p in enumerate(pts):
             t, a, b = loc(p); a -= ac; b -= bc
-            if t0 - 0.05 < t < t0 + 0.05 and abs(a) < HA and abs(b) < 0.03: side[k] = (1 if b >= 0 else -1) * m * 2; slit[k] = (m, a, b, HB * (1 - (a / HA) ** 2))
+            if abs(t - t0) < 0.025 and abs(a) < HA and abs(b) < 0.022: side[k] = (1 if b >= 0 else -1) * m * 2; slit[k] = (m, a, b, HB * (1 - (a / HA) ** 2))
     Pg = [[pts[j * NA + i] for i in range(NA)] for j in range(NV)]; at = lambda c: c[0] * NA + c[1]
     def spans(cells):
         s_ = [side[at(c)] for c in cells]; return 0 not in s_ and len(set(s_)) == 2                # all of it beside an ear, on both sides of it
@@ -369,9 +378,10 @@ def build_hood():
                     Pg[c[0]][c[1]] = pts[k]
     def drop(cells): return all(sunk[at(c)] for c in cells) or spans(cells)
     def q(j, i):
-        k = j * NA + i; return (0, vs[j], float(1 - 0.5 * low[k] * np.clip(0.5 - fold[k] / 0.012, 0, 1)))
+        k = j * NA + i; return (0, vs[j], float(1 - 0.5 * low[k] * np.clip(0.5 - fold[k] / 0.02, 0, 1)))
     p = grid_part(Pg, drop, CLOAK, q, lambda j, i: (float(al[i] if al[i] <= pi else al[i] - 2 * pi) * 0.085, float((be[j, i] - rim[i]) * 0.1)), Vector(HOOD_C))
-    thicken(p, 0.0035, inner=LINING, inner_q=lambda q: (0, q[1], 0))
+    lined = [x[1] <= 0.31 for x in p.q]                                                           # the lining: only round the face, where one looks into the hood
+    thicken(p, 0.003, inner=LINING, inner_q=lambda q: (0, q[1], 0), where=lambda f: all(lined[i] for i in f))
     return weigh(p, lambda v: {'head': sstep(1.55, 1.62, v.z), 'neck': 1 - sstep(1.55, 1.62, v.z)})
 
 # ================================================================ the hood, folded back
@@ -382,14 +392,14 @@ _TV = np.linspace(0, 1, 101); _TH = [np.array([curve(_MH[k], v) for v in _TV]) f
 def hull_z_np(p):
     x = np.abs(p[:, 0])[:, None]; y = p[:, 1][:, None]
     ins = (x / _TH[0][None, :]) ** 2.3 + (np.abs(y) / np.where(y < 0, _TH[2][None, :], _TH[3][None, :])) ** 2.3 <= 1
-    first = np.argmax(ins, axis=1); return np.where(ins.any(axis=1), _TH[1][first], 1.2)
+    first = np.argmax(ins, axis=1); return np.where(ins.any(axis=1), _TH[1][first], -9.0)
 _CZ = np.linspace(0.05, 1.5, 146); _CY = np.array([cloak_y(z) for z in _CZ])
 def down_cloth(p):
     x, y, z = p[:, 0], p[:, 1], p[:, 2]; yy = y - 0.012; th = np.arctan2(x, -yy); back = _ss(-0.02, 0.09, y)
     R = 1.0 / np.sqrt((np.sin(th) / 0.090) ** 2 + (np.cos(th) / 0.080) ** 2)                       # the roll's middle line round the neck
     rt = 0.019 + 0.017 * back + 0.003 * np.sin(5 * th + 1.0) * (0.4 + 0.6 * back)                               # thicker behind, where the hood's cloth gathers
-    roll = np.sqrt((np.hypot(x, yy) - R) ** 2 + (z - (1.531 + 0.22 * y)) ** 2) - rt
-    bag = smin(smin(sd_ball(p, G(0, 1.492, -0.124), Gr(0.092, 0.055, 0.036)), sd_ball(p, G(0, 1.415, -0.141), Gr(0.056, 0.075, 0.029)), 0.05), sd_ball(p, G(0.008, 1.335, -0.147), Gr(0.024, 0.050, 0.019)), 0.05)
+    roll = np.sqrt((np.hypot(x, yy) - R) ** 2 + (z - (1.524 + 0.22 * y)) ** 2) - rt
+    bag = smin(smin(sd_ball(p, G(0, 1.492, -0.124), Gr(0.080, 0.055, 0.034)), sd_ball(p, G(0, 1.415, -0.141), Gr(0.056, 0.075, 0.029)), 0.05), sd_ball(p, G(0.008, 1.335, -0.147), Gr(0.024, 0.050, 0.019)), 0.05)
     bag = bag + 0.006 * np.exp(-(x / 0.012) ** 2) * _ss(1.52, 1.40, z)                               # the seam's crease down its middle
     d = smin(roll, bag, 0.035)
     # the folds across the hanging cloth: soft arcs, sagging in the middle
@@ -402,11 +412,16 @@ def down_core(p):
 def build_hood_down():
     NA = 44; gam = np.linspace(0.12, 2.66, 29); al = np.arange(NA) / NA * 2 * pi; C = np.array(DOWN_C)
     G_, A_ = np.meshgrid(gam, al, indexing='ij')                                                  # (rows, columns): from straight up, round (0 the front, + the figure's left)
-    d = np.stack([np.sin(G_) * np.sin(A_), -np.sin(G_) * np.cos(A_), np.cos(G_)], -1).reshape(-1, 3)
-    r = project(d, DOWN_C, lambda p: np.minimum(down_cloth(p), down_core(p)), rmax=0.46, steps=120); P = C + d * r[:, None]
-    sunk = (down_cloth(P) > 0.0015) | (r <= 0)
+    def cast(g_, a_):
+        d = np.stack([np.sin(g_) * np.sin(a_), -np.sin(g_) * np.cos(a_), np.cos(g_)], -1).reshape(-1, 3)
+        r = project(d, DOWN_C, lambda p: np.minimum(down_cloth(p), down_core(p)), rmax=0.46, steps=120); P = C + d * r[:, None]
+        return P, (down_cloth(P) > 0.0015) | (r <= 0)
+    P, sunk = cast(G_, A_)
     n = grad(down_cloth, P, e=0.002); deep = np.clip(down_cloth(P + n * 0.012) / 0.012, 0.2, 1.0)  # how open a point is: less in the folds and where the roll meets the neck
-    pts = [Vector(x.tolist()) for x in P]; Pg = [[pts[j * NA + i] for i in range(NA)] for j in range(len(gam))]; at = lambda c: c[0] * NA + c[1]
+    pts = [Vector(x.tolist()) for x in P]; at = lambda c: c[0] * NA + c[1]
+    one = lambda g_, a_: cast(np.array([g_]), np.array([a_]))
+    lay_rim(pts, sunk, len(gam), NA, lambda j, i: (float(gam[j]), float(al[i])), lambda g_, a_: one(g_, a_)[0][0], lambda x: bool(down_cloth(x[None, :])[0] > 0.0015))
+    Pg = [[pts[j * NA + i] for i in range(NA)] for j in range(len(gam))]
     def q(j, i):
         p = pts[j * NA + i]; return (0, clamp(0.4 * sstep(-0.09, 0.10, p.y) + 0.6 * sstep(1.50, 1.31, p.z) * sstep(0.08, 0.13, p.y)), float(deep[j * NA + i]))
     p = grid_part(Pg, lambda cells: all(sunk[at(c)] for c in cells), CLOAK, q, lambda j, i: (float(al[i] if al[i] <= pi else al[i] - 2 * pi) * 0.1, float(gam[j]) * 0.1), Vector(DOWN_C))
