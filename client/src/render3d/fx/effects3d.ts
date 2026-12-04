@@ -217,6 +217,15 @@ export class Effects3d {
   }
 
   /** The rune records of Cast kind (for tests). */
+  /** True while figure `id` has a cast's runes standing (announced, not yet burst or broken off): a Channel then needs no swirl of its own (the user, #493). */
+  casting(id: number, now: number): boolean {
+    for (const r of this.recs) {
+      const u = r.rune;
+      if (u && u.caster === id && u.mode !== 'channel' && u.end === null && (u.release === null || now < u.release)) return true;
+    }
+    return false;
+  }
+
   castRecords(): readonly FxRec[] {
     return this.recs.filter((r) => r.kind === FX_KIND.Cast);
   }
@@ -358,9 +367,9 @@ export class Effects3d {
         rec.rune = newRune(input.you, oc.look, castMode(oc.primary, 0), now, 0, oc.aim, x, z, rec.seed);
       }
     }
-    // a figure that channels gets a swirl of runes of its own, for as long as it channels
+    // a figure that channels gets a swirl of runes of its own, for as long as it channels, unless its cast's sphere stands (the ritual)
     for (const f of input.figs) {
-      if (f.anim !== ANIM.Channel) continue;
+      if (f.anim !== ANIM.Channel || this.casting(f.id, now)) continue;
       let has = false;
       for (const r of recs) if (r.rune && r.rune.mode === 'channel' && r.rune.end === null && r.rune.caster === f.id) { has = true; break; }
       if (!has) {

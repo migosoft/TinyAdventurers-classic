@@ -7,7 +7,8 @@
 // `&four=1` (four Paladins side by side, each a quarter turn on), `&outline=1` (the hull on every Paladin drawn), `&none=1` (no Paladin: the hall alone), `&cut=<s>` (the ritual's Channel ends then).
 // Readouts: `window.__r3d.built` (every built figure drawn: the page's Paladins; the hall's knight is a model) and `window.__r3d.paladinMs`.
 // `&at=` without `&t=` pins the page at 3 s.
-import { KIND, SIDE } from '../generated/defs';
+import { ANIM, KIND, RUNE_LOOK, SIDE } from '../generated/defs';
+import type { PictureEv } from '../run/view';
 import { BUILT_AS } from './built';
 import { PALADIN_DEV, PALADIN_FIGURE } from './paladin/figure';
 import { BUILT_ACTS, PALADIN_ACTS, PALADIN_SCRIPT, actPeriod, paladinAct, paladinDev, playable, type PaladinAct } from './paladinScript';
@@ -55,6 +56,7 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
   /** Where it is (the act may move it off its place `home`; the camera follows it) and its aim. */
   const home = { x: opts.px ?? HALL_CENTRE.x, z: opts.pz ?? HALL_CENTRE.z }, paladin = { ...home, aim: opts.face ?? FACE };
   const state = { act: playable(opts.act), origin: 0 };
+  let channeling = false;
   const look = { x: paladin.x, z: paladin.z };
   // `&at=` without `&t=` pins the page too (at 3 s).
   const pin = opts.pinned ?? (opts.at !== null ? 3 : null);
@@ -93,7 +95,11 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
       // a figure's record, paint and lights are kept per entity id: the Paladins after the first get ids of their own (the knight is 2)
       const ents = opts.four ? [0, 1, 2, 3].map((i) => one(i === 0 ? BOSS_ID : MORE_ID + i, (i - 1.5) * GAP, paladin.aim + (i * Math.PI) / 2))
         : opts.two ? [one(BOSS_ID, -GAP / 2, paladin.aim), one(MORE_ID, GAP / 2, paladin.aim)] : [one(BOSS_ID, 0, paladin.aim)];
-      return { ents, drain: null };
+      // a ritual that begins is announced as a run's server does (a cast whose wind-up is the ritual's length): its runes are the cast's sphere
+      const begins = act.anim === ANIM.Channel && !channeling;
+      channeling = act.anim === ANIM.Channel;
+      const events: PictureEv[] = begins ? ents.map((e) => ({ t: 'Cast', id: e.id, x: e.x, y: e.y, look: RUNE_LOOK.Holy, windup_ms: PALADIN_SCRIPT.ritual.len * 1000, primary: false, aim: e.aim })) : [];
+      return { ents, drain: null, events };
     },
     label: (clock) => `paladin (#493): ${state.act}; act ${actClock(clock).toFixed(2)} of ${actPeriod(state.act).toFixed(2)} s; t ${clock.toFixed(2)} s; WASD moves the knight`,
   }, host);

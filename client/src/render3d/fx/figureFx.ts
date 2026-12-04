@@ -330,7 +330,7 @@ export function drawFigureFx(out: FxOut, frame: FxFrame, fx: Effects3d): void {
     if (still(f)) continue;
     swoosh(T, f);
     if (f.bite >= 0 && f.mouth) fangTris(T, f.mouth, ctx.cam, f.bite);
-    if (f.anim === ANIM.Channel) swirlTris(T, f.x, f.z, f.animT, f.def.base, f.top, 0.6, f.foot);
+    if (f.anim === ANIM.Channel && !fx.casting(f.id, now)) swirlTris(T, f.x, f.z, f.animT, f.def.base, f.top, 0.6, f.foot);
     releases(fx, f, now, st);
     if (f.anim === ANIM.Slam && f.def.mount === 'staff') novaWindup(out, frame, f, 18 / TILE * st);
     telegraph(out, frame, f);

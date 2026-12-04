@@ -187,6 +187,15 @@ describe('runes', () => {
     expect(dump()).toEqual(dump());
   });
 
+  it('a figure that channels under its cast\'s sphere (the ritual) gets no channel runes of its own', () => {
+    const fx = new Effects3d(map);
+    cast(fx, 4000, false, 1, RUNE_LOOK.Holy);
+    for (const t of [1, 1.5, 3, 4.9]) run(fx, t, [fig({ anim: ANIM.Channel })]);
+    expect(fx.casting(ID, 4.9)).toBe(true);
+    expect(fx.records).toBe(1);   // the cast's sphere only
+    expect(fx.casting(ID, 5.1)).toBe(false);   // burst: a Channel still running would get its swirl again
+  });
+
   it('a channelling figure gets runes in its colour until it stops', () => {
     const fx = new Effects3d(map);
     run(fx, 1, [fig({ anim: ANIM.Channel })]);
