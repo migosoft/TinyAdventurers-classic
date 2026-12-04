@@ -58,7 +58,7 @@ export const PALADIN_ACT = {
   raise: 0.3, plant: 0.5, castOut: 0.5, castIn: 0.09, anim: 0.25,
   cast: { raise: [0.3, -0.2, -0.2, 1.5, 0, 0] as readonly number[], plant: [0.42, -0.16, -0.36, -1.38, 0, 0] as readonly number[], pole: 0.9, lean: 0.24, nod: 0.3, sink: 0.14, early: 0.2, heave: 0.14, open: [0.55, -0.2, 0, 0.1] },
   kneel: 0.3, holdPeriod: 1.2, rise: 0.7,
-  ritual: { sink: 0.5, front: 0.4, back: -0.4, heel: 0.6, lean: 0.25, nod: 0.5, hilt: [0.4, -0.02, -0.22, -1.5, 0, 0] as readonly number[], gap: 0.17, poleR: 0.5, poleL: 0.5, sway: 0.03, glow: [0.6, 0.4] },
+  ritual: { sink: 0.4, front: 0.28, back: -0.55, heel: 1.1, lean: 0.3, nod: 0.55, hilt: [0.42, -0.2, -0.08, -1.47, 0, 0] as readonly number[], gap: 0.09, poleR: 0.9, poleL: 0.9, sway: 0.04, glow: [0.6, 0.4] },
 } as const;
 const A = PALADIN_ACT, NEVER = 99, TAU = 2 * Math.PI;
 /** The right hand's act: none, a stroke, the thrust, the cast. */

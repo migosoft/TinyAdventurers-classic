@@ -6,11 +6,13 @@ import type { BuiltDrawn, BuiltIn } from '../built';
 import { CAST_RELEASE, CAST_START } from '../castPhase';
 import { HUMAN_BONES } from '../human/skeleton';
 import { onBone } from '../skin/bones';
-import { B, RIG } from './body';
+import { GEAR_SLOT } from '../gear/slots';
+import { SWORD } from '../gear/shapes';
+import { B, GEAR_BASE, RIG } from './body';
 import { PALADIN_ACT, type PaladinActs } from './acts';
 import { PALADIN_DEV, PALADIN_FIGURE } from './figure';
 import { PAINT_OF } from './paint';
-import type { PaladinMotion } from './pose';
+import { PALM_R, type PaladinMotion } from './pose';
 
 const A = PALADIN_ACT, FPS = 60;
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
@@ -264,5 +266,27 @@ describe('pose-dependent (Fable)', () => {
     // the trunk turned from the legs as far as it goes standing, to either side, and beyond (the legs follow)
     for (const turn of [0.21, -0.21, 0.3, -0.3, 1]) expect(off(0, turn), `turned ${turn}`).toBeLessThan(0.3);
   });
-  it.todo('ritual at the end of start: the rear knee\'s bone is under 0.15 units, both hands within 0.03 of the hilt, the tip under 0.05 units above the floor, the head\'s nod over 0.3 rad');
+  it('ritual at the end of start: the rear knee\'s bone is under 0.15 units, both hands within 0.03 of the hilt, the tip under 0.05 units above the floor, the head\'s nod over 0.3 rad', () => {
+    const { d, m } = played(ANIM.Channel, 4, [0], CAST_START + 2 / FPS, { castLen: 4 });
+    const b = d.bones!;
+    expect(actOf(m).ritual).toBe(1);
+    // the rear (right) knee is on the floor, not in it; the front foot stays flat
+    const knee = at(b, 'shinR')[1];
+    expect(knee).toBeLessThan(0.15); expect(knee).toBeGreaterThan(0.03);
+    expect(at(b, 'toeL')[1]).toBeLessThan(0.01);
+    // both palms on the hilt: the cross guard's middle down to the pommel (the sword part's own frame: the blade along +y, the grip at the origin)
+    const blade = GEAR_BASE + GEAR_SLOT.blade, hi: [number, number, number] = [0, 0, 0], lo: [number, number, number] = [0, 0, 0];
+    onBone(b, blade, SWORD.base, hi); onBone(b, blade, [0, SWORD.base[1] - SWORD.grip - 0.05, 0], lo);
+    const toHilt = (p: number[]): number => {
+      const ax = lo[0] - hi[0], ay = lo[1] - hi[1], az = lo[2] - hi[2], u = Math.max(0, Math.min(1, ((p[0] - hi[0]) * ax + (p[1] - hi[1]) * ay + (p[2] - hi[2]) * az) / (ax * ax + ay * ay + az * az)));
+      return Math.hypot(p[0] - hi[0] - ax * u, p[1] - hi[1] - ay * u, p[2] - hi[2] - az * u);
+    };
+    expect(toHilt(at(b, 'handR', PALM_R))).toBeLessThan(0.03);
+    expect(toHilt(at(b, 'handL', [-PALM_R[0], PALM_R[1], PALM_R[2]]))).toBeLessThan(0.03);
+    // the point on the floor, the blade near upright
+    const tip = d.anchors.muzzle![1];
+    expect(tip).toBeLessThan(0.05); expect(tip).toBeGreaterThan(-0.05);
+    expect(hi[1] - tip).toBeGreaterThan(0.8);
+    expect((m as Mem).motion.pose.head[1]).toBeGreaterThan(0.3);
+  });
 });
