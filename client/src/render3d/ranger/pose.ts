@@ -36,11 +36,14 @@ export const RANGER_STANCE = {
   // head [-0.14, -0.03, 0.05], footL 0.03 / 0.15 / -0.52 / 0.07 / 0.07 / 0.1, footR 0.022 / -0.035 / 0.17 / 0 / 0 / 0.04,
   // bowArm [-0.4, 0.24, 0, 0.5, 0.05, -0.2, 1.35], freeArm [-0.46, 0.12, 0, 0.2, 0.08, 0.3, 0.5], armR [-0.44, 0.07, 0.42, 0.4, 0.12, 0.35, 0.62])
   // The user, 2026-12-03 (after the knee fix): standing, the legs can be straighter: the hips sink less (before: y -0.105).
-  hips: [-0.01, -0.04, 0.03, 0.2, 0.16, -0.04],
+  // The user, 2026-12-04: standing, a little more upright: the hips and the back lean no more, the neck and the head are carried
+  // straight, the hips stand higher; the staggered step and the weight on the right leg stay
+  // (before: hips [-0.01, -0.04, 0.03, 0.2, 0.16, -0.04], spine [-0.1, 0.08, 0.05, -0.12, 0.07, 0.045, -0.05, -0.1, -0.03], head [-0.14, -0.1, 0.04]).
+  hips: [-0.02, -0.025, 0.02, 0.18, 0.03, -0.055],
   /** Spine, chest, neck: (turn, lean, roll) each on top of the bone below. The shoulders answer the hips; the neck leans back, so the eyes stay on what is ahead. */
-  spine: [-0.1, 0.08, 0.05, -0.12, 0.07, 0.045, -0.05, -0.1, -0.03],
+  spine: [-0.1, -0.03, 0.06, -0.12, -0.01, 0.055, -0.05, 0.03, -0.035],
   /** The head: turn (to the bow's side), nod, tilt. */
-  head: [-0.14, -0.1, 0.04],
+  head: [-0.14, -0.02, 0.045],
   /** The feet: the ball's place off its bind place (x, z), the foot's yaw, pitch, toe and the knee's turn out. A wide, staggered step: the rear foot on its ball. */
   // The user, 2026-12-03: the legs looked bent outward at the knees. The knee points where the foot heads plus `kneeOut`, so feet
   // turned out 0.36 and 0.3 with knees 0.22 and 0.16 further out made bow legs: the knees now point nearly ahead, the feet turn out

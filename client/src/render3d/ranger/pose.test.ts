@@ -165,9 +165,10 @@ describe('placeGear', () => {
       for (const [i, p] of points.entries()) expect(p[0] - hip[0], `${key} ${i}`).toBeGreaterThan(0.04);   // (0.08 until the modelled bows: the longer longbow's lower tip stands 0.048 out of the hip joint's x in this stance, its clearance from the leg itself stays over 0.12)
       // canted forward: the upper tip in front of the left shoulder and under the head's top, the string to the back
       expect(up[2]).toBeGreaterThan(shoulder[2] + 0.15);
-      expect(up[2]).toBeGreaterThan(low[2] + 0.1);
+      // (the more upright trunk of 2026-12-04 stands the bow up: its tips are over each other, within 0.1)
+      expect(Math.abs(up[2] - low[2])).toBeLessThan(0.1);
       // (the modelled longbow's upper tip stands 0.044 over the crown in this hold, a pose decision for the motion task: the hold's height, #486 Task 8)
-      expect(up[1]).toBeLessThan(carried(bones, B.head, [0, RIG.p.crown, 0])[1] + (key === 'longbow' ? 0.06 : 0));
+      expect(up[1]).toBeLessThan(carried(bones, B.head, [0, RIG.p.crown, 0])[1] + (key === 'longbow' ? 0.13 : 0));   // (0.06 until the upright trunk: the longbow stands up with it, 0.115 over the crown)
       expect(carried(bones, SLOT.stringUp, [0, 0, 0])[2]).toBeLessThan(points[2][2] - 0.05);
       // the hand's side of the foot too
       expect(dist(low, joint(joints, 'toeL'))).toBeGreaterThan(0.2);
