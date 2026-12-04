@@ -1,5 +1,5 @@
 // The Paladin off its feet (#493 stage 4): the shared rows run on its figure without a NaN, at both frame rates, from the first sight and
-// under a held effect. The look (cloth, gear in the water, the stroke) is judged by eye, not here.
+// under a held effect; and what its own layer adds (`PALADIN_MOTION.off`): where the shield and the sword are, the cloth in a fall and lying.
 import { describe, expect, it } from 'vitest';
 import { ANIM, EFFECT, MOVE_MODE } from '../../generated/defs';
 import type { BuiltIn } from '../built';

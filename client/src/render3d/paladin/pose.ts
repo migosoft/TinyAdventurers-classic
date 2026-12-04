@@ -447,7 +447,8 @@ const FLAT = new Float64Array(16);
  * Places the ten gear slot bones in `bones` (the matrices `placeHuman` just wrote for `rig`) and returns the `show` mask (`GEAR_BIT`):
  * the blade in the right hand, the scabbard at the left hip (it hangs empty), the shield on the left forearm when `shield` is not
  * null. `onBack`: the shield is slung on the back. `act`: the acts' memory; in the ritual's kneel the shield is planted in the floor
- * (`act.plant`). A Paladin shows no bow, string, arrow or quiver: their slots ride the hips.
+ * (`act.plant`); swimming and diving the sword is in the scabbard (`act.sheathed`); lying, the sword and the shield lie on the floor
+ * (`act.ground`). A Paladin shows no bow, string, arrow or quiver: their slots ride the hips.
  */
 export function placeGear(rig: HumanRig, bones: Float32Array, o: { blade: BladeKey; shield: 'kiteShield' | null; onBack: boolean }, act?: { plant: number; tw: number; sheathed?: number; ground?: number }): number {
   hold(bones, rig.B.hips, BASE_DOWN, S.sheath, 0, 0, 0);
