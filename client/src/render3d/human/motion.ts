@@ -156,8 +156,9 @@ function spring(x: number, v: number, rate: number, dt: number): void {
 const HOME = new Float64Array(6);
 
 // ---------------------------------------------------------------- off its feet
-/** The rows' places in `HumanMem.rows`. */
-const WADE = 0, DROWN = 1, SWIM = 2, DIVE = 3, FALL = 4, LIE = 5;
+/** The rows' places in `HumanMem.rows` (exported: a figure's own layer reads a row's weight by them). */
+export const HUMAN_ROW = { wade: 0, drown: 1, swim: 2, dive: 3, fall: 4, lie: 5 } as const;
+const WADE = HUMAN_ROW.wade, DROWN = HUMAN_ROW.drown, SWIM = HUMAN_ROW.swim, DIVE = HUMAN_ROW.dive, FALL = HUMAN_ROW.fall, LIE = HUMAN_ROW.lie;
 /** A row's weight goes to `to` at an even pace (`rate` / 2 a second: no first step larger than the others); what is laid is its smoothstep (`LAID`). */
 function ease(r: Float64Array, i: number, to: number, rate: number, step: number, jump: boolean): void {
   const most = 0.5 * rate * step, d = to - r[i];
