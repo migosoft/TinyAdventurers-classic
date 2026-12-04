@@ -191,12 +191,6 @@ describe('figure effects', () => {
     expect(out.tris.n).toBe(0);
   });
 
-  it('the channel swirls round the figure', () => {
-    const fx = new Effects3d(map), out = newOut();
-    fx.frame(frameOf(1, [fig(1, KIND.Wizard, { anim: ANIM.Channel, animT: 0.3, model: true })]), out);
-    expect(out.tris.n).toBeGreaterThan(0);
-  });
-
   it('a mimic cue makes a record that draws', () => {
     const fx = new Effects3d(map);
     fx.frame(frameOf(1, [], { cues: [{ id: 8, x: 3, z: 3, land: false }, { id: 9, x: 4, z: 3, land: true }] }), newOut());
@@ -239,7 +233,7 @@ describe('figure effects', () => {
     for (const anim of [ANIM.Channel, ANIM.Cast]) {
       const fx = new Effects3d(map);
       fx.frame(frameOf(10, [fig(2, KIND.Wizard, { anim, animT: 0.5 })]), newOut());
-      expect(fx.records).toBe(anim === ANIM.Channel ? 1 : 0);   // the channel's runes, no spark
+      expect(fx.records).toBe(0);   // no spark, and a Channel has no runes of its own
       const out = newOut();
       fx.frame(frameOf(10.05, []), out);
       expect(out.tris.n).toBe(0);

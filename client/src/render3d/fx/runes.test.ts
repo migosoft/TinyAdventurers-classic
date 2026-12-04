@@ -6,7 +6,7 @@ import { ANIM, EFFECT, FLAG, KIND, LIGHT_KIND, RUNE_LOOK, SIDE, MOVE_MODE } from
 import { TileMap } from '../../sim/map';
 import { newFxBuf } from '../models/fx';
 import { Effects3d, clearFxRegistry, type FxFrame } from './effects3d';
-import { APPEAR, channelPalette, HOLD, newRune, registerRunes, RUNE_N, RUNE_PALETTES, runeBorn, SPHERE_MIN } from './runes';
+import { APPEAR, HOLD, newRune, registerRunes, RUNE_N, RUNE_PALETTES, runeBorn, SPHERE_MIN } from './runes';
 import { FxTris } from './tris';
 import type { DrawnFig, FxOut } from './types';
 
@@ -187,27 +187,14 @@ describe('runes', () => {
     expect(dump()).toEqual(dump());
   });
 
-  it('a figure that channels under its cast\'s sphere (the ritual) gets no channel runes of its own', () => {
+  it('a Holy cast with a 4 s wind-up gives one record while the figure channels; a Channel without a cast gives none', () => {
     const fx = new Effects3d(map);
     cast(fx, 4000, false, 1, RUNE_LOOK.Holy);
     for (const t of [1, 1.5, 3, 4.9]) run(fx, t, [fig({ anim: ANIM.Channel })]);
-    expect(fx.casting(ID, 4.9)).toBe(true);
-    expect(fx.records).toBe(1);   // the cast's sphere only
-    expect(fx.casting(ID, 5.1)).toBe(false);   // burst: a Channel still running would get its swirl again
-  });
-
-  it('a channelling figure gets runes in its colour until it stops', () => {
-    const fx = new Effects3d(map);
-    run(fx, 1, [fig({ anim: ANIM.Channel })]);
-    expect(run(fx, 1.5, [fig({ anim: ANIM.Channel })]).tris.n).toBeGreaterThan(0);
-    expect(run(fx, 12, [fig({ anim: ANIM.Channel })]).tris.n).toBeGreaterThan(0);   // longer than the record's life cap
     expect(fx.records).toBe(1);
-    run(fx, 12.1, [fig({ anim: ANIM.Idle })]);
-    expect(run(fx, 12.15, [fig({ anim: ANIM.Idle })]).tris.n).toBeGreaterThan(0);   // past the life cap, still winking out
-    expect(run(fx, 12.4, [fig({ anim: ANIM.Idle })]).tris.n).toBe(0);
-    expect(fx.records).toBe(0);
-    const p = channelPalette(0x4a7aff);
-    expect(p.runes[0][2]).toBeCloseTo(1, 5);
+    const bare = new Effects3d(map);
+    for (const t of [1, 1.5, 12]) expect(run(bare, t, [fig({ anim: ANIM.Channel })]).tris.n).toBe(0);
+    expect(bare.records).toBe(0);
   });
 
   it('every look has a palette', () => {

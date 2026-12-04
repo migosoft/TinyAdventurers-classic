@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FxTris } from '../fx/tris';
-import { fangTris, newFxBuf, swirlTris, swooshTris, type FxBuf } from './fx';
+import { fangTris, newFxBuf, swooshTris, type FxBuf } from './fx';
 
 const cam = { x: 0, z: 0, pitch: Math.PI / 4, yaw: 0 };
 const WHITE = 0xfff8e0;
@@ -94,20 +94,6 @@ describe('fangTris', () => {
         expect(Math.abs((px - 2) * v[0] + (py - 1) * v[1] + (pz - 3) * v[2])).toBeLessThan(1e-6);
       }
     }
-  });
-});
-
-describe('swirlTris', () => {
-  it('adds arcs round the figure at three heights in the figure\'s colour, and turns with time', () => {
-    const a = made((T) => swirlTris(T, 2, 3, 0, 0x4a7aff, 1, 0.5)), c = made((T) => swirlTris(T, 2, 3, 0.4, 0x4a7aff, 1, 0.5));
-    expect(a.n).toBeGreaterThan(0);
-    expect(a.position.length).toBe(a.n * 9);
-    expect(a.rgba.slice(0, 3)).toEqual([0x4a / 255, 0x7a / 255, 1].map((v) => expect.closeTo(v, 5)));
-    const heights = new Set(corners(a).map((p) => Math.round(p[1] * 100)));
-    expect(heights.size).toBeGreaterThanOrEqual(3);
-    // a thin band (under 0.06) round the circle of radius 0.5
-    for (const [px, , pz] of corners(a)) expect(Math.abs(Math.hypot(px - 2, pz - 3) - 0.5)).toBeLessThanOrEqual(0.06);
-    expect(c.position).not.toEqual(a.position);
   });
 });
 

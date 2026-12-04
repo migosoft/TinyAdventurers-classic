@@ -11,9 +11,8 @@ import { TILE } from '../../sim/map';
 import type { Footprint } from '../lights';
 import type { WaterCues } from '../water/water';
 import type { LavaCues } from '../lava/lava';
-import { BURST_MAX, castMode, newChannel, newRune, WINK, type RuneRec } from './runes';
+import { BURST_MAX, castMode, newRune, WINK, type RuneRec } from './runes';
 import { drawShots, type Launch } from './shots';
-import { ANIM } from '../../generated/defs';
 import { FrameShots } from './frameShots';
 import { FX_BUBBLE_CAP, FX_CAST_CAP, FX_KIND_CAP, type DrawnFig, type FxCtx, type FxOut, type MimicCue, type StuckShot } from './types';
 
@@ -217,15 +216,6 @@ export class Effects3d {
   }
 
   /** The rune records of Cast kind (for tests). */
-  /** True while figure `id` has a cast's runes standing (announced, not yet burst or broken off): a Channel then needs no swirl of its own (the user, #493). */
-  casting(id: number, now: number): boolean {
-    for (const r of this.recs) {
-      const u = r.rune;
-      if (u && u.caster === id && u.mode !== 'channel' && u.end === null && (u.release === null || now < u.release)) return true;
-    }
-    return false;
-  }
-
   castRecords(): readonly FxRec[] {
     return this.recs.filter((r) => r.kind === FX_KIND.Cast);
   }
@@ -248,11 +238,11 @@ export class Effects3d {
     for (const r of this.recs) if (r.kind === kind) count++;
     if (kind === FX_KIND.Cast) {
       if (count >= FX_CAST_CAP) {
-        // the record with the least time left goes, never the own hero's nor an open channel
+        // the record with the least time left goes, never the own hero's
         let at = -1, least = Infinity;
         for (let i = 0; i < this.recs.length; i++) {
           const r = this.recs[i], ru = r.rune;
-          if (r.kind !== kind || !ru || ru.mode === 'channel' || ru.caster === this.you) continue;
+          if (r.kind !== kind || !ru || ru.caster === this.you) continue;
           const left = ru.end !== null ? ru.end + WINK : ru.release !== null ? ru.release + BURST_MAX : Infinity;
           if (left < least) { least = left; at = i; }
         }
@@ -367,16 +357,6 @@ export class Effects3d {
         rec.rune = newRune(input.you, oc.look, castMode(oc.primary, 0), now, 0, oc.aim, x, z, rec.seed);
       }
     }
-    // a figure that channels gets a swirl of runes of its own, for as long as it channels, unless its cast's sphere stands (the ritual)
-    for (const f of input.figs) {
-      if (f.anim !== ANIM.Channel || this.casting(f.id, now)) continue;
-      let has = false;
-      for (const r of recs) if (r.rune && r.rune.mode === 'channel' && r.rune.end === null && r.rune.caster === f.id) { has = true; break; }
-      if (!has) {
-        const rec = this.add(FX_KIND.Cast, now, f.x, f.z, f.id);
-        rec.rune = newChannel(f.id, now, f.x, f.z, rec.seed);
-      }
-    }
     for (const draw of FRAME_DRAWERS) draw(out, input, this);
     // an action not seen for a few seconds is forgotten (checked once a second)
     if (now - this.pruned >= 1 || now < this.pruned) {
@@ -386,9 +366,7 @@ export class Effects3d {
     let w = 0;
     for (let i = 0; i < recs.length; i++) {
       const r = recs[i];
-      // an unbroken channel lasts as long as the figure channels
-      const open = r.rune !== null && r.rune.mode === 'channel' && (r.rune.end === null || now - r.rune.end <= WINK);
-      if (now - r.start > FX_LIFE[r.kind] && !open) continue;
+      if (now - r.start > FX_LIFE[r.kind]) continue;
       const draw = DRAWERS[r.kind];
       if (draw && now >= r.start && draw(out, input, r, now - r.start) === false) continue;
       recs[w++] = r;
