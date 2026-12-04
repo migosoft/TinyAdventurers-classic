@@ -62,6 +62,8 @@ const S = PALADIN_STANCE;
  */
 export function standStance(pose: HumanPose, shield = true): void {
   const at = RIG.bs.at;
+  // the table is shared with `paladinPose`'s last frame: start from the identity, so the knee, pauldron, rear and plume entries are the stance's too
+  for (let i = 0; i < EXTRA.length; i += 9) { EXTRA.fill(0, i, i + 9); EXTRA[i] = EXTRA[i + 4] = EXTRA[i + 8] = 1; }
   pose.hips.set(S.hips); pose.spine.set(S.spine); pose.head.set(S.head);
   pose.arm.set(shield ? S.armShield : S.armFree); pose.arm.set(S.armR, 7);
   pose.handOn.fill(0); pose.hand.fill(0); pose.elbowOut.fill(0); pose.legFree.fill(0); pose.leg.fill(0);
@@ -102,16 +104,21 @@ export const PALADIN_STYLE: HumanStyle = { stride: 3.5, track: 0.2, bounce: 0.04
  * the tabard hangs no further back than this, a rear panel no further forward; the legs are there); a thigh pushes its tabard column `by`
  * of its forward swing forward and its rear panel `by` of its swing back beyond `gap` (rad: the panel hangs that far behind the thigh),
  * a rear row by its `fall` share of that (below the thigh the panel hangs off it), and the other side's cloth goes `with` of a push along.
+ * The cloth's phases and the like (1/s, rad, or a factor): `windStep` the idle sway's phase between neighbouring chains, `windRear` and
+ * `windPlume` its offset for the rear panels and the plume, `plumeWind` the plume's share more of the sway, `plumeJolt` its share of a
+ * blow's jolt, `flutterStep` the flutter's phase between neighbours, `flutterRear` and `flutterPlume` its offset for them, `most` the
+ * chains' largest swing of a link (rad).
  * `walkArms`: the arms going (the shield arm: a little forward and up; the sword arm trailing low), `keep` the share of the runner's
- * swing each keeps. `hurt`: the trunk and the hips give `give` of the shared jolt's way, into it at `jerk` 1/s and back at `recover` 1/s (plate: less far,
+ * swing each keeps, `phase` (rad) the arms' lag behind the legs' cycle, `base` the swing's share at a standstill (the rest comes with the speed). `hurt`: the trunk and the hips give `give` of the shared jolt's way, into it at `jerk` 1/s and back at `recover` 1/s (plate: less far,
  * more slowly); the shield arm's `shieldUp` (elbow) and `shieldSwing` (forward) rad at a blow from the front or the left, lowered as slowly.
  * `breath`: `shoulders` rad the upper arms (and by their share the pauldrons) rise with a breath while it stands.
  */
 export const PALADIN_MOTION = {
   plates: { pauldron: 0.5, joint: 0.5, tasset: 0.6 },
   cloth: { tabard: [13, 10, 8], rear: [13, 10, 8, 6.5], plume: [16, 12], bendTabard: [0.5, 0.4, 0.3], bendRear: [0.2, 0.3, 0.4, 0.45], bendPlume: [0.4, 0.5],
-    damping: 0.55, drag: 0.05, press: 0.02, trail: [0.2, 0.7, 1.2, 1.7], turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25, floor: -0.05, by: 0.9, with: 0.35, gap: 0.15, fall: [1, 0.9, 0.65, 0.4] },
-  walkArms: { shield: [-0.25, 0.25, 0.35, 0.9, 0, 0, 0.9], sword: [-0.18, -0.35, -0.1, 0.4, 0.3, -0.3, 0.9], keep: [0.4, 0.6] },
+    damping: 0.55, drag: 0.05, press: 0.02, trail: [0.2, 0.7, 1.2, 1.7], turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25, floor: -0.05, by: 0.9, with: 0.35, gap: 0.15, fall: [1, 0.9, 0.65, 0.4],
+    windStep: 1.3, windRear: 2.6, windPlume: 4, plumeWind: 1.5, plumeJolt: 0.6, flutterStep: 0.9, flutterRear: 1.8, flutterPlume: 3, most: 1.2 },
+  walkArms: { shield: [-0.25, 0.25, 0.35, 0.9, 0, 0, 0.9], sword: [-0.18, -0.35, -0.1, 0.4, 0.3, -0.3, 0.9], keep: [0.4, 0.6], phase: 0.3, base: 0.5 },
   hurt: { give: 0.6, jerk: 25, recover: 3, shieldUp: 0.7, shieldSwing: 0.3 },
   breath: { shoulders: 0.03 },
 } as const;
@@ -121,11 +128,11 @@ const M = PALADIN_MOTION, TAU = 2 * Math.PI;
 export interface PaladinActs { lastAnim: number }
 export const newPaladinActs = (): PaladinActs => ({ lastAnim: ANIM.Idle });
 
-/** What one Paladin's motion keeps between frames: the shared motion's memory, the pose shown, the chains ([yaw, pitch] per link, and their speeds), the thighs' forward swing and knees' bend of the last frame (rad), how much it went then (`gait`, 0..1), the level of a blow's jolt it still braces against (`brace`, 0..1), and how far the air lays the rear panels back (`stream`, rad). */
-export interface PaladinMotion { human: HumanMem; pose: HumanPose; act: PaladinActs; tabard: Float32Array[]; tabardV: Float32Array[]; panels: Float32Array[]; panelsV: Float32Array[]; plume: Float32Array[]; plumeV: Float32Array[]; thigh: Float64Array; knee: Float64Array; gait: number; brace: number; stream: number }
+/** What one Paladin's motion keeps between frames: the shared motion's memory, the pose shown, the chains ([yaw, pitch] per link, and their speeds), the thighs' forward swing and knees' bend of the last frame (rad), how much it went then (`gait`, 0..1), the level of a blow's jolt it still braces against (`brace`, 0..1) and the way it came (`braceAhead`, `braceAside`: the blow's direction, eased so a second blow from another side turns it smoothly), and how far the air lays the rear panels back (`stream`, rad). */
+export interface PaladinMotion { human: HumanMem; pose: HumanPose; act: PaladinActs; tabard: Float32Array[]; tabardV: Float32Array[]; panels: Float32Array[]; panelsV: Float32Array[]; plume: Float32Array[]; plumeV: Float32Array[]; thigh: Float64Array; knee: Float64Array; gait: number; brace: number; braceAhead: number; braceAside: number; stream: number }
 export function newPaladinMotion(): PaladinMotion {
   const arrays = (n: number, len: number): Float32Array[] => Array.from({ length: n }, () => new Float32Array(len));
-  return { human: newHumanMem(PALADIN_UNIT), pose: newHumanPose(), act: newPaladinActs(), tabard: arrays(2, 6), tabardV: arrays(2, 6), panels: arrays(3, 8), panelsV: arrays(3, 8), plume: arrays(3, 4), plumeV: arrays(3, 4), thigh: new Float64Array(2), knee: new Float64Array(2), gait: 0, brace: 0, stream: 0 };
+  return { human: newHumanMem(PALADIN_UNIT), pose: newHumanPose(), act: newPaladinActs(), tabard: arrays(2, 6), tabardV: arrays(2, 6), panels: arrays(3, 8), panelsV: arrays(3, 8), plume: arrays(3, 4), plumeV: arrays(3, 4), thigh: new Float64Array(2), knee: new Float64Array(2), gait: 0, brace: 0, braceAhead: 0, braceAside: 0, stream: 0 };
 }
 
 const TURN_Z = new Float64Array(9);
@@ -157,27 +164,33 @@ const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
  * Petrified, the pose, the plates and every chain hold. `shield`: the left arm carries the shield. Returns the shared motion's result.
  */
 export function paladinPose(s: BuiltIn, dt: number, m: PaladinMotion, shield: boolean, bones: Float32Array): HumanMoved {
-  const first = !m.human.started, pose = m.pose;
+  // a frame of no time or less changes nothing (NaN included); the shared motion gets the same
+  const step = dt > 0 ? dt : 0, first = !m.human.started, pose = m.pose;
   standStance(STANCE, shield);
-  const mv = humanMotion(s, dt, m.human, PALADIN_STYLE, RIG, STANCE, pose);
+  const mv = humanMotion(s, step, m.human, PALADIN_STYLE, RIG, STANCE, pose);
   if (!mv.held) {
-    const a = pose.arm, W = M.walkArms, feet = (1 - mv.loose) * mv.gait;
+    const a = pose.arm, W = M.walkArms, lo = 1 - mv.loose, feet = lo * mv.gait;
     // the arms go with the gait: the shield forward and up, the sword trailing low, both swinging less than a runner's
-    const sw = Math.cos(TAU * mv.phase + 0.3) * feet * (0.5 + 0.5 * Math.min(1, mv.speed / HUMAN_MOTION.pace));
+    const sw = Math.cos(TAU * mv.phase + W.phase) * feet * (W.base + (1 - W.base) * Math.min(1, mv.speed / HUMAN_MOTION.pace));
     // a blow: in plate the body gives less far than the shared jolt and comes back more slowly (`brace` holds the jolt's level and lets it go slowly)
-    const X = M.hurt, J = HUMAN_MOTION.hurt, sp = pose.spine, h = pose.hips, fx = mv.hurtAhead, fr = mv.hurtAside;
-    m.brace = first ? 0 : mv.hurt > m.brace ? m.brace + (mv.hurt - m.brace) * (1 - Math.exp(-dt * X.jerk)) : m.brace * Math.exp(-dt * X.recover);
-    const more = X.give * m.brace - mv.hurt;
-    sp[4] += J.chest * fx * more; sp[5] += J.chest * fr * more; sp[1] += J.spine * fx * more; sp[2] += J.spine * fr * more;
-    h[1] -= J.dip * more; h[2] += J.push * fx * more; h[0] -= J.push * fr * more;
+    const X = M.hurt, J = HUMAN_MOTION.hurt, sp = pose.spine, h = pose.hips, was = m.brace;
+    m.brace = first || step > HUMAN_MOTION.maxDt ? 0 : mv.hurt > was ? was + (mv.hurt - was) * (1 - Math.exp(-step * X.jerk)) : was * Math.exp(-step * X.recover);
+    // the blow's way is the blow's own when no brace is up; while one is, it is eased in (from `recover`'s rate, the brace's slowest, up to `jerk`'s as the brace is down),
+    // so a second blow from another side turns the body and the shield over without a jump
+    if (m.brace === 0 || was < 1e-3) { m.braceAhead = mv.hurtAhead; m.braceAside = mv.hurtAside; }
+    else if (mv.hurt > 0) { const e = 1 - Math.exp(-step * (X.recover + (X.jerk - X.recover) * (1 - was) ** 2)); m.braceAhead += (mv.hurtAhead - m.braceAhead) * e; m.braceAside += (mv.hurtAside - m.braceAside) * e; }
+    // what the shared jolt wrote is taken off (the way it was written) and the braced jolt put on; off its feet the rows lay the body themselves
+    const gx = (X.give * m.brace * m.braceAhead - mv.hurt * mv.hurtAhead) * lo, gr = (X.give * m.brace * m.braceAside - mv.hurt * mv.hurtAside) * lo, gd = (X.give * m.brace - mv.hurt) * lo;
+    sp[4] += J.chest * gx; sp[5] += J.chest * gr; sp[1] += J.spine * gx; sp[2] += J.spine * gr;
+    h[1] -= J.dip * gd; h[2] += J.push * gx; h[0] -= J.push * gr;
     // it breathes in the shoulders (the breastplate does not heave): the shared breath's clock, still while it sleeps
-    const br = M.breath.shoulders * Math.sin(m.human.t * HUMAN_MOTION.breath) * (1 - mv.gait) * (1 - m.human.asleep);
+    const br = M.breath.shoulders * Math.sin(m.human.t * HUMAN_MOTION.breath) * (1 - mv.gait) * (1 - m.human.asleep) * lo;
     a[0] += br; a[7] += br;
     if (shield) {
       for (let i = 0; i < 7; i++) a[i] += feet * (W.shield[i] - HUMAN_MOTION.arm[i]);
       a[1] += PALADIN_STYLE.armSwing * sw * (1 - W.keep[0]); a[3] += HUMAN_MOTION.elbow * sw * (1 - W.keep[0]);
       // a blow from the front or the left: the shield comes up (a blow's `hurtAhead` is the way it travelled, so from the front it is negative)
-      const up = m.brace * clamp01(Math.max(-fx, fr));
+      const up = m.brace * clamp01(Math.max(-m.braceAhead, m.braceAside)) * lo;
       a[3] += X.shieldUp * up; a[1] += X.shieldSwing * up;
     }
     for (let i = 0; i < 7; i++) a[7 + i] += feet * (W.sword[i] - HUMAN_MOTION.arm[i]);
@@ -191,7 +204,7 @@ export function paladinPose(s: BuiltIn, dt: number, m: PaladinMotion, shield: bo
       const up = Math.atan2(wp[sh + 2] - wp[th + 2], wp[th + 1] - wp[sh + 1]), down = Math.atan2(wp[ft + 2] - wp[sh + 2], wp[sh + 1] - wp[ft + 1]);
       m.thigh[k] = up + pose.hips[4]; m.knee[k] = Math.max(0, up - down);
     }
-    chains(mv, m, first ? 1 : dt);
+    chains(mv, m, first ? 1 : step);
   }
   ridePlates(pose, STANCE, m.thigh, m.knee);
   rideCloth(m);
@@ -217,14 +230,14 @@ function pushedBack(m: PaladinMotion, c: number): number {
 function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
   const C = M.cloth, t = m.human.t, g = mv.gait;
   const jy = C.jolt * mv.hurt * mv.hurtAside - C.turn * mv.turn, jp = C.jolt * mv.hurt * mv.hurtAhead;
-  AIR.ahead = mv.ahead; AIR.aside = mv.aside; AIR.most = 1.2; AIR.floor = undefined;
+  AIR.ahead = mv.ahead; AIR.aside = mv.aside; AIR.most = C.most; AIR.floor = undefined;
   m.gait = g;
   // the tabard: its own thigh pushes a column forward, the other thigh lifts it a little (it is one cloth); the air presses it on the legs
   AIR.drag = C.press;
   for (let k = 0; k < 2; k++) {
-    AIR.wind = C.wind[0] * Math.sin(t * C.wind[1] + k * 1.3);
+    AIR.wind = C.wind[0] * Math.sin(t * C.wind[1] + k * C.windStep);
     const l = m.tabard[k], v = m.tabardV[k], keep = Math.max(pushOf(m.thigh[k]), C.floor);
-    clothStep(l, v, jy, jp - C.with * g * pushOf(m.thigh[1 - k]) + C.flutter * g * Math.sin(2 * TAU * mv.phase + k * 0.9), C.tabard, cdt, AIR);
+    clothStep(l, v, jy, jp - C.with * g * pushOf(m.thigh[1 - k]) + C.flutter * g * Math.sin(2 * TAU * mv.phase + k * C.flutterStep), C.tabard, cdt, AIR);
     let rest = 0;
     for (let r = 0; r < 3; r++) {
       rest += (1 - g) * S.tabard[k][r];
@@ -236,16 +249,16 @@ function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
   AIR.drag = 0;
   m.stream = cdt > CHAIN.maxDt ? C.drag * Math.max(0, mv.ahead) : m.stream + (C.drag * Math.max(0, mv.ahead) - m.stream) * (1 - Math.exp(-cdt * C.rear[3]));
   for (let c = 0; c < 3; c++) {
-    AIR.wind = C.wind[0] * Math.sin(t * C.wind[1] + 2.6 + c * 1.3);
+    AIR.wind = C.wind[0] * Math.sin(t * C.wind[1] + C.windRear + c * C.windStep);
     const l = m.panels[c], v = m.panelsV[c], keep = pushedBack(m, c);
-    clothStep(l, v, jy, jp + (c === 1 ? 0 : C.with * g * pushedBack(m, 2 - c)) + C.flutter * g * Math.sin(2 * TAU * mv.phase + 1.8 + c * 0.9), C.rear, cdt, AIR);
+    clothStep(l, v, jy, jp + (c === 1 ? 0 : C.with * g * pushedBack(m, 2 - c)) + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterRear + c * C.flutterStep), C.rear, cdt, AIR);
     for (let r = 0; r < 4; r++) { const least = Math.max(C.fall[r] * keep, C.floor), i = r * 2 + 1; if (l[i] < least) { l[i] = least; if (v[i] < 0) v[i] = 0; } }
   }
   // the plume is free
   AIR.drag = C.drag;
   for (let c = 0; c < 3; c++) {
-    AIR.wind = C.wind[0] * 1.5 * Math.sin(t * C.wind[1] + 4 + c * 1.3);
-    clothStep(m.plume[c], m.plumeV[c], jy, jp * 0.6 + C.flutter * g * Math.sin(2 * TAU * mv.phase + 3 + c * 0.9), C.plume, cdt, AIR);
+    AIR.wind = C.wind[0] * C.plumeWind * Math.sin(t * C.wind[1] + C.windPlume + c * C.windStep);
+    clothStep(m.plume[c], m.plumeV[c], jy, jp * C.plumeJolt + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterPlume + c * C.flutterStep), C.plume, cdt, AIR);
   }
 }
 

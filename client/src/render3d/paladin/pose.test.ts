@@ -195,26 +195,102 @@ describe('paladinPose', () => {
       // (the trunk, the head and the arms: the feet, the plates and the cloth ride the legs, which walk on as soon as they are free)
       const most = snap(was, snapshot(w), false);
       expect(most).toBeLessThan(0.05);
+      // the plates and the cloth too: the first free frame turns each own bone by under 0.2 rad (measured 0.17: the legs walk on at once)
+      expect(snap(was, snapshot(w))).toBeLessThan(0.2);
     });
   }
 
-  it('a blow from the front raises the shield, from behind it does not', () => {
-    const ys = [Math.PI, 0].map((dir) => {
+  it('a blow from the front or the left raises the shield against a no-blow baseline, from the right or from behind it does not', () => {
+    const shieldY = (dir: number | null): number => {
       const w = run(ent());
       for (let i = 0; i < 30; i++) frame(w, 1 / 60);
-      w.s.flags = FLAG.HURT; w.s.hurtDir = dir;
+      if (dir !== null) { w.s.flags = FLAG.HURT; w.s.hurtDir = dir; }
       for (let i = 0; i < 6; i++) { frame(w, 1 / 60); w.s.flags = 0; }
       placeGear(RIG, w.b, { blade: 'knightSword', shield: 'kiteShield', onBack: false });
       return w.b[(GEAR_BASE + GEAR_SLOT.shield) * 16 + 13];
-    });
-    expect(ys[0]).toBeGreaterThan(ys[1] + 0.02);
+    };
+    const base = shieldY(null);
+    // (measured against the baseline: front +0.19, left +0.24, right -0.05, behind +0.06, the last from the trunk's own give)
+    expect(shieldY(Math.PI)).toBeGreaterThan(base + 0.15);
+    expect(shieldY(Math.PI / 2)).toBeGreaterThan(base + 0.15);
+    expect(shieldY(-Math.PI / 2)).toBeLessThan(base + 0.01);
+    expect(shieldY(0)).toBeLessThan(base + 0.1);
   });
 
-  it('first sight in walk is the walk at full weight, not a blend from standing', () => {
+  it('a second blow from behind while the brace of the first is up turns the trunk and shield over without a jump', () => {
+    const w = run(ent());
+    for (let i = 0; i < 30; i++) frame(w, 1 / 60);
+    w.s.flags = FLAG.HURT; w.s.hurtDir = Math.PI;
+    for (let i = 0; i < 12; i++) { frame(w, 1 / 60); w.s.flags = 0; }
+    expect(w.m.brace).toBeGreaterThan(0.1);
+    w.s.flags = FLAG.HURT; w.s.hurtDir = 0;
+    // the trunk (hips' turns, spine) and the shield arm's elbow less the shared jolt's own 0.2 of it (which the shared motion restarts at a second blow)
+    const trunk = (): number[] => [...w.m.pose.hips.slice(3), ...w.m.pose.spine.slice(0, 6), w.m.pose.arm[3] - 0.2 * w.m.human.out.hurt];
+    let last = trunk(), most = 0;
+    for (let i = 0; i < 90; i++) {
+      frame(w, 1 / 60); w.s.flags = 0;
+      const now = trunk();
+      most = Math.max(most, ...now.map((v, j) => Math.abs(v - last[j])));
+      last = now;
+    }
+    expect(most).toBeLessThan(0.1);
+  });
+
+  it('first sight in walk is the walk at full weight, not a blend from standing, with no brace and the cloth\'s steady stream', () => {
     const w = run(ent({ anim: ANIM.Move }));
+    const mv = frame(w, 1 / 60, 7);
+    expect(mv.gait).toBeGreaterThan(0.9);
+    expect(mv.row).toBe('walk');
+    expect(w.m.gait).toBe(mv.gait);
+    expect(w.m.brace).toBe(0);
+    expect(w.m.stream).toBeCloseTo(PALADIN_MOTION.cloth.drag * Math.max(0, mv.ahead), 9);
+  });
+
+  it('a frame with dt NaN or negative changes nothing and leaves everything finite', () => {
+    const w = run(ent({ anim: ANIM.Move }));
+    for (let i = 0; i < 20; i++) frame(w, 1 / 60, 7);
+    w.s.flags = FLAG.HURT; w.s.hurtDir = Math.PI;
+    frame(w, 1 / 60, 7); w.s.flags = 0;
+    for (const dt of [NaN, -1]) {
+      const before = Array.from(w.b), brace = w.m.brace, stream = w.m.stream;
+      paladinPose(w.s, dt, w.m, true, w.b);
+      expect(finite(w.m, w.b)).toBe(true);
+      expect(Array.from(w.b)).toEqual(before);
+      expect(w.m.brace).toBe(brace);
+      expect(w.m.stream).toBe(stream);
+    }
     frame(w, 1 / 60, 7);
-    expect(w.m.human.out.gait).toBeGreaterThan(0.9);
-    expect(w.m.human.out.row).toBe('walk');
+    expect(finite(w.m, w.b) && Number.isFinite(w.m.brace) && Number.isFinite(w.m.stream)).toBe(true);
+  });
+
+  it('a long frame lets go of the brace', () => {
+    const w = run(ent());
+    for (let i = 0; i < 10; i++) frame(w, 1 / 60);
+    w.s.flags = FLAG.HURT; w.s.hurtDir = Math.PI;
+    for (let i = 0; i < 6; i++) { frame(w, 1 / 60); w.s.flags = 0; }
+    expect(w.m.brace).toBeGreaterThan(0);
+    frame(w, 0.5);
+    expect(w.m.brace).toBe(0);
+  });
+
+  it('standStance writes the whole of pose.extra: a draw first leaves nothing stale in a fresh stance', () => {
+    const table = (p: ReturnType<typeof newHumanPose>): number[] => {
+      const o = new Float64Array(9), all: number[] = [];
+      for (let k = HUMAN_BONES.length; k < GEAR_BASE; k++) { p.extra(k, o); all.push(...o); }
+      return all;
+    };
+    const fresh = newHumanPose(); standStance(fresh, true);
+    const before = table(fresh);
+    const w = run(ent({ anim: ANIM.Move }));
+    for (let i = 0; i < 40; i++) frame(w, 1 / 60, 7);
+    const later = newHumanPose(); standStance(later, true);
+    expect(table(later)).toEqual(before);
+    // the entries the stance does not turn are the identity, not the last draw's
+    const o = new Float64Array(9);
+    for (const k of [B.kneeL, B.kneeR, B.pauldronL, B.rear00, B.rear13, B.plume00]) {
+      later.extra(k, o);
+      expect(Array.from(o), `bone ${k}`).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    }
   });
 
   it('allocates nothing: the memory\'s arrays keep their identity', () => {
