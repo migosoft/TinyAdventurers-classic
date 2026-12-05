@@ -127,7 +127,9 @@ describe('the Ranger figure', () => {
     expect(Array.from(d.bones!)).toEqual(Array.from(bones));
     expect(d.paint![PAINT_OF.clock]).toBe(clock);
     // the standing one's cape hangs still
-    const o = hem(RANGER_FIGURE.draw(idle({ aim: 2, x: 9 }), 1 / 60, other).bones!), rest = hem(RANGER_FIGURE.draw(idle(), 0.016, RANGER_FIGURE.newMem()).bones!);
+    // both warmed up for 2 s of ordinary frames, so the cloth's own settling is over and what is compared is its rest
+    const warm = (s: ReturnType<typeof idle>, m: ReturnType<typeof RANGER_FIGURE.newMem>) => { let d = RANGER_FIGURE.draw(s, 1 / 60, m); for (let i = 0; i < 120; i++) d = RANGER_FIGURE.draw(s, 1 / 60, m); return d; };
+    const o = hem(warm(idle({ aim: 2, x: 9 }), other).bones!), rest = hem(warm(idle(), RANGER_FIGURE.newMem()).bones!);
     expect(o.hem[0] - o.chest[0]).toBeCloseTo(rest.hem[0] - rest.chest[0], 1);
   });
 

@@ -73,12 +73,11 @@ describe('the cloak and the sheath', () => {
   const turn = (i: number): BuiltIn => { const w = 4.5 / 3, th = w * i * DT; return idle({ anim: ANIM.Move, animT: i * DT, x: 3 + 3 * Math.sin(th), z: 4 - 3 * Math.cos(th), aim: th }); };
   // an instant 90 degree aim turn on the run: measured 11.2 % on a pinned shear link (3-7), so its bound is 15 %; the look task may tighten it
   const snap = (i: number): BuiltIn => idle({ anim: ANIM.Move, animT: i * DT, x: 3 + (i * DT * 72) / 16, aim: i < 30 ? 0 : -Math.PI / 2 });
-  // the shot's bound is 20 %: the sheath's cloth capsule pushes the cloak's link 11-12 out to 17.3 % long (the other four keep 10 and 15 %)
   // the particle check tests the cloth's fat sheath capsule, not the scabbard: that one passed between the particles through the cloth. The crossing check is the scabbard's own axis against the cloak's triangles
-  for (const [name, at, bound] of [['a shot facing 270', shoot, 0.2], ['a walk', walk, 0.1], ['a run', runs, 0.1], ['a run round a ring', turn, 0.1], ['a run with an instant 90 degree turn', snap, 0.15]] as const) {
-    for (const blade of ['rapier'] as const) {
-      it(`${name}: from 1 s to 2 s no free cloak particle is inside the sheath's cloth capsule and the scabbard never crosses the cloak, and no link is stretched over ${bound * 100} %`, () => {
-        RANGER_DEV.melee = blade; // the Knife's sheath is not checked here: its scabbard crosses the cloak (a look task)
+  for (const [name, at, bound] of [['a shot facing 270', shoot, 0.1],['a walk', walk, 0.1], ['a run', runs, 0.1], ['a run round a ring', turn, 0.1], ['a run with an instant 90 degree turn', snap, 0.15]] as const) {
+    for (const blade of ['rapier', 'knife'] as const) {
+      it(`${name}, ${blade}: from 1 s to 2 s no free cloak particle is inside the sheath's cloth capsule and the scabbard never crosses the cloak, and no link is stretched over ${bound * 100} %`, () => {
+        RANGER_DEV.melee = blade;
         const m = RANGER_FIGURE.newMem(), cape = RANGER_CLOTH.cape, s = clothOf(m)[0], collider = RANGER_COLLIDERS[Math.log2(blade === 'rapier' ? RANGER_COLLIDER.rapierSheath : RANGER_COLLIDER.knifeSheath)];
         let crossed = 0;
         for (let i = 0; i < 60; i++) {
