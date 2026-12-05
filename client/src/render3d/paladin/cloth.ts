@@ -46,11 +46,11 @@ function piece(name: string, cols: number, bones: string[][], hem: number, look:
 const col = (name: string, n: number): string[] => Array.from({ length: n }, (_, r) => `${name}${r}`);
 
 export const PALADIN_CLOTH: { tabard: ClothPiece; rear0: ClothPiece; rear1: ClothPiece; rear2: ClothPiece } = {
-  tabard: piece('tabard', 2, [col('tabard0', 3), col('tabard1', 3)], TABARD_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.03, sway: 0.1 }),
+  tabard: piece('tabard', 2, [col('tabard0', 3), col('tabard1', 3)], TABARD_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.04, sway: 0.1 }),
   // the panels are split in the mesh: three pieces, not one linked grid (the cape's look); each is two chains wide, near its edges, so a leg meets a column wherever it swings
-  rear0: piece('rear0', 2, [col('rear0', 4), col('rear1', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.03, sway: 0.15 }),
-  rear1: piece('rear1', 2, [col('rear2', 4), col('rear3', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.03, sway: 0.15 }),
-  rear2: piece('rear2', 2, [col('rear4', 4), col('rear5', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.03, sway: 0.15 }),
+  rear0: piece('rear0', 2, [col('rear0', 4), col('rear1', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.04, sway: 0.15 }),
+  rear1: piece('rear1', 2, [col('rear2', 4), col('rear3', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.04, sway: 0.15 }),
+  rear2: piece('rear2', 2, [col('rear4', 4), col('rear5', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.04, sway: 0.15 }),
 };
 /** The pieces in the order of `PaladinMotion.cloth`. */
 export const PALADIN_PIECES: readonly ClothPiece[] = [PALADIN_CLOTH.tabard, PALADIN_CLOTH.rear0, PALADIN_CLOTH.rear1, PALADIN_CLOTH.rear2];
