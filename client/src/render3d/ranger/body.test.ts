@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { HUMAN_BONES } from '../human/skeleton';
 import { mergeBlend } from '../skin/blendPart';
 import { decodeSkin, encodeSkin } from '../skin/file';
-import { B, BONES, FACE, GEAR_BASE, GEAR_SLOTS, RANGER_EXTRA, RANGER_PROPS, RIG, SKIN_PARTS, buildRangerSkin, type RangerSkin } from './body';
+import { B, BONES, FACE, GEAR_BASE, GEAR_SLOTS, RANGER_EXTRA, RANGER_PROPS, RANGER_TAG, RIG, SKIN_PARTS, buildRangerSkin, type RangerSkin } from './body';
 import { testRangerSkin } from './skins.testutil';
 
 const ASSETS = new URL('../../../assets-src/ranger/', import.meta.url);
@@ -95,7 +95,7 @@ describe('the Ranger skin', () => {
   it('FACE.eyeL, eyeR and mouth lie within 0.01 of the head\'s irises and lips', () => {
     const centre = (id: number, side: number): number[] => {
       const a = [0, 0, 0]; let n = 0;
-      for (let v = 0; v < points('head'); v++) if (Math.round(s.head.info[v * 4] / 0.18) === id && (side === 0 || Math.sign(s.head.position[v * 3]) === side)) { for (let i = 0; i < 3; i++) a[i] += s.head.position[v * 3 + i]; n++; }
+      for (let v = 0; v < points('head'); v++) if (Math.round(s.head.info[v * 4] / RANGER_TAG) === id && (side === 0 || Math.sign(s.head.position[v * 3]) === side)) { for (let i = 0; i < 3; i++) a[i] += s.head.position[v * 3 + i]; n++; }
       expect(n, `material ${id}`).toBeGreaterThan(0);
       return a.map((x) => x / n);
     };
@@ -106,9 +106,9 @@ describe('the Ranger skin', () => {
     expect(FACE.eyeL[0]).toBe(-FACE.eyeR[0]);
   });
 
-  it('info.x is a material id times 0.18, and the parts carry the ids the contract names (body.ts)', () => {
-    const ids = (k: keyof RangerSkin) => [...new Set(Array.from({ length: points(k) }, (_, v) => Math.round(s[k].info[v * 4] / 0.18)))].sort((a, b) => a - b);
-    for (const k of SKIN_PARTS) for (let v = 0; v < points(k); v++) expect(Math.abs(s[k].info[v * 4] / 0.18 - Math.round(s[k].info[v * 4] / 0.18)), `${k} ${v}`).toBeLessThan(0.02);
+  it('info.x is a material id times RANGER_TAG, and the parts carry the ids the contract names (body.ts)', () => {
+    const ids = (k: keyof RangerSkin) => [...new Set(Array.from({ length: points(k) }, (_, v) => Math.round(s[k].info[v * 4] / RANGER_TAG)))].sort((a, b) => a - b);
+    for (const k of SKIN_PARTS) for (let v = 0; v < points(k); v++) expect(Math.abs(s[k].info[v * 4] / RANGER_TAG - Math.round(s[k].info[v * 4] / RANGER_TAG)), `${k} ${v}`).toBeLessThan(0.02);
     expect(ids('body')).toEqual([0, 6, 10]);          // skin, dark cloth, dark leather (the boots' shafts)
     expect(ids('head')).toEqual([0, 1, 2, 3, 4, 11, 16]);   // skin, lip, eye white, iris, brows and lashes, gold, earring
     expect(ids('hair')).toEqual([4]); expect(ids('hairUp')).toEqual([4]);
@@ -117,7 +117,7 @@ describe('the Ranger skin', () => {
     expect(ids('mantle')).toEqual([11, 12, 14, 15]);
     for (const k of ['cloak', 'hood', 'hoodDown'] as const) expect(ids(k), k).toEqual([7, 8]);
     for (const k of SKIN_PARTS) for (let v = 0; v < points(k); v++) for (const c of [1, 3]) { expect(s[k].info[v * 4 + c], `${k} ${v}`).toBeGreaterThanOrEqual(0); expect(s[k].info[v * 4 + c], `${k} ${v}`).toBeLessThanOrEqual(1.0001); }
-    // the file keeps every id (they run to 16 times 0.18, which a byte of x127 would cut off)
+    // the file keeps every id (they run to 16 times RANGER_TAG, which a byte of x127 would cut off)
     const back = decodeSkin(encodeSkin(s, 7), SKIN_PARTS) as RangerSkin;
     for (const k of SKIN_PARTS) for (let v = 0; v < points(k); v++) expect(Math.abs(back[k].info[v * 4] - s[k].info[v * 4]), `${k} ${v}`).toBeLessThan(1 / 127);
   });
