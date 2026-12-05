@@ -61,7 +61,7 @@ export interface ClothFrame {
 function axes(pts: Float64Array, cols: number, rows: number, r: number, c: number, ox: readonly number[], o: Float64Array, at: number): void {
   const i = (r * cols + c) * 3, d = r < rows - 1 ? i + cols * 3 : i, u = r < rows - 1 ? i : i - cols * 3;
   let yx = pts[d] - pts[u], yy = pts[d + 1] - pts[u + 1], yz = pts[d + 2] - pts[u + 2];
-  let l = Math.hypot(yx, yy, yz) || 1; yx /= l; yy /= l; yz /= l;
+  let l = Math.sqrt(yx * yx + yy * yy + yz * yz) || 1; yx /= l; yy /= l; yz /= l;
   let ax: number, ay: number, az: number;
   if (cols === 1) { ax = ox[0]; ay = ox[1]; az = ox[2]; } else {
     const rr = r * cols * 3, hi = rr + Math.min(c + 1, cols - 1) * 3, lo = rr + Math.max(c - 1, 0) * 3;
@@ -69,7 +69,7 @@ function axes(pts: Float64Array, cols: number, rows: number, r: number, c: numbe
   }
   const dot = ax * yx + ay * yy + az * yz;
   ax -= dot * yx; ay -= dot * yy; az -= dot * yz;
-  l = Math.hypot(ax, ay, az) || 1; ax /= l; ay /= l; az /= l;
+  l = Math.sqrt(ax * ax + ay * ay + az * az) || 1; ax /= l; ay /= l; az /= l;
   o[at] = ax; o[at + 1] = ay; o[at + 2] = az; o[at + 3] = yx; o[at + 4] = yy; o[at + 5] = yz;
   o[at + 6] = ay * yz - az * yy; o[at + 7] = az * yx - ax * yz; o[at + 8] = ax * yy - ay * yx;
 }
@@ -210,7 +210,7 @@ function substep(p: ClothPiece, s: ClothState, nc: number, f: ClothFrame, h: num
   for (let i = 0; i < n; i++) {
     const t = p.tether[i];
     if (t < 0) continue;
-    const x = pos[i * 3] - pos[t * 3], y = pos[i * 3 + 1] - pos[t * 3 + 1], z = pos[i * 3 + 2] - pos[t * 3 + 2], l = Math.hypot(x, y, z), rl = p.tetherRest[i];
+    const x = pos[i * 3] - pos[t * 3], y = pos[i * 3 + 1] - pos[t * 3 + 1], z = pos[i * 3 + 2] - pos[t * 3 + 2], l = Math.sqrt(x * x + y * y + z * z), rl = p.tetherRest[i];
     if (l > rl) { const k = (l - rl) / l; pos[i * 3] -= x * k; pos[i * 3 + 1] -= y * k; pos[i * 3 + 2] -= z * k; }
   }
   // links (XPBD, lambda from 0 each substep)
@@ -218,7 +218,7 @@ function substep(p: ClothPiece, s: ClothState, nc: number, f: ClothFrame, h: num
   for (let k = p.linkRest.length - 1; k >= 0; k--) {   // bottom up: the links at the pins get the last word
     const A = p.links[k * 2], B = p.links[k * 2 + 1], wa = p.pin[A] < 0 ? 1 : 0, wb = p.pin[B] < 0 ? 1 : 0;
     if (wa + wb === 0) continue;
-    const x = pos[A * 3] - pos[B * 3], y = pos[A * 3 + 1] - pos[B * 3 + 1], z = pos[A * 3 + 2] - pos[B * 3 + 2], l = Math.hypot(x, y, z);
+    const x = pos[A * 3] - pos[B * 3], y = pos[A * 3 + 1] - pos[B * 3 + 1], z = pos[A * 3 + 2] - pos[B * 3 + 2], l = Math.sqrt(x * x + y * y + z * z);
     if (l < 1e-12) continue;
     const q = (l - p.linkRest[k]) / (wa + wb + (p.linkBend[k] ? ba : sa)) / l;
     pos[A * 3] -= wa * q * x; pos[A * 3 + 1] -= wa * q * y; pos[A * 3 + 2] -= wa * q * z;
@@ -234,8 +234,9 @@ function substep(p: ClothPiece, s: ClothState, nc: number, f: ClothFrame, h: num
       const j = i * 3, rx = pos[j] - CAP[o], ry = pos[j + 1] - CAP[o + 1], rz = pos[j + 2] - CAP[o + 2];
       const t = uu > 0 ? Math.min(1, Math.max(0, (rx * ux + ry * uy + rz * uz) / uu)) : 0;
       let nx = rx - ux * t, ny = ry - uy * t, nz = rz - uz * t;
-      const l = Math.hypot(nx, ny, nz);
-      if (l >= rr) continue;
+      const l2 = nx * nx + ny * ny + nz * nz;
+      if (l2 >= rr * rr) continue;
+      const l = Math.sqrt(l2);
       if (l < 1e-9) { nx = 0; ny = 1; nz = 0; } else { nx /= l; ny /= l; nz /= l; }
       pos[j] += nx * (rr - l); pos[j + 1] += ny * (rr - l); pos[j + 2] += nz * (rr - l);
     }
