@@ -14,7 +14,7 @@ const bind = (name: string): V => { const a = RIG.bs.at, i = B[name] * 3; return
 const TABARD_HEM = 0.5, REAR_HEM = 0.23;
 
 /** Colliders by name: the bit each has in `ClothFrame.on` and `ClothPiece.colliders`, in `PALADIN_COLLIDERS`' order. */
-const NAMES = ['hips', 'thighL', 'thighR', 'shinL', 'shinR', 'scabbard', 'tassetL', 'tassetSideL', 'tassetR', 'tassetSideR'] as const;
+const NAMES = ['hips', 'thighL', 'thighR', 'shinL', 'shinR', 'scabbard', 'tassetL', 'tassetSideL', 'tassetR', 'tassetSideR', 'kneeL', 'kneeR'] as const;
 export const PALADIN_COLLIDER = Object.fromEntries(NAMES.map((n, i) => [n, 1 << i])) as Record<(typeof NAMES)[number], number>;
 /** The colliders on every frame: the scabbard is always worn. */
 export const PALADIN_ON = (1 << NAMES.length) - 1;
@@ -29,6 +29,8 @@ export const PALADIN_COLLIDERS: ClothCollider[] = [
   { a: SHEATH, pa: [0, GEAR_BUILD.sword.mouth, 0], b: SHEATH, pb: [0, GEAR_BUILD.sword.tip, 0], r: 0.035 },
   // the tassets: plates hung from the fauld that swing forward with their thighs, under the tabard's edges and the outer rear panels' front edges: each one's front, then its side
   ...[1, -1].flatMap((s): ClothCollider[] => { const t = s > 0 ? B.tassetL : B.tassetR; return [{ a: t, pa: [0.07 * s, 0.9, 0.04], b: t, pb: [0.07 * s, 0.7, 0.04], r: 0.09 }, { a: t, pa: [0.125 * s, 0.9, 0], b: t, pb: [0.125 * s, 0.72, 0], r: 0.085 }]; }),
+  // the knee guards: wider than the thigh's capsule ends, and the tabard's hem turns the corner there
+  ...['kneeL', 'kneeR'].map((k): ClothCollider => ({ a: B[k], pa: bind(k), b: B[k], pb: bind(k), r: 0.12 })),
 ];
 
 /** One column-major grid of `cols` columns: bone rows `bones[c][r]` (the particle sits on its bone's bind point) and a bone-less hem row at height `hem` under the last one; row 0 is sewn to the hips. */
