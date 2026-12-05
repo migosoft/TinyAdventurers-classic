@@ -1,5 +1,7 @@
 # Tiny Adventurers: notes for coding agents
 
+**This is the classic game.** The repository was renamed to `migosoft/TinyAdventurers-classic` on 2026-12-05. The new game is built from scratch in the private repository `migosoft/TinyAdventurers` (board: project 2, "Tiny Adventurers"); its foundation is designed in #535 here.
+
 Read [README.md](README.md) (what the game is, how to run it), [docs/TECHNICAL.md](docs/TECHNICAL.md) (§2a "Where to find things" maps topics to files; architecture, protocol, simulation, netcode, rendering, how to extend, known limitations) and [docs/PLAYER_GUIDE.md](docs/PLAYER_GUIDE.md) (the game as players see it; keep it in sync when gameplay changes). There is no HANDOFF file: the state of the work is on the board below.
 
 ## Which work to do
@@ -24,17 +26,17 @@ Read the issue, its comments and any spec or plan it links before starting. Move
 **Finishing:** before an issue is closed, always update the technical documentation ([docs/TECHNICAL.md](docs/TECHNICAL.md)) and the player documentation ([docs/PLAYER_GUIDE.md](docs/PLAYER_GUIDE.md)) to match the finished work, and commit the update with it. If one of them needs no change, say so in the closing comment. The closing comment names the commits, the verification run, and whether it is merged, pushed and deployed. Leftovers become new issues ("Follow-up of #N"). Clean up what the work left: no stash entry (`git reflog show refs/stash` lists none), no stray Vite or browser processes, its worktree removed once merged (its `node_modules` and `.env` symlinks first). Then release what it blocked (below).
 
 **Blocked work** (the user, 2026-11-21): a card that cannot start until another issue is closed goes to **Waiting**, and the dependency is recorded with GitHub's issue dependencies, so the blocker knows what it blocks:
-- Record: `gh api -X POST repos/migosoft/TinyAdventurers/issues/<blocked>/dependencies/blocked_by -F issue_id=$(gh api repos/migosoft/TinyAdventurers/issues/<blocker> --jq .id)` (the blocker's database id, not its number). Add a comment on the blocked issue naming what it waits for. Needing Fable is not a block: that is the `fable` label.
-- Release: when you close an issue, run `gh api repos/migosoft/TinyAdventurers/issues/<N>/dependencies/blocking --jq '.[].number'`. For each issue listed, check `gh api repos/migosoft/TinyAdventurers/issues/<M> --jq .issue_dependencies_summary.blocked_by` (open blockers left). None left: move its card from Waiting back to Next, at the place its comment names (otherwise ask the user), and say in a comment and in your reply where it went.
+- Record: `gh api -X POST repos/migosoft/TinyAdventurers-classic/issues/<blocked>/dependencies/blocked_by -F issue_id=$(gh api repos/migosoft/TinyAdventurers-classic/issues/<blocker> --jq .id)` (the blocker's database id, not its number). Add a comment on the blocked issue naming what it waits for. Needing Fable is not a block: that is the `fable` label.
+- Release: when you close an issue, run `gh api repos/migosoft/TinyAdventurers-classic/issues/<N>/dependencies/blocking --jq '.[].number'`. For each issue listed, check `gh api repos/migosoft/TinyAdventurers-classic/issues/<M> --jq .issue_dependencies_summary.blocked_by` (open blockers left). None left: move its card from Waiting back to Next, at the place its comment names (otherwise ask the user), and say in a comment and in your reply where it went.
 - Use a dependency only when the blocked work really waits for the blocker to be **closed**. If it waits for part of a larger issue (e.g. one of two merges), say so in a comment and keep the card in Next after the blocker instead.
 
 ## Work tracking: GitHub issues and the project board
 
-Open work lives in GitHub issues on `migosoft/TinyAdventurers`, shown on the project board **"Tiny Adventurers"** (https://github.com/users/migosoft/projects/1, project number 1, private; the issues themselves are public).
+Open work lives in GitHub issues on `migosoft/TinyAdventurers-classic`, shown on the project board **"Tiny Adventurers (classic)"** (https://github.com/users/migosoft/projects/1, project number 1, private; the issues themselves are public).
 
 - **Board columns** (the project's Status field): Backlog, Next, In progress, Waiting (blocked by another issue), In Review (waits for the user), Done.
 - **Labels:** an area (`progression`, `ui`, `effects`, `lighting`, `combat`, `enemies`, `classes`, `items`, `world-objects`, `terrain`, `levels`, `content`, `infra`, `art`) plus kinds: `balancing` (tune in the balancing pass), `review-finding`, `play-test` (the user checks it in the browser), `idea`, `design-question`, `bug` (something is wrong in play or in the code; not a tuning number), `fable` (much creative work: those tasks only on Fable, see "Fable work"). Priority is the board order only; there are no priority labels.
-- **New follow-up:** `gh issue create --repo migosoft/TinyAdventurers --title ... --label ... --body ...`, then `gh project item-add 1 --owner migosoft --url <issue url>` and set its Status (a card added this way has none). One issue per piece of work; put file names, numbers and decisions in the body so it stands alone.
+- **New follow-up:** `gh issue create --repo migosoft/TinyAdventurers-classic --title ... --label ... --body ...`, then `gh project item-add 1 --owner migosoft --url <issue url>` and set its Status (a card added this way has none). One issue per piece of work; put file names, numbers and decisions in the body so it stands alone.
 - **Moving a card:** `gh project item-edit --project-id <id> --id <item id> --field-id <Status id> --single-select-option-id <option id>` (ids from `gh project view 1 --owner migosoft --format json`, `gh project field-list 1 --owner migosoft --format json`, `gh project item-list 1 --owner migosoft --format json`).
 - **Decisions** made while working on an issue go into the issue as a comment (and into TECHNICAL.md when they shape the code).
 - Issues are public (the repo is public): never put secrets, server addresses or personal data in them.
@@ -54,7 +56,7 @@ GitHub links them by the issue number, so every piece of work names its issue:
 - **One feature per session.** When it is done: update the docs (TECHNICAL, PLAYER_GUIDE), run the verification below, then commit.
 - **Branches:** `main` holds finished work. Ask before merging into `main` or pushing. Never delete remote branches without asking.
 - **Bigger features, in three sessions** (the user, 2026-11-06): session 1 reads the issue, brainstorms, writes the design and posts it to the issue once the user approves, then stops. Session 2 reads the issue with the design and writes the implementation plan, then posts it. Draft both in the scratchpad, not in the repo (superpowers skills). Session 3 reads the issue with those comments and implements the plan, subagent-driven: implementers and fixers on **Sonnet**, task reviews and the final whole-branch review on **Opus** (small re-reviews of a fix may use Sonnet). Merges, pushes and the finishing step stay in the main session. On a `fable` issue the managing session (any model, see "Fable work") decides per task whether a subagent needs Fable, by what the subagent takes over (look work: Fable; mechanical work such as wiring, tests or docs: the models above), and says so in the plan (the user, 2026-11-21 and 2026-12-03).
-- **Remote:** `origin` = https://github.com/migosoft/TinyAdventurers.git; `main` tracks `origin/main`. `.gitattributes` keeps LF line endings.
+- **Remote:** `origin` = https://github.com/migosoft/TinyAdventurers-classic.git; `main` tracks `origin/main`. `.gitattributes` keeps LF line endings.
 
 ## Standing decisions
 

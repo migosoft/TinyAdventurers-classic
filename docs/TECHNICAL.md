@@ -1,6 +1,6 @@
 # Tiny Adventurers — Technical Documentation
 
-Audience: developers and coding agents working on the code. For gameplay see [PLAYER_GUIDE.md](PLAYER_GUIDE.md); for open work see the [GitHub issues](https://github.com/migosoft/TinyAdventurers/issues) ([CLAUDE.md](../CLAUDE.md) "Work tracking").
+Audience: developers and coding agents working on the code. For gameplay see [PLAYER_GUIDE.md](PLAYER_GUIDE.md); for open work see the [GitHub issues](https://github.com/migosoft/TinyAdventurers-classic/issues) ([CLAUDE.md](../CLAUDE.md) "Work tracking").
 
 ## 1. Overview
 
