@@ -25,7 +25,7 @@ const limb = (a: string, b: string, r: number): ClothCollider => ({ a: B[a], pa:
 
 export const PALADIN_COLLIDERS: ClothCollider[] = [
   { a: B.hips, pa: bind('thighL'), b: B.hips, pb: bind('thighR'), r: 0.14 },
-  limb('thighL', 'shinL', 0.105), limb('thighR', 'shinR', 0.105), limb('shinL', 'footL', 0.06), limb('shinR', 'footR', 0.06),
+  limb('thighL', 'shinL', 0.105), limb('thighR', 'shinR', 0.105), limb('shinL', 'footL', 0.08), limb('shinR', 'footR', 0.08),
   { a: SHEATH, pa: [0, GEAR_BUILD.sword.mouth, 0], b: SHEATH, pb: [0, GEAR_BUILD.sword.tip, 0], r: 0.035 },
 ];
 
