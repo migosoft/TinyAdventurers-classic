@@ -34,19 +34,20 @@ export const PALADIN_COLLIDERS: ClothCollider[] = [
   ...['kneeL', 'kneeR'].map((k): ClothCollider => ({ a: B[k], pa: bind(k), b: B[k], pb: bind(k), r: 0.12 })),
 ];
 
-/** One column-major grid of `cols` columns: bone rows `bones[c][r]` (the particle sits on its bone's bind point) and a bone-less hem row at height `hem` under the last one; row 0 is sewn to the hips. */
-function piece(name: string, cols: number, bones: string[][], hem: number, look: ClothPiece['look']): ClothPiece {
+/** One column-major grid of `cols` columns: bone rows `bones[c][r]` (the particle sits on its bone's bind point) and a bone-less hem row at height `hem` under the last one; row 0 is sewn to the hips. `root` carries the free particles at a settle. */
+function piece(name: string, cols: number, bones: string[][], hem: number, look: ClothPiece['look'], root = B.hips): ClothPiece {
   const rows = bones[0].length + 1, rest: V[] = [], bone: number[] = [], pin: number[] = [];
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     if (r < rows - 1) { rest.push(bind(bones[c][r])); bone.push(B[bones[c][r]]); } else { const p = bind(bones[c][r - 1]); rest.push([p[0], hem, p[2]]); bone.push(-1); }
     pin.push(r === 0 ? B.hips : -1);
   }
-  return clothPiece({ name, cols, rows, bone, pin, rest, root: B.hips, colliders: PALADIN_ON, look });
+  return clothPiece({ name, cols, rows, bone, pin, rest, root, colliders: PALADIN_ON, look });
 }
 const col = (name: string, n: number): string[] => Array.from({ length: n }, (_, r) => `${name}${r}`);
 
 export const PALADIN_CLOTH: { tabard: ClothPiece; rear0: ClothPiece; rear1: ClothPiece; rear2: ClothPiece } = {
-  tabard: piece('tabard', 2, [col('tabard0', 3), col('tabard1', 3)], TABARD_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.04, sway: 0.1 }),
+  // a settle lays the tabard out with the left tasset, which swings forward with the forward thigh: carried by the hips it began under a thigh raised more than 30 degrees (a lunge, the kneel) and stayed caught behind it
+  tabard: piece('tabard', 2, [col('tabard0', 3), col('tabard1', 3)], TABARD_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.04, sway: 0.1 }, B.tassetL),
   // the panels are split in the mesh: three pieces, not one linked grid (the cape's look); each is two chains wide, near its edges, so a leg meets a column wherever it swings
   rear0: piece('rear0', 2, [col('rear0', 4), col('rear1', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.04, sway: 0.15 }),
   rear1: piece('rear1', 2, [col('rear2', 4), col('rear3', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-4, damping: 1.2, drag: 0.8, thick: 0.04, sway: 0.15 }),
