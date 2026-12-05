@@ -122,17 +122,18 @@ describe('standStance', () => {
     expect(Array.from(free.arm.subarray(0, 7))).not.toEqual(Array.from(free.arm.subarray(7)));
   });
 
-  it('turns the cape with the left arm: its shoulder bone by the arm\'s raise over the arm the cape is hung for, the row below hangs back', () => {
+  it('turns the cape with the left arm: its shoulder bone by a quarter of the arm\'s raise over the arm the cape is hung for, the row below hangs back', () => {
     const o = new Float64Array(9);
     for (const [bow, arm] of [[true, RANGER_STANCE.bowArm], [false, RANGER_STANCE.freeArm]] as const) {
       const pose = newHumanPose();
       standStance(pose, bow);
       pose.extra(B.cape00, o);
       // a turn of (x, 0, z): z = atan2(o[1], o[4])
-      expect(Math.atan2(o[1], o[4])).toBeCloseTo(arm[0] + RANGER_BUILD.capeArm + RANGER_STANCE.cape.hang[0][0][1], 9);
-      const up = Math.atan2(o[1], o[4]);
+      const C = RANGER_STANCE.cape, raise = (arm[0] + RANGER_BUILD.capeArm) * C.raise;
+      expect(Math.atan2(o[1], o[4])).toBeCloseTo(raise + C.hang[0][0][1], 9);
+      // the row below settles back by `settle` of that raise
       pose.extra(B.cape01, o);
-      expect(Math.sign(Math.atan2(o[1], o[4]))).toBe(-Math.sign(up));
+      expect(Math.atan2(o[1], o[4])).toBeCloseTo(C.hang[0][1][1] - C.settle * raise, 9);
       // hair and skirt are turned, the gear's slots are not (placeGear writes them)
       pose.extra(B.hair0, o);
       expect(o[0]).not.toBe(1);
@@ -140,6 +141,32 @@ describe('standStance', () => {
       expect(o[4]).not.toBe(1);
       pose.extra(SLOT.quiver, o);
       expect(Array.from(o, (v) => v + 0)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    }
+  });
+
+  it('lets an arm swung back push the cape\'s edge column back, but an arm swung forward does not swing it forward', () => {
+    const arm = RANGER_STANCE.bowArm, was = arm[1], o = new Float64Array(9);
+    // the x turn of cape00 (z = 0 rows aside: o[7] = -sin x)
+    const pitch = (swing: number) => {
+      arm[1] = swing;
+      try { const pose = newHumanPose(); standStance(pose, true); pose.extra(B.cape00, o); return -Math.asin(o[7]); } finally { arm[1] = was; }
+    };
+    const C = RANGER_STANCE.cape, still = pitch(0);
+    expect(still).toBeCloseTo(C.hang[0][0][0] + C.sheath[0] * 0.375, 9);
+    expect(pitch(0.5)).toBeCloseTo(still, 9);
+    // own = 1 on row 0: the turn is hang - swing * share, so a swing back (negative) adds to x
+    expect(pitch(-0.5)).toBeCloseTo(still + 0.5 * C.swing, 9);
+  });
+
+  it('swings the sheath back on column 1 in the stance, fading to the columns beside it (the turned chest\'s case: acts.test.ts)', () => {
+    const C = RANGER_STANCE.cape, o = new Float64Array(9);
+    const x = (pose: HumanPose, c: number, r: number) => { pose.extra(B[`cape${c}${r}`], o); return -Math.asin(o[7]); };
+    const w = (c: number, under: number) => Math.max(0, 1 - Math.abs(c - under) / C.sheathOver);
+    // columns 1 and 2 have no arm share: their x turn is hang + sheath * weight
+    const still = newHumanPose(); standStance(still, true);
+    for (let r = 0; r < 4; r++) {
+      expect(x(still, 1, r)).toBeCloseTo(C.hang[1][r][0] + C.sheath[r], 9);
+      expect(x(still, 2, r)).toBeCloseTo(C.hang[2][r][0] + C.sheath[r] * w(2, 1), 9);
     }
   });
 });
