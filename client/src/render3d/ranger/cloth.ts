@@ -19,12 +19,12 @@ const NAMES = ['hips', 'thighL', 'thighR', 'shinL', 'shinR', 'chest', 'upperArmL
 export const RANGER_COLLIDER = Object.fromEntries(NAMES.map((n, i) => [n, 1 << i])) as Record<(typeof NAMES)[number], number>;
 
 const SHEATH = GEAR_BASE + GEAR_SLOT.sheath;
-// The cloth's sheath is not the scabbard's own rod (0.03 thick), which the cloak's five columns let through between them: it lies
-// `SHEATH_OUT` outside the scabbard (the slot's -x, away from the leg) and is `SHEATH_R` thick, so its inner side is the scabbard's.
-// The cloak's edge, which hung just outside the scabbard's mouth with the scabbard through the cloth, is kept inside it: the scabbard
-// comes out from under the cloak's edge and hangs outside the cloak.
-const SHEATH_OUT = 0.15, SHEATH_R = 0.18;
-const sheath = (k: 'rapier' | 'knife' | 'sword'): ClothCollider => ({ a: SHEATH, pa: [-SHEATH_OUT, GEAR_BUILD[k].mouth, 0], b: SHEATH, pb: [-SHEATH_OUT, GEAR_BUILD[k].tip, 0], r: SHEATH_R });
+// The cloth's sheath is not the scabbard's own rod (0.03 thick), which the cloak's five columns let through between them: it is a fat
+// capsule that holds the scabbard inside it: its axis lies off the scabbard's (the slot's x and z), to the front of it (+z) where the
+// cloak hangs, and a little outside it (-x), and it is thicker than that. The cloak cannot reach the scabbard, long or short: the
+// capsule turns it aside. The values: no crossing in sixteen acts with the Rapier and with the Knife, and the least stretch.
+const SHEATH_X = -0.08, SHEATH_Z = 0.12, SHEATH_R = 0.21;
+const sheath = (k: 'rapier' | 'knife' | 'sword'): ClothCollider => ({ a: SHEATH, pa: [SHEATH_X, GEAR_BUILD[k].mouth, SHEATH_Z], b: SHEATH, pb: [SHEATH_X, GEAR_BUILD[k].tip, SHEATH_Z], r: SHEATH_R });
 /** A capsule from bone `a`'s bind point to bone `b`'s, both carried by bone `a`. */
 const limb = (a: string, b: string, r: number): ClothCollider => ({ a: B[a], pa: bind(a), b: B[a], pb: bind(b), r });
 
