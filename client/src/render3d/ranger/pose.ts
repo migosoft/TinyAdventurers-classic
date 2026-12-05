@@ -61,11 +61,13 @@ export const RANGER_STANCE = {
   freeArm: [-0.16, 0.2, 0, 0.6, 0.08, 0.3, 0.5],
   armR: [-0.12, -0.12, 0.42, 0.8, 0.12, 0.35, 0.5],
   /**
-   * The cape. `swing`: the share of the left arm's swing its shoulder bone follows (it follows the whole raise); `settle`: how far the
-   * cloth under the elbow hangs back to the vertical; `hang`: each bone's own turn (x, z) on top, by column (0 over the arm, 1 back
-   * left, 2 at the spine) and row. Column 1's lower rows swing back: the cloth lies over the Rapier's sheath.
+   * The cape. `raise` and `swing`: the shares of an arm's raise and of its swing back the edge column's shoulder bone follows (the
+   * cloak hangs behind the arms: an arm lifted sideways takes a little of it along, one swung back pushes it, one going forward
+   * leaves it); `settle`: how far the cloth under the elbow hangs back to the vertical; `hang`: each bone's own turn (x, z) on top,
+   * by column (0 behind the arm, 1 back left, 2 at the spine) and row. Column 1's lower rows swing back: the cloth lies over the Rapier's sheath.
    */
-  cape: { swing: 0.3, settle: 0.8,
+  // (the code-built cloak lay over the arms and went with them whole: raise 1, swing 0.3 both ways)
+  cape: { raise: 0.25, swing: 0.3, settle: 0.8,
     hang: [[[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]], [[0.02, 0], [0.1, 0.02], [0.3, 0.03], [0.42, 0.04]] /* further back in the stalking stance: the sheath slants more ([0.04, 0.02], [0.18, 0.03], [0.34, 0.04] upright) */, [[0.02, 0], [0.03, -0.02], [0.03, -0.03], [0.04, -0.03]],
       // the right side (columns 3 back right, 4 over the right arm): as the left, mirrored by the stance; no sheath to swing back over
       [[0.02, 0], [0.04, 0.02], [0.05, 0.03], [0.06, 0.03]], [[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]]] },
@@ -124,13 +126,13 @@ export function standStance(pose: HumanPose, bow = true): void {
  * chains of `m` have swung to (null: the still cloth).
  */
 function hang(arm: Float64Array, m: RangerMotion | null): void {
-  // the cape's shoulder bone goes with the upper arm (it is hung for an arm `capeArm` under the bind pose's); under the elbow the cloth hangs
+  // the cape's edge columns go a little with the upper arms (hung for an arm `capeArm` under the bind pose's); under the elbow the cloth hangs
   const C = S.cape, cols = C.hang.length;
   for (let c = 0; c < cols; c++) for (let r = 0; r < 4; r++) {
     // columns 0 and the last lie over the left and the right arm; the right half turns the other way about z
     const o = c === 0 ? 0 : c === cols - 1 ? 7 : -1, side = c > cols / 2 ? -1 : 1;
     const h = C.hang[c][r], own = o >= 0 ? (r === 0 ? 1 : r === 1 ? -C.settle : 0) : 0;
-    const raise = o >= 0 ? arm[o] + RANGER_BUILD.capeArm : 0, swing = o >= 0 ? arm[o + 1] * C.swing : 0;
+    const raise = o >= 0 ? (arm[o] + RANGER_BUILD.capeArm) * C.raise : 0, swing = o >= 0 ? Math.min(0, arm[o + 1]) * C.swing : 0;
     // each row bends by its share of what its link has swung to: the cloth curves away from the shoulders, it does not stand off them
     const l = m ? m.cape[c] : null, dy = l ? l[r * 2] * M.cloth.bend[r] : 0, dp = l ? l[r * 2 + 1] * M.cloth.bend[r] : 0;
     turned(CAPE + c * 4 + r, h[0] - own * swing + dp, 0, side * (h[1] + own * raise) + dy);
