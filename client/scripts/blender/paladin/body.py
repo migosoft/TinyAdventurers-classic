@@ -414,8 +414,14 @@ def build_cloth(mail, plate):
             c = cos(th)
             return Vector(((Rx + fold) * sin(th), -((Rb + fold) * c if c < 0 else (rf + off + 0.04 * t + fold) * c), z))
         panel = drape('rear%d' % k, panel0, 20, 40, 0.14)
-        wc = w_chain('rear' + str(k))
-        out.add(weigh(sheet(panel, 16, 34, thick=0.006, tag=REAR, q=lambda u, v: (0, v, 1), inner_q=lining, out_from=Vector((0, 0, 0.6))), lambda p, wc=wc: wc(p.z)))
+        # two chains a panel, near its edges (rear<2k> and rear<2k+1>): blended across by the angle round the body
+        wa = w_chain('rear' + str(2 * k)); wb = w_chain('rear' + str(2 * k + 1)); ta, tb = ((88, 142), (160, 200), (218, 272))[k]
+        def w_panel(p, wa=wa, wb=wb, ta=ta, tb=tb):
+            a = clamp((math.degrees(math.atan2(p.x, -p.y)) % 360 - ta) / (tb - ta)); w = {}
+            for n, x in wa(p.z).items(): w[n] = w.get(n, 0) + x * (1 - a)
+            for n, x in wb(p.z).items(): w[n] = w.get(n, 0) + x * a
+            return w
+        out.add(weigh(sheet(panel, 16, 34, thick=0.006, tag=REAR, q=lambda u, v: (0, v, 1), inner_q=lining, out_from=Vector((0, 0, 0.6))), w_panel))
     return out
 
 # ================================================================ the helmet (helm.py's, fitted to the head) and the plume
