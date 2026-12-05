@@ -80,4 +80,13 @@ describe('the Ranger off its feet', () => {
     expect([fall.up, fall.ground]).toEqual([CLOTH.fallAir, false]);
     expect([stand.up, stand.ground]).toEqual([0, true]);
   });
+
+  it('in a fall the air lifts the cloak: its hem row sits clearly higher over the hips than standing, and stays finite', () => {
+    const hemOver = (o: Partial<BuiltIn>): number => {
+      const m = RANGER_FIGURE.newMem(), b = drawn(idle(o), 1.5, m).b, s = (m as { motion: RangerMotion }).motion.cloth[0];
+      expect(Array.from(s.pos).every(Number.isFinite)).toBe(true);
+      return s.mp[(4 * 5 + 2) * 3 + 1] - b[B.hips * 16 + 13];
+    };
+    expect(hemOver({ falling: true })).toBeGreaterThan(hemOver({}) + 0.1);
+  });
 });

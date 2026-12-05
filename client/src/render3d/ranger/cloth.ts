@@ -11,11 +11,11 @@ import { B, GEAR_BASE, RIG } from './body';
 
 const bind = (name: string): V => { const a = RIG.bs.at, i = B[name] * 3; return [a[i], a[i + 1], a[i + 2]]; };
 
-/** The cloak's hem height (the cloak's `cloak_hem` in clothes.py), the skirt panels' hems (the lowest y of the vertices weighted to `skirtF` and to `skirtB` in assets-src/ranger/clothes.json). */
+/** The cloak's hem height (the cloak's `cloak_hem` in clothes.py), the skirt panels' hems (the lowest y of the vertices with a weight over 0.5 on `skirtF` and on `skirtB` in assets-src/ranger/clothes.json). */
 const CLOAK_HEM = 0.12, SKIRT_HEM = { skirtF: 0.60493, skirtB: 0.71009 };
 
 /** Colliders by name: the bit each has in `ClothFrame.on` and `ClothPiece.colliders`, in `RANGER_COLLIDERS`' order. */
-const NAMES = ['hips', 'thighL', 'thighR', 'shinL', 'shinR', 'chest', 'upperArmL', 'upperArmR', 'rapierSheath', 'knifeSheath', 'scabbard', 'bow'] as const;
+const NAMES = ['hips', 'thighL', 'thighR', 'shinL', 'shinR', 'chest', 'upperArmL', 'upperArmR', 'rapierSheath', 'knifeSheath', 'scabbard', 'bow', 'longbow'] as const;
 export const RANGER_COLLIDER = Object.fromEntries(NAMES.map((n, i) => [n, 1 << i])) as Record<(typeof NAMES)[number], number>;
 
 const SHEATH = GEAR_BASE + GEAR_SLOT.sheath;
@@ -23,23 +23,25 @@ const sheath = (k: 'rapier' | 'knife' | 'sword'): ClothCollider => ({ a: SHEATH,
 /** A capsule from bone `a`'s bind point to bone `b`'s, both carried by bone `a`. */
 const limb = (a: string, b: string, r: number): ClothCollider => ({ a: B[a], pa: bind(a), b: B[a], pb: bind(b), r });
 
+const slung = (k: 'bow' | 'longbow'): ClothCollider => ({ a: GEAR_BASE + GEAR_SLOT.bowGrip, pa: BOW[k].tipUp, b: GEAR_BASE + GEAR_SLOT.bowGrip, pb: BOW[k].tipLow, r: 0.03 });
+
 export const RANGER_COLLIDERS: ClothCollider[] = [
   { a: B.hips, pa: bind('thighL'), b: B.hips, pb: bind('thighR'), r: 0.12 },
   limb('thighL', 'shinL', 0.075), limb('thighR', 'shinR', 0.075), limb('shinL', 'footL', 0.055), limb('shinR', 'footR', 0.055),
   limb('chest', 'neck', 0.12), limb('upperArmL', 'foreArmL', 0.05), limb('upperArmR', 'foreArmR', 0.05),
   sheath('rapier'), sheath('knife'), sheath('sword'),
-  // the bow slung on the back: its limb ends, in the grip's frame
-  { a: GEAR_BASE + GEAR_SLOT.bowGrip, pa: BOW.bow.tipUp, b: GEAR_BASE + GEAR_SLOT.bowGrip, pb: BOW.bow.tipLow, r: 0.03 },
+  // the bow slung on the back (the shortbow's or the longbow's): its limb ends, in the grip's frame
+  slung('bow'), slung('longbow'),
 ];
 
 const ALL = (1 << NAMES.length) - 1;
 const SKIRT_MET = RANGER_COLLIDER.hips | RANGER_COLLIDER.thighL | RANGER_COLLIDER.thighR | RANGER_COLLIDER.rapierSheath | RANGER_COLLIDER.knifeSheath | RANGER_COLLIDER.scabbard;
 
-/** The colliders on a frame: the blade's sheath is always worn, the bow only while it is slung on the back. */
-export function rangerOn(blade: BladeKey, slung: boolean): number {
+/** The colliders on a frame: the blade's sheath is always worn, the bow only while it is slung on the back (`slungBow`: the ranged weapon then, else null). */
+export function rangerOn(blade: BladeKey, slungBow: 'bow' | 'longbow' | null): number {
   return RANGER_COLLIDER.hips | RANGER_COLLIDER.thighL | RANGER_COLLIDER.thighR | RANGER_COLLIDER.shinL | RANGER_COLLIDER.shinR | RANGER_COLLIDER.chest
     | RANGER_COLLIDER.upperArmL | RANGER_COLLIDER.upperArmR | (blade === 'rapier' ? RANGER_COLLIDER.rapierSheath : blade === 'knife' ? RANGER_COLLIDER.knifeSheath : RANGER_COLLIDER.scabbard)
-    | (slung ? RANGER_COLLIDER.bow : 0);
+    | (slungBow ? RANGER_COLLIDER[slungBow] : 0);
 }
 
 // the cloak: columns 0..4 (the left arm's, to the right arm's), rows 0..3 the bones, row 4 the hem

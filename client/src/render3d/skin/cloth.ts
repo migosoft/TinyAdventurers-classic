@@ -6,7 +6,7 @@ import { onBone } from './bones';
 import { CHAIN } from './chain';
 import type { V } from './sdf';
 
-export const CLOTH = { step: 1 / 120, maxDt: CHAIN.maxDt, settle: 0.25, jump: 1, gravity: 9.8, water: { drag: 10, lift: 0.9 }, fallAir: 4 };
+export const CLOTH = { step: 1 / 120, maxDt: CHAIN.maxDt, settle: 0.25, jump: 1, gravity: 9.8, water: { drag: 10, lift: 0.9 }, fallAir: 12 };
 
 /** The look knobs of a piece (the dev page writes them): link compliances, speed damping 1/s, air drag 1/s, the distance kept off a collider, the idle air's speed. */
 export interface ClothLook { stretch: number; bend: number; damping: number; drag: number; thick: number; sway: number }
@@ -112,8 +112,9 @@ let CAP = new Float64Array(7 * 8);
 
 export function stepCloth(p: ClothPiece, s: ClothState, cs: readonly ClothCollider[], f: ClothFrame): void {
   const n = p.cols * p.rows, cy = Math.cos(f.yaw), sy = Math.sin(f.yaw), fx = f.x * f.k, fz = f.z * f.k;
-  s.t += f.dt;
-  if (f.dt > 0 || f.held || !s.started) {
+  const dt = f.dt > 0 && Number.isFinite(f.dt) ? f.dt : 0;   // a NaN or negative dt is no time
+  s.t += dt;
+  if (dt > 0 || f.held || !s.started) {
     // This frame's world targets of the pinned particles.
     for (let i = 0; i < n; i++) if (p.pin[i] >= 0) {
       P[0] = p.rest[i * 3]; P[1] = p.rest[i * 3 + 1]; P[2] = p.rest[i * 3 + 2];
@@ -131,9 +132,9 @@ export function stepCloth(p: ClothPiece, s: ClothState, cs: readonly ClothCollid
     }
     if (!s.started) { settle(p, s, cs.length, f); s.started = true; }
     else if (!f.held) {
-      if (f.dt > CLOTH.maxDt || Math.hypot(f.x - s.x, f.z - s.z) > CLOTH.jump) settle(p, s, cs.length, f);
+      if (dt > CLOTH.maxDt || Math.hypot(f.x - s.x, f.z - s.z) > CLOTH.jump) settle(p, s, cs.length, f);
       else {
-        const sub = Math.max(1, Math.ceil(f.dt / CLOTH.step - 1e-6)), h = f.dt / sub;
+        const sub = Math.max(1, Math.ceil(dt / CLOTH.step - 1e-6)), h = dt / sub;
         for (let i = 0; i < sub; i++) substep(p, s, cs.length, f, h, (i + 1) / sub, true);
       }
     }

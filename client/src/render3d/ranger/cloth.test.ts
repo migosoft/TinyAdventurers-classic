@@ -71,8 +71,10 @@ describe('the cloak and the sheath', () => {
   const runs = (i: number): BuiltIn => idle({ anim: ANIM.Move, animT: i * DT, x: 3 + (i * DT * 72) / 16 });
   // a ring at the run's speed (the dev page's lap): the heading turns all the time
   const turn = (i: number): BuiltIn => { const w = 4.5 / 3, th = w * i * DT; return idle({ anim: ANIM.Move, animT: i * DT, x: 3 + 3 * Math.sin(th), z: 4 - 3 * Math.cos(th), aim: th }); };
-  for (const [name, at] of [['a shot facing 270', shoot], ['a walk', walk], ['a run', runs], ['a run round a ring', turn]] as const) {
-    it(`${name}: after 2 s no free cloak particle is inside the Rapier's sheath, and every link is within 10 %`, () => {
+  // an instant 90 degree aim turn on the run: measured 11.2 % on a pinned shear link (3-7), so its bound is 15 %; the look task may tighten it
+  const snap = (i: number): BuiltIn => idle({ anim: ANIM.Move, animT: i * DT, x: 3 + (i * DT * 72) / 16, aim: i < 30 ? 0 : -Math.PI / 2 });
+  for (const [name, at, bound] of [['a shot facing 270', shoot, 0.1], ['a walk', walk, 0.1], ['a run', runs, 0.1], ['a run round a ring', turn, 0.1], ['a run with an instant 90 degree turn', snap, 0.15]] as const) {
+    it(`${name}: after 2 s no free cloak particle is inside the Rapier's sheath, and every link is within ${bound * 100} %`, () => {
       const m = RANGER_FIGURE.newMem(), cape = RANGER_CLOTH.cape, s = clothOf(m)[0];
       for (let i = 0; i < 60; i++) {
         RANGER_FIGURE.draw(at(i), DT, m);
@@ -82,7 +84,7 @@ describe('the cloak and the sheath', () => {
       for (let k = 0; k < cape.linkRest.length; k++) {
         if (cape.linkBend[k]) continue;
         const a = cape.links[k * 2], b = cape.links[k * 2 + 1], l = Math.hypot(s.pos[a * 3] - s.pos[b * 3], s.pos[a * 3 + 1] - s.pos[b * 3 + 1], s.pos[a * 3 + 2] - s.pos[b * 3 + 2]);
-        expect(Math.abs(l / cape.linkRest[k] - 1), `${name} link ${a}-${b}`).toBeLessThan(0.1);
+        expect(Math.abs(l / cape.linkRest[k] - 1), `${name} link ${a}-${b}`).toBeLessThan(bound);
       }
     });
   }
@@ -99,7 +101,7 @@ describe('the cloth off its feet and in a jump', () => {
     RANGER_PIECES.forEach((p, k) => {
       const s = clothOf(m)[k];
       for (let i = 0; i < p.cols * p.rows; i++) expect(s.mp[i * 3 + 1], `${p.name} ${i}`).toBeGreaterThanOrEqual(p.look.thick - 1e-3);
-      for (const c of [RANGER_COLLIDERS[1], RANGER_COLLIDERS[2]]) expect(margin(p, s, bonesOf(m), c), p.name).toBeGreaterThan(-2e-3);
+      for (const c of [RANGER_COLLIDER.thighL, RANGER_COLLIDER.thighR].map((k) => RANGER_COLLIDERS[Math.log2(k)])) expect(margin(p, s, bonesOf(m), c), p.name).toBeGreaterThan(-2e-3);
     });
   });
 
@@ -113,6 +115,13 @@ describe('the cloth off its feet and in a jump', () => {
       for (let i = 0; i < p.cols * p.rows; i++) expect(Math.hypot(s.mp[i * 3] - hips[0], s.mp[i * 3 + 1] - hips[1], s.mp[i * 3 + 2] - hips[2]), `${p.name} ${i}`).toBeLessThan(1.5);
     });
     expect(b.every(Number.isFinite)).toBe(true);
+  });
+
+  it('a NaN or negative dt is no time: the cloth stays finite', () => {
+    const m = run(10, () => idle());
+    for (const dt of [NaN, -1]) RANGER_FIGURE.draw(idle(), dt, m);
+    expect(Array.from(clothOf(m)[0].pos).every(Number.isFinite)).toBe(true);
+    expect(Number.isFinite(clothOf(m)[0].t)).toBe(true);
   });
 
   it('is pinned: two fresh memories given the same 90 frames end with the same bones', () => {

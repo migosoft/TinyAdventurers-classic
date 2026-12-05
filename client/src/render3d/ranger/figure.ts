@@ -59,9 +59,10 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   d.show = placeGear(RIG, b, m.gear) | (RANGER_DEV.hood ? HOOD_BIT : 0);
   // the cloak and the skirt panels, last: the solver writes their bones from the placed pose and gear (#524)
   const f = m.frame;
-  f.x = s.x; f.z = s.z; f.yaw = mv.face; f.dt = dt > 0 ? dt : 0; f.held = mv.held; f.ground = mv.fall < 0.5 && mv.afloat < 0.5;
-  f.surface = s.depth ? s.depth * f.k : null; f.up = CLOTH.fallAir * mv.fall; f.on = rangerOn(blade, ranged !== null && act.back > 0.5);
-  f.wind = s.wind ? (m.wind[0] = s.wind[0] * f.k, m.wind[1] = s.wind[1] * f.k, m.wind) : null;
+  f.x = s.x; f.z = s.z; f.yaw = mv.face; f.dt = dt; f.held = mv.held; f.ground = mv.fall < 0.5 && mv.afloat < 0.5;
+  f.surface = s.depth ? s.depth * f.k : null; f.up = CLOTH.fallAir * mv.fall; f.on = rangerOn(blade, act.back > 0.5 ? ranged : null);
+  f.wind = null;
+  if (s.wind) { m.wind[0] = s.wind[0] * f.k; m.wind[1] = s.wind[1] * f.k; f.wind = m.wind; }
   for (let i = 0; i < RANGER_PIECES.length; i++) {
     stepCloth(RANGER_PIECES[i], m.motion.cloth[i], RANGER_COLLIDERS, f);
     if (CLOTH_DEV.dbg) CLOTH_DEV.seen.push({ piece: RANGER_PIECES[i], state: m.motion.cloth[i], cs: RANGER_COLLIDERS, f });
