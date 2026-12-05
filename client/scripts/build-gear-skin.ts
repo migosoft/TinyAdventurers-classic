@@ -16,7 +16,7 @@ const jsons = fs.readdirSync(path.join(root, 'assets-src', 'gear')).filter((f) =
 const out = path.join(root, 'public', 'assets', 'gear-skin.bin');
 
 const h = crypto.createHash('sha256');
-for (const f of ['skin/sdf.ts', 'skin/mesh.ts', 'skin/file.ts', 'skin/blendPart.ts', 'gear/slots.ts', 'gear/table.ts', 'gear/shapes.ts']) h.update(fs.readFileSync(path.join(src, f)));
+for (const f of ['skin/mesh.ts', 'skin/file.ts', 'skin/blendPart.ts', 'gear/slots.ts', 'gear/table.ts', 'gear/shapes.ts']) h.update(fs.readFileSync(path.join(src, f)));
 for (const j of jsons) h.update(fs.readFileSync(j));
 const hash = h.digest().readUInt32LE(0) || 1;
 
