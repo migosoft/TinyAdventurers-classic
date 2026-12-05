@@ -1,7 +1,7 @@
 // The Elven Ranger's cloth (#524): the cloak (5 columns x 4 bone rows and a bone-less hem row) and the two skirt panels (the skirt bone and
 // a bone-less hem under it) on the solver of skin/cloth.ts, and the capsules they are kept out of. The cloth's own bones (`cape<c><r>`,
 // `skirtF`, `skirtB`) are written by `stepCloth` after the pose and the gear are placed (figure.ts); the hair stays a chain (pose.ts).
-// Every number here is a first guess the look tasks tune. Particles' rest places are their bones' bind points (the bone pivots).
+// The look numbers were tuned by the look passes of #524 (look numbers, not balancing). Particles' rest places are their bones' bind points (the bone pivots).
 import { clothPiece, type ClothCollider, type ClothPiece } from '../skin/cloth';
 import { BOW, GEAR_BUILD } from '../gear/shapes';
 import { GEAR_SLOT } from '../gear/slots';

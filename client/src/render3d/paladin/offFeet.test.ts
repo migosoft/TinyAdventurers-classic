@@ -121,6 +121,16 @@ describe('the Paladin off its feet', () => {
     }
   });
 
+  it('swimming, diving and drowning, the cloth stays near the hips (within 1.6)', () => {
+    for (const name of ['swim', 'dive', 'drown']) {
+      const { b } = drawn(idle(ROWS[name]), 2), hips = boneAt(b, 'hips');
+      for (const p of PALADIN_PIECES) for (const bone of p.bone) if (bone >= 0) {
+        const at = (bone: number): V3 => { const a = RIG.bs.at; return onBone(b, bone, [a[bone * 3], a[bone * 3 + 1], a[bone * 3 + 2]], [0, 0, 0]); };
+        expect(dist(at(bone), hips), `${name} ${p.name} ${bone}`).toBeLessThan(1.6);
+      }
+    }
+  });
+
   for (const [name, o] of Object.entries(ROWS)) for (const dt of [1 / 60, 1 / 30]) {
     it(`${name} at ${Math.round(1 / dt)} fps: first sight shows the row at once, no bone is NaN, through a long frame and one of no time`, () => {
       const m = PALADIN_FIGURE.newMem(), s = idle(o);

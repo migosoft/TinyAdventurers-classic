@@ -1,7 +1,7 @@
 // The Paladin's cloth (#524): the tabard (2 columns x 3 bone rows and a bone-less hem row) and the three rear panels (2 columns x 4 bone rows
 // and a bone-less hem row each) on the solver of skin/cloth.ts, and the capsules they are kept out of. The cloth's own bones (`tabard<c><r>`,
 // `rear<chain><r>`: the chains 2k and 2k + 1 are panel k's) are written by `stepCloth` after the pose and the gear are placed (figure.ts); the plume stays a chain (pose.ts).
-// Every number here is a first guess the look tasks tune. Particles' rest places are their bones' bind points (the bone pivots).
+// The look numbers were tuned by the look passes of #524 (look numbers, not balancing). Particles' rest places are their bones' bind points (the bone pivots).
 import { clothPiece, type ClothCollider, type ClothPiece } from '../skin/cloth';
 import { GEAR_BUILD } from '../gear/shapes';
 import { GEAR_SLOT } from '../gear/slots';

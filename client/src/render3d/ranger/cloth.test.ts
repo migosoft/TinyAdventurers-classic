@@ -71,7 +71,7 @@ describe('the cloak and the sheath', () => {
   const runs = (i: number): BuiltIn => idle({ anim: ANIM.Move, animT: i * DT, x: 3 + (i * DT * 72) / 16 });
   // a ring at the run's speed (the dev page's lap): the heading turns all the time
   const turn = (i: number): BuiltIn => { const w = 4.5 / 3, th = w * i * DT; return idle({ anim: ANIM.Move, animT: i * DT, x: 3 + 3 * Math.sin(th), z: 4 - 3 * Math.cos(th), aim: th }); };
-  // an instant 90 degree aim turn on the run: measured 11.2 % on a pinned shear link (3-7), so its bound is 15 %; the look task may tighten it
+  // an instant 90 degree aim turn on the run: the links are checked on frame 59, 30 frames after the turn: measured 5.6 % there (the peak just after the turn is 21.6 %), bound 15 %
   const snap = (i: number): BuiltIn => idle({ anim: ANIM.Move, animT: i * DT, x: 3 + (i * DT * 72) / 16, aim: i < 30 ? 0 : -Math.PI / 2 });
   // the particle check tests the cloth's fat sheath capsule, not the scabbard: that one passed between the particles through the cloth. The crossing check is the scabbard's own axis against the cloak's triangles
   for (const [name, at, bound] of [['a shot facing 270', shoot, 0.1],['a walk', walk, 0.1], ['a run', runs, 0.1], ['a run round a ring', turn, 0.1], ['a run with an instant 90 degree turn', snap, 0.15]] as const) {
