@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { ANIM } from '../../generated/defs';
 import type { BuiltIn } from '../built';
 import { onBone } from '../skin/bones';
+import { segmentCrossesGrid } from '../skin/cloth.testutil';
 import type { ClothCollider, ClothPiece, ClothState } from '../skin/cloth';
 import { B } from './body';
 import { PALADIN_CLOTH, PALADIN_COLLIDER, PALADIN_COLLIDERS, PALADIN_PIECES } from './cloth';
@@ -70,6 +71,21 @@ describe('the tabard and the rear panels and the legs', () => {
     }
     expect(worst).toBeGreaterThan(-2e-3);
   });
+
+  // The particle check above is the scabbard's capsule (r + thick), not the drawn rod: the rod's axis can pass between particles through the cloth. Only the tabard has a surface (the rear panels are one column wide).
+  const crossings = (at: (i: number) => BuiltIn): number => {
+    const m = PALADIN_FIGURE.newMem(), sc = collider('scabbard'), t = PALADIN_CLOTH.tabard;
+    let n = 0;
+    for (let i = 0; i < 120; i++) {
+      PALADIN_FIGURE.draw(at(i), DT, m);
+      if (i < 30) continue;
+      const [a, b] = capsule(bonesOf(m), sc);
+      if (segmentCrossesGrid(clothOf(m)[0].mp, t.cols, t.rows, a, b)) n++;
+    }
+    return n;
+  };
+  it('walking, the scabbard never crosses the tabard', () => { expect(crossings(walk)).toBe(0); });
+  it('standing, the scabbard never crosses the tabard', () => { expect(crossings(() => idle())).toBe(0); });
 });
 
 describe('the cloth off its feet and in a jump', () => {

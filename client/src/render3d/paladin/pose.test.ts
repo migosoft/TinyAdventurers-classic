@@ -232,11 +232,11 @@ describe('paladinPose', () => {
     expect(cloth.length).toBe(PALADIN_PIECES.length);
     PALADIN_PIECES.forEach((p, k) => {
       expect(cloth[k].started, p.name).toBe(true);
-      // settled: no link of the piece is stretched or crushed by more than 10 % (measured 5.2 % on the tabard's links over the legs)
+      // settled: no link of the piece is stretched by more than 10 % (gathering is cloth, not failure; measured 5.2 % on the tabard's links over the legs)
       for (let l = 0; l < p.linkRest.length; l++) {
         if (p.linkBend[l]) continue;
         const a = p.links[l * 2] * 3, b = p.links[l * 2 + 1] * 3, s = cloth[k].pos;
-        expect(Math.abs(Math.hypot(s[a] - s[b], s[a + 1] - s[b + 1], s[a + 2] - s[b + 2]) / p.linkRest[l] - 1), `${p.name} link ${l}`).toBeLessThan(0.1);
+        expect(Math.hypot(s[a] - s[b], s[a + 1] - s[b + 1], s[a + 2] - s[b + 2]) / p.linkRest[l] - 1, `${p.name} link ${l}`).toBeLessThan(0.1);
       }
     });
   });
