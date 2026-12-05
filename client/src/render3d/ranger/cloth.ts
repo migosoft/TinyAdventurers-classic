@@ -63,7 +63,7 @@ const skirt = (name: 'skirtF' | 'skirtB'): ClothPiece => {
 };
 
 export const RANGER_CLOTH: { cape: ClothPiece; skirtF: ClothPiece; skirtB: ClothPiece } = {
-  cape: clothPiece({ name: 'cape', cols: COLS, rows: ROWS, bone: capeBone, pin: capePin, rest: capeRest, root: B.chest, colliders: ALL, look: { stretch: 1e-6, bend: 1e-3, damping: 0.5, drag: 1.5, thick: 0.03, sway: 0.15 } }),
+  cape: clothPiece({ name: 'cape', cols: COLS, rows: ROWS, bone: capeBone, pin: capePin, rest: capeRest, root: B.chest, colliders: ALL, look: { stretch: 1e-6, bend: 1e-3, damping: 0.2, drag: 0.7, thick: 0.03, sway: 0.15 } }),
   skirtF: skirt('skirtF'), skirtB: skirt('skirtB'),
 };
 /** The pieces in the order of `RangerMotion.cloth`. */
