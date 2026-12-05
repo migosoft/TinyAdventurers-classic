@@ -2,7 +2,7 @@
 #   ~/opt/blender-5.2.5-linux-x64/blender --background --python client/scripts/blender/gear/quiver.py
 # writes client/assets-src/gear/quiver.blend and quiver.json. Frame (client/src/render3d/gear/shapes.ts): the mouth up (+y), the side
 # that lies on the wearer's back in the plane z = 0 with the wearer on +z; the origin on that side, MOUTH under the mouth; on `quiver`.
-# MOUTH and LENGTH are `GEAR_BUILD.quiver.mouth` and `.length`; NOCKS is how far the arrows' nocks stand over the mouth.
+# MOUTH is `GEAR_BUILD.quiver.mouth` (LENGTH, the foot's distance under it, is this script's own); NOCKS is how far the arrows' nocks stand over the mouth.
 import bpy, math, os
 HERE = os.path.dirname(os.path.abspath(__file__))
 exec(open(os.path.join(HERE, '..', 'lib.py')).read())

@@ -326,7 +326,9 @@ describe('the gear skin', () => {
         if (d < best) { best = d; tip = v; }
       }
       // the string's end lies in the limb's tip
-      expect(best, k).toBeLessThan(0.02);
+      expect(best, k).toBeLessThan(0.01);
+      // the arrow rest lies on the riser
+      expect(Math.min(...Array.from({ length: points(k) }, (_, v) => dist([p.position[v * 3], p.position[v * 3 + 1], p.position[v * 3 + 2]], W.rest))), `${k} rest`).toBeLessThan(0.01);
       expect(p.skinWeight[tip * 4], k).toBeCloseTo(1, 3);
       expect(p.skinIndex[tip * 4], k).toBe(SLOT.bowUp);
       // the tips are mirrored, the nock point lies on the line between them, level with the arrow rest
@@ -334,6 +336,12 @@ describe('the gear skin', () => {
       expect(W.nock[2]).toBe(W.tipUp[2]);
       expect(W.nock[1]).toBe(W.rest[1]);
     }
+  });
+
+  it('the quiver\'s mouth is where its gilt band ends (the band\'s lip stands 0.003 over it)', () => {
+    let top = -1e9;
+    for (let v = 0; v < points('quiver'); v++) if (Math.abs(s.quiver.info[v * 4] / GEAR_BUILD.tag - GEAR_MAT.gilt) < 0.05) top = Math.max(top, s.quiver.position[v * 3 + 1]);
+    expect(top - GEAR_BUILD.quiver.mouth).toBeCloseTo(0.003, 2);
   });
 
   it('the string\'s two halves hang on their own bones and meet at the nock joint', () => {
