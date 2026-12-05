@@ -59,7 +59,7 @@ for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) {
 
 const skirt = (name: 'skirtF' | 'skirtB'): ClothPiece => {
   const p = bind(name);
-  return clothPiece({ name, cols: 1, rows: 2, bone: [B[name], -1], pin: [B.hips, -1], rest: [p, [p[0], SKIRT_HEM[name], p[2]]], root: B.hips, colliders: SKIRT_MET, look: { stretch: 1e-6, bend: 1e-4, damping: 1, drag: 2, thick: 0.02, sway: 0.05 } });
+  return clothPiece({ name, cols: 1, rows: 2, bone: [B[name], -1], pin: [B.hips, -1], rest: [p, [p[0], SKIRT_HEM[name], p[2]]], root: B.hips, colliders: SKIRT_MET, look: { stretch: 1e-6, bend: 1e-4, damping: 2.3, drag: 0.7, thick: 0.02, sway: 0.05 } });
 };
 
 export const RANGER_CLOTH: { cape: ClothPiece; skirtF: ClothPiece; skirtB: ClothPiece } = {
