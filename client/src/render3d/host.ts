@@ -10,10 +10,11 @@ import { isQuality, pickZoom, renderPlan, type RenderPlan } from './quality';
 import { browserStore, loadQuality, saveQuality, type QualityStore } from './qualityPref';
 import { frameDt } from './scene';
 import { onCanvas } from './input';
+import { DevCam, PAN_KEYS, RESET_KEY } from './devCam';
 import { WheelZoom, labelZoom, zoomLimits, type ZoomCue } from './zoom';
 import { createRecovery, type Recovery } from './recover';
 import { trailingWriter } from './urlWriter';
-import { createView, RendererInitError, type Assets, type View, type WorldInput } from './view';
+import { createView, RendererInitError, type Assets, type FrameInput, type View, type WorldInput } from './view';
 import type { FrameRects } from './worldMesh';
 import './r3d.css';
 
@@ -310,6 +311,8 @@ export async function startHost(
       return;
     }
     if (isTextTarget(e.target)) return; // the slider keeps its own keys
+    if (mode === 'demo' && e.code in PAN_KEYS) { camHeld.add(e.code); return; } // the dev pages' camera (#526); the arrows walk the figure
+    if (mode === 'demo' && e.code === RESET_KEY) { devCam.reset(); e.preventDefault(); return; }
     if (e.code in MOVE_KEYS) {
       held.add(e.code);
       if (e.code.startsWith('Arrow')) e.preventDefault();
@@ -318,8 +321,43 @@ export async function startHost(
   };
   const onKeyUp = (e: KeyboardEvent): void => {
     held.delete(e.code);
+    camHeld.delete(e.code);
   };
-  const onBlur = (): void => held.clear();
+  const onBlur = (): void => { held.clear(); camHeld.clear(); };
+  // The dev pages' free camera (#526): the wheel zooms, the middle button turns, WASD moves, Home goes back. `devCam.apply` runs in the
+  // view the stage draws with, so a page nobody touches draws what its URL says.
+  const camHeld = new Set<string>();
+  const devCam = new DevCam();
+  let dragging = false;
+  const onDevWheel = (e: WheelEvent): void => {
+    if (!onCanvas(e.target) || e.ctrlKey) return;
+    e.preventDefault();
+    devCam.wheel(lastPageZoom, e.deltaY, e.deltaMode);
+  };
+  const onDevDown = (e: MouseEvent): void => {
+    if (e.button !== 1 || !onCanvas(e.target)) return;
+    e.preventDefault(); // no autoscroll
+    dragging = true;
+  };
+  const onDevMove = (e: MouseEvent): void => {
+    if (dragging) devCam.drag(e.movementX, e.movementY, (params.pitch * Math.PI) / 180);
+  };
+  const onDevUp = (e: MouseEvent): void => {
+    if (e.button === 1) dragging = false;
+  };
+  let lastPageZoom = 1;
+  let lastTiles = 20;
+  let lastDt = 0;
+  const wrapped = new WeakMap<View, View>();
+  /** The view the stage draws with: the same one, its camera moved by the user's controls. */
+  const devView = (v: View): View => {
+    let w = wrapped.get(v);
+    if (!w) {
+      w = Object.create(v, { draw: { value: (f: FrameInput, t?: FrameTimer<R3dSystem>) => v.draw({ ...f, cam: devCam.apply(f.cam, camHeld, lastDt, lastTiles) }, t) } }) as View;
+      wrapped.set(v, w);
+    }
+    return w;
+  };
   // The wheel zoom of a run (not the demo pages); a zoom from the URL or the panel wins over it.
   const wheelZoom = mode === 'demo' ? null : new WheelZoom();
   const onWheel = (e: WheelEvent): void => {
@@ -328,6 +366,12 @@ export async function startHost(
     wheelZoom.wheel(e.deltaY, e.deltaMode);
   };
   if (wheelZoom) el.addEventListener('wheel', onWheel, { passive: false });
+  if (mode === 'demo') {
+    el.addEventListener('wheel', onDevWheel, { passive: false });
+    el.addEventListener('mousedown', onDevDown);
+    window.addEventListener('mousemove', onDevMove);
+    window.addEventListener('mouseup', onDevUp);
+  }
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
@@ -358,6 +402,10 @@ export async function startHost(
     stopped = true;
     cancelAnimationFrame(raf);
     el.removeEventListener('wheel', onWheel);
+    el.removeEventListener('wheel', onDevWheel);
+    el.removeEventListener('mousedown', onDevDown);
+    window.removeEventListener('mousemove', onDevMove);
+    window.removeEventListener('mouseup', onDevUp);
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('blur', onBlur);
@@ -446,7 +494,10 @@ export async function startHost(
       view.setSize(w, h);
     }
     const start = pickZoom(w, h);
-    const zoom = params.zoom ?? (wheelZoom ? wheelZoom.frame(dt, w, h) : start);
+    lastPageZoom = params.zoom ?? start;
+    const zoom = mode === 'demo' ? devCam.zoomOf(lastPageZoom) : params.zoom ?? (wheelZoom ? wheelZoom.frame(dt, w, h) : start);
+    lastDt = dt;
+    lastTiles = w / (16 * zoom);
     const labels = labelZoom(zoom, start);
     const plan = renderPlan(params.quality, zoom, w, h);
     state.renderSize = [plan.targetW, plan.targetH];
@@ -461,7 +512,7 @@ export async function startHost(
     }
     let drawCalls = 0;
     try {
-      drawCalls = stage!.frame({ now, dt, frameMs, params, held, canvas: { w, h }, canvasEl: canvas, zoom, labelZoom: labels, plan, view: restoring ? null : view, backend: backendName, timer });
+      drawCalls = stage!.frame({ now, dt, frameMs, params, held, canvas: { w, h }, canvasEl: canvas, zoom, labelZoom: labels, plan, view: restoring || !view ? null : mode === 'demo' ? devView(view) : view, backend: backendName, timer });
     } finally {
       if (!restoring) timer.renderEnd(drawCalls); // also when the stage threw, so the timer stays consistent
     }
