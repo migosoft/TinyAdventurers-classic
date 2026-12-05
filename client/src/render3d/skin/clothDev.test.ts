@@ -20,6 +20,6 @@ describe('clothDev', () => {
     expect(CLOTH_DEV.wind).toBeNull(); expect(CLOTH_DEV.dbg).toBe(false);
   });
   it('prints pasteable looks', () => {
-    expect(clothPrint([cape()])).toBe('cape: { stretch: 1e-6, bend: 0.001, damping: 1, drag: 1, thick: 0.02, sway: 0.5 },');
+    expect(clothPrint([cape()])).toBe('cape: { stretch: 0.000001, bend: 0.001, damping: 1, drag: 1, thick: 0.02, sway: 0.5 },');
   });
 });
