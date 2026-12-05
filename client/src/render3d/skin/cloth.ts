@@ -6,7 +6,7 @@ import { onBone } from './bones';
 import { CHAIN } from './chain';
 import type { V } from './sdf';
 
-export const CLOTH = { step: 1 / 120, maxDt: CHAIN.maxDt, settle: 2, jump: 1, gravity: 9.8, water: { drag: 10, lift: 0.9 }, fallAir: 36 };
+export const CLOTH = { step: 1 / 120, maxDt: CHAIN.maxDt, settle: 0.25, jump: 1, gravity: 9.8, water: { drag: 10, lift: 0.9 }, fallAir: 36 };
 
 /** The look knobs of a piece (the dev page writes them): link compliances, speed damping 1/s, air drag 1/s, the distance kept off a collider, the idle air's speed. */
 export interface ClothLook { stretch: number; bend: number; damping: number; drag: number; thick: number; sway: number }
