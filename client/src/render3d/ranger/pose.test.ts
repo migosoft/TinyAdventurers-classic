@@ -8,7 +8,8 @@ import { B, BONES, FACE, GEAR_BASE, GEAR_SLOTS, RANGER_BUILD, RIG } from './body
 import { placeGear, RANGER_STANCE, standStance } from './pose';
 
 type Gear = Parameters<typeof placeGear>[2];
-const DEF: Gear = { ranged: 'bow', blade: 'rapier', draw: 0, inHand: false };
+// (`rest` 1: the standing Ranger's bow lies in the resting hand)
+const DEF: Gear = { ranged: 'bow', blade: 'rapier', draw: 0, inHand: false, rest: 1 };
 const SLOT = Object.fromEntries(GEAR_SLOTS.map((k, i) => [k, GEAR_BASE + i])) as Record<(typeof GEAR_SLOTS)[number], number>;
 const DEG = 180 / Math.PI;
 
@@ -121,17 +122,18 @@ describe('standStance', () => {
     expect(Array.from(free.arm.subarray(0, 7))).not.toEqual(Array.from(free.arm.subarray(7)));
   });
 
-  it('turns the cape with the left arm: its shoulder bone by the arm\'s raise over the arm the cape is hung for, the row below hangs back', () => {
+  it('turns the cape with the left arm: its shoulder bone by a quarter of the arm\'s raise over the arm the cape is hung for, the row below hangs back', () => {
     const o = new Float64Array(9);
     for (const [bow, arm] of [[true, RANGER_STANCE.bowArm], [false, RANGER_STANCE.freeArm]] as const) {
       const pose = newHumanPose();
       standStance(pose, bow);
       pose.extra(B.cape00, o);
       // a turn of (x, 0, z): z = atan2(o[1], o[4])
-      expect(Math.atan2(o[1], o[4])).toBeCloseTo(arm[0] + RANGER_BUILD.capeArm + RANGER_STANCE.cape.hang[0][0][1], 9);
-      const up = Math.atan2(o[1], o[4]);
+      const C = RANGER_STANCE.cape, raise = (arm[0] + RANGER_BUILD.capeArm) * C.raise;
+      expect(Math.atan2(o[1], o[4])).toBeCloseTo(raise + C.hang[0][0][1], 9);
+      // the row below settles back by `settle` of that raise
       pose.extra(B.cape01, o);
-      expect(Math.sign(Math.atan2(o[1], o[4]))).toBe(-Math.sign(up));
+      expect(Math.atan2(o[1], o[4])).toBeCloseTo(C.hang[0][1][1] - C.settle * raise, 9);
       // hair and skirt are turned, the gear's slots are not (placeGear writes them)
       pose.extra(B.hair0, o);
       expect(o[0]).not.toBe(1);
@@ -141,40 +143,77 @@ describe('standStance', () => {
       expect(Array.from(o, (v) => v + 0)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
     }
   });
+
+  it('lets an arm swung back push the cape\'s edge column back, but an arm swung forward does not swing it forward', () => {
+    const arm = RANGER_STANCE.bowArm, was = arm[1], o = new Float64Array(9);
+    // the x turn of cape00 (z = 0 rows aside: o[7] = -sin x)
+    const pitch = (swing: number) => {
+      arm[1] = swing;
+      try { const pose = newHumanPose(); standStance(pose, true); pose.extra(B.cape00, o); return -Math.asin(o[7]); } finally { arm[1] = was; }
+    };
+    const C = RANGER_STANCE.cape, still = pitch(0);
+    expect(still).toBeCloseTo(C.hang[0][0][0] + C.sheath[0] * 0.375, 9);
+    expect(pitch(0.5)).toBeCloseTo(still, 9);
+    // own = 1 on row 0: the turn is hang - swing * share, so a swing back (negative) adds to x
+    expect(pitch(-0.5)).toBeCloseTo(still + 0.5 * C.swing, 9);
+  });
+
+  it('swings the sheath back on column 1 in the stance, fading to the columns beside it (the turned chest\'s case: acts.test.ts)', () => {
+    const C = RANGER_STANCE.cape, o = new Float64Array(9);
+    const x = (pose: HumanPose, c: number, r: number) => { pose.extra(B[`cape${c}${r}`], o); return -Math.asin(o[7]); };
+    const w = (c: number, under: number) => Math.max(0, 1 - Math.abs(c - under) / C.sheathOver);
+    // columns 1 and 2 have no arm share: their x turn is hang + sheath * weight
+    const still = newHumanPose(); standStance(still, true);
+    for (let r = 0; r < 4; r++) {
+      expect(x(still, 1, r)).toBeCloseTo(C.hang[1][r][0] + C.sheath[r], 9);
+      expect(x(still, 2, r)).toBeCloseTo(C.hang[2][r][0] + C.sheath[r] * w(2, 1), 9);
+    }
+  });
 });
 
 describe('placeGear', () => {
   const palmL = bindOf('bowGrip'), palmR: V = [-palmL[0], palmL[1], palmL[2]];
 
-  it('puts the bow\'s grip in the left palm, clear of the ground and of the left leg', () => {
+  it('puts the bow\'s grip in the left palm, the bow low and level, clear of the ground and of the legs', () => {
     for (const key of ['bow', 'longbow'] as const) {
       const { bones, joints } = stand({ ...DEF, ranged: key });
       expect(dist(carried(bones, SLOT.bowGrip, [0, 0, 0]), carried(bones, B.handL, palmL))).toBeLessThan(0.02);
       const W = BOW[key], points = [carried(bones, SLOT.bowUp, W.tipUp), carried(bones, SLOT.bowUp, W.hingeUp), carried(bones, SLOT.bowGrip, [0, 0, 0]), carried(bones, SLOT.bowLow, W.hingeLow), carried(bones, SLOT.bowLow, W.tipLow)];
-      const hip = joint(joints, 'thighL'), kn = joint(joints, 'shinL'), ankle = joint(joints, 'footL');
       for (let i = 0; i < points.length - 1; i++) for (let t = 0; t <= 1; t += 0.125) {
         const a = points[i], b = points[i + 1], p: V = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-        expect(p[1]).toBeGreaterThan(0.25);
-        expect(Math.min(fromStretch(p, hip, kn), fromStretch(p, kn, ankle))).toBeGreaterThan(0.12);
+        // level at the hips: far over the ground, under the chest, off both legs
+        expect(p[1]).toBeGreaterThan(0.8);
+        expect(p[1]).toBeLessThan(joint(joints, 'chest')[1]);
+        for (const side of ['L', 'R']) {
+          const hip = joint(joints, `thigh${side}`), kn = joint(joints, `shin${side}`), ankle = joint(joints, `foot${side}`);
+          expect(Math.min(fromStretch(p, hip, kn), fromStretch(p, kn, ankle))).toBeGreaterThan(0.12);
+        }
       }
-      // the stalking stance holds it out at the left side, ready: the grip at about the waist, the bow slanted, its upper tip the higher
-      const up = points[0], low = points[4], shoulder = joint(joints, 'upperArmL');
-      expect(points[2][1]).toBeLessThan(joint(joints, 'chest')[1]);
-      expect(Math.acos((up[1] - low[1]) / dist(up, low)) * DEG).toBeLessThan(60);
-      for (const p of points) expect(p[0]).toBeGreaterThan(hip[0] + 0.08);
-      // canted forward: the upper tip in front of the left shoulder and under the head's top, the string to the back
-      expect(up[2]).toBeGreaterThan(shoulder[2] + 0.15);
-      expect(up[2]).toBeGreaterThan(low[2] + 0.1);
-      expect(up[1]).toBeLessThan(carried(bones, B.head, [0, RIG.p.crown, 0])[1]);
-      expect(carried(bones, SLOT.stringUp, [0, 0, 0])[2]).toBeLessThan(points[2][2] - 0.05);
-      // the hand's side of the foot too
-      expect(dist(low, joint(joints, 'toeL'))).toBeGreaterThan(0.2);
+      // the resting archer's hold (the user, 2026-12-04): the hand hangs at the hips' height, the arm nearly straight, a little forward
+      const up = points[0], grip = points[2], low = points[4], shoulder = joint(joints, 'upperArmL'), elbow = joint(joints, 'foreArmL'), wrist = joint(joints, 'handL');
+      expect(Math.abs(grip[1] - joint(joints, 'hips')[1])).toBeLessThan(0.08);
+      expect(dist(shoulder, wrist)).toBeGreaterThan(0.97 * (dist(shoulder, elbow) + dist(elbow, wrist)));
+      // parallel to the ground: tip to tip within 10 degrees of level, the tip ahead a little the lower one
+      expect(Math.abs(Math.asin((up[1] - low[1]) / dist(up, low))) * DEG).toBeLessThan(10);
+      expect(up[1]).toBeLessThan(low[1]);
+      // it points ahead and across the front: the upper limb ahead of the body, the lower one out at the left, beside the cape
+      expect(up[2]).toBeGreaterThan(grip[2] + 0.2);
+      expect(low[0]).toBeGreaterThan(grip[0] + 0.25);
+      // the string lies over the stave, on the body's side of the forearm
+      const nock = carried(bones, SLOT.stringUp, [0, 0, 0]);
+      expect(nock[1]).toBeGreaterThan(grip[1] + 0.08);
+      expect(fromStretch(nock, elbow, wrist)).toBeGreaterThan(0.05);
+      expect(nock[0]).toBeLessThan(grip[0] - 0.04);
+      // in the ready hand (walking, shooting: `rest` 0) the same arm holds it turned up
+      const ready = stand({ ...DEF, ranged: key, rest: 0 }).bones, upR = carried(ready, SLOT.bowUp, W.tipUp), lowR = carried(ready, SLOT.bowLow, W.tipLow);
+      expect(dist(carried(ready, SLOT.bowGrip, [0, 0, 0]), grip)).toBeLessThan(1e-6);
+      expect(Math.asin((upR[1] - lowR[1]) / dist(upR, lowR)) * DEG).toBeGreaterThan(25);
     }
   });
 
-  it('keeps the bow out of the cape: every point of it stays off the cape\'s bone lines, in front of them or under their hem', () => {
+  it('keeps the bow out of the cape: every point of it stays off the cape\'s bone lines, in front of them, under their hem or out beside them', () => {
     // The cape's cloth follows its 12 bones: each column's pivots, carried by their own bones, and its hem (row 3's cloth end) are the
-    // lines the cloth hangs about. This proves the bow's middle line keeps 0.15 off those lines and passes in front of them or under
+    // lines the cloth hangs about. This proves the bow's middle line keeps 0.15 off those lines and passes in front of them, beside them or under
     // their ends; it does not measure the cloth itself (its folds, its short front flap, or how it sags between two columns).
     const hem = (c: number): V => { const p = bindOf(`cape${c}3`); return [p[0], p[1] - 0.24, p[2]]; };
     for (const key of ['bow', 'longbow'] as const) {
@@ -190,8 +229,8 @@ describe('placeGear', () => {
           if (d < near) { near = d; at = q; }
         }
         expect(near).toBeGreaterThan(0.15);
-        // the cape hangs behind the bow arm: the bow is in front of the cloth's nearest line, or under it
-        expect(Math.max(p[2] - at[2], at[1] - p[1])).toBeGreaterThan(0.05);
+        // the cape hangs behind the bow arm: the bow is in front of the cloth's nearest line, under it, or out at the left of it
+        expect(Math.max(p[2] - at[2], at[1] - p[1], p[0] - at[0])).toBeGreaterThan(0.05);
       }
     }
   });

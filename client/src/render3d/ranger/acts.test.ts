@@ -10,7 +10,7 @@ import { onBone } from '../skin/bones';
 import { B, GEAR_BASE, RIG } from './body';
 import { RANGER_DEV, RANGER_FIGURE } from './figure';
 import { PAINT_OF } from './paint';
-import { RANGER_ACT, type RangerMotion } from './pose';
+import { RANGER_ACT, RANGER_MOTION, RANGER_STANCE, type RangerMotion } from './pose';
 
 const A = RANGER_ACT, FPS = 60, ANIM_FOR = 0.25;
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
@@ -48,6 +48,51 @@ function acted(anim: number, secs: number, o: Partial<BuiltIn> = {}, each?: (d: 
 }
 
 describe('the Ranger shoots', () => {
+  it('lays the cloak over the Rapier\'s sheath where the shot\'s turned chest puts it: the sheath swing sits on the columns cape.sheath names', () => {
+    const C = RANGER_STANCE.cape, o = new Float64Array(9), m = RANGER_FIGURE.newMem(), mo = (m as Mem).motion;
+    const w = (c: number, under: number) => Math.max(0, 1 - Math.abs(c - under) / C.sheathOver);
+    const s = idle({ anim: ANIM.Shoot });
+    for (let k = 0; k < 20; k++) RANGER_FIGURE.draw(s, 1 / FPS, m);
+    // the chest's turn over the hips, read from the pose the figure was drawn with
+    const turn = mo.pose.spine[0] + mo.pose.spine[3] - RANGER_STANCE.spine[0] - RANGER_STANCE.spine[3], under = 1 + turn * C.sheathBy;
+    expect(turn).toBeGreaterThan(0.5);
+    // columns 1 to 3 have no arm share: bone x = hang + sheath * weight + the cloth link's bend
+    for (let c = 1; c <= 3; c++) for (let r = 0; r < 4; r++) {
+      mo.pose.extra(B[`cape${c}${r}`], o);
+      const bend = mo.cape[c][r * 2 + 1] * RANGER_MOTION.cloth.bend[r];
+      expect(-Math.asin(o[7])).toBeCloseTo(C.hang[c][r][0] + C.sheath[r] * w(c, under) + bend, 6);
+    }
+    // it sits on the right half: nothing on column 1, something on 3
+    expect(w(1, under)).toBe(0);
+    expect(w(3, under)).toBeGreaterThan(0);
+  });
+
+  it('standing still the bow lies level in the resting hand; walking and a shot\'s arms take it out of that hold smoothly, and it comes back', () => {
+    const m = RANGER_FIGURE.newMem(), s = idle();
+    /** The bow's upper limb's rise (model frame: up is y), 0 level, 1 upright. */
+    const rise = (d: BuiltDrawn): number => d.bones![(GEAR_BASE + GEAR_SLOT.bowGrip) * 16 + 5];
+    let d = RANGER_FIGURE.draw(s, 1 / FPS, m);
+    for (let k = 0; k < 30; k++) d = RANGER_FIGURE.draw(s, 1 / FPS, m);
+    expect(actOf(m).rest).toBe(1);
+    expect(Math.abs(rise(d))).toBeLessThan(0.17);
+    // it walks off: the hold goes with the gait, no frame jumps
+    s.anim = ANIM.Move;
+    let last = actOf(m).rest, step = 0;
+    for (let k = 0; k < 90; k++) { s.x += 7 / 10 / FPS; d = RANGER_FIGURE.draw(s, 1 / FPS, m); step = Math.max(step, Math.abs(actOf(m).rest - last)); last = actOf(m).rest; }
+    expect(last).toBeLessThan(0.05);
+    expect(step).toBeLessThan(0.12);
+    expect(rise(d)).toBeGreaterThan(0.4);
+    // it stops, and the bow comes down again
+    s.anim = ANIM.Idle;
+    for (let k = 0; k < 120; k++) d = RANGER_FIGURE.draw(s, 1 / FPS, m);
+    expect(actOf(m).rest).toBeGreaterThan(0.95);
+    // a shot: the hold is the shooting one while the bow is up, and the resting one again after it is lowered
+    const shot = acted(ANIM.Shoot, 1, {}, undefined, [], m);
+    expect(actOf(shot.m).rest).toBe(0);
+    const after = acted(ANIM.Idle, A.lower + A.relax + A.settle + 1, {}, undefined, [], m);
+    expect(actOf(after.m).rest).toBeGreaterThan(0.95);
+  });
+
   it('first seen 0.1 s into a shot: the arrow is gone and the string is at rest, the bow up on the aim', () => {
     const m = RANGER_FIGURE.newMem(), d = RANGER_FIGURE.draw(idle({ anim: ANIM.Shoot, animT: 0.1 }), 1 / FPS, m), b = d.bones!;
     expect(d.show! & GEAR_BIT.arrow).toBe(0);

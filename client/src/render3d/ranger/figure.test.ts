@@ -1,17 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANIM, EFFECT, KIND } from '../../generated/defs';
 import { builtOf, type BuiltIn } from '../built';
-import { BOW, buildGearSkin } from '../gear/shapes';
+import { BOW } from '../gear/shapes';
 import { setGearSkin } from '../gear/skinFile';
 import { GEAR_BIT } from '../gear/table';
 import type { FigureKit } from '../models/kit';
 import { onBone } from '../skin/bones';
 import type { V3 } from '../built';
-import { B, BONES, FACE, GEAR_BASE, HOOD_BIT, RIG, buildRangerSkin } from './body';
+import { B, BONES, FACE, GEAR_BASE, HOOD_BIT, RIG } from './body';
 import { RANGER, RANGER_DEV, RANGER_FIGURE } from './figure';
 import { PAINT_OF } from './paint';
 import { PALM_L } from './pose';
 import { setRangerSkin } from './skinFile';
+import { testGearSkin } from '../paladin/skins.testutil';
+import { testRangerSkin } from './skins.testutil';
 
 const idle = (o: Partial<BuiltIn> = {}): BuiltIn => ({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...o });
 const kit = { picture: () => { throw new Error('no picture is read'); } } as unknown as FigureKit;
@@ -31,9 +33,9 @@ describe('the Ranger figure', () => {
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     try {
       expect(RANGER_FIGURE.ready(kit)).toBe(false);
-      setRangerSkin(buildRangerSkin(0.2));
+      setRangerSkin(testRangerSkin());
       expect(RANGER_FIGURE.ready(kit)).toBe(false);
-      setGearSkin(buildGearSkin());
+      setGearSkin(testGearSkin());
       expect(RANGER_FIGURE.ready(kit)).toBe(true);
       setRangerSkin(null);
       expect(RANGER_FIGURE.ready(kit)).toBe(false);
@@ -177,6 +179,7 @@ describe('the Ranger figure', () => {
   });
 
   it('the rest outline is a body without the cape and the gear: some vertices, all finite, built once', () => {
+    setRangerSkin(testRangerSkin());
     const r = RANGER_FIGURE.rest();
     expect(r.verts).toBeGreaterThan(100);
     expect(r.position.subarray(0, r.verts * 3).every(Number.isFinite)).toBe(true);

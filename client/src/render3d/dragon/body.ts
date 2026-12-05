@@ -419,7 +419,7 @@ function toes(): { from: Px; pad: Px; d: Px; big: number; bone: string }[] {
 
 // ---------------------------------------------------------------- the hard parts: horns, thorns, teeth, claws
 /** A horn, thorn, tooth or claw: its middle line root to tip, its two half widths there (along `side` x the line, along `side`), its bone. */
-/** A hard part's colour tag in `info.x` (the file keeps it to 1/127, so the four are told apart at 1/6, 1/2 and 5/6). */
+/** A hard part's colour tag in `info.x` (the file keeps info.x to 1/63.75, so the four are told apart at 1/6, 1/2 and 5/6). */
 export const HARD_TAG = { thorn: 0, horn: 1 / 3, claw: 2 / 3, tooth: 1 } as const;
 export interface Hard { kind: 'horn' | 'thorn' | 'tooth' | 'claw'; name: string; root: V; tip: V; bone: string; pts: V[]; rad: [number, number][]; side: V; along: number }
 

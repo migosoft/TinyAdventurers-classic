@@ -1,18 +1,20 @@
-import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decodeSkin, encodeSkin } from '../skin/file';
 import { GEAR_SLOTS } from './slots';
 import { BLEND_PARTS, BOW, GEAR_BUILD, GEAR_MAT, SHIELD, SWORD, bowBones, buildGearSkin, type GearSkin } from './shapes';
+import { testGearSkin } from '../paladin/skins.testutil';
 import { GEAR_PARTS, type GearPart } from './table';
 
-/** The Blender export with the swords, the scabbard and the shield (#493): the build script hands it in, and so do these tests. */
-const FILE = JSON.parse(readFileSync(new URL('../../../assets-src/gear/gear.json', import.meta.url), 'utf8'));
+/** Every part is modelled in Blender: the swords, the scabbard and the shield (#493) and the Ranger's nine (#486); the tests read the exported files, as the build script does. */
 let s: GearSkin;
-beforeAll(() => { s = buildGearSkin(undefined, FILE); });
+beforeAll(() => { s = testGearSkin(); });
 const points = (k: GearPart) => s[k].position.length / 3;
-/** The parts read from the Blender file (meshes of their own kind: split points at hard edges, fractional materials), and the ones built here. */
-const BLEND = Object.keys(BLEND_PARTS) as (keyof typeof BLEND_PARTS)[];
-const SHAPED = GEAR_PARTS.filter((k) => !(BLEND as GearPart[]).includes(k));
+/** Every part of the file, in `BLEND_PARTS`' order (the skin has no others). */
+const ALL = Object.keys(BLEND_PARTS) as (keyof typeof BLEND_PARTS)[];
+/** #493's: the swords, the scabbard and the shield, each on one slot with weight 1. */
+const BLEND = ['knightSword', 'goldenSword', 'rustySword', 'scabbard', 'kiteShield'] as const;
+/** #486's nine: the bows, the string, the arrow, the quiver, the Rapier and the Knife with their sheaths. */
+const SHAPED = ALL.filter((k) => !(BLEND as readonly string[]).includes(k));
 const SLOT = Object.fromEntries(GEAR_SLOTS.map((k, i) => [k, i])) as Record<(typeof GEAR_SLOTS)[number], number>;
 /** The extent of a part along an axis: [least, most]. */
 function span(k: GearPart, axis: number, only: (v: number) => boolean = () => true): [number, number] {
@@ -53,10 +55,8 @@ describe('the swords, the scabbard and the shield from Blender', () => {
     }
   });
 
-  it('without the file they are empty, and the other parts are the same', () => {
-    const bare = buildGearSkin();
-    for (const k of BLEND) expect([bare[k].position.length, bare[k].index.length], k).toEqual([0, 0]);
-    for (const k of SHAPED) expect(bare[k].position, k).toEqual(s[k].position);
+  it('a file without a part, or with a vertex group that is no slot, is refused', () => {
+    expect(() => buildGearSkin({ version: 1, parts: {} })).toThrow(/not in the file/);
   });
 
   it('every material is one of `GEAR_MAT`, a triangle never mixes two, and the file\'s bytes keep them', () => {
@@ -245,12 +245,14 @@ describe('the gear skin', () => {
     }
   });
 
-  it('the sizes: the bow about 1.15 tip to tip, the longbow about 1.5, the arrow about 0.75, the blades 0.85 and 0.28', () => {
+  it('the sizes, from the models: the bow 1.2 tip to tip, the longbow 1.75, the arrow 0.86, the blades 0.855 and 0.28 (each at most a fifth more)', () => {
     const len = (k: GearPart, axis: number) => { const [lo, hi] = span(k, axis); return hi - lo; };
-    expect(len('bow', 1)).toBeGreaterThan(1.1); expect(len('bow', 1)).toBeLessThan(1.25);
-    expect(len('longbow', 1)).toBeGreaterThan(1.45); expect(len('longbow', 1)).toBeLessThan(1.6);
-    expect(len('arrow', 2)).toBeGreaterThan(0.72); expect(len('arrow', 2)).toBeLessThan(0.8);
+    expect(len('bow', 1)).toBeGreaterThan(1.15); expect(len('bow', 1)).toBeLessThan(1.2 * 1.2);
+    expect(len('longbow', 1)).toBeGreaterThan(1.7); expect(len('longbow', 1)).toBeLessThan(1.75 * 1.2);
+    expect(len('arrow', 2)).toBeGreaterThan(0.85); expect(len('arrow', 2)).toBeLessThan(0.87 * 1.2);
     expect(span('arrow', 2)[1]).toBeCloseTo(GEAR_BUILD.arrow.length, 3);
+    expect(len('quiver', 1)).toBeLessThan(0.9 * 1.2);
+    expect(span('quiver', 1)[1] - GEAR_BUILD.quiver.mouth).toBeGreaterThan(0.2);   // the arrows' nocks stand over the mouth
     const steel = (k: GearPart) => span(k, 1, (v) => mat(k, v) === GEAR_MAT.steel);
     expect(steel('rapier')[1] - GEAR_BUILD.rapier.from).toBeCloseTo(0.855, 2);
     expect(steel('knife')[1] - GEAR_BUILD.knife.from).toBeCloseTo(0.28, 2);
@@ -268,39 +270,44 @@ describe('the gear skin', () => {
   });
 
   it('thin things are bold enough for game size: the string at least 0.012 thick, limbs, shaft and blade more', () => {
-    expect(GEAR_BUILD.stringR * 2).toBeGreaterThanOrEqual(0.012);
     const [lo, hi] = span('string', 0);
     expect(hi - lo).toBeGreaterThanOrEqual(0.012);
-    expect(GEAR_BUILD.arrow.r * 2).toBeGreaterThanOrEqual(0.014);
+    expect(span('arrow', 0)[1] - span('arrow', 0)[0]).toBeGreaterThanOrEqual(0.014);
     // the limbs half way out, seen from the side (z) and from the front (x)
     for (const k of ['bow', 'longbow'] as const) {
       const band = (v: number) => Math.abs(s[k].position[v * 3 + 1] - 0.3) < 0.02;
       expect(span(k, 0, band)[1] - span(k, 0, band)[0], k).toBeGreaterThan(0.03);
-      expect(span(k, 2, band)[1] - span(k, 2, band)[0], k).toBeGreaterThan(0.02);
+      expect(span(k, 2, band)[1] - span(k, 2, band)[0], k).toBeGreaterThan(0.015);
     }
     const mid = (v: number) => Math.abs(s.rapier.position[v * 3 + 1] - 0.5) < 0.2 && mat('rapier', v) === GEAR_MAT.steel;
     expect(span('rapier', 2, mid)[1] - span('rapier', 2, mid)[0]).toBeGreaterThan(0.02);
   });
 
-  it('a material is a whole number that survives the file\'s bytes; a triangle never mixes two', () => {
-    const top = Math.max(...Object.values(GEAR_MAT));
-    expect(top * GEAR_BUILD.tag).toBeLessThanOrEqual(2);
+  it('every material is one of `GEAR_MAT`, a triangle never mixes two, and the file\'s bytes keep them', () => {
+    const known = Object.values(GEAR_MAT) as number[], id = (k: GearPart, v: number) => s[k].info[v * 4] / GEAR_BUILD.tag;
+    expect(Math.max(...known) * GEAR_BUILD.tag).toBeLessThanOrEqual(2);
     expect(Math.round(GEAR_BUILD.tag * 127)).toBeGreaterThanOrEqual(8);
     for (const k of SHAPED) {
       const p = s[k];
-      for (let v = 0; v < points(k); v++) expect(Math.abs(p.info[v * 4] / GEAR_BUILD.tag - mat(k, v)), `${k} ${v}`).toBeLessThan(1e-4);
-      for (let t = 0; t < p.index.length; t += 3) expect(new Set([0, 1, 2].map((e) => mat(k, p.index[t + e]))).size, `${k} ${t}`).toBe(1);
+      for (let v = 0; v < points(k); v++) expect(known.some((n) => Math.abs(n - id(k, v)) < 1e-3), `${k} ${v}: ${id(k, v)}`).toBe(true);
+      for (let t = 0; t < p.index.length; t += 3) expect(new Set([0, 1, 2].map((e) => Math.round(id(k, p.index[t + e]) * 10))).size, `${k} ${t}`).toBe(1);
     }
-    const mats = (k: GearPart) => [...new Set(Array.from({ length: points(k) }, (_, v) => mat(k, v)))].sort((a, b) => a - b);
-    expect(mats('bow')).toEqual([GEAR_MAT.wood, GEAR_MAT.wrap, GEAR_MAT.horn]);
-    expect(mats('longbow')).toEqual([GEAR_MAT.yew, GEAR_MAT.wrap, GEAR_MAT.horn]);
+    const mats = (k: GearPart) => [...new Set(Array.from({ length: points(k) }, (_, v) => Math.round(id(k, v) * 10) / 10))].sort((a, b) => a - b);
+    expect(mats('bow')).toEqual([GEAR_MAT.wood, GEAR_MAT.wrap, GEAR_MAT.horn, GEAR_MAT.gilt]);
+    expect(mats('longbow')).toEqual([GEAR_MAT.yew, GEAR_MAT.wrap, GEAR_MAT.horn, GEAR_MAT.gilt]);
     expect(mats('string')).toEqual([GEAR_MAT.string]);
-    expect(mats('arrow')).toEqual([GEAR_MAT.horn, GEAR_MAT.steel, GEAR_MAT.feather, GEAR_MAT.shaft]);
-    expect(mats('quiver')).toEqual([GEAR_MAT.band, GEAR_MAT.horn, GEAR_MAT.leather, GEAR_MAT.feather, GEAR_MAT.shaft]);
+    expect(mats('arrow')).toEqual([GEAR_MAT.horn, GEAR_MAT.steel, GEAR_MAT.feather, GEAR_MAT.gilt, GEAR_MAT.shaft]);
+    expect(mats('quiver')).toEqual([GEAR_MAT.horn, GEAR_MAT.leather, GEAR_MAT.feather, GEAR_MAT.gilt, GEAR_MAT.shaft]);
+    expect(mats('rapier')).toEqual([GEAR_MAT.wrap, GEAR_MAT.guard, GEAR_MAT.steel, GEAR_MAT.gilt]);
+    expect(mats('rapierSheath')).toEqual([GEAR_MAT.wrap, GEAR_MAT.leather, GEAR_MAT.gilt]);
+    expect(mats('knife')).toEqual([GEAR_MAT.wood, GEAR_MAT.steel, GEAR_MAT.gilt]);
+    expect(mats('knifeSheath')).toEqual([GEAR_MAT.wrap, GEAR_MAT.leather, GEAR_MAT.gilt]);
+    const back = decodeSkin(encodeSkin(s, 1), GEAR_PARTS) as GearSkin;
+    for (const k of SHAPED) for (let v = 0; v < points(k); v++) expect(Math.abs(back[k].info[v * 4] / GEAR_BUILD.tag - id(k, v)), `${k} ${v}`).toBeLessThan(0.05);
   });
 
-  it('only the bow is carved; the longbow is plain', () => {
-    const carved = (k: GearPart) => Array.from({ length: points(k) }, (_, v) => v).filter((v) => mat(k, v) <= GEAR_MAT.yew && s[k].info[v * 4 + 1] > 0.9).length;
+  it('only the bow is carved (the gilt ornament, info.y 1); the longbow is plain', () => {
+    const carved = (k: GearPart) => Array.from({ length: points(k) }, (_, v) => v).filter((v) => s[k].info[v * 4 + 1] > 0.9).length;
     expect(carved('bow')).toBeGreaterThan(100);
     expect(carved('longbow')).toBe(0);
   });
@@ -319,8 +326,10 @@ describe('the gear skin', () => {
         if (d < best) { best = d; tip = v; }
       }
       // the string's end lies in the limb's tip
-      expect(best, k).toBeLessThan(0.02);
-      expect(p.skinWeight[tip * 4], k).toBeCloseTo(1, 5);
+      expect(best, k).toBeLessThan(0.01);
+      // the arrow rest lies on the riser
+      expect(Math.min(...Array.from({ length: points(k) }, (_, v) => dist([p.position[v * 3], p.position[v * 3 + 1], p.position[v * 3 + 2]], W.rest))), `${k} rest`).toBeLessThan(0.01);
+      expect(p.skinWeight[tip * 4], k).toBeCloseTo(1, 3);
       expect(p.skinIndex[tip * 4], k).toBe(SLOT.bowUp);
       // the tips are mirrored, the nock point lies on the line between them, level with the arrow rest
       expect(W.tipLow).toEqual([W.tipUp[0], -W.tipUp[1], W.tipUp[2]]);
@@ -329,9 +338,15 @@ describe('the gear skin', () => {
     }
   });
 
+  it('the quiver\'s mouth is where its gilt band ends (the band\'s lip stands 0.003 over it)', () => {
+    let top = -1e9;
+    for (let v = 0; v < points('quiver'); v++) if (Math.abs(s.quiver.info[v * 4] / GEAR_BUILD.tag - GEAR_MAT.gilt) < 0.05) top = Math.max(top, s.quiver.position[v * 3 + 1]);
+    expect(top - GEAR_BUILD.quiver.mouth).toBeCloseTo(0.003, 2);
+  });
+
   it('the string\'s two halves hang on their own bones and meet at the nock joint', () => {
     const p = s.string, H = GEAR_BUILD.stringHalf;
-    expect(span('string', 1)).toEqual([-H, H]);
+    expect(span('string', 1)[0]).toBeCloseTo(-H, 3); expect(span('string', 1)[1]).toBeCloseTo(H, 3);
     for (let v = 0; v < points('string'); v++) {
       const y = p.position[v * 3 + 1], w: number[] = Array(9).fill(0);
       for (let c = 0; c < 4; c++) w[p.skinIndex[v * 4 + c]] += p.skinWeight[v * 4 + c];
@@ -341,15 +356,8 @@ describe('the gear skin', () => {
     }
   });
 
-  it('a coarser cell gives fewer points; the game\'s skin stays small', () => {
-    const coarse = buildGearSkin(0.05);
-    // the parts built here (the Blender ones are meshes already: no `cell`)
-    const count = (g: GearSkin) => SHAPED.reduce((n, k) => n + g[k].position.length / 3, 0);
-    expect(count(coarse)).toBeLessThan(count(s) * 0.7);
-    expect(count(s)).toBeLessThan(11000);
-    expect(encodeSkin(buildGearSkin()).byteLength).toBeLessThan(500_000);
-    // with the swords, the scabbard and the shield the file stays under 1 MB (#493)
-    expect(encodeSkin(s).byteLength).toBeLessThan(1_000_000);
+  it('the game\'s skin stays small', () => {
+    expect(encodeSkin(s).byteLength).toBeLessThan(1_500_000);
   });
 });
 

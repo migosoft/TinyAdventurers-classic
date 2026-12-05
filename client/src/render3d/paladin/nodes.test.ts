@@ -10,11 +10,11 @@ import { fragment, fragmentTextures, readsInBranches, vertex, type Builder } fro
 import { makeFigureShared } from '../models/nodes';
 import { geometryOf } from '../skin/layer';
 import { METAL } from '../skin/metal';
-import { buildGearSkin } from '../gear/shapes';
 import { gearGeometry } from '../gear/skinFile';
 import { BONES, GEAR_BASE, SKIN_PARTS, buildPaladinSkin } from './body';
 import { PAINT_OF, PALADIN_PAINT, materialOf, mirrorSky, paladinMaterials } from './nodes';
 import { RUNE_STRIP, rgbOf, runeStrip } from './paint';
+import { testGearSkin } from './skins.testutil';
 
 function make(o: { outline?: number; sun?: boolean } = {}) {
   const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: !!o.sun });
@@ -122,7 +122,7 @@ describe('the Paladin\'s materials', () => {
   });
 
   const skin = buildPaladinSkin(JSON.parse(readFileSync(new URL('../../../assets-src/paladin/body.json', import.meta.url), 'utf8')));
-  const gear = buildGearSkin(0.05, JSON.parse(readFileSync(new URL('../../../assets-src/gear/gear.json', import.meta.url), 'utf8')));
+  const gear = testGearSkin();
   for (const [name, B] of [['GLSL', GLSLNodeBuilder], ['WGSL', WGSLNodeBuilder]] as [string, Builder][]) {
     describe(name, () => {
       const m = make({ outline: 0.5 });

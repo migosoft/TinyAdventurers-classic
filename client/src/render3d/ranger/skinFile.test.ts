@@ -1,14 +1,15 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { buildRangerSkin, type RangerSkin } from './body';
+import { type RangerSkin } from './body';
 import { SKIN_PARTS, decodeSkin, encodeSkin, rangerSkin, setRangerSkin, skinFileHash } from './skinFile';
+import { testRangerSkin } from './skins.testutil';
 
 let s: RangerSkin, buf: ArrayBuffer;
-beforeAll(() => { s = buildRangerSkin(0.05); buf = encodeSkin(s, 4321); });
+beforeAll(() => { s = testRangerSkin(); buf = encodeSkin(s, 4321); });
 afterEach(() => { vi.unstubAllGlobals(); setRangerSkin(null); });
 
 describe("the Ranger's skin file", () => {
   it('is the same bytes every time', () => {
-    expect(Buffer.from(encodeSkin(buildRangerSkin(0.05), 4321)).equals(Buffer.from(buf))).toBe(true);
+    expect(Buffer.from(encodeSkin(testRangerSkin(), 4321)).equals(Buffer.from(buf))).toBe(true);
   });
 
   it('survives the file, with its parts in order', () => {
@@ -25,8 +26,8 @@ describe("the Ranger's skin file", () => {
       expect(max(r[k].info, s[k].info), k).toBeLessThanOrEqual(1 / 127);
       expect(max(r[k].normal, s[k].normal), k).toBeLessThanOrEqual(1 / 127);
     }
-    // the metal's tag, the highest, is still told from the boot's
-    expect(Math.max(...r.leather.info.filter((_, i) => i % 4 === 0))).toBeCloseTo(2, 1);
+    // the highest id (the dark feather, 15 times 0.18, over what a byte of x127 holds) is still told from the lower ones
+    expect(Math.max(...r.leather.info.filter((_, i) => i % 4 === 0))).toBeCloseTo(15 * 0.18, 1);
     expect(skinFileHash(buf)).toBe(4321);
   });
 
@@ -52,6 +53,6 @@ describe("the Ranger's skin file", () => {
     expect(rangerSkin()).toBeNull();
     await vi.waitFor(() => expect(rangerSkin()).not.toBeNull());
     expect(f).toHaveBeenCalledWith('assets/ranger-skin.bin');
-    expect(rangerSkin()!.cape.uv).toEqual(s.cape.uv);
+    expect(rangerSkin()!.cloak.uv).toEqual(s.cloak.uv);
   });
 });

@@ -26,7 +26,7 @@ describe('the skin file', () => {
       expect(max(r[k].info, s[k].info), k).toBeLessThanOrEqual(1 / 127);
       expect(max(r[k].normal, s[k].normal), k).toBeLessThanOrEqual(1 / 127);
     }
-    expect(new Set(r.iron.info.filter((_, i) => i % 4 === 0))).toEqual(new Set([0, 1, 2]));
+    expect(new Set(r.iron.info.filter((_, i) => i % 4 === 0).map(Math.round))).toEqual(new Set([0, 1, 2]));
     expect(skinFileHash(buf)).toBe(1234);
   });
 

@@ -4,20 +4,21 @@ import { makeLighting } from '../lightNodes';
 import { makeSight } from '../sightNodes';
 import { FIGURE_ORDER, makeFigureShared } from '../models/nodes';
 import { newBuiltBuf, type BuiltInst } from '../built';
-import { buildGearSkin } from '../gear/shapes';
 import { setGearSkin } from '../gear/skinFile';
 import { GEAR_BIT, GEAR_PARTS } from '../gear/table';
-import { BONES, HOOD_BIT, buildRangerSkin } from './body';
+import { BONES, HOOD_BIT } from './body';
 import { RangerLayer, SKIN_PARTS } from './layer';
 import { HULL_FIRST, rangerMaterials, type RangerMats } from './nodes';
 import { setRangerSkin } from './skinFile';
+import { testGearSkin } from '../paladin/skins.testutil';
+import { testRangerSkin } from './skins.testutil';
 
 const shared = makeFigureShared();
 const lighting = makeLighting(new DataTexture(new Uint8Array(12), 4, 3), { w: 4, h: 3, top: 2 }, new Texture(), { sun: false });
 const make = (outline = 0): RangerMats => rangerMaterials({ lighting, sight: makeSight(), shared, outline });
 const N = SKIN_PARTS.length, G = GEAR_PARTS.length;
 
-beforeAll(() => { setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin()); });
+beforeAll(() => { setRangerSkin(testRangerSkin()); setGearSkin(testGearSkin()); });
 afterAll(() => { setRangerSkin(null); setGearSkin(null); });
 
 const inst = (owner: number, o: Partial<BuiltInst> = {}): BuiltInst => {
@@ -62,11 +63,11 @@ describe('RangerLayer', () => {
     const visible = (): string[] => GEAR_PARTS.filter((_, k) => meshes(scene)[N + k].visible);
     layer.frame([inst(1, { show: GEAR_BIT.bow | GEAR_BIT.string | GEAR_BIT.quiver | GEAR_BIT.rapier | GEAR_BIT.rapierSheath })], slotOf);
     expect(visible()).toEqual(['bow', 'string', 'quiver', 'rapier', 'rapierSheath']);
-    // the hood is down unless the mask has its bit: then it and the hair without locks stand in for the hair
+    // the hood is down unless the mask has its bit: then the raised hood and the hair without locks stand in for the hair and the lowered hood
     const body = (): string[] => SKIN_PARTS.filter((_, k) => meshes(scene)[k].visible);
-    expect(body()).toEqual(['body', 'head', 'hair', 'cloth', 'leather', 'cape']);
+    expect(body()).toEqual(['body', 'head', 'hair', 'hoodDown', 'cloth', 'leather', 'mantle', 'cloak']);
     layer.frame([inst(1, { show: GEAR_BIT.bow | HOOD_BIT })], slotOf);
-    expect(body()).toEqual(['body', 'head', 'cloth', 'leather', 'cape', 'hairUp', 'hood']);
+    expect(body()).toEqual(['body', 'head', 'hairUp', 'hood', 'cloth', 'leather', 'mantle', 'cloak']);
     expect(visible()).toEqual(['bow']);
     layer.frame([inst(1, { show: GEAR_BIT.longbow })], slotOf);
     expect(visible()).toEqual(['longbow']);
@@ -150,6 +151,6 @@ describe('RangerLayer', () => {
     try {
       layer.frame([inst(1)], slotOf);
       expect(meshes(scene).length).toBe(0);
-    } finally { vi.unstubAllGlobals(); setGearSkin(buildGearSkin()); layer.dispose(); }
+    } finally { vi.unstubAllGlobals(); setGearSkin(testGearSkin()); layer.dispose(); }
   });
 });

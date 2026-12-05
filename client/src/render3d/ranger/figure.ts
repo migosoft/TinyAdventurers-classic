@@ -10,7 +10,7 @@ import { bladeGear, rangedGear, type BladeKey } from '../gear/table';
 import { placeHuman, type HumanPose } from '../human/skeleton';
 import { onBone } from '../skin/bones';
 import { restBuf } from '../skin/rest';
-import { B, BONES, FACE, GEAR_BASE, HOOD_BIT, RANGER_TOP, RANGER_UNIT, RIG, buildRangerSkin } from './body';
+import { B, BONES, FACE, GEAR_BASE, HOOD_BIT, RANGER_TOP, RANGER_UNIT, RIG } from './body';
 import { PAINT_OF } from './paint';
 import { PALM_L, newRangerMotion, placeGear, rangerPose, standStance, styleOf, type RangerMotion } from './pose';
 import { rangerSkin } from './skinFile';
@@ -49,7 +49,7 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   const m = memory as RangerMem, d = m.drawn, a = d.anchors, b = m.bones;
   const { ranged, blade } = weaponsDrawn(s.weapon, s.meleeWeapon);
   const mv = rangerPose(s, dt, m.motion, ranged, styleOf(blade), b), act = m.motion.act;
-  m.gear.ranged = ranged; m.gear.blade = blade; m.gear.draw = act.draw; m.gear.arrow = act.arrow; m.gear.inHand = act.inHand; m.gear.back = act.back; m.gear.ground = act.ground;
+  m.gear.ranged = ranged; m.gear.blade = blade; m.gear.draw = act.draw; m.gear.arrow = act.arrow; m.gear.inHand = act.inHand; m.gear.back = act.back; m.gear.ground = act.ground; m.gear.rest = act.rest;
   d.paint![PAINT_OF.cast] = act.glow;
   d.show = placeGear(RIG, b, m.gear) | (RANGER_DEV.hood ? HOOD_BIT : 0);
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
@@ -64,13 +64,19 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
 }
 
 let rested: BuiltBuf | null = null;
-/** The coarse skin (cell 0.05) of the body, head, hair, clothes and leather (no cape), skinned on the CPU by the standing stance, once: the lamp outline's shape. */
+/**
+ * The body, head, hair, clothes, leather and mantle (no cloak, no hood) skinned on the CPU by the standing stance, once: the lamp outline's
+ * shape. It is read at build time (the atlas script sets the skin from the exported Blender files first, scripts/model-frames.ts; the
+ * game's bundle holds no JSON); empty without a skin.
+ */
 function rest(): BuiltBuf {
   if (rested) return rested;
-  const skin = buildRangerSkin(0.05), mem = newMem();
+  const skin = rangerSkin();
+  if (!skin) return newBuiltBuf(0, 0);
+  const mem = newMem();
   standStance(mem.pose, true);
   placeHuman(RIG, mem.pose, mem.bones);
-  return (rested = restBuf([skin.body, skin.head, skin.hair, skin.cloth, skin.leather], mem.bones));
+  return (rested = restBuf([skin.body, skin.head, skin.hair, skin.cloth, skin.leather, skin.mantle], mem.bones));
 }
 
 export const RANGER_FIGURE: BuiltFigure = {

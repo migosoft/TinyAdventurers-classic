@@ -52,7 +52,7 @@ describe('skin/file: the parts by name', () => {
     new DataView(none).setUint32(12, 0, true);
     new DataView(long).setUint32(16, 65, true);
     for (const bad of [v1, flipped, none, long, buf.slice(0, buf.byteLength - 4), new ArrayBuffer(3)]) expect(() => decodeSkin(bad)).toThrow('skin file');
-    expect(SKIN_VERSION).toBe(2);
+    expect(SKIN_VERSION).toBe(3);
     expect(() => encodeSkin({ '': tiny(true, 1) })).toThrow('skin file');
     expect(() => encodeSkin({ ['x'.repeat(65)]: tiny(true, 1) })).toThrow('skin file');
     expect(() => encodeSkin({ 'é': tiny(true, 1) })).toThrow('skin file');

@@ -26,7 +26,9 @@ interface Hold { at: V; turn: V }
 
 /**
  * Every number of the standing stance and of the gear's places. The weight is on the right leg; the left foot is set forward and
- * turned out, the left hand holds the bow low at the left side: near upright, canted forward, the string to the back, in front of the cape.
+ * turned out, the left hand hangs at the hip with the bow level in it, as a resting archer holds it: the upper limb ahead and across
+ * the front (the tip ahead a little the lower), the lower limb out at the left beside the cape, the string over the stave on the
+ * body's side of the forearm.
  */
 export const RANGER_STANCE = {
   /** The hips off their bind place (x: over the standing leg; y: down, so no knee is locked), then yaw (the free leg's hip comes forward), lean, roll (the standing leg's hip is the higher one). */
@@ -36,11 +38,14 @@ export const RANGER_STANCE = {
   // head [-0.14, -0.03, 0.05], footL 0.03 / 0.15 / -0.52 / 0.07 / 0.07 / 0.1, footR 0.022 / -0.035 / 0.17 / 0 / 0 / 0.04,
   // bowArm [-0.4, 0.24, 0, 0.5, 0.05, -0.2, 1.35], freeArm [-0.46, 0.12, 0, 0.2, 0.08, 0.3, 0.5], armR [-0.44, 0.07, 0.42, 0.4, 0.12, 0.35, 0.62])
   // The user, 2026-12-03 (after the knee fix): standing, the legs can be straighter: the hips sink less (before: y -0.105).
-  hips: [-0.01, -0.04, 0.03, 0.2, 0.16, -0.04],
+  // The user, 2026-12-04: standing, a little more upright: the hips and the back lean no more, the neck and the head are carried
+  // straight, the hips stand higher; the staggered step and the weight on the right leg stay
+  // (before: hips [-0.01, -0.04, 0.03, 0.2, 0.16, -0.04], spine [-0.1, 0.08, 0.05, -0.12, 0.07, 0.045, -0.05, -0.1, -0.03], head [-0.14, -0.1, 0.04]).
+  hips: [-0.02, -0.025, 0.02, 0.18, 0.03, -0.055],
   /** Spine, chest, neck: (turn, lean, roll) each on top of the bone below. The shoulders answer the hips; the neck leans back, so the eyes stay on what is ahead. */
-  spine: [-0.1, 0.08, 0.05, -0.12, 0.07, 0.045, -0.05, -0.1, -0.03],
+  spine: [-0.1, -0.03, 0.06, -0.12, -0.01, 0.055, -0.05, 0.03, -0.035],
   /** The head: turn (to the bow's side), nod, tilt. */
-  head: [-0.14, -0.1, 0.04],
+  head: [-0.14, -0.02, 0.045],
   /** The feet: the ball's place off its bind place (x, z), the foot's yaw, pitch, toe and the knee's turn out. A wide, staggered step: the rear foot on its ball. */
   // The user, 2026-12-03: the legs looked bent outward at the knees. The knee points where the foot heads plus `kneeOut`, so feet
   // turned out 0.36 and 0.3 with knees 0.22 and 0.16 further out made bow legs: the knees now point nearly ahead, the feet turn out
@@ -49,16 +54,24 @@ export const RANGER_STANCE = {
   // (straighter legs: the rear heel is down, a raised heel needs a bent knee; before: pitch 0.3, toe 0.3)
   footR: { x: -0.025, z: -0.15, yaw: 0.2, pitch: 0, toe: 0, kneeOut: -0.12 },
   /** The arms by angles: raise, swing, twist, elbow, wristBend, wristTwist, curl. The left arm with the bow, the left arm free (no ranged weapon), the right arm. */
-  bowArm: [-0.16, 0.3, 0, 0.75, 0.05, -0.2, 1.35],
+  // The user, 2026-12-04: standing, the bow is held lower and parallel to the ground, as a resting archer does, and only standing:
+  // the arm hangs nearly straight, a little forward (so the lower limb passes beside the cape, not through it), and the bow lies in
+  // the hand by `gripRest` (before: bowArm [-0.16, 0.3, 0, 0.75, 0.05, -0.2, 1.35], the bow by `grip.turn`, slanted up at the left).
+  bowArm: [-0.3, 0.4, 0.35, 0.2, 0, 0, 1.35],
   freeArm: [-0.16, 0.2, 0, 0.6, 0.08, 0.3, 0.5],
   armR: [-0.12, -0.12, 0.42, 0.8, 0.12, 0.35, 0.5],
   /**
-   * The cape. `swing`: the share of the left arm's swing its shoulder bone follows (it follows the whole raise); `settle`: how far the
-   * cloth under the elbow hangs back to the vertical; `hang`: each bone's own turn (x, z) on top, by column (0 over the arm, 1 back
-   * left, 2 at the spine) and row. Column 1's lower rows swing back: the cloth lies over the Rapier's sheath.
+   * The cape. `raise` and `swing`: the shares of an arm's raise and of its swing back the edge column's shoulder bone follows (the
+   * cloak hangs behind the arms: an arm lifted sideways takes a little of it along, one swung back pushes it, one going forward
+   * leaves it); `settle`: how far the cloth under the elbow hangs back to the vertical; `hang`: each bone's own turn (x, z) on top,
+   * by column (0 behind the arm, 1 back left, 2 at the spine) and row. `sheath`: what the rows of the column over the Rapier's sheath
+   * swing back on top (x), so the cloth lies over it: column 1 in the stance (fading out over `sheathOver` columns to each side), and `sheathBy` columns on per rad the chest turns to
+   * the right of it (the sheath is the hips': under a chest side-on to a shot it lies behind the right half of the back).
    */
-  cape: { swing: 0.3, settle: 0.8,
-    hang: [[[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]], [[0.02, 0], [0.1, 0.02], [0.3, 0.03], [0.42, 0.04]] /* further back in the stalking stance: the sheath slants more ([0.04, 0.02], [0.18, 0.03], [0.34, 0.04] upright) */, [[0.02, 0], [0.03, -0.02], [0.03, -0.03], [0.04, -0.03]],
+  // (the code-built cloak lay over the arms and went with them whole: raise 1, swing 0.3 both ways; the sheath's swing was column 1's
+  // own hang, [0.02, 0], [0.1, 0.02], [0.3, 0.03], [0.42, 0.04], at every turn of the chest: a shot's turn put the sheath through the cloth)
+  cape: { raise: 0.25, swing: 0.3, settle: 0.8, sheath: [0, 0.06, 0.25, 0.36], sheathBy: 3, sheathOver: 1.6,
+    hang: [[[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]], [[0.02, 0], [0.04, 0.02], [0.05, 0.03], [0.06, 0.04]], [[0.02, 0], [0.03, -0.02], [0.03, -0.03], [0.04, -0.03]],
       // the right side (columns 3 back right, 4 over the right arm): as the left, mirrored by the stance; no sheath to swing back over
       [[0.02, 0], [0.04, 0.02], [0.05, 0.03], [0.06, 0.03]], [[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]]] },
   /** The hair's three bones (x, y, z): it stays on the back while the head turns and tilts. */
@@ -68,6 +81,8 @@ export const RANGER_STANCE = {
   skirt: [[-0.5, 0, 0.06], [0.3, 0, -0.04]],
   /** The bow in the left hand: `at` off the palm point (the `bowGrip` bone's bind place). Base frame: the upper limb to the thumb's side, the bow's back along the arm, away from the wrist. */
   grip: { at: [0, 0, 0.015], turn: [-0.52, -0.26, 0.1] } as Hold,
+  /** The bow's turn in the hand of a resting archer (standing still, no shot behind it): the hand hangs and the bow lies level in it. `placeGear`'s `rest` goes from `grip.turn` to this one. */
+  gripRest: [0.14, 0.09, 0.69] as V,
   /** The bow slung on the back in deep water (on the chest): `at` its grip, over the cape. Base frame: flat on the back, the upper limb up to the left shoulder. */
   slung: { at: [0.02, 1.22, -0.17], turn: [0, 0, 0] } as Hold,
   /** The bow beside a lying Ranger's hand: builder units `ahead` of the hand and `up` off the floor, its upper limb turned `turn` rad from pointing ahead (so it lies nearly along the body). */
@@ -104,26 +119,28 @@ export function standStance(pose: HumanPose, bow = true): void {
     pose.foot[q + 3] = f.yaw; pose.foot[q + 4] = f.pitch; pose.foot[q + 5] = f.toe;
     pose.kneeOut[k] = f.kneeOut;
   }
-  hang(pose.arm, null);
+  hang(pose.arm, pose.spine, null);
   for (let i = GEAR_BASE; i < RIG.n; i++) turned(i, 0, 0, 0);
   pose.extra = extra;
 }
 
 /**
- * The cloth's bones (cape, hair, skirt) for the arms `arm` (a pose's: left, then right): the stance's hang, and on top what the
+ * The cloth's bones (cape, hair, skirt) for the arms `arm` (a pose's: left, then right) and the back `spine` (a pose's): the stance's hang, and on top what the
  * chains of `m` have swung to (null: the still cloth).
  */
-function hang(arm: Float64Array, m: RangerMotion | null): void {
-  // the cape's shoulder bone goes with the upper arm (it is hung for an arm `capeArm` under the bind pose's); under the elbow the cloth hangs
+function hang(arm: Float64Array, spine: Float64Array, m: RangerMotion | null): void {
+  // the cape's edge columns go a little with the upper arms (hung for an arm `capeArm` under the bind pose's); under the elbow the cloth hangs
   const C = S.cape, cols = C.hang.length;
+  // the column the sheath lies under: 1 in the stance, further right as the chest turns right over the hips
+  const under = 1 + (spine[0] + spine[3] - S.spine[0] - S.spine[3]) * C.sheathBy;
   for (let c = 0; c < cols; c++) for (let r = 0; r < 4; r++) {
     // columns 0 and the last lie over the left and the right arm; the right half turns the other way about z
     const o = c === 0 ? 0 : c === cols - 1 ? 7 : -1, side = c > cols / 2 ? -1 : 1;
     const h = C.hang[c][r], own = o >= 0 ? (r === 0 ? 1 : r === 1 ? -C.settle : 0) : 0;
-    const raise = o >= 0 ? arm[o] + RANGER_BUILD.capeArm : 0, swing = o >= 0 ? arm[o + 1] * C.swing : 0;
+    const raise = o >= 0 ? (arm[o] + RANGER_BUILD.capeArm) * C.raise : 0, swing = o >= 0 ? Math.min(0, arm[o + 1]) * C.swing : 0;
     // each row bends by its share of what its link has swung to: the cloth curves away from the shoulders, it does not stand off them
     const l = m ? m.cape[c] : null, dy = l ? l[r * 2] * M.cloth.bend[r] : 0, dp = l ? l[r * 2 + 1] * M.cloth.bend[r] : 0;
-    turned(CAPE + c * 4 + r, h[0] - own * swing + dp, 0, side * (h[1] + own * raise) + dy);
+    turned(CAPE + c * 4 + r, h[0] + C.sheath[r] * Math.max(0, 1 - Math.abs(c - under) / C.sheathOver) - own * swing + dp, 0, side * (h[1] + own * raise) + dy);
   }
   for (let i = 0; i < 3; i++) {
     const l = m ? m.hair : null, dy = l ? l[i * 2] * M.cloth.bend[i + 1] : 0, dp = l ? l[i * 2 + 1] * M.cloth.bend[i + 1] : 0;
@@ -205,6 +222,8 @@ export function rangerPose(s: BuiltIn, dt: number, m: RangerMotion, ranged: 'bow
     clothStep(m.skirt[1], m.skirtV[1], 0, g * (C.skirtBy * aft + C.skirtOff - S.skirt[1][0]), C.skirt, cdt, AIR);
     acting = actBody(s, dt, first, m.act, mv, wrap(m.human.aim - mv.face), pose, ranged, blade);
     m.act.back = wet; m.act.ground = lie;
+    // the resting hold goes as the standing arm does: out of it with the gait, with a shot's arms, and off its feet
+    m.act.rest = (1 - g) * (1 - m.act.fight) * (1 - mv.loose);
   }
   pose.extra = extra;
   if (acting) {
@@ -216,7 +235,7 @@ export function rangerPose(s: BuiltIn, dt: number, m: RangerMotion, ranged: 'bow
     armAngles(pose);
   }
   // the cloth's bones are this module's scratch: written for this Ranger every frame, held ones too
-  hang(pose.arm, m);
+  hang(pose.arm, pose.spine, m);
   placeHuman(RIG, pose, bones);
   if (!mv.held) for (let k = 0; k < 2; k++) {
     const wp = RIG.bs.wp, th = (k ? B.thighR : B.thighL) * 3, sh = (k ? B.shinR : B.shinL) * 3;
@@ -233,6 +252,7 @@ const BASE_SHEATH = new Float64Array([-1, 0, 0, 0, -1, 0, 0, 0, 1]), BASE_QUIVER
 /** Slung on the back: the bow flat on it, its upper limb to the left shoulder (the quiver is on the right one). */
 const BASE_BACK = new Float64Array([0, 0, -1, 0.45, 0.893, 0, 0.893, -0.45, 0]);
 const ROT = new Float64Array(9), HELD = new Float64Array(16), WAS = new Float64Array(16), BOW_M = new Float32Array(6 * 16);
+const GRIP: Hold = { at: S.grip.at, turn: [0, 0, 0] };
 const SLOT = GEAR_SLOT;
 /** The left hand's palm point in the bind pose (builder units, on the `handL` bone): where the hold puts the bow's grip. */
 export const PALM_L: V = [RIG.bs.at[B.bowGrip * 3], RIG.bs.at[B.bowGrip * 3 + 1], RIG.bs.at[B.bowGrip * 3 + 2]];
@@ -263,13 +283,15 @@ export const styleOf = (blade: BladeKey): 'rapier' | 'knife' => (blade === 'knif
  * `arrow` says so (not given: while `draw` is over 0), the blade and its own sheath always. `draw` 0 to 1 bends the bow and pulls the string (`bowBones`). The blade lies
  * in its sheath, or in the right hand when `inHand`. With no ranged weapon the bow's six slots are left as they are (nothing shows them).
  */
-export function placeGear(rig: HumanRig, bones: Float32Array, o: { ranged: 'bow' | 'longbow' | null; blade: BladeKey; draw: number; inHand: boolean; arrow?: boolean; /** 0..1: the bow slung on the back; on the floor beside the hand. */ back?: number; ground?: number }): number {
+export function placeGear(rig: HumanRig, bones: Float32Array, o: { ranged: 'bow' | 'longbow' | null; blade: BladeKey; draw: number; inHand: boolean; arrow?: boolean; /** 0..1: the bow slung on the back; on the floor beside the hand. */ back?: number; ground?: number; /** 0..1: the resting hold (`gripRest`). */ rest?: number }): number {
   const at = rig.bs.at, palm = rig.B.bowGrip * 3;
   let show = GEAR_BIT[o.blade] | GEAR_BIT[SHEATH_OF[o.blade]];
   if (o.ranged) {
     const draw = Math.min(1, Math.max(0, o.draw));
     bowBones(o.ranged, draw, BOW_M);
-    hold(bones, rig.B.handL, BASE_GRIP, S.grip, at[palm], at[palm + 1], at[palm + 2]);
+    const rest = o.rest ?? 0;
+    for (let i = 0; i < 3; i++) GRIP.turn[i] = S.grip.turn[i] + (S.gripRest[i] - S.grip.turn[i]) * rest;
+    hold(bones, rig.B.handL, BASE_GRIP, GRIP, at[palm], at[palm + 1], at[palm + 2]);
     const back = o.back ?? 0, ground = o.ground ?? 0;
     // shortcut: the bow's frame is blended entry by entry on its way from the hand (a slight shear for a moment), upgrade if the change is ever seen slowly
     if (back > 0 || ground > 0) {
@@ -347,9 +369,11 @@ const A = RANGER_ACT, NEVER = 99;
  */
 export interface RangerActs { shot: number; blow: number; cast: number; lastAnim: number; lastAnimT: number; draw: number; arrow: boolean; inHand: boolean; glow: number; fight: number; armed: number; casting: number; thrust: number;
   /** Where the bow is when not in the hand, 0..1 each: slung on the `back` (in deep water), on the `ground` beside the hand (lying). */
-  back: number; ground: number }
+  back: number; ground: number;
+  /** 0..1: the bow lies in the resting hand (`RANGER_STANCE.gripRest`): standing still, no shot's arms. */
+  rest: number }
 export function newRangerActs(): RangerActs {
-  return { shot: NEVER, blow: NEVER, cast: NEVER, lastAnim: ANIM.Idle, lastAnimT: 0, draw: 0, arrow: false, inHand: false, glow: 0, fight: 0, armed: 0, casting: 0, thrust: 0, back: 0, ground: 0 };
+  return { shot: NEVER, blow: NEVER, cast: NEVER, lastAnim: ANIM.Idle, lastAnimT: 0, draw: 0, arrow: false, inHand: false, glow: 0, fight: 0, armed: 0, casting: 0, thrust: 0, back: 0, ground: 0, rest: 0 };
 }
 
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));

@@ -15,7 +15,7 @@ const json = path.join(root, 'assets-src', 'paladin', 'body.json');
 const out = path.join(root, 'public', 'assets', 'paladin-skin.bin');
 
 const h = crypto.createHash('sha256');
-for (const f of ['skin/sdf.ts', 'skin/mesh.ts', 'skin/sheet.ts', 'skin/tidy.ts', 'skin/file.ts', 'skin/blendPart.ts', 'human/skeleton.ts', 'gear/slots.ts', 'paladin/body.ts', 'paladin/plates.ts']) h.update(fs.readFileSync(path.join(src, f)));
+for (const f of ['skin/sdf.ts', 'skin/mesh.ts', 'skin/file.ts', 'skin/blendPart.ts', 'human/skeleton.ts', 'gear/slots.ts', 'paladin/body.ts', 'paladin/plates.ts']) h.update(fs.readFileSync(path.join(src, f)));
 h.update(fs.readFileSync(json));
 const hash = h.digest().readUInt32LE(0) || 1;
 

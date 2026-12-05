@@ -5,14 +5,15 @@ import { makeSight } from '../sightNodes';
 import { FIGURE_ORDER, makeFigureShared } from '../models/nodes';
 import { newBuiltBuf, type BuiltInst } from '../built';
 import { rangerMaterials, type RangerMats } from '../ranger/nodes';
-import { buildRangerSkin, BONES } from '../ranger/body';
+import { BONES } from '../ranger/body';
 import { setRangerSkin } from '../ranger/skinFile';
-import { buildGearSkin } from '../gear/shapes';
 import { setGearSkin } from '../gear/skinFile';
 import { GEAR_BIT, GEAR_PARTS } from '../gear/table';
 import { RangerLayer, SKIN_PARTS } from '../ranger/layer';
 import { sunSkinMaterial } from './nodes';
 import type { SunSkin } from './layer';
+import { testGearSkin } from '../paladin/skins.testutil';
+import { testRangerSkin } from '../ranger/skins.testutil';
 
 const shared = makeFigureShared();
 const sight = makeSight();
@@ -27,7 +28,7 @@ const inst = (owner: number, o: Partial<BuiltInst> = {}): BuiltInst => {
 };
 
 describe('SkinLayer sun pass (#486)', () => {
-  setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin());
+  setRangerSkin(testRangerSkin()); setGearSkin(testGearSkin());
   const N = SKIN_PARTS.length, G = GEAR_PARTS.length;
 
   it('makes a twin of each opaque mesh per owner in the sun scene, depth only, and frees them with the owner', () => {

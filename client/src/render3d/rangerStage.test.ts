@@ -9,9 +9,7 @@ import type { Stage, StageCtx } from './host';
 import { createKit, directRunner } from './models/kit';
 import { createRangerStage, rangerMap, parseRanger } from './rangerStage';
 import { RANGER_DEV } from './ranger/figure';
-import { buildRangerSkin } from './ranger/body';
 import { setRangerSkin } from './ranger/skinFile';
-import { buildGearSkin } from './gear/shapes';
 import { setGearSkin } from './gear/skinFile';
 import { setPaladinSkin } from './paladin/skinFile';
 import { testPaladinSkin } from './paladin/skins.testutil';
@@ -19,8 +17,10 @@ import { BUILT_ACTS, RANGER_PLACES } from './rangerScript';
 import { HALL_CENTRE } from './lichStage';
 import { TERRAIN } from '../game/terrain-layers';
 import type { FrameInput } from './view';
-import { BONES } from './ranger/body';
+import { B, BONES } from './ranger/body';
 import { GEAR_BIT } from './gear/table';
+import { testGearSkin } from './paladin/skins.testutil';
+import { testRangerSkin } from './ranger/skins.testutil';
 
 // The stage's kit builds on the calling thread (no worker): the Ranger's picture is ready a few ticks after the first frame.
 vi.mock('./stageKit', async (orig) => ({
@@ -37,7 +37,7 @@ for (let i = 0; i < 4; i++) { frames[`necromancer_anim_f${i}`] = { x: 0, y: 0, w
 const assets = { image: {} as HTMLImageElement, frames };
 
 // the skin files are not fetched here: coarse skins stand in, so the Ranger is built from its first frames
-beforeAll(() => { setRangerSkin(buildRangerSkin(0.2)); setGearSkin(buildGearSkin()); setPaladinSkin(testPaladinSkin()); });
+beforeAll(() => { setRangerSkin(testRangerSkin()); setGearSkin(testGearSkin()); setPaladinSkin(testPaladinSkin()); });
 afterAll(() => { setRangerSkin(null); setGearSkin(null); setPaladinSkin(null); });
 
 const made: Stage[] = [];
@@ -82,6 +82,8 @@ describe('the ?r3d=ranger stage', () => {
     expect(parseRanger('?r3d=ranger')).toMatchObject({ act: 'stand', at: null, pinned: null, face: null, slow: 1, ranged: undefined, melee: undefined, four: false, outline: false, hood: true });
     expect(parseRanger('?act=stand&at=1.3&t=2&px=5&pz=6&face=90&slow=4&ranged=longbow&melee=knife&four=1&outline=1&hood=0')).toMatchObject({ at: 1.3, pinned: 2, px: 5, pz: 6, slow: 4, ranged: 'longbow', melee: 'knife', four: true, outline: true, hood: false });
     expect(parseRanger('?ranged=none').ranged).toBeNull();
+    expect(parseRanger('?r3d=ranger').look).toBeNull();
+    expect(parseRanger('?look=-60').look).toBeCloseTo(-Math.PI / 3, 9);
     expect(parseRanger('?none=1').none).toBe(true);
     expect(parseRanger('?r3d=ranger').none).toBe(false);
     expect(parseRanger('?fx=accelerated,Burning,bogus').fx).toBe((1 << EFFECT.Accelerated) | (1 << EFFECT.Burning));
@@ -106,7 +108,7 @@ describe('the ?r3d=ranger stage', () => {
   });
 
   it('draws one built Ranger of KIND.ElvenRanger with its bones and show mask once both skins are loaded, and not before', async () => {
-    const ranger = buildRangerSkin(0.2);
+    const ranger = testRangerSkin();
     setRangerSkin(null);
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     const r = make('?r3d=ranger');
@@ -143,6 +145,22 @@ describe('the ?r3d=ranger stage', () => {
     };
     expect(await yaw('?r3d=ranger')).toBeCloseTo(Math.atan2(2.4, 1.6), 6);
     expect(await yaw('?r3d=ranger&face=180')).toBeCloseTo(Math.PI, 6);
+  });
+
+  it('&look=<deg> turns the head bone by that angle off the body, either way', async () => {
+    const headYaw = async (search: string): Promise<number> => {
+      const r = make(`?r3d=ranger&act=stand&face=90&t=3${search}`);
+      let last: FrameInput | undefined;
+      await r.wait(() => { last = r.step(1)[0]; return built(last) === 1; });
+      for (let i = 0; i < 60; i++) last = r.step(1)[0];
+      const m = last!.models!.built![0].bones!, o = B.head * 16;
+      return Math.atan2(m[o + 8], m[o]);
+    };
+    const wrapd = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+    const base = await headYaw('');
+    expect(Math.abs(wrapd(await headYaw('&look=60') - base))).toBeCloseTo(Math.PI / 3, 1);
+    expect(Math.abs(wrapd(await headYaw('&look=-60') - base))).toBeCloseTo(Math.PI / 3, 1);
+    expect(wrapd(await headYaw('&look=60') - base) * wrapd(await headYaw('&look=-60') - base)).toBeLessThan(0);
   });
 
   it('the weapons of the query and of the buttons decide the gear drawn', async () => {
