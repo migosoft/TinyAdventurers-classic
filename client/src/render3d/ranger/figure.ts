@@ -3,14 +3,18 @@
 // `placeGear`) and hands the matrices to the layer, which skins on the GPU. One memory per Ranger, so a frame allocates nothing.
 // `built.ts` imports this file, and so do `view.ts` and the dev page's stage (for `RANGER_DEV`, `RANGER`). Its import of `../built` is a cycle that is safe only
 // because it is used lazily: every importer must load `./built` first (`view.ts` and the stage do).
+import { CONST } from '../../generated/defs';
 import { newBuiltBuf, type BuiltBuf, type BuiltDrawn, type BuiltFigure, type BuiltIn, type V3 } from '../built';
 import { gearSkin } from '../gear/skinFile';
 import { BOW } from '../gear/shapes';
 import { bladeGear, rangedGear, type BladeKey } from '../gear/table';
 import { placeHuman, type HumanPose } from '../human/skeleton';
 import { onBone } from '../skin/bones';
+import { CLOTH, stepCloth, type ClothFrame } from '../skin/cloth';
+import { CLOTH_DEV } from '../skin/clothDev';
 import { restBuf } from '../skin/rest';
 import { B, BONES, FACE, GEAR_BASE, HOOD_BIT, RANGER_TOP, RANGER_UNIT, RIG } from './body';
+import { RANGER_COLLIDERS, RANGER_PIECES, rangerOn } from './cloth';
 import { PAINT_OF } from './paint';
 import { PALM_L, newRangerMotion, placeGear, rangerPose, standStance, styleOf, type RangerMotion } from './pose';
 import { rangerSkin } from './skinFile';
@@ -33,7 +37,7 @@ const v3 = (): V3 => [0, 0, 0];
 const HAND = at('handR'), CHEST = at('chest'), EYES: V3 = [0, FACE.eyeL[1], FACE.eyeL[2]];
 
 /** What one Ranger keeps between frames: its pose, bone matrices and what `draw` hands back (`paint`: `PAINT_OF`). */
-interface RangerMem { motion: RangerMotion; pose: HumanPose; bones: Float32Array; drawn: BuiltDrawn; t: number; gear: Parameters<typeof placeGear>[2] }
+interface RangerMem { motion: RangerMotion; pose: HumanPose; bones: Float32Array; drawn: BuiltDrawn; t: number; gear: Parameters<typeof placeGear>[2]; frame: ClothFrame; wind: [number, number] }
 
 function newMem(): RangerMem {
   const bones = new Float32Array(BONES * 16);
@@ -42,7 +46,8 @@ function newMem(): RangerMem {
     anchors: { hand: v3(), eyes: v3(), chest: v3(), muzzle: v3() }, halos: [], magic: { gem: 0, flare: 0 },
   };
   const motion = newRangerMotion();
-  return { motion, pose: motion.pose, bones, drawn, t: 0, gear: { ranged: null, blade: 'rapier', draw: 0, inHand: false, arrow: false } };
+  const frame: ClothFrame = { bones, x: 0, z: 0, yaw: 0, k: CONST.TILE / RANGER_UNIT, dt: 0, held: false, hips: B.hips, ground: true, surface: null, wind: null, up: 0, on: 0 };
+  return { motion, pose: motion.pose, bones, drawn, t: 0, gear: { ranged: null, blade: 'rapier', draw: 0, inHand: false, arrow: false }, frame, wind: [0, 0] };
 }
 
 function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
@@ -52,6 +57,15 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   m.gear.ranged = ranged; m.gear.blade = blade; m.gear.draw = act.draw; m.gear.arrow = act.arrow; m.gear.inHand = act.inHand; m.gear.back = act.back; m.gear.ground = act.ground; m.gear.rest = act.rest;
   d.paint![PAINT_OF.cast] = act.glow;
   d.show = placeGear(RIG, b, m.gear) | (RANGER_DEV.hood ? HOOD_BIT : 0);
+  // the cloak and the skirt panels, last: the solver writes their bones from the placed pose and gear (#524)
+  const f = m.frame;
+  f.x = s.x; f.z = s.z; f.yaw = mv.face; f.dt = dt > 0 ? dt : 0; f.held = mv.held; f.ground = mv.fall < 0.5 && mv.afloat < 0.5;
+  f.surface = s.depth ? s.depth * f.k : null; f.up = CLOTH.fallAir * mv.fall; f.on = rangerOn(blade, ranged !== null && act.back > 0.5);
+  f.wind = s.wind ? (m.wind[0] = s.wind[0] * f.k, m.wind[1] = s.wind[1] * f.k, m.wind) : null;
+  for (let i = 0; i < RANGER_PIECES.length; i++) {
+    stepCloth(RANGER_PIECES[i], m.motion.cloth[i], RANGER_COLLIDERS, f);
+    if (CLOTH_DEV.dbg) CLOTH_DEV.seen.push({ piece: RANGER_PIECES[i], state: m.motion.cloth[i], cs: RANGER_COLLIDERS, f });
+  }
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
   // the muzzle is the bow's arrow rest; with no ranged weapon the bow's slots are not placed, so it is the left palm point on the hand (the shoot task decides what it is then)
   if (ranged) onBone(b, GEAR_BASE, BOW[ranged].rest, a.muzzle!); else onBone(b, B.handL, PALM_L, a.muzzle!);

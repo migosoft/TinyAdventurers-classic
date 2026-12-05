@@ -35,11 +35,6 @@ export const RANGER_MAT = {
   featherDark: 14, featherGreen: 15, earring: 16,
 } as const;
 
-/** The build's measures that code outside the shapes reads (builder units). The shapes' own numbers are in the Blender scripts. */
-export const RANGER_BUILD = {
-  /** The cloak's arm: how far under the bind pose's arm it is hung for (rad); the pose turns `cape00` by the arm's raise plus this. */ capeArm: 0.52,
-} as const;
-
 const SIN = Math.sin(HUMAN.armOut), COS = Math.cos(HUMAN.armOut);
 const SH_Y = P.crown - P.head - P.neck - HUMAN.shoulderDrop * P.neck, ARM = P.upperArm + P.foreArm;
 /** A point of the left arm in the bind pose: `d` along it from the shoulder, `out` off it to the back of the hand's side, `fwd` to the front. */

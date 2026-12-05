@@ -7,6 +7,8 @@ import { castLenFor, type CastNote } from './castPhase';
 import { ANIM, CONST, EFFECT, FLAG, KIND, MOVE_MODE, SIDE, TILE_ID, type MoveMode } from '../generated/defs';
 import { ghostAlpha, ghostPhase, VANISH_SECS } from '../game/anim/entityAlpha';
 import { smooth } from './fx/shapes';
+import { CLOTH_DEV } from './skin/clothDev';
+import { WIND } from './wind';
 import type { SpectreSpec } from './models/tubeDesc';
 import { has } from '../game/effectBits';
 import { ACCEL_TINT } from '../game/fxLooks';
@@ -357,6 +359,8 @@ export class Figures3d {
   private cp = 1;
   private readonly myKind: number;
   private players: RunViewInit['info']['players'];
+  /** A daylight map has wind (the cloth's, #524). */
+  private readonly daylight: boolean;
   private readonly map: TileMap;
   /** The descents (falls into a chasm, drownings) of the entities and the fallers that outlived theirs (#324). */
   private readonly descents = new Descents<FallParts>();
@@ -380,6 +384,7 @@ export class Figures3d {
     this.map = init.map;
     this.myKind = init.myKind;
     this.players = init.info.players;
+    this.daylight = init.info.daylight;
   }
 
   /** The bed of the ground at a spot (tiles): 0 on the floor, down in a dip. */
@@ -1153,6 +1158,7 @@ export class Figures3d {
     // (in the figure's own measure: its height is drawn stretched by 1 / cos(pitch), so the surface lies that much lower on its body)
     bin.depth = falling || foot.d ? 0 : Math.max(0, surfaceAt(this.map, x, z) - y) * this.cp;
     bin.fallen = down;
+    bin.wind = CLOTH_DEV.wind ?? (this.daylight ? WIND : null);
     if (s.anim === ANIM.Channel) bin.castLen = castLenFor(this.castLen.get(e.id), s.animT, this.now); else { bin.castLen = undefined; if (fig.builtChan) this.castLen.delete(e.id); }
     fig.builtChan = s.anim === ANIM.Channel;
     const dr = b.draw(bin, f.dt, mem);

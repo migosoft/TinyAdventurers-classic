@@ -70,7 +70,9 @@ export interface BuiltIn { anim: number; animT: number; effects: number; flags: 
   /** The helmet worn (#493): undefined: the figure's default. Dev pages only for now (#355). */
   helmet?: boolean;
   /** Seconds, the announced length of the Channel it is in (the ritual's); undefined: unknown. */
-  castLen?: number }
+  castLen?: number;
+  /** The wind on this map in tiles per second, world x and z (the woodland's `WIND`); null or undefined: none (a dungeon). Read by a figure's cloth (#524). */
+  wind?: readonly [number, number] | null }
 
 /** What a built figure hands back: its buffers (owned by its memory, valid until its next `draw`), levels, yaw and the points the view lights and tags. */
 export interface BuiltDrawn {

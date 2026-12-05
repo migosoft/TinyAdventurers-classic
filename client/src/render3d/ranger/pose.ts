@@ -6,20 +6,22 @@
 // Each frame, per Ranger: `rangerPose(s, dt, mem, bow, bones)` (it calls `standStance` and `placeHuman`), then `placeGear(RIG, bones, o)`.
 //
 // Frames and signs are the human skeleton's (../human/skeleton.ts): builder units, left +x, up +y, front +z; a turn + to the figure's
-// right, a lean + forward, a roll + to its right. An own bone's turn (cape, hair, skirt) is three angles (x, y, z; `euler`'s order):
+// right, a lean + forward, a roll + to its right. An own bone's turn (the hair) is three angles (x, y, z; `euler`'s order):
 // x + swings what hangs from it back, y + turns it to the left, z + swings what hangs from it to the left.
 import { ANIM } from '../../generated/defs';
 import { euler, mul3 } from '../skin/bones';
 import type { V } from '../skin/sdf';
 import type { BuiltIn } from '../built';
 import { clothStep } from '../human/chains';
+import { newClothState, type ClothState } from '../skin/cloth';
 import { HUMAN_MOTION, humanMotion, newHumanMem, type HumanMem, type HumanMoved } from '../human/motion';
 import { HUMAN, HUMAN_BONES, newHumanPose, placeHuman, type HumanPose, type HumanRig } from '../human/skeleton';
 import type { HumanStyle } from '../human/style';
 import { BOW, GEAR_BUILD, bowBones } from '../gear/shapes';
 import { GEAR_SLOT } from '../gear/slots';
 import { GEAR_BIT, SHEATH_OF, type BladeKey } from '../gear/table';
-import { B, FACE, GEAR_BASE, RANGER_BUILD, RANGER_UNIT, RIG } from './body';
+import { B, FACE, GEAR_BASE, RANGER_UNIT, RIG } from './body';
+import { RANGER_PIECES } from './cloth';
 
 /** Where a gear part's own frame sits on its bone in the bind pose: `at` a point (builder units), `turn` about the part's own axes (x, y, z; `euler`'s order) on top of the hold's base frame. */
 interface Hold { at: V; turn: V }
@@ -27,7 +29,7 @@ interface Hold { at: V; turn: V }
 /**
  * Every number of the standing stance and of the gear's places. The weight is on the right leg; the left foot is set forward and
  * turned out, the left hand hangs at the hip with the bow level in it, as a resting archer holds it: the upper limb ahead and across
- * the front (the tip ahead a little the lower), the lower limb out at the left beside the cape, the string over the stave on the
+ * the front (the tip ahead a little the lower), the lower limb out at the left beside the cloak, the string over the stave on the
  * body's side of the forearm.
  */
 export const RANGER_STANCE = {
@@ -60,25 +62,8 @@ export const RANGER_STANCE = {
   bowArm: [-0.3, 0.4, 0.35, 0.2, 0, 0, 1.35],
   freeArm: [-0.16, 0.2, 0, 0.6, 0.08, 0.3, 0.5],
   armR: [-0.12, -0.12, 0.42, 0.8, 0.12, 0.35, 0.5],
-  /**
-   * The cape. `raise` and `swing`: the shares of an arm's raise and of its swing back the edge column's shoulder bone follows (the
-   * cloak hangs behind the arms: an arm lifted sideways takes a little of it along, one swung back pushes it, one going forward
-   * leaves it); `settle`: how far the cloth under the elbow hangs back to the vertical; `hang`: each bone's own turn (x, z) on top,
-   * by column (0 behind the arm, 1 back left, 2 at the spine) and row. `sheath`: what the rows of the column over the Rapier's sheath
-   * swing back on top (x), so the cloth lies over it: column 1 in the stance (fading out over `sheathOver` columns to each side), and `sheathBy` columns on per rad the chest turns to
-   * the right of it (the sheath is the hips': under a chest side-on to a shot it lies behind the right half of the back).
-   */
-  // (the code-built cloak lay over the arms and went with them whole: raise 1, swing 0.3 both ways; the sheath's swing was column 1's
-  // own hang, [0.02, 0], [0.1, 0.02], [0.3, 0.03], [0.42, 0.04], at every turn of the chest: a shot's turn put the sheath through the cloth)
-  cape: { raise: 0.25, swing: 0.3, settle: 0.8, sheath: [0, 0.06, 0.25, 0.36], sheathBy: 3, sheathOver: 1.6,
-    hang: [[[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]], [[0.02, 0], [0.04, 0.02], [0.05, 0.03], [0.06, 0.04]], [[0.02, 0], [0.03, -0.02], [0.03, -0.03], [0.04, -0.03]],
-      // the right side (columns 3 back right, 4 over the right arm): as the left, mirrored by the stance; no sheath to swing back over
-      [[0.02, 0], [0.04, 0.02], [0.05, 0.03], [0.06, 0.03]], [[0, 0.1], [0.03, -0.06], [0.04, 0.03], [0.05, 0.03]]] },
   /** The hair's three bones (x, y, z): it stays on the back while the head turns and tilts. */
   hair: [[0.04, 0.05, -0.03], [0.03, 0.04, -0.03], [-0.02, 0.02, -0.02]],
-  /** The skirt's front and back bone (x, y, z): the front goes with the free thigh. */
-  // (the stalking stance: the front panel swings forward with the front thigh, the back one back with the rear leg, so no leg cuts the cloth; upright: [-0.1, 0, 0.03], [0.02, 0, -0.02])
-  skirt: [[-0.5, 0, 0.06], [0.3, 0, -0.04]],
   /** The bow in the left hand: `at` off the palm point (the `bowGrip` bone's bind place). Base frame: the upper limb to the thumb's side, the bow's back along the arm, away from the wrist. */
   grip: { at: [0, 0, 0.015], turn: [-0.52, -0.26, 0.1] } as Hold,
   /** The bow's turn in the hand of a resting archer (standing still, no shot behind it): the hand hangs and the bow lies level in it. `placeGear`'s `rest` goes from `grip.turn` to this one. */
@@ -96,7 +81,7 @@ export const RANGER_STANCE = {
 };
 const S = RANGER_STANCE;
 
-const BODY = HUMAN_BONES.length, CAPE = B.cape00, HAIR = B.hair0, SKIRT = B.skirtF;
+const BODY = HUMAN_BONES.length, HAIR = B.hair0;
 /** The own bones' turns `standStance` wrote, 9 each from bone `BODY` on: what `pose.extra` hands out. */
 const EXTRA = new Float64Array((RIG.n - BODY) * 9);
 const TURN = new Float64Array(9);
@@ -119,34 +104,18 @@ export function standStance(pose: HumanPose, bow = true): void {
     pose.foot[q + 3] = f.yaw; pose.foot[q + 4] = f.pitch; pose.foot[q + 5] = f.toe;
     pose.kneeOut[k] = f.kneeOut;
   }
-  hang(pose.arm, pose.spine, null);
-  for (let i = GEAR_BASE; i < RIG.n; i++) turned(i, 0, 0, 0);
+  // every own bone still, then the hair's hang (the cloak and the skirt are the solver's, the gear's slots `placeGear`'s)
+  for (let i = BODY; i < RIG.n; i++) turned(i, 0, 0, 0);
+  hang(null);
   pose.extra = extra;
 }
 
-/**
- * The cloth's bones (cape, hair, skirt) for the arms `arm` (a pose's: left, then right) and the back `spine` (a pose's): the stance's hang, and on top what the
- * chains of `m` have swung to (null: the still cloth).
- */
-function hang(arm: Float64Array, spine: Float64Array, m: RangerMotion | null): void {
-  // the cape's edge columns go a little with the upper arms (hung for an arm `capeArm` under the bind pose's); under the elbow the cloth hangs
-  const C = S.cape, cols = C.hang.length;
-  // the column the sheath lies under: 1 in the stance, further right as the chest turns right over the hips
-  const under = 1 + (spine[0] + spine[3] - S.spine[0] - S.spine[3]) * C.sheathBy;
-  for (let c = 0; c < cols; c++) for (let r = 0; r < 4; r++) {
-    // columns 0 and the last lie over the left and the right arm; the right half turns the other way about z
-    const o = c === 0 ? 0 : c === cols - 1 ? 7 : -1, side = c > cols / 2 ? -1 : 1;
-    const h = C.hang[c][r], own = o >= 0 ? (r === 0 ? 1 : r === 1 ? -C.settle : 0) : 0;
-    const raise = o >= 0 ? (arm[o] + RANGER_BUILD.capeArm) * C.raise : 0, swing = o >= 0 ? Math.min(0, arm[o + 1]) * C.swing : 0;
-    // each row bends by its share of what its link has swung to: the cloth curves away from the shoulders, it does not stand off them
-    const l = m ? m.cape[c] : null, dy = l ? l[r * 2] * M.cloth.bend[r] : 0, dp = l ? l[r * 2 + 1] * M.cloth.bend[r] : 0;
-    turned(CAPE + c * 4 + r, h[0] + C.sheath[r] * Math.max(0, 1 - Math.abs(c - under) / C.sheathOver) - own * swing + dp, 0, side * (h[1] + own * raise) + dy);
-  }
+/** The hair's bones: the stance's hang, and on top what the chains of `m` have swung to (null: the still hair). The cloak and the skirt are the cloth solver's (`cloth.ts`). */
+function hang(m: RangerMotion | null): void {
   for (let i = 0; i < 3; i++) {
     const l = m ? m.hair : null, dy = l ? l[i * 2] * M.cloth.bend[i + 1] : 0, dp = l ? l[i * 2 + 1] * M.cloth.bend[i + 1] : 0;
     turned(HAIR + i, S.hair[i][0] + dp, S.hair[i][1], S.hair[i][2] + dy);
   }
-  for (let i = 0; i < 2; i++) turned(SKIRT + i, S.skirt[i][0] + (m ? m.skirt[i][1] : 0), S.skirt[i][1], S.skirt[i][2] + (m ? m.skirt[i][0] : 0));
 }
 
 // ---------------------------------------------------------------- motion
@@ -155,31 +124,29 @@ export const RANGER_STYLE: HumanStyle = { stride: 3.3, track: 0.09, bounce: 0.02
 
 /**
  * The Ranger's own motion numbers. `bowArm`: the left arm going with the bow in the hand (the runner's arm of the shared motion would
- * swing the bow through the legs), `bowSwing`: the share of the arm's swing it keeps. `cloth`: the chains' rates root to tip (1/s) and
- * damping; `bend` (the share of its link's swing each row of the cape, shoulders to hem, bends by); `drag` (rad per unit/s the cloth trails the way it goes), `turn` (rad per rad/s it lags a turn), `wind` [rad, rad/s] its
- * idle sway, `flutter` (rad, with the steps), `jolt` (rad at a blow), `floor` (rad: the cape goes no further forward, the back is
- * there); the skirt's panels follow the thighs (`skirtBy` of the thigh's swing, `skirtOff` rad clear of it).
+ * swing the bow through the legs), `bowSwing`: the share of the arm's swing it keeps. `cloth`: the hair's chain: its rates root to tip
+ * (1/s) and damping; `bend` (the share of its link's swing each bone bends by); `drag` (rad per unit/s the hair trails the way it goes),
+ * `turn` (rad per rad/s it lags a turn), `wind` [rad, rad/s] its idle sway, `jolt` (rad at a blow). The cloak and the skirt panels are
+ * the cloth solver's (`cloth.ts`, #524).
  */
 export const RANGER_MOTION = {
   bowArm: [-0.3, 0.25, 0, 1.05, 0.05, -0.2, 1.35], bowSwing: 0.4,
-  cloth: { cape: [13, 10, 8, 6.5], hair: [16, 12, 9], skirt: [18], bend: [0.18, 0.3, 0.4, 0.45], damping: 0.55, drag: 0.085, turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25, floor: -0.06, skirtBy: 0.95, skirtOff: 0.06 },
+  cloth: { hair: [16, 12, 9], bend: [0.18, 0.3, 0.4, 0.45], damping: 0.55, drag: 0.085, turn: 0.05, wind: [0.025, 1.1], jolt: 0.25 },
   /**
-   * Off its feet (stage 4). In the water the cloth drags `drag` times more, waves `wave` times wider and floats `float` rad off the
-   * back (`swell` on top, slowly); in a fall it streams `up` (rad, `flap` on top, the chain may bend as far as `most`); lying, each
-   * cape column lies `spread` rad back from the body and `drape` rad down to the floor.
+   * Off its feet (stage 4), the hair's: in the water it drags `drag` times more, waves `wave` times wider and floats `float` rad off the
+   * back; in a fall it streams `up` (rad, `flap` on top, the chain may bend as far as `most`).
    */
-  off: { drag: 1.5, wave: 3, float: 0.14, swell: 0.08, up: 3, flap: 0.18, most: 3.3, spread: [0.9, 1, 0.9, 0.6, 0.4], drape: [-0.35, -0.3, -0.1, 0, 0] },
+  off: { drag: 1.5, wave: 3, float: 0.14, up: 3, flap: 0.18, most: 3.3 },
 } as const;
 const M = RANGER_MOTION, TAU = 2 * Math.PI;
 
-/** What one Ranger's motion keeps between frames: the shared motion's memory, the pose shown, the chains ([yaw, pitch] per link, and their speeds) of the cape's five columns, the hair and the skirt's two panels, and the thighs' swing of the last frame (rad forward, in the hips' frame). */
-export interface RangerMotion { human: HumanMem; pose: HumanPose; act: RangerActs; cape: Float32Array[]; capeV: Float32Array[]; hair: Float32Array; hairV: Float32Array; skirt: Float32Array[]; skirtV: Float32Array[]; thigh: Float64Array }
+/** What one Ranger's motion keeps between frames: the shared motion's memory, the pose shown, the hair's chain ([yaw, pitch] per link, and its speeds) and the cloth states of the cloak and the two skirt panels (`RANGER_CLOTH`'s order). */
+export interface RangerMotion { human: HumanMem; pose: HumanPose; act: RangerActs; hair: Float32Array; hairV: Float32Array; cloth: ClothState[] }
 export function newRangerMotion(): RangerMotion {
-  const cols = S.cape.hang.length, arrays = (n: number, len: number): Float32Array[] => Array.from({ length: n }, () => new Float32Array(len));
-  return { human: newHumanMem(RANGER_UNIT), pose: newHumanPose(), act: newRangerActs(), cape: arrays(cols, 8), capeV: arrays(cols, 8), hair: new Float32Array(6), hairV: new Float32Array(6), skirt: arrays(2, 2), skirtV: arrays(2, 2), thigh: new Float64Array(2) };
+  return { human: newHumanMem(RANGER_UNIT), pose: newHumanPose(), act: newRangerActs(), hair: new Float32Array(6), hairV: new Float32Array(6), cloth: RANGER_PIECES.map(newClothState) };
 }
 
-const STANCE = newHumanPose(), AIR = { wind: 0, drag: 0, ahead: 0, aside: 0, damping: M.cloth.damping as number, floor: undefined as number | undefined, most: 1.2 };
+const STANCE = newHumanPose(), AIR = { wind: 0, drag: 0, ahead: 0, aside: 0, damping: M.cloth.damping as number, floor: undefined, most: 1.2 };
 /**
  * One Ranger's frame: the stance, the shared motion on it (`humanMotion` with `RANGER_STYLE`), the bow arm, the cloth's chains, then
  * the acts (shoot, melee, cast: `RANGER_ACT`), then the bones into `bones` (`placeHuman`; the gear's slots are `placeGear`'s).
@@ -201,25 +168,14 @@ export function rangerPose(s: BuiltIn, dt: number, m: RangerMotion, ranged: 'bow
       for (let i = 0; i < 7; i++) a[i] += feet * (M.bowArm[i] - HUMAN_MOTION.arm[i]);
       a[1] += RANGER_STYLE.armSwing * sw; a[3] += HUMAN_MOTION.elbow * sw;
     }
-    // the cloth: it trails the way the body goes and a turn, flutters with the steps, sways standing, and is thrown by a blow;
-    // in the water it floats up off the back and waves slowly, in a fall it streams upward, lying it is spread on the floor
-    const cdt = first ? 1 : dt, jy = C.jolt * mv.hurt * mv.hurtAside - C.turn * mv.turn, jp = C.jolt * mv.hurt * mv.hurtAhead;
-    const free = wet > 0.5 || fl > 0.5 || lie > 0.5, X = M.off;
+    // the hair (a chain): it trails the way the body goes and a turn, sways standing, and is thrown by a blow; in the water it floats up
+    // off the back, in a fall it streams upward (the cloak and the skirt are the solver's, in `draw`)
+    const cdt = first ? 1 : dt, jy = C.jolt * mv.hurt * mv.hurtAside - C.turn * mv.turn, jp = C.jolt * mv.hurt * mv.hurtAhead, X = M.off;
     // (a swimmer goes head first: what trails behind it lies along its back already, so the way ahead lifts no cloth off it)
-    AIR.drag = C.drag * (1 + X.drag * wet); AIR.ahead = mv.ahead * (1 - wet); AIR.aside = mv.aside; AIR.floor = free ? undefined : C.floor; AIR.most = 1.2 + (X.most - 1.2) * fl;
-    for (let c = 0; c < m.cape.length; c++) {
-      AIR.wind = C.wind[0] * (1 + X.wave * wet) * Math.sin(t * C.wind[1] + c * 1.3);
-      const up = wet * (X.float + X.swell * Math.sin(t * 1.7 + c * 0.8)) + fl * (X.up + X.flap * Math.sin(t * 14 + c * 1.9)) + lie * X.spread[c];
-      clothStep(m.cape[c], m.capeV[c], jy + lie * X.drape[c], jp + up + C.flutter * feet * Math.sin(2 * TAU * mv.phase + c * 0.9), C.cape, cdt, AIR);
-    }
-    AIR.wind = C.wind[0] * X.wave * wet * Math.sin(t * 1.3); AIR.drag = C.drag * 0.5 * (1 + X.drag * wet); AIR.floor = undefined;
+    AIR.drag = C.drag * 0.5 * (1 + X.drag * wet); AIR.ahead = mv.ahead * (1 - wet); AIR.aside = mv.aside; AIR.most = 1.2 + (X.most - 1.2) * fl;
+    AIR.wind = C.wind[0] * X.wave * wet * Math.sin(t * 1.3);
     clothStep(m.hair, m.hairV, jy, jp * 0.6 + wet * X.float * 2 + fl * (X.up + X.flap * Math.sin(t * 12)), C.hair, cdt, AIR);
     AIR.most = 1.2;
-    // the skirt's panels go with the thighs: the front one with the thigh that is forward, the back one with the one behind
-    const fore = Math.max(0, m.thigh[0], m.thigh[1]), aft = Math.max(0, -m.thigh[0], -m.thigh[1]);
-    AIR.drag = 0;
-    clothStep(m.skirt[0], m.skirtV[0], 0, g * (-(C.skirtBy * fore + C.skirtOff) - S.skirt[0][0]), C.skirt, cdt, AIR);
-    clothStep(m.skirt[1], m.skirtV[1], 0, g * (C.skirtBy * aft + C.skirtOff - S.skirt[1][0]), C.skirt, cdt, AIR);
     acting = actBody(s, dt, first, m.act, mv, wrap(m.human.aim - mv.face), pose, ranged, blade);
     m.act.back = wet; m.act.ground = lie;
     // the resting hold goes as the standing arm does: out of it with the gait, with a shot's arms, and off its feet
@@ -228,19 +184,13 @@ export function rangerPose(s: BuiltIn, dt: number, m: RangerMotion, ranged: 'bow
   pose.extra = extra;
   if (acting) {
     // an act's hands are points: the trunk is placed first (the shoulders, the head and the hips say where they are), then the arms
-    // are solved to them, and their upper arms tell the cape how to hang
+    // are solved to them
     placeHuman(RIG, pose, bones);
     actArms(m.act, wrap(m.human.aim - mv.face), pose, ranged, blade);
-    placeHuman(RIG, pose, bones);
-    armAngles(pose);
   }
-  // the cloth's bones are this module's scratch: written for this Ranger every frame, held ones too
-  hang(pose.arm, pose.spine, m);
+  // the hair's bones are this module's scratch: written for this Ranger every frame, held ones too
+  hang(m);
   placeHuman(RIG, pose, bones);
-  if (!mv.held) for (let k = 0; k < 2; k++) {
-    const wp = RIG.bs.wp, th = (k ? B.thighR : B.thighL) * 3, sh = (k ? B.shinR : B.shinL) * 3;
-    m.thigh[k] = Math.atan2(wp[sh + 2] - wp[th + 2], wp[th + 1] - wp[sh + 1]) + pose.hips[4];
-  }
   return mv;
 }
 
@@ -602,14 +552,3 @@ function actArms(a: RangerActs, tw: number, pose: HumanPose, ranged: 'bow' | 'lo
   }
 }
 
-/** A solved arm's raise and swing (what `HumanPose.arm` would say of its upper arm), read from the placed joints: the cape hangs by them. */
-function armAngles(pose: HumanPose): void {
-  const { wp, wr } = RIG.bs, c = B.chest * 9;
-  for (let k = 0; k < 2; k++) {
-    if (!pose.handOn[k]) continue;
-    const a = (k ? B.upperArmR : B.upperArmL) * 3, e = (k ? B.foreArmR : B.foreArmL) * 3, x = wp[e] - wp[a], y = wp[e + 1] - wp[a + 1], z = wp[e + 2] - wp[a + 2], l = Math.hypot(x, y, z) || 1;
-    const ux = (wr[c] * x + wr[c + 1] * y + wr[c + 2] * z) / l, uy = (wr[c + 3] * x + wr[c + 4] * y + wr[c + 5] * z) / l, uz = (wr[c + 6] * x + wr[c + 7] * y + wr[c + 8] * z) / l;
-    pose.arm[k * 7] = Math.asin(Math.max(-1, Math.min(1, (k ? -1 : 1) * ux))) - HUMAN.armOut;
-    pose.arm[k * 7 + 1] = Math.atan2(uz, -uy);
-  }
-}
