@@ -6,6 +6,8 @@ import { GEAR_BIT } from '../gear/table';
 import { HUMAN_BONES, newHumanPose, placeHuman } from '../human/skeleton';
 import { onBone } from '../skin/bones';
 import { B, BONES, GEAR_BASE, RIG } from './body';
+import { PALADIN_PIECES } from './cloth';
+import { PALADIN_FIGURE } from './figure';
 import { PALADIN_MOTION, PALADIN_STANCE, PALADIN_STYLE, newPaladinMotion, paladinPose, placeGear, ridePlates, standStance, type PaladinMotion } from './pose';
 import { PALADIN_UNIT } from './body';
 
@@ -50,7 +52,7 @@ describe('the Paladin\'s stance and gear places', () => {
   });
 
   it('the stance table is the one place of the numbers the stance task tunes', () => {
-    expect(Object.keys(PALADIN_STANCE)).toEqual(['hips', 'spine', 'head', 'footL', 'footR', 'armShield', 'armFree', 'armR', 'plates', 'tabard', 'hand', 'sheath', 'shield', 'slung']);
+    expect(Object.keys(PALADIN_STANCE)).toEqual(['hips', 'spine', 'head', 'footL', 'footR', 'armShield', 'armFree', 'armR', 'plates', 'hand', 'sheath', 'shield', 'slung']);
   });
 });
 
@@ -87,7 +89,7 @@ function snap(a: number[], b: number[], own = true): number {
   }
   return most;
 }
-const finite = (m: PaladinMotion, b: Float32Array): boolean => b.every(Number.isFinite) && [...m.tabard, ...m.panels, ...m.plume].every((l) => l.every(Number.isFinite));
+const finite = (m: PaladinMotion, b: Float32Array): boolean => b.every(Number.isFinite) && [...m.plume, ...m.cloth.map((c) => c.pos)].every((l) => l.every(Number.isFinite));
 interface Run { m: PaladinMotion; s: BuiltIn; b: Float32Array }
 const run = (s: BuiltIn = ent()): Run => ({ m: newPaladinMotion(), s, b: new Float32Array(BONES * 16) });
 /** One frame; `v` units/s along the world's x. */
@@ -146,33 +148,13 @@ describe('paladinPose', () => {
     expect(chestPaul / chestUp).toBeCloseTo(PALADIN_MOTION.plates.pauldron, 2);
   });
 
-  it('walking, no tabard row lies behind its thigh\'s front and no rear row in front of the thigh\'s back', () => {
-    const w = run(ent({ anim: ANIM.Move })), by = PALADIN_MOTION.cloth.by;
-    let raised = 0;
-    const t = new Float64Array(9);
-    for (let i = 0; i < 240; i++) {
-      frame(w, 1 / 60, 7);
-      for (let k = 0; k < 2; k++) {
-        const keep = Math.max(0, by * w.m.thigh[k]);
-        raised = Math.max(raised, w.m.thigh[k]);
-        // a row's turn about x (what swings it forward, - x), summed down the column
-        let front = 0;
-        for (let r = 0; r < 3; r++) {
-          local(w.b, B[`tabard${k}${r}`], t);
-          front -= Math.atan2(t[5], t[4]);
-          expect(front, `tabard ${k}${r}`).toBeGreaterThan(keep - 1e-3);
-        }
-        // a rear panel's rows: the back of the thigh going back (the panel hangs `gap` behind it; a row below the thigh by its `fall` share)
-        const back = Math.max(0, -w.m.thigh[k] - PALADIN_MOTION.cloth.gap) * by;
-        let behind = 0;
-        for (let r = 0; r < 4; r++) {
-          local(w.b, B[`rear${k * 2}${r}`], t);
-          behind += Math.atan2(t[5], t[4]);
-          expect(behind, `rear ${k * 2}${r}`).toBeGreaterThan(PALADIN_MOTION.cloth.fall[r] * back - 1e-3);
-        }
-      }
-    }
+  // (the tabard and rear panels' rule, no particle inside a thigh and each on its side of it, is `cloth.test.ts`: the solver runs in `draw`)
+  it('walking, the thighs swing forward and back of the hips, so the cloth has legs to keep out of', () => {
+    const w = run(ent({ anim: ANIM.Move }));
+    let raised = 0, back = 0;
+    for (let i = 0; i < 240; i++) { frame(w, 1 / 60, 7); raised = Math.max(raised, w.m.thigh[0], w.m.thigh[1]); back = Math.min(back, w.m.thigh[0], w.m.thigh[1]); }
     expect(raised).toBeGreaterThan(0.3);
+    expect(back).toBeLessThan(-0.15);
   });
 
   it('walking east and aiming north, the chest turns from the hips by at most the style\'s twist', () => {
@@ -236,14 +218,27 @@ describe('paladinPose', () => {
     expect(most).toBeLessThan(0.1);
   });
 
-  it('first sight in walk is the walk at full weight, not a blend from standing, with no brace and the cloth\'s steady stream', () => {
+  it('first sight in walk is the walk at full weight, not a blend from standing, with no brace and the cloth settled', () => {
     const w = run(ent({ anim: ANIM.Move }));
     const mv = frame(w, 1 / 60, 7);
     expect(mv.gait).toBeGreaterThan(0.9);
     expect(mv.row).toBe('walk');
     expect(w.m.gait).toBe(mv.gait);
     expect(w.m.brace).toBe(0);
-    expect(w.m.stream).toBeCloseTo(PALADIN_MOTION.cloth.drag * Math.max(0, mv.ahead), 9);
+    // (the solver runs in `draw`: its first frame settles the cloth, the pieces' state is whole and untouched before it)
+    const m = PALADIN_FIGURE.newMem();
+    PALADIN_FIGURE.draw(ent({ anim: ANIM.Move }), 1 / 60, m);
+    const cloth = (m as { motion: PaladinMotion }).motion.cloth;
+    expect(cloth.length).toBe(PALADIN_PIECES.length);
+    PALADIN_PIECES.forEach((p, k) => {
+      expect(cloth[k].started, p.name).toBe(true);
+      // settled: no link of the piece is stretched or crushed by more than 10 % (measured 5.2 % on the tabard's links over the legs)
+      for (let l = 0; l < p.linkRest.length; l++) {
+        if (p.linkBend[l]) continue;
+        const a = p.links[l * 2] * 3, b = p.links[l * 2 + 1] * 3, s = cloth[k].pos;
+        expect(Math.abs(Math.hypot(s[a] - s[b], s[a + 1] - s[b + 1], s[a + 2] - s[b + 2]) / p.linkRest[l] - 1), `${p.name} link ${l}`).toBeLessThan(0.1);
+      }
+    });
   });
 
   it('a frame with dt NaN or negative changes nothing and leaves everything finite', () => {
@@ -252,15 +247,14 @@ describe('paladinPose', () => {
     w.s.flags = FLAG.HURT; w.s.hurtDir = Math.PI;
     frame(w, 1 / 60, 7); w.s.flags = 0;
     for (const dt of [NaN, -1]) {
-      const before = Array.from(w.b), brace = w.m.brace, stream = w.m.stream;
+      const before = Array.from(w.b), brace = w.m.brace;
       paladinPose(w.s, dt, w.m, true, w.b);
       expect(finite(w.m, w.b)).toBe(true);
       expect(Array.from(w.b)).toEqual(before);
       expect(w.m.brace).toBe(brace);
-      expect(w.m.stream).toBe(stream);
     }
     frame(w, 1 / 60, 7);
-    expect(finite(w.m, w.b) && Number.isFinite(w.m.brace) && Number.isFinite(w.m.stream)).toBe(true);
+    expect(finite(w.m, w.b) && Number.isFinite(w.m.brace)).toBe(true);
   });
 
   it('a long frame lets go of the brace', () => {
@@ -294,8 +288,9 @@ describe('paladinPose', () => {
   });
 
   it('allocates nothing: the memory\'s arrays keep their identity', () => {
-    const w = run(ent({ anim: ANIM.Move })), keep = [w.m.pose, w.m.pose.arm, w.m.thigh, w.m.knee, ...w.m.tabard, ...w.m.tabardV, ...w.m.panels, ...w.m.panelsV, ...w.m.plume, ...w.m.plumeV];
+    const all = (m: PaladinMotion) => [m.pose, m.pose.arm, m.thigh, m.knee, ...m.cloth, ...m.cloth.map((c) => c.pos), ...m.cloth.map((c) => c.prev), ...m.plume, ...m.plumeV];
+    const w = run(ent({ anim: ANIM.Move })), keep = all(w.m);
     for (let i = 0; i < 30; i++) frame(w, 1 / 60, 7);
-    expect([w.m.pose, w.m.pose.arm, w.m.thigh, w.m.knee, ...w.m.tabard, ...w.m.tabardV, ...w.m.panels, ...w.m.panelsV, ...w.m.plume, ...w.m.plumeV].every((a, i) => a === keep[i])).toBe(true);
+    expect(all(w.m).every((a, i) => a === keep[i])).toBe(true);
   });
 });

@@ -3,7 +3,7 @@
 // `placeGear`) and hands the matrices to the layer, which skins on the GPU. One memory per Paladin, so a frame allocates nothing.
 // `built.ts` imports this file, and so do `view.ts` and the dev page's stage (for `PALADIN_DEV`, `PALADIN`). Its import of `../built` is a cycle
 // that is safe only because it is used lazily: every importer must load `./built` first (`view.ts` and the stage do).
-import { ANIM, EFFECT } from '../../generated/defs';
+import { ANIM, CONST, EFFECT } from '../../generated/defs';
 import { newBuiltBuf, type BuiltBuf, type BuiltDrawn, type BuiltFigure, type BuiltIn, type V3 } from '../built';
 import { gearSkin } from '../gear/skinFile';
 import { SWORD } from '../gear/shapes';
@@ -11,8 +11,11 @@ import { GEAR_SLOT } from '../gear/slots';
 import { bladeGear, shieldGear, type BladeKey } from '../gear/table';
 import { placeHuman, type HumanPose } from '../human/skeleton';
 import { onBone } from '../skin/bones';
+import { CLOTH, stepCloth, type ClothFrame } from '../skin/cloth';
+import { CLOTH_DEV } from '../skin/clothDev';
 import { restBuf } from '../skin/rest';
 import { B, BONES, FACE, GEAR_BASE, HELM_BIT, PALADIN_TOP, PALADIN_UNIT, RIG } from './body';
+import { PALADIN_COLLIDERS, PALADIN_ON, PALADIN_PIECES } from './cloth';
 import { PAINT_OF } from './paint';
 import { newPaladinMotion, paladinPose, placeGear, standStance, type PaladinMotion } from './pose';
 import { paladinSkin } from './skinFile';
@@ -34,7 +37,7 @@ const HAND = at('handR'), CHEST = at('chest'), EYES: V3 = [0, FACE.eyeL[1], FACE
 const HELD = (1 << EFFECT.Frozen) | (1 << EFFECT.Petrified), STONE = 1 << EFFECT.Petrified;
 
 /** What one Paladin keeps between frames: its pose, bone matrices and what `draw` hands back (`paint`: `PAINT_OF`). */
-interface PaladinMem { pose: HumanPose; motion: PaladinMotion; bones: Float32Array; drawn: BuiltDrawn; t: number; gear: Parameters<typeof placeGear>[2] }
+interface PaladinMem { pose: HumanPose; motion: PaladinMotion; bones: Float32Array; drawn: BuiltDrawn; t: number; gear: Parameters<typeof placeGear>[2]; frame: ClothFrame; wind: [number, number] }
 
 function newMem(): PaladinMem {
   const bones = new Float32Array(BONES * 16);
@@ -43,7 +46,8 @@ function newMem(): PaladinMem {
     anchors: { hand: v3(), eyes: v3(), chest: v3(), muzzle: v3() }, halos: [], magic: { gem: 0, flare: 0 },
   };
   const motion = newPaladinMotion();
-  return { pose: motion.pose, motion, bones, drawn, t: 0, gear: { blade: 'knightSword', shield: 'kiteShield', onBack: false } };
+  const frame: ClothFrame = { bones, x: 0, z: 0, yaw: 0, k: CONST.TILE / PALADIN_UNIT, dt: 0, held: false, hips: B.hips, ground: true, surface: null, wind: null, up: 0, on: PALADIN_ON };
+  return { pose: motion.pose, motion, bones, drawn, t: 0, gear: { blade: 'knightSword', shield: 'kiteShield', onBack: false }, frame, wind: [0, 0] };
 }
 
 function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
@@ -53,8 +57,18 @@ function draw(s: BuiltIn, dt: number, memory: unknown): BuiltDrawn {
   g.shield = PALADIN_DEV.shield === undefined ? shieldGear(s.offHand) : PALADIN_DEV.shield;
   // the dev page's Channel length (the run's comes with the entity: figures.ts)
   if (PALADIN_DEV.castLen !== undefined && s.anim === ANIM.Channel) s.castLen = PALADIN_DEV.castLen;
-  paladinPose(s, dt, m.motion, g.shield !== null, b);
+  const mv = paladinPose(s, dt, m.motion, g.shield !== null, b);
   d.show = placeGear(RIG, b, g, m.motion.act) | ((PALADIN_DEV.helmetBelow !== undefined ? s.x < PALADIN_DEV.helmetBelow : PALADIN_DEV.helmet ?? s.helmet ?? true) ? HELM_BIT : 0);
+  // the tabard and the rear panels, last: the solver writes their bones from the placed pose and gear (#524)
+  const f = m.frame;
+  f.x = s.x; f.z = s.z; f.yaw = mv.face; f.dt = dt; f.held = mv.held; f.ground = mv.fall < 0.5 && mv.afloat < 0.5;
+  f.surface = s.depth ? s.depth * f.k : null; f.up = CLOTH.fallAir * mv.fall;
+  f.wind = null;
+  if (s.wind) { m.wind[0] = s.wind[0] * f.k; m.wind[1] = s.wind[1] * f.k; f.wind = m.wind; }
+  for (let i = 0; i < PALADIN_PIECES.length; i++) {
+    stepCloth(PALADIN_PIECES[i], m.motion.cloth[i], PALADIN_COLLIDERS, f);
+    if (CLOTH_DEV.dbg) CLOTH_DEV.seen.push({ piece: PALADIN_PIECES[i], state: m.motion.cloth[i], cs: PALADIN_COLLIDERS, f });
+  }
   onBone(b, B.handR, HAND, a.hand); onBone(b, B.chest, CHEST, a.chest!); onBone(b, B.head, EYES, a.eyes!);
   onBone(b, GEAR_BASE + GEAR_SLOT.blade, SWORD.tip, a.muzzle!);
   // frozen or stone: the paint's clock holds

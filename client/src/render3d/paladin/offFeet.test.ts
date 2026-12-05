@@ -7,7 +7,10 @@ import type { V3 } from '../built';
 import { GEAR_SLOT } from '../gear/slots';
 import { GEAR_BIT } from '../gear/table';
 import { onBone } from '../skin/bones';
+import { CLOTH } from '../skin/cloth';
+import { CLOTH_DEV } from '../skin/clothDev';
 import { B, BONES, GEAR_BASE, RIG } from './body';
+import { PALADIN_PIECES } from './cloth';
 import { PALADIN_FIGURE } from './figure';
 import { PALADIN_STANCE, PALM_R, type PaladinMotion } from './pose';
 
@@ -48,9 +51,26 @@ describe('the Paladin off its feet', () => {
     expect(dist(slotAt(b, GEAR_SLOT.shield), strap(b))).toBeLessThan(0.05);
   });
 
-  it('in a fall the cloth streams up: the tabard\'s and a rear panel\'s last row are far over where they hang', () => {
-    const { b } = drawn(idle(ROWS.fall), 1.5), stand = drawn(idle(), 1.5);
-    for (const name of ['tabard02', 'tabard12', 'rear03', 'rear13', 'rear23']) expect(boneAt(b, name)[1], name).toBeGreaterThan(boneAt(stand.b, name)[1] + 0.2);
+  it('in a fall the solver is given the fall\'s air and no floor; standing, the floor and no air', () => {
+    const seen = (o: Partial<BuiltIn>) => {
+      CLOTH_DEV.dbg = true; CLOTH_DEV.seen.length = 0;
+      try { drawn(idle(o), 1); return CLOTH_DEV.seen.at(-1)!.f; } finally { CLOTH_DEV.dbg = false; CLOTH_DEV.seen.length = 0; }
+    };
+    const fall = seen(ROWS.fall), stand = seen({});
+    expect([fall.up, fall.ground]).toEqual([CLOTH.fallAir, false]);
+    expect([stand.up, stand.ground]).toEqual([0, true]);
+  });
+
+  it('in a fall the air lifts the cloth: the tabard\'s and the rear panels\' hem rows sit clearly higher over the hips than standing, and stay finite', () => {
+    const hemOver = (o: Partial<BuiltIn>): number[] => {
+      const m = PALADIN_FIGURE.newMem(), b = drawn(idle(o), 1.5, m).b, cloth = (m as { motion: PaladinMotion }).motion.cloth;
+      return PALADIN_PIECES.map((p, k) => {
+        expect(Array.from(cloth[k].pos).every(Number.isFinite), p.name).toBe(true);
+        return cloth[k].mp[((p.rows - 1) * p.cols) * 3 + 1] - b[B.hips * 16 + 13];
+      });
+    };
+    const fall = hemOver(ROWS.fall), stand = hemOver({});
+    fall.forEach((h, k) => expect(h, PALADIN_PIECES[k].name).toBeGreaterThan(stand[k] + 0.1));
   });
 
   it('lying, every body bone is low, the sword and the shield lie flat on the floor; standing up, both come back', () => {
@@ -64,9 +84,12 @@ describe('the Paladin off its feet', () => {
     expect(Math.abs(at(GEAR_SLOT.blade, 5))).toBeLessThan(1e-3);
     expect(at(GEAR_SLOT.shield, 9)).toBeGreaterThan(0.999);
     expect(slotAt(b, GEAR_SLOT.shield)[1]).toBeLessThan(0.1);
-    // the cloth is spread: the outer rear panels' hems lie further apart than standing
+    // the cloth lies on the floor, not in it: every particle is above it (the panels fall to the floor behind the body)
+    const cloth = (m as { motion: PaladinMotion }).motion.cloth;
+    PALADIN_PIECES.forEach((p, k) => { for (let i = 0; i < p.cols * p.rows; i++) expect(cloth[k].mp[i * 3 + 1], `${p.name} ${i}`).toBeGreaterThanOrEqual(p.look.thick - 1e-3); });
+    // the cloth is spread: the outer rear panels' hems lie further apart than standing (the solver's spread: measured 0.40 against 0.35 standing)
     const wide = (x: Float32Array): number => Math.abs(boneAt(x, 'rear03')[2] - boneAt(x, 'rear23')[2]);
-    expect(wide(b)).toBeGreaterThan(wide(drawn(idle(), 1).b) + 0.2);
+    expect(wide(b)).toBeGreaterThan(wide(drawn(idle(), 1).b) + 0.03);
     const up = drawn(idle(), 1.5, m).b;
     expect(dist(slotAt(up, GEAR_SLOT.blade), palm(up))).toBeLessThan(0.01);
     expect(dist(slotAt(up, GEAR_SLOT.shield), strap(up))).toBeLessThan(0.01);
@@ -74,7 +97,7 @@ describe('the Paladin off its feet', () => {
 
   it('the cloth\'s chains and the plates hold no NaN through a long frame and one of no time, and Frozen under water holds them', () => {
     type Mem = { motion: PaladinMotion };
-    const all = (m: unknown): number[] => { const q = (m as Mem).motion; return [...q.tabard, ...q.tabardV, ...q.panels, ...q.panelsV, ...q.plume, ...q.plumeV].flatMap((a) => Array.from(a)).concat(Array.from(q.thigh), Array.from(q.knee), q.stream); };
+    const all = (m: unknown): number[] => { const q = (m as Mem).motion; return [...q.cloth.flatMap((c) => [c.pos, c.prev]), ...q.plume, ...q.plumeV].flatMap((a) => Array.from(a)).concat(Array.from(q.thigh), Array.from(q.knee)); };
     const PLATES = ['pauldronL', 'pauldronR', 'elbowL', 'elbowR', 'kneeL', 'kneeR', 'tassetL', 'tassetR'];
     for (const o of Object.values(ROWS)) {
       const m = PALADIN_FIGURE.newMem(), s = idle(o);

@@ -1,0 +1,51 @@
+// The Paladin's cloth (#524): the tabard (2 columns x 3 bone rows and a bone-less hem row) and the three rear panels (1 column x 4 bone rows
+// and a hem particle each) on the solver of skin/cloth.ts, and the capsules they are kept out of. The cloth's own bones (`tabard<c><r>`,
+// `rear<k><r>`) are written by `stepCloth` after the pose and the gear are placed (figure.ts); the plume stays a chain (pose.ts).
+// Every number here is a first guess the look tasks tune. Particles' rest places are their bones' bind points (the bone pivots).
+import { clothPiece, type ClothCollider, type ClothPiece } from '../skin/cloth';
+import { GEAR_BUILD } from '../gear/shapes';
+import { GEAR_SLOT } from '../gear/slots';
+import type { V } from '../skin/sdf';
+import { B, GEAR_BASE, RIG } from './body';
+
+const bind = (name: string): V => { const a = RIG.bs.at, i = B[name] * 3; return [a[i], a[i + 1], a[i + 2]]; };
+
+/** The hems' heights (body.py's `tab` and `panel` hems): the tabard's, the rear panels'. */
+const TABARD_HEM = 0.5, REAR_HEM = 0.23;
+
+/** Colliders by name: the bit each has in `ClothFrame.on` and `ClothPiece.colliders`, in `PALADIN_COLLIDERS`' order. */
+const NAMES = ['hips', 'thighL', 'thighR', 'shinL', 'shinR', 'scabbard'] as const;
+export const PALADIN_COLLIDER = Object.fromEntries(NAMES.map((n, i) => [n, 1 << i])) as Record<(typeof NAMES)[number], number>;
+/** The colliders on every frame: the scabbard is always worn. */
+export const PALADIN_ON = (1 << NAMES.length) - 1;
+
+const SHEATH = GEAR_BASE + GEAR_SLOT.sheath;
+/** A capsule from bone `a`'s bind point to bone `b`'s, both carried by bone `a`. */
+const limb = (a: string, b: string, r: number): ClothCollider => ({ a: B[a], pa: bind(a), b: B[a], pb: bind(b), r });
+
+export const PALADIN_COLLIDERS: ClothCollider[] = [
+  { a: B.hips, pa: bind('thighL'), b: B.hips, pb: bind('thighR'), r: 0.14 },
+  limb('thighL', 'shinL', 0.085), limb('thighR', 'shinR', 0.085), limb('shinL', 'footL', 0.06), limb('shinR', 'footR', 0.06),
+  { a: SHEATH, pa: [0, GEAR_BUILD.sword.mouth, 0], b: SHEATH, pb: [0, GEAR_BUILD.sword.tip, 0], r: 0.035 },
+];
+
+/** One column-major grid of `cols` columns: bone rows `bones[c][r]` (the particle sits on its bone's bind point) and a bone-less hem row at height `hem` under the last one; row 0 is sewn to the hips. */
+function piece(name: string, cols: number, bones: string[][], hem: number, look: ClothPiece['look']): ClothPiece {
+  const rows = bones[0].length + 1, rest: V[] = [], bone: number[] = [], pin: number[] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    if (r < rows - 1) { rest.push(bind(bones[c][r])); bone.push(B[bones[c][r]]); } else { const p = bind(bones[c][r - 1]); rest.push([p[0], hem, p[2]]); bone.push(-1); }
+    pin.push(r === 0 ? B.hips : -1);
+  }
+  return clothPiece({ name, cols, rows, bone, pin, rest, root: B.hips, colliders: PALADIN_ON, look });
+}
+const col = (name: string, n: number): string[] => Array.from({ length: n }, (_, r) => `${name}${r}`);
+
+export const PALADIN_CLOTH: { tabard: ClothPiece; rear0: ClothPiece; rear1: ClothPiece; rear2: ClothPiece } = {
+  tabard: piece('tabard', 2, [col('tabard0', 3), col('tabard1', 3)], TABARD_HEM, { stretch: 1e-6, bend: 5e-4, damping: 0.6, drag: 1.5, thick: 0.03, sway: 0.1 }),
+  // the panels are split in the mesh: three pieces, not one linked grid (the cape's look)
+  rear0: piece('rear0', 1, [col('rear0', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-3, damping: 0.5, drag: 1.5, thick: 0.03, sway: 0.15 }),
+  rear1: piece('rear1', 1, [col('rear1', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-3, damping: 0.5, drag: 1.5, thick: 0.03, sway: 0.15 }),
+  rear2: piece('rear2', 1, [col('rear2', 4)], REAR_HEM, { stretch: 1e-6, bend: 1e-3, damping: 0.5, drag: 1.5, thick: 0.03, sway: 0.15 }),
+};
+/** The pieces in the order of `PaladinMotion.cloth`. */
+export const PALADIN_PIECES: readonly ClothPiece[] = [PALADIN_CLOTH.tabard, PALADIN_CLOTH.rear0, PALADIN_CLOTH.rear1, PALADIN_CLOTH.rear2];
