@@ -84,9 +84,9 @@ describe('startHost', () => {
     const host = await startHost(el, '', 'demo', () => stage, deps);
     const input = document.createElement('input');
     el.appendChild(input);
-    key(input);
+    key(input, 'KeyX');
     expect(stage.key).not.toHaveBeenCalled();
-    key(el);
+    key(el, 'KeyX');
     expect(stage.key).toHaveBeenCalledTimes(1);
     host!.stop();
   });
@@ -468,11 +468,14 @@ describe('startHost: the mouse wheel zoom', () => {
     host.stop();
   });
 
-  it('demo: the wheel does nothing', async () => {
+  it('demo: the wheel zooms the page (the free camera, #526), Home gives the page\'s zoom back', async () => {
     const { host, canvas } = await begin('demo');
     const start = window.__r3d!.zoom;
-    expect(wheel(canvas).defaultPrevented).toBe(false);
-    frames(30);
+    expect(wheel(canvas).defaultPrevented).toBe(true);
+    frames(2);
+    expect(window.__r3d!.zoom).toBeGreaterThan(start);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Home' }));
+    frames(2);
     expect(window.__r3d!.zoom).toBe(start);
     host.stop();
   });
