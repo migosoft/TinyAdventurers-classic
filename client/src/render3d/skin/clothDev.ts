@@ -39,23 +39,23 @@ function bar(T: FxTris, ax: number, ay: number, az: number, bx: number, by: numb
   }
 }
 
-/** The debug picture of every `seen` piece (builder units / k = tiles; `k` omitted: each piece's own frame's `k`): particles as crosses (yellow pinned, white free), links as strips (green, red over 10 % stretched), colliders as three rings along each capsule (blue). Only while `dbg`. */
-export function clothOverlay(T: FxTris, k = 0): void {
+/** The debug picture of every `seen` piece (builder units / k = tiles; `k` omitted: each piece's own frame's `k`; heights times `stretch` = 1 / cos(pitch), as the view stretches a built figure's height, `builtPoint`): particles as crosses (yellow pinned, white free), links as strips (green, red over 10 % stretched), colliders as three rings along each capsule (blue). Only while `dbg`. */
+export function clothOverlay(T: FxTris, k = 0, stretch = 1): void {
   if (!CLOTH_DEV.dbg) return;
   const e = 0.012;
   const seen = CLOTH_DEV.seen;
   for (let q = 0; q < seen.length; q++) {
     const { piece: p, state: st, cs, f } = seen[q];
-    const s = 1 / (k > 0 ? k : f.k);
+    const s = 1 / (k > 0 ? k : f.k), sy_ = s * stretch;
     const n = p.cols * p.rows, x = st.pos;
     for (let i = 0; i < n; i++) {
-      const px = x[i * 3] * s, py = x[i * 3 + 1] * s, pz = x[i * 3 + 2] * s, c = p.pin[i] >= 0 ? YELLOW : WHITE;
+      const px = x[i * 3] * s, py = x[i * 3 + 1] * sy_, pz = x[i * 3 + 2] * s, c = p.pin[i] >= 0 ? YELLOW : WHITE;
       bar(T, px - e, py, pz, px + e, py, pz, c); bar(T, px, py, pz - e, px, py, pz + e, c);
     }
     for (let l = 0; l < p.linkRest.length; l++) {
       if (p.linkBend[l]) continue;   // structural links only
       const a = p.links[l * 2] * 3, b = p.links[l * 2 + 1] * 3;
-      bar(T, x[a] * s, x[a + 1] * s, x[a + 2] * s, x[b] * s, x[b + 1] * s, x[b + 2] * s, Math.hypot(x[a] - x[b], x[a + 1] - x[b + 1], x[a + 2] - x[b + 2]) > p.linkRest[l] * 1.1 ? RED : GREEN);
+      bar(T, x[a] * s, x[a + 1] * sy_, x[a + 2] * s, x[b] * s, x[b + 1] * sy_, x[b + 2] * s, Math.hypot(x[a] - x[b], x[a + 1] - x[b + 1], x[a + 2] - x[b + 2]) > p.linkRest[l] * 1.1 ? RED : GREEN);
     }
     const cy = Math.cos(f.yaw), sy = Math.sin(f.yaw), fx = f.x * f.k, fz = f.z * f.k;
     // a figure's pieces share one frame: its colliders are drawn with the first of them
@@ -65,7 +65,7 @@ export function clothOverlay(T: FxTris, k = 0): void {
       for (let end = 0; end < 2; end++) {
         onBone(f.bones, end ? c.b : c.a, end ? c.pb : c.pa, M);
         const o = end ? B : A;
-        o[0] = (fx + cy * M[0] - sy * M[2]) * s; o[1] = M[1] * s; o[2] = (fz + sy * M[0] + cy * M[2]) * s;
+        o[0] = (fx + cy * M[0] - sy * M[2]) * s; o[1] = M[1] * sy_; o[2] = (fz + sy * M[0] + cy * M[2]) * s;
       }
       const dx = B[0] - A[0], dy = B[1] - A[1], dz = B[2] - A[2], l = Math.hypot(dx, dy, dz) || 1, r = c.r * s;
       // u: a unit across the axis (the axis crossed with the world's up, or east for a vertical one); v: across both

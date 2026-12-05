@@ -110,7 +110,7 @@ export function createRangerStage(assets: Assets, p: R3dParams, search: string, 
       ranger.aim = (dev.aim ?? opts.face ?? Math.atan2(knight.z - ranger.z, knight.x - ranger.x)) + dev.turn;
     },
     // the figures push what they step into `seen` while the frame is drawn: cleared before each one
-    floor: (T) => clothOverlay(T),
+    floor: (T, _t, cam) => clothOverlay(T, 0, 1 / Math.cos(cam.pitch)),
     ents(t) {
       CLOTH_DEV.seen.length = 0;
       const { blow, ...act } = rangerAct(state.act, actClock(t));

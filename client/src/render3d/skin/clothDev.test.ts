@@ -36,6 +36,10 @@ describe('clothDev', () => {
     CLOTH_DEV.dbg = true;
     clothOverlay(T, 1);
     expect(T.n).toBeGreaterThan(0);
+    const top = (stretch: number): number => { const U = new FxTris(4096); clothOverlay(U, 1, stretch); let y = -1e9; for (let i = 0; i < U.n * 9; i += 3) y = Math.max(y, (U as unknown as { pos: Float32Array }).pos[i + 1]); return y; };
+    // the view stretches a built figure's height by 1 / cos(pitch): the overlay's heights follow, its widths do not
+    expect(top(1)).toBeCloseTo(2, 1);
+    expect(top(1.25)).toBeCloseTo(2.5, 1);
     CLOTH_DEV.dbg = false; CLOTH_DEV.seen.length = 0;
   });
 });

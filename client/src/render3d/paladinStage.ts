@@ -108,7 +108,7 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
       paladin.aim = (dev.aim ?? opts.face ?? Math.atan2(knight.z - paladin.z, knight.x - paladin.x)) + dev.turn;
     },
     // the figures push what they step into `seen` while the frame is drawn: cleared before each one
-    floor: (T) => clothOverlay(T),
+    floor: (T, _t, cam) => clothOverlay(T, 0, 1 / Math.cos(cam.pitch)),
     ents(t) {
       CLOTH_DEV.seen.length = 0;
       const { blow, ...act } = paladinAct(state.act, actClock(t), opts.cut ?? undefined);
