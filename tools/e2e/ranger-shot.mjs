@@ -58,6 +58,10 @@ Object.assign(STRIPS, {
 const STRIP_Q = { side: '&face=0', back: '&face=270', longbow: '&face=0&ranged=longbow', knife: '&face=0&melee=knife', nobow: '&face=0&ranged=none' };
 for (const [name, at] of Object.entries(STRIPS)) at.forEach((s, i) => shots.push({ name: `act-${name}-${i}`, q: `&act=${name.split('-')[0]}&at=${s}${STRIP_Q[name.split('-')[1]] ?? '&face=90'}&light=work`, zoom: '16' }));
 shots.push({ name: 'act-walk-game', q: `&act=walk&at=1.2` });
+// The sheath (#524): the cloak and the skirt panels beside the sheath, from behind (&face=270), at zoom 16 (QZOOM), each with and without the cloth overlay.
+// `walk` is the ring run in two laps of ~3.07 s (rangerScript.ts): the first aims where it runs (the aim sweeps round: the turn), the second as `&face=` says (a run sideways).
+const SHEATH = { shoot: '&act=shoot&at=1&face=270', walk: '&act=walk&at=1.2&face=270', run: '&act=walk&at=4.3&face=270', 'turn-0': '&act=walk&at=0.4', 'turn-1': '&act=walk&at=1.4', 'turn-2': '&act=walk&at=2.4' };
+for (const [name, q] of Object.entries(SHEATH)) for (const dbg of ['', '-dbg']) shots.push({ name: `sheath-${name}${dbg}`, q: `${q}&light=work${dbg && '&cloth=dbg'}`, zoom: process.env.QZOOM ?? '16' });
 shots.push({ name: 'four', q: `&four=1&face=0${T}`, zoom: '12', built: 4 });
 shots.push({ name: 'four-game', q: `&four=1&face=0${T}`, built: 4 });
 

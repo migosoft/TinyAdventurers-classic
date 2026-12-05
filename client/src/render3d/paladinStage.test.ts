@@ -9,6 +9,8 @@ import type { Stage, StageCtx } from './host';
 import { createKit, directRunner } from './models/kit';
 import { createPaladinStage, paladinMap, parsePaladin } from './paladinStage';
 import { PALADIN_DEV } from './paladin/figure';
+import { CLOTH_DEV } from './skin/clothDev';
+import { PALADIN_CLOTH } from './paladin/cloth';
 import { setPaladinSkin } from './paladin/skinFile';
 import { testGearSkin, testPaladinSkin } from './paladin/skins.testutil';
 import { setGearSkin } from './gear/skinFile';
@@ -163,9 +165,20 @@ describe('the ?r3d=paladin stage', () => {
     expect(r.buttons.find((b) => b.name === 'Rusty sword')!.pressed!()).toBe(false);
   });
 
+  it('takes the cloth dev params and has the debug buttons', () => {
+    const was = PALADIN_CLOTH.rear1.look.sway;
+    const r = make('?r3d=paladin&cloth=dbg&wind=1,0&cloth.rear1.sway=0.9');
+    expect(CLOTH_DEV.dbg).toBe(true);
+    expect(CLOTH_DEV.wind![0]).toBeCloseTo(1);
+    expect(PALADIN_CLOTH.rear1.look.sway).toBe(0.9);
+    r.buttons.find((b) => b.name === 'Cloth dbg')!.press();
+    expect(CLOTH_DEV.dbg).toBe(false);
+    CLOTH_DEV.wind = null; PALADIN_CLOTH.rear1.look.sway = was;
+  });
+
   it('shows a button for each built act, the head, the shield, the swords, the runes and the work light', () => {
     const r = make('?r3d=paladin');
-    expect(r.buttons.map((b) => b.name)).toEqual([...BUILT_ACTS, 'Helmet', 'Shield', 'Knight sword', 'Golden sword', 'Rusty sword', 'Runes', 'Work light']);
+    expect(r.buttons.map((b) => b.name)).toEqual([...BUILT_ACTS, 'Helmet', 'Shield', 'Knight sword', 'Golden sword', 'Rusty sword', 'Runes', 'Cloth dbg', 'Print cloth', 'Work light']);
     expect(r.buttons.find((b) => b.name === 'stand')!.pressed!()).toBe(true);
     // with nothing forced: the helmet, the shield and the Knight Sword are what is drawn
     expect(r.buttons.filter((b) => ['Helmet', 'Shield', 'Knight sword', 'Runes'].includes(b.name)).every((b) => b.pressed!())).toBe(true);

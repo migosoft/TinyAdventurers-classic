@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clothPiece } from './cloth';
-import { CLOTH_DEV, clothPrint, clothQuery } from './clothDev';
+import { clothPiece, newClothState } from './cloth';
+import { CLOTH_DEV, clothOverlay, clothPrint, clothQuery } from './clothDev';
+import { FxTris } from '../fx/tris';
 
 const cape = () => clothPiece({ name: 'cape', cols: 1, rows: 2, bone: [-1, -1], pin: [0, -1], rest: [[0, 2, 0], [0, 1.7, 0]], root: 0, colliders: 0, look: { stretch: 1e-6, bend: 0.001, damping: 1, drag: 1, thick: 0.02, sway: 0.5 } });
 
@@ -21,5 +22,20 @@ describe('clothDev', () => {
   });
   it('prints pasteable looks', () => {
     expect(clothPrint([cape()])).toBe('cape: { stretch: 0.000001, bend: 0.001, damping: 1, drag: 1, thick: 0.02, sway: 0.5 },');
+  });
+  it('the overlay draws a seen piece only while dbg is set', () => {
+    const p = cape(), st = newClothState(p);
+    st.pos.set([0, 2, 0, 0, 1.7, 0]);
+    const f = { bones: new Float32Array(16).fill(0), x: 0, z: 0, yaw: 0, k: 1, dt: 0, held: false, hips: 0, ground: false, surface: null, wind: null, up: 0, on: 1 };
+    f.bones[0] = f.bones[5] = f.bones[10] = f.bones[15] = 1;
+    CLOTH_DEV.seen.length = 0;
+    CLOTH_DEV.seen.push({ piece: p, state: st, cs: [{ a: 0, pa: [0, 1, 0], b: 0, pb: [0, 0.5, 0], r: 0.1 }], f });
+    const T = new FxTris(4096);
+    clothOverlay(T, 1);
+    expect(T.n).toBe(0);
+    CLOTH_DEV.dbg = true;
+    clothOverlay(T, 1);
+    expect(T.n).toBeGreaterThan(0);
+    CLOTH_DEV.dbg = false; CLOTH_DEV.seen.length = 0;
   });
 });

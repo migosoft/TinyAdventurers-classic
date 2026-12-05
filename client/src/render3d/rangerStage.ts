@@ -20,6 +20,10 @@ import { fxEnt } from './fxStage';
 import type { Host, Stage } from './host';
 import { BOSS_ID, createHallStage, HALL_CENTRE, HALL_H, HALL_W, hallMap, queryNum, WALL, type HallPool } from './lichStage';
 import { hallhParam, wallhParam, withHall, withHeight } from './heights';
+import { RANGER_PIECES } from './ranger/cloth';
+import { PALADIN_PIECES } from './paladin/cloth';
+import type { ClothPiece } from './skin/cloth';
+import { CLOTH_DEV, clothOverlay, clothPrint, clothQuery } from './skin/clothDev';
 import type { R3dParams } from './params';
 import type { Assets } from './view';
 
@@ -68,6 +72,9 @@ export const fxParam = (q: URLSearchParams): number =>
 
 export function createRangerStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setPageButtons' | 'syncPageButtons' | 'params' | 'setParams'>): Stage {
   const opts = parseRanger(search);
+  // &cloth=dbg, &wind=, &cloth.<piece>.<key>=: the knight of the hall is a built Paladin too
+  const cloth: readonly ClothPiece[] = [...RANGER_PIECES, ...PALADIN_PIECES];
+  clothQuery(search, cloth);
   RANGER_DEV.ranged = opts.ranged; RANGER_DEV.melee = opts.melee; RANGER_DEV.outline = opts.outline; RANGER_DEV.hood = opts.hood;
   /** Where it is (the act may move it off its place `home`; the camera follows it) and its aim. */
   const home = { x: opts.px ?? HALL_CENTRE.x, z: opts.pz ?? HALL_CENTRE.z }, ranger = { ...home, aim: opts.face ?? FACE };
@@ -90,6 +97,8 @@ export function createRangerStage(assets: Assets, p: R3dParams, search: string, 
       weapon('Bow', 'ranged', 'bow'), weapon('Longbow', 'ranged', 'longbow'), weapon('No bow', 'ranged', null),
       weapon('Rapier', 'melee', 'rapier'), weapon('Knife', 'melee', 'knife'),
       { name: 'Hood', pressed: () => RANGER_DEV.hood, press: () => { RANGER_DEV.hood = !RANGER_DEV.hood; } },
+      { name: 'Cloth dbg', pressed: () => CLOTH_DEV.dbg, press: () => { CLOTH_DEV.dbg = !CLOTH_DEV.dbg; } },
+      { name: 'Print cloth', pressed: () => false, press: () => { console.log(clothPrint(cloth)); } },
       { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },
     ],
     sim(_dt, t, knight): void {
@@ -100,7 +109,10 @@ export function createRangerStage(assets: Assets, p: R3dParams, search: string, 
       look.x = ranger.x; look.z = ranger.z + (LOW[state.act] ?? 0);
       ranger.aim = (dev.aim ?? opts.face ?? Math.atan2(knight.z - ranger.z, knight.x - ranger.x)) + dev.turn;
     },
+    // the figures push what they step into `seen` while the frame is drawn: cleared before each one
+    floor: (T) => clothOverlay(T),
     ents(t) {
+      CLOTH_DEV.seen.length = 0;
       const { blow, ...act } = rangerAct(state.act, actClock(t));
       // what a run would tell beside the snapshot: the fall's `Sink`, the entity gone after it, and a fallen hero's revive window
       const fate = rangerFate(state.act, actClock(t), t - last);

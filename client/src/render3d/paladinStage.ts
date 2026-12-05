@@ -22,6 +22,9 @@ import type { Host, Stage } from './host';
 import { BOSS_ID, createHallStage, HALL_CENTRE, HALL_H, HALL_W, hallMap, queryNum, WALL, type HallPool } from './lichStage';
 import { hallhParam, wallhParam, withHall, withHeight } from './heights';
 import { fxParam } from './rangerStage';
+import { PALADIN_PIECES } from './paladin/cloth';
+import type { ClothPiece } from './skin/cloth';
+import { CLOTH_DEV, clothOverlay, clothPrint, clothQuery } from './skin/clothDev';
 import type { R3dParams } from './params';
 import type { Assets } from './view';
 
@@ -66,6 +69,9 @@ export function parsePaladin(search: string): PaladinOpts {
 
 export function createPaladinStage(assets: Assets, p: R3dParams, search: string, host?: Pick<Host, 'setPageButtons' | 'syncPageButtons' | 'params' | 'setParams'>): Stage {
   const opts = parsePaladin(search);
+  // &cloth=dbg, &wind=, &cloth.<piece>.<key>=: the knight of the hall is a built Paladin too
+  const cloth: readonly ClothPiece[] = PALADIN_PIECES;
+  clothQuery(search, cloth);
   Object.assign(PALADIN_DEV, { outline: opts.outline, helmet: opts.helmet ? undefined : false, runes: opts.runes, shield: opts.shield, melee: opts.melee, helmetBelow: undefined });
   /** Where it is (the act may move it off its place `home`; the camera follows it) and its aim. */
   const home = { x: opts.px ?? HALL_CENTRE.x, z: opts.pz ?? HALL_CENTRE.z }, paladin = { ...home, aim: opts.face ?? FACE };
@@ -89,6 +95,8 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
       { name: 'Shield', pressed: () => PALADIN_DEV.shield !== null, press: () => { PALADIN_DEV.shield = PALADIN_DEV.shield === null ? 'kiteShield' : null; } },
       sword('Knight sword', 'knightSword'), sword('Golden sword', 'goldenSword'), sword('Rusty sword', 'rustySword'),
       { name: 'Runes', pressed: () => PALADIN_DEV.runes, press: () => { PALADIN_DEV.runes = !PALADIN_DEV.runes; } },
+      { name: 'Cloth dbg', pressed: () => CLOTH_DEV.dbg, press: () => { CLOTH_DEV.dbg = !CLOTH_DEV.dbg; } },
+      { name: 'Print cloth', pressed: () => false, press: () => { console.log(clothPrint(cloth)); } },
       { name: 'Work light', pressed: () => host!.params.light === 'work', press: () => { host!.setParams({ ...host!.params, light: host!.params.light === 'work' ? 'game' : 'work' }); } },
     ],
     sim(_dt, t, knight): void {
@@ -99,7 +107,10 @@ export function createPaladinStage(assets: Assets, p: R3dParams, search: string,
       look.x = paladin.x; look.z = paladin.z + (LOW[state.act] ?? 0);
       paladin.aim = (dev.aim ?? opts.face ?? Math.atan2(knight.z - paladin.z, knight.x - paladin.x)) + dev.turn;
     },
+    // the figures push what they step into `seen` while the frame is drawn: cleared before each one
+    floor: (T) => clothOverlay(T),
     ents(t) {
+      CLOTH_DEV.seen.length = 0;
       const { blow, ...act } = paladinAct(state.act, actClock(t), opts.cut ?? undefined);
       // the ritual's announced length: the run's figures.ts gives it with the entity; the page gives it through the dev switches
       PALADIN_DEV.castLen = state.act === 'ritual' ? PALADIN_SCRIPT.ritual.len : undefined;

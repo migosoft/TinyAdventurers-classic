@@ -152,7 +152,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
   const readout = modelsReadouter(kit);
   const pass = new FxPass(NONE), floor = (x: number, z: number): number => landingAt(map, x, z), heats: FigureHeat[] = [];
   const fx = new Effects3d(map);
-  const floorTris = new FxTris(boss.floor ? 1024 : 1);
+  const floorTris = new FxTris(boss.floor ? 16384 : 1);
   const water = new Water3d(map);
 
   const centre = HALL_CENTRE;

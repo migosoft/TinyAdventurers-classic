@@ -9,6 +9,9 @@ import type { Stage, StageCtx } from './host';
 import { createKit, directRunner } from './models/kit';
 import { createRangerStage, rangerMap, parseRanger } from './rangerStage';
 import { RANGER_DEV } from './ranger/figure';
+import { CLOTH_DEV } from './skin/clothDev';
+import { RANGER_CLOTH } from './ranger/cloth';
+import { PALADIN_CLOTH } from './paladin/cloth';
 import { setRangerSkin } from './ranger/skinFile';
 import { setGearSkin } from './gear/skinFile';
 import { setPaladinSkin } from './paladin/skinFile';
@@ -91,6 +94,26 @@ describe('the ?r3d=ranger stage', () => {
     expect(parseRanger('?face=90').face).toBeCloseTo(Math.PI / 2, 9);
     expect(parseRanger('?act=bogus&slow=0&ranged=sling&melee=axe')).toMatchObject({ act: 'stand', slow: 1, ranged: undefined, melee: undefined });
     expect(parseRanger('?act=walk').act).toBe('walk');
+  });
+
+  it('takes the cloth dev params (dbg, wind, a look number of either figure) and has the debug buttons', () => {
+    const was = [RANGER_CLOTH.cape.look.drag, PALADIN_CLOTH.tabard.look.drag];
+    const r = make('?r3d=ranger&cloth=dbg&wind=2,90&cloth.cape.drag=7.5&cloth.tabard.drag=6.5');
+    expect(CLOTH_DEV.dbg).toBe(true);
+    expect(CLOTH_DEV.wind![1]).toBeCloseTo(2);
+    expect(RANGER_CLOTH.cape.look.drag).toBe(7.5);
+    expect(PALADIN_CLOTH.tabard.look.drag).toBe(6.5);
+    const dbg = r.buttons.find((b) => b.name === 'Cloth dbg')!;
+    expect(dbg.pressed!()).toBe(true);
+    dbg.press();
+    expect(CLOTH_DEV.dbg).toBe(false);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    r.buttons.find((b) => b.name === 'Print cloth')!.press();
+    expect(log.mock.calls[0][0]).toContain('cape: {');
+    expect(log.mock.calls[0][0]).toContain('tabard: {');
+    log.mockRestore();
+    CLOTH_DEV.dbg = false; CLOTH_DEV.wind = null;
+    RANGER_CLOTH.cape.look.drag = was[0]; PALADIN_CLOTH.tabard.look.drag = was[1];
   });
 
   it('is the hall with a deep pool and a chasm and four torches', () => {
@@ -182,7 +205,7 @@ describe('the ?r3d=ranger stage', () => {
 
   it('shows a button for each act, the weapons and the work light', () => {
     const r = make('?r3d=ranger&act=swim');
-    expect(r.buttons.map((b) => b.name)).toEqual([...BUILT_ACTS, 'Bow', 'Longbow', 'No bow', 'Rapier', 'Knife', 'Hood', 'Work light']);
+    expect(r.buttons.map((b) => b.name)).toEqual([...BUILT_ACTS, 'Bow', 'Longbow', 'No bow', 'Rapier', 'Knife', 'Hood', 'Cloth dbg', 'Print cloth', 'Work light']);
     expect(r.buttons.find((b) => b.name === 'swim')!.pressed!()).toBe(true);
   });
 
