@@ -249,7 +249,7 @@ def w_cloak(p):
     return w
 DRAPE = {}      # per piece: the drape's displacement numbers, printed with the build
 def body_object():
-    """The body of body.blend, linked in for the drape's collider (removed by `draped`)."""
+    """The body of body.blend, appended for the drape's collider; build_cloak removes it again."""
     with bpy.data.libraries.load(os.path.join(ASSETS, 'body.blend')) as (src, dst): dst.objects = ['body']
     o = dst.objects[0]; bpy.context.scene.collection.objects.link(o); return o
 def build_cloak(leather):
@@ -257,7 +257,9 @@ def build_cloak(leather):
         s = 2 * u - 1; z = lerp(CLOAK_TOP, cloak_hem(u), v); f, g = cloak_fold(u, v)
         return Vector((s * cloak_w(z) * (1 - 0.04 * g), cloak_y(z) - cloak_bow(z) * abs(s) ** 2.2 + f, z))
     DRAPE['cloak'] = {}
-    fn = draped(fn0, 32, 30, [body_object(), leather], lambda u, v: v < 0.04, report=DRAPE['cloak'])   # the collar held, the body and the belt under it
+    body = body_object()
+    fn = draped(fn0, 32, 30, [body, leather], lambda u, v: v < 0.04, report=DRAPE['cloak'])
+    me = body.data; bpy.data.objects.remove(body); bpy.data.meshes.remove(me)   # the collar held, the body and the belt under it
     def q(u, v):
         f, g = cloak_fold(u, v); return (0, v, 1 - 0.45 * g * clamp(0.5 - f / 0.05))
     p = sheet(fn, 24, 0, vs=vrows(19, 0.03, 0.97), tag=CLOAK, q=q, out_from=Vector((0, 0, 0.8)))

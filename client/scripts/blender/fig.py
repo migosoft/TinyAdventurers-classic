@@ -82,8 +82,8 @@ def draped(fn, nu, nv, colliders, pinned, frames=40, report=None):
     """The surface fn(u, v) -> Vector laid on its colliders by Blender's cloth simulator (headless, from frame 1, `frames` steps, no cache
     kept). A proxy grid of fn at nu x nv is simulated with the vertices where pinned(u, v) held; the result is the bilinear lookup of the
     draped grid (u, v clamped), a fn' for `sheet`. colliders: objects or Parts (a Part becomes a temporary object). The proxy and
-    everything made here are removed. report: a dict that gets 'max' and 'mean' displacement of the grid from fn (Blender units)."""
-    sc = bpy.context.scene; tmp = []
+    everything made here are removed (an object collider loses only the collision modifier added here). report: a dict that gets 'max' and 'mean' displacement of the grid from fn (Blender units)."""
+    sc = bpy.context.scene; tmp = []; mods = []
     me = bpy.data.meshes.new('drape'); ob = bpy.data.objects.new('drape', me); sc.collection.objects.link(ob)
     P0 = [fn(i / nu, j / nv) for j in range(nv + 1) for i in range(nu + 1)]
     me.from_pydata([tuple(p) for p in P0], [], [(j * (nu + 1) + i, j * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i) for j in range(nv) for i in range(nu)]); me.update()
@@ -95,7 +95,7 @@ def draped(fn, nu, nv, colliders, pinned, frames=40, report=None):
     for c in colliders:
         if isinstance(c, Part):
             m = bpy.data.meshes.new('col'); m.from_pydata([tuple(v) for v in c.v], [], c.f); m.update(); c = bpy.data.objects.new('col', m); sc.collection.objects.link(c); tmp.append(c)
-        c.modifiers.new('collision', 'COLLISION').settings.thickness_outer = 0.002
+        mods.append((c, c.modifiers.new('collision', 'COLLISION'))); mods[-1][1].settings.thickness_outer = 0.002
     cache = cm.point_cache; cache.frame_start = 1; cache.frame_end = frames
     sc.frame_start = 1; sc.frame_end = frames
     for f in range(1, frames + 1): sc.frame_set(f)
@@ -104,6 +104,8 @@ def draped(fn, nu, nv, colliders, pinned, frames=40, report=None):
     assert np.isfinite(G).all(), 'the drape blew up'
     d = np.linalg.norm(G.reshape(-1, 3) - np.array([tuple(p) for p in P0]), axis=1)
     if report is not None: report['max'] = float(d.max()); report['mean'] = float(d.mean()); report['rows'] = [round(float(x), 3) for x in d.reshape(nv + 1, nu + 1).mean(1)[::max(1, nv // 8)]]
+    for c, m in mods:
+        if c not in tmp: c.modifiers.remove(m)      # an object collider is left as it came
     for o in [ob] + tmp: me = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me)
     sc.frame_set(1)
     def out(u, v):
