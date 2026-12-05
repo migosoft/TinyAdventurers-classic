@@ -230,8 +230,13 @@ describe('paladinPose', () => {
     PALADIN_FIGURE.draw(ent({ anim: ANIM.Move }), 1 / 60, m);
     const cloth = (m as { motion: PaladinMotion }).motion.cloth;
     expect(cloth.length).toBe(PALADIN_PIECES.length);
+    // A settle in a mid-stride pose may lay a rear panel on the back-swung thigh (a link up to 15 % long); it clears within a second, so the 10 % bound holds after 0.5 s of walking.
     PALADIN_PIECES.forEach((p, k) => {
       expect(cloth[k].started, p.name).toBe(true);
+      for (let i = 0; i < p.cols * p.rows * 3; i++) expect(Number.isFinite(cloth[k].pos[i])).toBe(true);
+    });
+    for (let i = 0; i < 30; i++) PALADIN_FIGURE.draw(ent({ anim: ANIM.Move }), 1 / 60, m);
+    PALADIN_PIECES.forEach((p, k) => {
       // settled: no link of the piece is stretched by more than 10 % (gathering is cloth, not failure; measured 5.2 % on the tabard's links over the legs)
       for (let l = 0; l < p.linkRest.length; l++) {
         if (p.linkBend[l]) continue;

@@ -87,9 +87,9 @@ describe('the Paladin off its feet', () => {
     // the cloth lies on the floor, not in it: every particle is above it (the panels fall to the floor behind the body)
     const cloth = (m as { motion: PaladinMotion }).motion.cloth;
     PALADIN_PIECES.forEach((p, k) => { for (let i = 0; i < p.cols * p.rows; i++) expect(cloth[k].mp[i * 3 + 1], `${p.name} ${i}`).toBeGreaterThanOrEqual(p.look.thick - 1e-3); });
-    // the cloth is spread: the outer rear panels' hems lie further apart than standing (the solver's spread: measured 0.40 against 0.35 standing)
-    const wide = (x: Float32Array): number => Math.abs(boneAt(x, 'rear03')[2] - boneAt(x, 'rear23')[2]);
-    expect(wide(b)).toBeGreaterThan(wide(drawn(idle(), 1).b) + 0.03);
+    // the cloth is spread: the outer rear panels' hems lie further apart than standing (the solver's spread: measured 0.80 against 0.53 standing)
+    const wide = (x: Float32Array): number => Math.abs(boneAt(x, 'rear03')[2] - boneAt(x, 'rear53')[2]);
+    expect(wide(b)).toBeGreaterThan(wide(drawn(idle(), 1).b) + 0.2);
     const up = drawn(idle(), 1.5, m).b;
     expect(dist(slotAt(up, GEAR_SLOT.blade), palm(up))).toBeLessThan(0.01);
     expect(dist(slotAt(up, GEAR_SLOT.shield), strap(up))).toBeLessThan(0.01);

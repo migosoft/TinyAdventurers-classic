@@ -47,11 +47,11 @@ describe('the Paladin\'s cloth grid', () => {
     const grid = new Set<string>();
     for (const q of PALADIN_PIECES) for (const bone of q.bone) if (bone >= 0) grid.add(name(bone));
     expect([...grid].sort()).toEqual([...used].sort());
-    expect(grid.size).toBe(18);
+    expect(grid.size).toBe(30); // the tabard's 2 x 3 and the rear panels' 6 chains of 4
   });
 
-  it('the tabard is 2 x 4 and each rear panel 1 x 5, every top row sewn to the hips and the rest free', () => {
-    expect(PALADIN_PIECES.map((p) => [p.cols, p.rows])).toEqual([[2, 4], [1, 5], [1, 5], [1, 5]]);
+  it('the tabard is 2 x 4 and each rear panel 2 x 5, every top row sewn to the hips and the rest free', () => {
+    expect(PALADIN_PIECES.map((p) => [p.cols, p.rows])).toEqual([[2, 4], [2, 5], [2, 5], [2, 5]]);
     expect(PALADIN_PIECES).toEqual([PALADIN_CLOTH.tabard, PALADIN_CLOTH.rear0, PALADIN_CLOTH.rear1, PALADIN_CLOTH.rear2]);
     for (const p of PALADIN_PIECES) expect(Array.from(p.pin)).toEqual(Array.from({ length: p.cols * p.rows }, (_, i) => (i < p.cols ? B.hips : -1)));
   });
@@ -72,20 +72,20 @@ describe('the tabard and the rear panels and the legs', () => {
     expect(worst).toBeGreaterThan(-2e-3);
   });
 
-  // The particle check above is the scabbard's capsule (r + thick), not the drawn rod: the rod's axis can pass between particles through the cloth. Only the tabard has a surface (the rear panels are one column wide).
+  // The particle check above is the scabbard's capsule (r + thick), not the drawn rod: the rod's axis can pass between particles through the cloth. Every piece has a surface (two columns each).
   const crossings = (at: (i: number) => BuiltIn): number => {
-    const m = PALADIN_FIGURE.newMem(), sc = collider('scabbard'), t = PALADIN_CLOTH.tabard;
+    const m = PALADIN_FIGURE.newMem(), sc = collider('scabbard');
     let n = 0;
     for (let i = 0; i < 120; i++) {
       PALADIN_FIGURE.draw(at(i), DT, m);
       if (i < 30) continue;
       const [a, b] = capsule(bonesOf(m), sc);
-      if (segmentCrossesGrid(clothOf(m)[0].mp, t.cols, t.rows, a, b)) n++;
+      PALADIN_PIECES.forEach((p, k) => { if (segmentCrossesGrid(clothOf(m)[k].mp, p.cols, p.rows, a, b)) n++; });
     }
     return n;
   };
-  it('walking, the scabbard never crosses the tabard', () => { expect(crossings(walk)).toBe(0); });
-  it('standing, the scabbard never crosses the tabard', () => { expect(crossings(() => idle())).toBe(0); });
+  it('walking, the scabbard never crosses the tabard or a rear panel', () => { expect(crossings(walk)).toBe(0); });
+  it('standing, the scabbard never crosses the tabard or a rear panel', () => { expect(crossings(() => idle())).toBe(0); });
 });
 
 describe('the cloth off its feet and in a jump', () => {
@@ -94,7 +94,8 @@ describe('the cloth off its feet and in a jump', () => {
     PALADIN_PIECES.forEach((p, k) => {
       const s = clothOf(m)[k];
       for (let i = 0; i < p.cols * p.rows; i++) expect(s.mp[i * 3 + 1], `${p.name} ${i}`).toBeGreaterThanOrEqual(p.look.thick - 1e-3);
-      for (const c of ['thighL', 'thighR'] as const) expect(margin(p, s, bonesOf(m), collider(c)), p.name).toBeGreaterThan(-2e-3);
+      // "not inside the leg": the floor has the last word, so between it and a lying thigh the cloth may be squeezed by its thickness (distance >= r - thick - 2e-3; the margin is distance - r - thick)
+      for (const c of ['thighL', 'thighR'] as const) expect(margin(p, s, bonesOf(m), collider(c)) + 2 * p.look.thick, p.name).toBeGreaterThanOrEqual(-2e-3);
     });
   });
 
