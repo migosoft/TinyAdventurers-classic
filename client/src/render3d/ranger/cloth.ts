@@ -15,7 +15,7 @@ const bind = (name: string): V => { const a = RIG.bs.at, i = B[name] * 3; return
 const CLOAK_HEM = 0.12, SKIRT_HEM = { skirtF: 0.60493, skirtB: 0.71009 };
 
 /** Colliders by name: the bit each has in `ClothFrame.on` and `ClothPiece.colliders`, in `RANGER_COLLIDERS`' order. */
-const NAMES = ['hips', 'thighL', 'thighR', 'shinL', 'shinR', 'chest', 'upperArmL', 'upperArmR', 'rapierSheath', 'knifeSheath', 'scabbard', 'bow', 'longbow'] as const;
+const NAMES = ['hips', 'thighL', 'thighR', 'shinL', 'shinR', 'chest', 'upperArmL', 'upperArmR', 'rapierSheath', 'knifeSheath', 'scabbard', 'bow', 'longbow', 'spine'] as const;
 export const RANGER_COLLIDER = Object.fromEntries(NAMES.map((n, i) => [n, 1 << i])) as Record<(typeof NAMES)[number], number>;
 
 const SHEATH = GEAR_BASE + GEAR_SLOT.sheath;
@@ -37,6 +37,8 @@ export const RANGER_COLLIDERS: ClothCollider[] = [
   sheath('rapier'), sheath('knife'), sheath('sword'),
   // the bow slung on the back (the shortbow's or the longbow's): its limb ends, in the grip's frame
   slung('bow'), slung('longbow'),
+  // the waist with the belt and its pouches, between the hips' capsule and the chest's: the cloak's rows are wide apart there
+  limb('spine', 'chest', 0.13),
 ];
 
 const ALL = (1 << NAMES.length) - 1;
@@ -44,7 +46,7 @@ const SKIRT_MET = RANGER_COLLIDER.hips | RANGER_COLLIDER.thighL | RANGER_COLLIDE
 
 /** The colliders on a frame: the blade's sheath is always worn, the bow only while it is slung on the back (`slungBow`: the ranged weapon then, else null). */
 export function rangerOn(blade: BladeKey, slungBow: 'bow' | 'longbow' | null): number {
-  return RANGER_COLLIDER.hips | RANGER_COLLIDER.thighL | RANGER_COLLIDER.thighR | RANGER_COLLIDER.shinL | RANGER_COLLIDER.shinR | RANGER_COLLIDER.chest
+  return RANGER_COLLIDER.hips | RANGER_COLLIDER.thighL | RANGER_COLLIDER.thighR | RANGER_COLLIDER.shinL | RANGER_COLLIDER.shinR | RANGER_COLLIDER.chest | RANGER_COLLIDER.spine
     | RANGER_COLLIDER.upperArmL | RANGER_COLLIDER.upperArmR | (blade === 'rapier' ? RANGER_COLLIDER.rapierSheath : blade === 'knife' ? RANGER_COLLIDER.knifeSheath : RANGER_COLLIDER.scabbard)
     | (slungBow ? RANGER_COLLIDER[slungBow] : 0);
 }
