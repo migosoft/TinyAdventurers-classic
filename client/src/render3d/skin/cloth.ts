@@ -35,6 +35,8 @@ export interface ClothState {
   pos: Float64Array; prev: Float64Array; pinFrom: Float64Array;
   /** 3 per particle: the particle in the hips' rest frame while held. */
   held: Float64Array; heldOn: boolean; started: boolean; t: number; x: number; z: number;
+  /** The last substep's length: the Verlet step's carried displacement is rescaled when it changes. */
+  h0: number;
   /** Scratch: this frame's world targets of the pinned particles, and the particles in the model frame. */
   tgt: Float64Array; mp: Float64Array;
 }
@@ -103,7 +105,7 @@ export function clothPiece(o: { name: string; cols: number; rows: number; bone: 
 
 export function newClothState(p: ClothPiece): ClothState {
   const n = p.cols * p.rows * 3;
-  return { pos: new Float64Array(n), prev: new Float64Array(n), pinFrom: new Float64Array(n), held: new Float64Array(n), heldOn: false, started: false, t: 0, x: 0, z: 0, tgt: new Float64Array(n), mp: new Float64Array(n) };
+  return { pos: new Float64Array(n), prev: new Float64Array(n), pinFrom: new Float64Array(n), held: new Float64Array(n), heldOn: false, started: false, t: 0, x: 0, z: 0, h0: CLOTH.step, tgt: new Float64Array(n), mp: new Float64Array(n) };
 }
 
 const P: V = [0, 0, 0], M: V = [0, 0, 0], AX = new Float64Array(9), ROOT_X = [0, 0, 0];
@@ -134,8 +136,11 @@ export function stepCloth(p: ClothPiece, s: ClothState, cs: readonly ClothCollid
     else if (!f.held) {
       if (dt > CLOTH.maxDt || Math.hypot(f.x - s.x, f.z - s.z) > CLOTH.jump) settle(p, s, cs.length, f);
       else {
-        const sub = Math.max(1, Math.ceil(dt / CLOTH.step - 1e-6)), h = dt / sub;
+        // 0.05 of slack keeps a 16.7 ms frame at 2 substeps; the carried displacement is rescaled when the substep length changes (no speed jump)
+        const sub = Math.max(1, Math.ceil(dt / CLOTH.step - 0.05)), h = dt / sub;
+        if (Math.abs(h - s.h0) > 1e-9) for (let i = 0; i < n; i++) if (p.pin[i] < 0) for (let e = 0; e < 3; e++) s.prev[i * 3 + e] = s.pos[i * 3 + e] - (s.pos[i * 3 + e] - s.prev[i * 3 + e]) * (h / s.h0);
         for (let i = 0; i < sub; i++) substep(p, s, cs.length, f, h, (i + 1) / sub, true);
+        s.h0 = h;
       }
     }
     if (f.held) hold(p, s, f); else s.heldOn = false;
@@ -156,7 +161,7 @@ function settle(p: ClothPiece, s: ClothState, nc: number, f: ClothFrame): void {
   s.pinFrom.set(s.tgt);
   const sub = Math.round(CLOTH.settle / CLOTH.step);
   for (let i = 0; i < sub; i++) { s.prev.set(s.pos); substep(p, s, nc, f, CLOTH.step, 1, false); }
-  s.prev.set(s.pos);
+  s.prev.set(s.pos); s.h0 = CLOTH.step;
 }
 
 /** Held: keeps each particle in the hips' frame (the hips bone's matrix, its turn L and place t, in the model frame). */

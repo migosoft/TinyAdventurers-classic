@@ -118,6 +118,20 @@ describe('stepCloth', () => {
     expect(run()).toEqual(run());
   });
 
+  it('does not jerk when 60 Hz frames alternate between 16.6 and 16.7 ms', () => {
+    // A swinging piece, then still: the hem's frame-to-frame jerk (second difference) must stay near that of a constant 16.65 ms run.
+    const hem = (dts: number[]) => {
+      const p = piece(), s = newClothState(p), h = (ROWS - 1) * COLS + 1, trace: number[][] = [];
+      for (let i = 0; i < 90; i++) stepCloth(p, s, [SIDE], frame(pose(), { dt: 0.01665, yaw: 1.5 * Math.sin(i / 8) }));
+      for (let i = 0; i < 120; i++) { stepCloth(p, s, [SIDE], frame(pose(), { dt: dts[i % dts.length], yaw: 1.5 * Math.sin(90 / 8) })); trace.push(at(s.pos, h)); }
+      let sum = 0;
+      for (let i = 1; i < trace.length - 1; i++) sum += dist([0, 0, 0], trace[i + 1].map((v, e) => v - 2 * trace[i][e] + trace[i - 1][e])) ** 2;
+      return Math.sqrt(sum / (trace.length - 2));
+    };
+    const steady = hem([0.01665]), mixed = hem([0.0166, 0.0167]);
+    expect(mixed).toBeLessThan(1.5 * steady);
+  });
+
   it('moves rigidly with the hips while held', () => {
     const p = piece(), s = newClothState(p);
     for (let i = 0; i < 30; i++) stepCloth(p, s, [SIDE], frame(pose(0.2), { yaw: 0.3, x: 1, z: 2, k: 2 }));
