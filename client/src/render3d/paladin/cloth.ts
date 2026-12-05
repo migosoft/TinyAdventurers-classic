@@ -26,7 +26,8 @@ const limb = (a: string, b: string, r: number): ClothCollider => ({ a: B[a], pa:
 export const PALADIN_COLLIDERS: ClothCollider[] = [
   { a: B.hips, pa: bind('thighL'), b: B.hips, pb: bind('thighR'), r: 0.14 },
   limb('thighL', 'shinL', 0.105), limb('thighR', 'shinR', 0.105), limb('shinL', 'footL', 0.08), limb('shinR', 'footR', 0.08),
-  { a: SHEATH, pa: [0, GEAR_BUILD.sword.mouth, 0], b: SHEATH, pb: [0, GEAR_BUILD.sword.tip, 0], r: 0.035 },
+  // the scabbard: not its own rod (0.035), which passes between the left panel's two columns: a fat capsule that holds the rod at its inner side (0.06 outside it, the slot's -x), from a little under the mouth, so the panel hangs between the leg and the scabbard and cannot cross it
+  { a: SHEATH, pa: [-0.06, GEAR_BUILD.sword.mouth + 0.12, 0], b: SHEATH, pb: [-0.06, GEAR_BUILD.sword.tip, 0], r: 0.09 },
   // the tassets: plates hung from the fauld that swing forward with their thighs, under the tabard's edges and the outer rear panels' front edges: each one's front, then its side
   ...[1, -1].flatMap((s): ClothCollider[] => { const t = s > 0 ? B.tassetL : B.tassetR; return [{ a: t, pa: [0.07 * s, 0.9, 0.04], b: t, pb: [0.07 * s, 0.7, 0.04], r: 0.09 }, { a: t, pa: [0.125 * s, 0.9, 0], b: t, pb: [0.125 * s, 0.72, 0], r: 0.085 }]; }),
   // the knee guards: wider than the thigh's capsule ends, and the tabard's hem turns the corner there
