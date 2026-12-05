@@ -31,6 +31,8 @@ shots.push({ name: 'outline-game', q: `&face=90&outline=1${T}` });
 // without the hood: the four sides close, and at game size
 for (const deg of [0, 90, 180, 270]) shots.push({ name: `bare-${deg}`, q: `&face=${deg}&hood=0${T}`, zoom: '48' });
 shots.push({ name: 'bare-game', q: `&face=90&hood=0${T}` });
+shots.push({ name: 'look-60', q: `&act=stand&look=60&face=90&light=work${T}`, zoom: '16' });
+shots.push({ name: 'look-m60', q: `&act=stand&look=-60&face=90&light=work${T}`, zoom: '16' });
 // the weapons the page forces
 for (const [name, w] of [['longbow', 'ranged=longbow'], ['nobow', 'ranged=none'], ['knife', 'melee=knife'], ['longbow-knife', 'ranged=longbow&melee=knife'], ['nobow-knife', 'ranged=none&melee=knife']]) {
   shots.push({ name: `gear-${name}-front`, q: `&face=90&${w}${T}`, zoom: '16' });
