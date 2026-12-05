@@ -13,9 +13,9 @@ await p.waitForFunction(() => window.__r3d?.frames > 10, null, { timeout: 60000 
 await p.getByText('Hide').click().catch(() => {});
 const frames = (n) => p.evaluate((n) => { const f0 = window.__r3d.frames; return new Promise((r) => { const t = () => (window.__r3d.frames >= f0 + n ? r() : requestAnimationFrame(t)); t(); }); }, n);
 await p.screenshot({ path: `${out}/puddle-0-before.png` });
-await p.keyboard.down('KeyD');
+await p.keyboard.down('ArrowRight');
 for (let i = 1; i <= 4; i++) { await frames(Number(process.env.STEP) || 8); await p.screenshot({ path: `${out}/puddle-${i}-walk.png` }); }
-await p.keyboard.up('KeyD');
+await p.keyboard.up('ArrowRight');
 await frames(Number(process.env.STEP) || 8);
 await p.screenshot({ path: `${out}/puddle-5-after.png` });
 console.log(errs.join('\n') || 'no browser errors');
