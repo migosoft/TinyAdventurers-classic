@@ -247,10 +247,17 @@ def w_cloak(p):
     for r, x in rows.items():
         w['cape%d%d' % (c0, r)] = x * (1 - f); w['cape%d%d' % (c0 + 1, r)] = x * f
     return w
-def build_cloak():
-    def fn(u, v):
+DRAPE = {}      # per piece: the drape's displacement numbers, printed with the build
+def body_object():
+    """The body of body.blend, linked in for the drape's collider (removed by `draped`)."""
+    with bpy.data.libraries.load(os.path.join(ASSETS, 'body.blend')) as (src, dst): dst.objects = ['body']
+    o = dst.objects[0]; bpy.context.scene.collection.objects.link(o); return o
+def build_cloak(leather):
+    def fn0(u, v):
         s = 2 * u - 1; z = lerp(CLOAK_TOP, cloak_hem(u), v); f, g = cloak_fold(u, v)
         return Vector((s * cloak_w(z) * (1 - 0.04 * g), cloak_y(z) - cloak_bow(z) * abs(s) ** 2.2 + f, z))
+    DRAPE['cloak'] = {}
+    fn = draped(fn0, 32, 30, [body_object(), leather], lambda u, v: v < 0.04, report=DRAPE['cloak'])   # the collar held, the body and the belt under it
     def q(u, v):
         f, g = cloak_fold(u, v); return (0, v, 1 - 0.45 * g * clamp(0.5 - f / 0.05))
     p = sheet(fn, 24, 0, vs=vrows(19, 0.03, 0.97), tag=CLOAK, q=q, out_from=Vector((0, 0, 0.8)))
@@ -492,11 +499,14 @@ def build_hood_down():
     return weigh(ins, lambda v: {'neck': 0.5 * sstep(0.075, 0.05, math.hypot(v.x, v.y - DOWN_AX)), 'chest': 1 - 0.5 * sstep(0.075, 0.05, math.hypot(v.x, v.y - DOWN_AX))})
 
 # ================================================================ the file
-BUILDERS = {'cloth': build_cloth, 'leather': build_leather, 'mantle': build_mantle, 'cloak': build_cloak, 'hood': build_hood, 'hoodDown': build_hood_down}
+BUILDERS = {'cloth': build_cloth, 'leather': build_leather, 'mantle': build_mantle, 'hood': build_hood, 'hoodDown': build_hood_down}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 coll = setup_scene()
 exec(open(os.path.join(HERE, '..', 'load-rig.py')).read(), {'RIG_JSON': RIG_FILE, '__name__': 'rig'})
 PARTS = {k: fn() for k, fn in BUILDERS.items()}
+PARTS['cloak'] = build_cloak(PARTS['leather'])
+PARTS = {k: PARTS[k] for k in ('cloth', 'leather', 'mantle', 'cloak', 'hood', 'hoodDown')}
+print('drape (blender units):', DRAPE)
 for name, part in PARTS.items():
     make_object(name, part, coll, uv=True, sharp_deg=50, scale=TAG, viewcol=VIEW)
 bpy.context.preferences.filepaths.save_version = 0
