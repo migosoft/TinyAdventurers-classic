@@ -43,7 +43,9 @@ function bar(T: FxTris, ax: number, ay: number, az: number, bx: number, by: numb
 export function clothOverlay(T: FxTris, k = 0): void {
   if (!CLOTH_DEV.dbg) return;
   const e = 0.012;
-  for (const { piece: p, state: st, cs, f } of CLOTH_DEV.seen) {
+  const seen = CLOTH_DEV.seen;
+  for (let q = 0; q < seen.length; q++) {
+    const { piece: p, state: st, cs, f } = seen[q];
     const s = 1 / (k > 0 ? k : f.k);
     const n = p.cols * p.rows, x = st.pos;
     for (let i = 0; i < n; i++) {
@@ -51,11 +53,14 @@ export function clothOverlay(T: FxTris, k = 0): void {
       bar(T, px - e, py, pz, px + e, py, pz, c); bar(T, px, py, pz - e, px, py, pz + e, c);
     }
     for (let l = 0; l < p.linkRest.length; l++) {
+      if (p.linkBend[l]) continue;   // structural links only
       const a = p.links[l * 2] * 3, b = p.links[l * 2 + 1] * 3;
       bar(T, x[a] * s, x[a + 1] * s, x[a + 2] * s, x[b] * s, x[b + 1] * s, x[b + 2] * s, Math.hypot(x[a] - x[b], x[a + 1] - x[b + 1], x[a + 2] - x[b + 2]) > p.linkRest[l] * 1.1 ? RED : GREEN);
     }
     const cy = Math.cos(f.yaw), sy = Math.sin(f.yaw), fx = f.x * f.k, fz = f.z * f.k;
-    for (let i = 0; i < cs.length; i++) if ((p.colliders & f.on & (1 << i)) !== 0) {
+    // a figure's pieces share one frame: its colliders are drawn with the first of them
+    if (q > 0 && seen[q - 1].f === f) continue;
+    for (let i = 0; i < cs.length; i++) if ((f.on & (1 << i)) !== 0) {
       const c = cs[i];
       for (let end = 0; end < 2; end++) {
         onBone(f.bones, end ? c.b : c.a, end ? c.pb : c.pa, M);

@@ -43,8 +43,10 @@ const assets = { image: {} as HTMLImageElement, frames };
 beforeAll(() => { setRangerSkin(testRangerSkin()); setGearSkin(testGearSkin()); setPaladinSkin(testPaladinSkin()); });
 afterAll(() => { setRangerSkin(null); setGearSkin(null); setPaladinSkin(null); });
 
+const looks = [RANGER_CLOTH.cape, PALADIN_CLOTH.tabard].map((p) => ({ p, look: { ...p.look } }));
+const restoreCloth = (): void => { for (const l of looks) Object.assign(l.p.look, l.look); CLOTH_DEV.dbg = false; CLOTH_DEV.wind = null; };
 const made: Stage[] = [];
-afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; Object.assign(RANGER_DEV, { ranged: undefined, melee: undefined, outline: false, hood: false }); });
+afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; Object.assign(RANGER_DEV, { ranged: undefined, melee: undefined, outline: false, hood: false }); restoreCloth(); });
 
 /** The hall's knight (owner 2) is a built Paladin too: the page under test is what the tests look at, so it is taken out of the frame. */
 const withoutKnight = (i: FrameInput): FrameInput => (i.models?.built ? { ...i, models: { ...i.models, built: i.models.built.filter((b) => b.owner !== 2) } } : i);
@@ -97,7 +99,6 @@ describe('the ?r3d=ranger stage', () => {
   });
 
   it('takes the cloth dev params (dbg, wind, a look number of either figure) and has the debug buttons', () => {
-    const was = [RANGER_CLOTH.cape.look.drag, PALADIN_CLOTH.tabard.look.drag];
     const r = make('?r3d=ranger&cloth=dbg&wind=2,90&cloth.cape.drag=7.5&cloth.tabard.drag=6.5');
     expect(CLOTH_DEV.dbg).toBe(true);
     expect(CLOTH_DEV.wind![1]).toBeCloseTo(2);
@@ -112,8 +113,6 @@ describe('the ?r3d=ranger stage', () => {
     expect(log.mock.calls[0][0]).toContain('cape: {');
     expect(log.mock.calls[0][0]).toContain('tabard: {');
     log.mockRestore();
-    CLOTH_DEV.dbg = false; CLOTH_DEV.wind = null;
-    RANGER_CLOTH.cape.look.drag = was[0]; PALADIN_CLOTH.tabard.look.drag = was[1];
   });
 
   it('is the hall with a deep pool and a chasm and four torches', () => {

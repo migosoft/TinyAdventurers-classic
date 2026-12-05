@@ -41,7 +41,8 @@ afterAll(() => { setPaladinSkin(null); setGearSkin(null); });
 
 const made: Stage[] = [];
 const reset = (): void => { Object.assign(PALADIN_DEV, { outline: false, helmet: undefined, runes: true, shield: undefined, melee: undefined, castLen: undefined, helmetBelow: undefined }); };
-afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; reset(); });
+const rear1 = { ...PALADIN_CLOTH.rear1.look };
+afterEach(() => { for (const s of made.splice(0)) s.dispose(); delete (window as { __r3d?: unknown }).__r3d; reset(); Object.assign(PALADIN_CLOTH.rear1.look, rear1); CLOTH_DEV.dbg = false; CLOTH_DEV.wind = null; });
 
 /** The hall's knight (owner 2) is a built Paladin too: the page under test is what the tests look at, so it is taken out of the frame. */
 const withoutKnight = (i: FrameInput): FrameInput => (i.models?.built ? { ...i, models: { ...i.models, built: i.models.built.filter((b) => b.owner !== 2) } } : i);
@@ -166,14 +167,12 @@ describe('the ?r3d=paladin stage', () => {
   });
 
   it('takes the cloth dev params and has the debug buttons', () => {
-    const was = PALADIN_CLOTH.rear1.look.sway;
     const r = make('?r3d=paladin&cloth=dbg&wind=1,0&cloth.rear1.sway=0.9');
     expect(CLOTH_DEV.dbg).toBe(true);
     expect(CLOTH_DEV.wind![0]).toBeCloseTo(1);
     expect(PALADIN_CLOTH.rear1.look.sway).toBe(0.9);
     r.buttons.find((b) => b.name === 'Cloth dbg')!.press();
     expect(CLOTH_DEV.dbg).toBe(false);
-    CLOTH_DEV.wind = null; PALADIN_CLOTH.rear1.look.sway = was;
   });
 
   it('shows a button for each built act, the head, the shield, the swords, the runes and the work light', () => {
