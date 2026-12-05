@@ -36,7 +36,7 @@ export const PALADIN_BUILD = {
   /** The plate bones' pivots on the left (the right ones mirrored): the pauldron's over the shoulder joint, the tasset's hinge at the fauld's lower edge. */
   pauldron: [0.235, 1.525, 0] as V, tasset: [0.115, 0.925, 0.075] as V,
   /** The tabard's two chains (the left one; x mirrored for the right): its bones' places down the cloth, from under the belt. */
-  tabard: [[0.055, 1.03, 0.125], [0.055, 0.86, 0.15], [0.055, 0.68, 0.158]] as V[],
+  tabard: [[0.09, 1.03, 0.125], [0.105, 0.86, 0.15], [0.115, 0.68, 0.158]] as V[],
   /** The rear panels' chains: the left panel's and the middle one's (the right panel is the left one mirrored). */
   rear: [[[0.172, 1.03, -0.068], [0.196, 0.82, -0.09], [0.208, 0.6, -0.104], [0.218, 0.4, -0.116]], [[0, 1.03, -0.115], [0, 0.82, -0.142], [0, 0.6, -0.158], [0, 0.4, -0.172]]] as V[][],
   /** The plume's strips: the left one's and the middle one's two bones (at the holder's mouth, and where the strip turns down). */
