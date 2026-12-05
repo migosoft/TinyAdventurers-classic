@@ -32,7 +32,7 @@ const slung = (k: 'bow' | 'longbow'): ClothCollider => ({ a: GEAR_BASE + GEAR_SL
 
 export const RANGER_COLLIDERS: ClothCollider[] = [
   { a: B.hips, pa: bind('thighL'), b: B.hips, pb: bind('thighR'), r: 0.12 },
-  limb('thighL', 'shinL', 0.1), limb('thighR', 'shinR', 0.1), limb('shinL', 'footL', 0.055), limb('shinR', 'footR', 0.055),
+  limb('thighL', 'shinL', 0.075), limb('thighR', 'shinR', 0.075), limb('shinL', 'footL', 0.055), limb('shinR', 'footR', 0.055),
   limb('chest', 'neck', 0.12), limb('upperArmL', 'foreArmL', 0.05), limb('upperArmR', 'foreArmR', 0.05),
   sheath('rapier'), sheath('knife'), sheath('sword'),
   // the bow slung on the back (the shortbow's or the longbow's): its limb ends, in the grip's frame
