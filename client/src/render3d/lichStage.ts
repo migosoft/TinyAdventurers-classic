@@ -133,7 +133,7 @@ export interface HallBoss {
   /** The page's buttons; `now` is the page time. */
   buttons(now: () => number): PageButton[];
   /** Flat shapes on the floor the page adds to the frame's blended triangles (the dragon page's circles); called each frame at page time `t`. */
-  floor?(T: FxTris, t: number): void;
+  floor?(T: FxTris, t: number, cam: { pitch: number }): void;
 }
 
 /**
@@ -152,7 +152,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
   const readout = modelsReadouter(kit);
   const pass = new FxPass(NONE), floor = (x: number, z: number): number => landingAt(map, x, z), heats: FigureHeat[] = [];
   const fx = new Effects3d(map);
-  const floorTris = new FxTris(boss.floor ? 1024 : 1);
+  const floorTris = new FxTris(boss.floor ? 16384 : 1);
   const water = new Water3d(map);
 
   const centre = HALL_CENTRE;
@@ -251,7 +251,7 @@ export function createHallStage(assets: Assets, p: R3dParams, map: ReturnType<ty
       if (!c.view) return 0;
 
       const { fo, wo, lo, fp, ambient, game } = advance(c, clock, dt);
-      if (boss.floor) { floorTris.clear(); boss.floor(floorTris, clock); floorTris.flush(pass.blend, cam, true); }
+      if (boss.floor) { floorTris.clear(); boss.floor(floorTris, clock, cam); floorTris.flush(pass.blend, cam, true); }
       // the first 30 frames (shader and picture start-up) are not counted; the mean is seeded with the 31st sample, then exponential
       if (++samples > 30) meanMs = samples === 31 ? lastMs : meanMs + (lastMs - meanMs) * 0.02;
       const dynamic: Dynamic = { cards: quadsOf(fo.cards), ghosts: quadsOf(fo.ghosts), decals: quadsOf(fo.decals), shadows: shadowsOf(fo.shadows), glows: glowsOf(fo.glows) };

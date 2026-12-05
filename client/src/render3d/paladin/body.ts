@@ -36,9 +36,10 @@ export const PALADIN_BUILD = {
   /** The plate bones' pivots on the left (the right ones mirrored): the pauldron's over the shoulder joint, the tasset's hinge at the fauld's lower edge. */
   pauldron: [0.235, 1.525, 0] as V, tasset: [0.115, 0.925, 0.075] as V,
   /** The tabard's two chains (the left one; x mirrored for the right): its bones' places down the cloth, from under the belt. */
-  tabard: [[0.055, 1.03, 0.125], [0.055, 0.86, 0.15], [0.055, 0.68, 0.158]] as V[],
-  /** The rear panels' chains: the left panel's and the middle one's (the right panel is the left one mirrored). */
-  rear: [[[0.172, 1.03, -0.068], [0.196, 0.82, -0.09], [0.208, 0.6, -0.104], [0.218, 0.4, -0.116]], [[0, 1.03, -0.115], [0, 0.82, -0.142], [0, 0.6, -0.158], [0, 0.4, -0.172]]] as V[][],
+  tabard: [[0.09, 1.03, 0.125], [0.105, 0.86, 0.15], [0.115, 0.68, 0.158]] as V[],
+  /** The rear panels' chains, two a panel, down the cloth near its edges: the left panel's outer (at the hip's side) and inner one, the middle panel's left one (the others are these mirrored). */
+  rear: [[[0.19, 1.03, 0], [0.238, 0.82, 0.015], [0.246, 0.6, 0.015], [0.252, 0.4, 0.01]], [[0.087, 1.03, -0.113], [0.115, 0.82, -0.134], [0.111, 0.6, -0.142], [0.108, 0.4, -0.15]],
+    [[0.04, 1.03, -0.108], [0.058, 0.82, -0.158], [0.057, 0.6, -0.161], [0.058, 0.4, -0.162]]] as V[][],
   /** The plume's strips: the left one's and the middle one's two bones (at the holder's mouth, and where the strip turns down). */
   plume: [[[0.012, 1.8, -0.11], [0.034, 1.76, -0.235]], [[0, 1.8, -0.11], [0, 1.775, -0.245]]] as V[][],
   /** The sheath's place at the left hip, the quiver's on the back (no Paladin shows one), the shield's along the left forearm from the elbow. */
@@ -63,8 +64,8 @@ const chain = (name: string, parent: string, at: readonly V[]): BoneDef[] => at.
 /**
  * The Paladin's own bones after the 23. Plate bones 8 (each plate rides one bone): `pauldronL/R` (parent chest), `elbowL/R` (the elbow
  * guards; parent upperArm, at the elbow), `kneeL/R` (the knee guards; parent thigh, at the knee), `tassetL/R` (parent hips, at their hinge).
- * Cloth 24: the tabard `tabard<column><row>` (2 x 3, parent hips), the rear panels `rear<panel><row>` (3 x 4: left, middle, right;
- * parent hips), the plume's strips `plume<strip><row>` (3 x 2, parent head). Then `GEAR_SLOTS` where the gear rests on a standing Paladin:
+ * Cloth 36: the tabard `tabard<column><row>` (2 x 3, parent hips), the rear panels `rear<chain><row>` (6 x 4: two chains a panel, the left panel's outer and inner, the middle's left and right,
+ * the right panel's inner and outer; parent hips), the plume's strips `plume<strip><row>` (3 x 2, parent head). Then `GEAR_SLOTS` where the gear rests on a standing Paladin:
  * the blade in the right fist's grip (`PALADIN_BUILD.fist`), the sheath at the left hip, the shield on the left forearm.
  */
 export const PALADIN_EXTRA: readonly BoneDef[] = [
@@ -73,7 +74,8 @@ export const PALADIN_EXTRA: readonly BoneDef[] = [
   ['kneeL', 'thighL', [HW, P.ankle + P.shin, 0]], ['kneeR', 'thighR', [-HW, P.ankle + P.shin, 0]],
   ['tassetL', 'hips', BUILD.tasset], ['tassetR', 'hips', mx(BUILD.tasset)],
   ...chain('tabard0', 'hips', BUILD.tabard), ...chain('tabard1', 'hips', BUILD.tabard.map(mx)),
-  ...chain('rear0', 'hips', BUILD.rear[0]), ...chain('rear1', 'hips', BUILD.rear[1]), ...chain('rear2', 'hips', BUILD.rear[0].map(mx)),
+  ...chain('rear0', 'hips', BUILD.rear[0]), ...chain('rear1', 'hips', BUILD.rear[1]), ...chain('rear2', 'hips', BUILD.rear[2]),
+  ...chain('rear3', 'hips', BUILD.rear[2].map(mx)), ...chain('rear4', 'hips', BUILD.rear[1].map(mx)), ...chain('rear5', 'hips', BUILD.rear[0].map(mx)),
   ...chain('plume0', 'head', BUILD.plume[0]), ...chain('plume1', 'head', BUILD.plume[1]), ...chain('plume2', 'head', BUILD.plume[0].map(mx)),
   ['bowGrip', 'handL', GRIP], ['bowUp', 'bowGrip', [GRIP[0], GRIP[1] + 0.2, GRIP[2]]], ['bowLow', 'bowGrip', [GRIP[0], GRIP[1] - 0.2, GRIP[2]]],
   ['stringUp', 'bowGrip', [GRIP[0], GRIP[1] + 0.45, GRIP[2] - 0.1]], ['stringLow', 'bowGrip', [GRIP[0], GRIP[1] - 0.45, GRIP[2] - 0.1]],

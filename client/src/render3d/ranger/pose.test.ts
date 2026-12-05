@@ -4,8 +4,12 @@ import { onBone } from '../skin/bones';
 import type { V } from '../skin/sdf';
 import { BOW } from '../gear/shapes';
 import { GEAR_BIT, GEAR_PARTS } from '../gear/table';
-import { B, BONES, FACE, GEAR_BASE, GEAR_SLOTS, RANGER_BUILD, RIG } from './body';
-import { placeGear, RANGER_STANCE, standStance } from './pose';
+import { ANIM } from '../../generated/defs';
+import type { BuiltIn } from '../built';
+import { B, BONES, FACE, GEAR_BASE, GEAR_SLOTS, RIG } from './body';
+import { RANGER_CLOTH, RANGER_COLLIDER, RANGER_COLLIDERS } from './cloth';
+import { RANGER_FIGURE } from './figure';
+import { placeGear, RANGER_STANCE, standStance, type RangerMotion } from './pose';
 
 type Gear = Parameters<typeof placeGear>[2];
 // (`rest` 1: the standing Ranger's bow lies in the resting hand)
@@ -122,51 +126,46 @@ describe('standStance', () => {
     expect(Array.from(free.arm.subarray(0, 7))).not.toEqual(Array.from(free.arm.subarray(7)));
   });
 
-  it('turns the cape with the left arm: its shoulder bone by a quarter of the arm\'s raise over the arm the cape is hung for, the row below hangs back', () => {
-    const o = new Float64Array(9);
-    for (const [bow, arm] of [[true, RANGER_STANCE.bowArm], [false, RANGER_STANCE.freeArm]] as const) {
+  it('turns the hair, and no cloth bone: the cloak and the skirt are the cloth solver\'s, the gear\'s slots are placeGear\'s', () => {
+    const o = new Float64Array(9), still = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    for (const bow of [true, false]) {
       const pose = newHumanPose();
       standStance(pose, bow);
-      pose.extra(B.cape00, o);
-      // a turn of (x, 0, z): z = atan2(o[1], o[4])
-      const C = RANGER_STANCE.cape, raise = (arm[0] + RANGER_BUILD.capeArm) * C.raise;
-      expect(Math.atan2(o[1], o[4])).toBeCloseTo(raise + C.hang[0][0][1], 9);
-      // the row below settles back by `settle` of that raise
-      pose.extra(B.cape01, o);
-      expect(Math.atan2(o[1], o[4])).toBeCloseTo(C.hang[0][1][1] - C.settle * raise, 9);
-      // hair and skirt are turned, the gear's slots are not (placeGear writes them)
       pose.extra(B.hair0, o);
       expect(o[0]).not.toBe(1);
-      pose.extra(B.skirtF, o);
-      expect(o[4]).not.toBe(1);
-      pose.extra(SLOT.quiver, o);
-      expect(Array.from(o, (v) => v + 0)).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+      for (const bone of [B.cape00, B.cape23, B.skirtF, B.skirtB, SLOT.quiver]) { pose.extra(bone, o); expect(Array.from(o, (v) => v + 0)).toEqual(still); }
     }
   });
 
-  it('lets an arm swung back push the cape\'s edge column back, but an arm swung forward does not swing it forward', () => {
-    const arm = RANGER_STANCE.bowArm, was = arm[1], o = new Float64Array(9);
-    // the x turn of cape00 (z = 0 rows aside: o[7] = -sin x)
-    const pitch = (swing: number) => {
-      arm[1] = swing;
-      try { const pose = newHumanPose(); standStance(pose, true); pose.extra(B.cape00, o); return -Math.asin(o[7]); } finally { arm[1] = was; }
-    };
-    const C = RANGER_STANCE.cape, still = pitch(0);
-    expect(still).toBeCloseTo(C.hang[0][0][0] + C.sheath[0] * 0.375, 9);
-    expect(pitch(0.5)).toBeCloseTo(still, 9);
-    // own = 1 on row 0: the turn is hang - swing * share, so a swing back (negative) adds to x
-    expect(pitch(-0.5)).toBeCloseTo(still + 0.5 * C.swing, 9);
+  /** A Ranger drawn for `n` frames of 1/30 s at `act`; its cloak's state and its bones. */
+  function drawn(n: number, act: (i: number) => Partial<BuiltIn>) {
+    const m = RANGER_FIGURE.newMem() as { motion: RangerMotion; bones: Float32Array };
+    for (let i = 0; i < n; i++) RANGER_FIGURE.draw({ anim: ANIM.Idle, animT: 0, effects: 0, flags: 0, aim: 0, look: null, x: 3, z: 4, ...act(i) }, 1 / 30, m);
+    return { s: m.motion.cloth[0], b: m.bones };
+  }
+  const ACTS: [string, (i: number) => Partial<BuiltIn>][] = [['standing', () => ({})], ['shooting', (i) => ({ anim: ANIM.Shoot, animT: i / 30 })], ['casting', (i) => ({ anim: ANIM.Cast, animT: i / 30 })], ['striking', (i) => ({ anim: ANIM.Melee, animT: i / 30 })]];
+
+  it('sews the cloak\'s shoulder particles to the shoulder joints whatever the arm does', () => {
+    for (const [name, act] of ACTS) {
+      const { s, b } = drawn(45, act);
+      for (const [c, arm] of [[0, B.upperArmL], [4, B.upperArmR]] as const) {
+        const want = onBone(b, arm, bindOf(`cape${c}0`), [0, 0, 0]), got = [s.mp[c * 3], s.mp[c * 3 + 1], s.mp[c * 3 + 2]];
+        expect(dist(got as V, want as V), `${name} column ${c}`).toBeLessThan(2e-3);
+      }
+    }
   });
 
-  it('swings the sheath back on column 1 in the stance, fading to the columns beside it (the turned chest\'s case: acts.test.ts)', () => {
-    const C = RANGER_STANCE.cape, o = new Float64Array(9);
-    const x = (pose: HumanPose, c: number, r: number) => { pose.extra(B[`cape${c}${r}`], o); return -Math.asin(o[7]); };
-    const w = (c: number, under: number) => Math.max(0, 1 - Math.abs(c - under) / C.sheathOver);
-    // columns 1 and 2 have no arm share: their x turn is hang + sheath * weight
-    const still = newHumanPose(); standStance(still, true);
-    for (let r = 0; r < 4; r++) {
-      expect(x(still, 1, r)).toBeCloseTo(C.hang[1][r][0] + C.sheath[r], 9);
-      expect(x(still, 2, r)).toBeCloseTo(C.hang[2][r][0] + C.sheath[r] * w(2, 1), 9);
+  it('a raised arm pushes the cloak\'s edge columns out of the upper arm\'s capsule', () => {
+    const cape = RANGER_CLOTH.cape;
+    for (const [name, act] of ACTS) {
+      const { s, b } = drawn(45, act);
+      for (const [c, k] of [[0, RANGER_COLLIDER.upperArmL], [4, RANGER_COLLIDER.upperArmR]] as const) {
+        const cap = RANGER_COLLIDERS[Math.log2(k)], a = onBone(b, cap.a, cap.pa, [0, 0, 0]), e = onBone(b, cap.b, cap.pb, [0, 0, 0]);
+        for (let r = 1; r < cape.rows; r++) {
+          const i = (r * cape.cols + c) * 3, p: V = [s.mp[i], s.mp[i + 1], s.mp[i + 2]];
+          expect(fromStretch(p, a as V, e as V), `${name} column ${c} row ${r}`).toBeGreaterThan(cap.r + cape.look.thick - 2e-3);
+        }
+      }
     }
   });
 });

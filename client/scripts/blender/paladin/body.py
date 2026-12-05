@@ -378,10 +378,14 @@ def w_chain(name, top=1.05):
         h = sstep(top - 0.03, top + 0.01, z); w[name + '0'] = rest * (1 - h); w['hips'] = rest * h
         return w
     return fn
-def build_cloth():
-    out = Part(); lining = lambda q: (0, q[1], 0)
+DRAPE = {}      # per piece: the drape's displacement numbers, printed with the build
+def build_cloth(mail, plate):
+    out = Part(); under = [mail, plate]   # the rows above the belt held, the mail and the plate under them
+    # held: down to the belt's lower edge (z 0.96), so the cloth leaves it over the belt as built, not under it
+    def drape(name, fn, nu, nv, held): DRAPE[name] = {}; return draped(fn, nu, nv, under, lambda u, v: v < held, report=DRAPE[name])
+    lining = lambda q: (0, q[1], 0)
     # the tabard: tucked under the belt, over the fauld, hanging to the knee in soft folds; its hem a little uneven
-    def tab(u, v):
+    def tab0(u, v):
         s = 2 * u - 1; hem = 0.505 + 0.012 * noise(u * 5, 3) + 0.01 * s * s
         z = lerp(1.07, hem, v); x = s * lerp(0.088, 0.124, sstep(0.0, 0.9, v))
         rx, rf, rb = trunk(z)
@@ -389,6 +393,7 @@ def build_cloth():
         g = sstep(0.12, 0.85, v)
         f += g * (0.011 * sin(2 * pi * 2.5 * u + 0.6) + 0.006 * sin(2 * pi * 4 * u + 2.0)) + 0.006 * g * noise(v * 3, 5)
         return Vector((x + 0.006 * g * sin(2 * pi * 1.5 * v + 1), -f, z))
+    tab = drape('tabard', tab0, 24, 32, 0.2)
     wl = w_chain('tabard0'); wr = w_chain('tabard1'); x0 = BONE['tabard00'].x
     def w_tab(p):
         a = clamp(0.5 + 0.5 * p.x / x0); w = {}
@@ -398,7 +403,7 @@ def build_cloth():
     out.add(weigh(sheet(tab, 20, 26, thick=0.006, tag=TABARD, q=lambda u, v: (0, v, 1), inner_q=lining, out_from=Vector((0, 0, 0.8))), w_tab))
     # the rear panels: long, split, worn; from the belt to the lower calf, flaring a little, their hems torn
     for k, (t0, t1) in enumerate(((rad(85), rad(149)), (rad(153), rad(207)), (rad(211), rad(275)))):
-        def panel(u, v, k=k, t0=t0, t1=t1):
+        def panel0(u, v, k=k, t0=t0, t1=t1):
             th = lerp(t0, t1, u)
             hem = 0.225 + 0.035 * noise(u * 4 + k * 7, 11) + 0.02 * noise(u * 13 + k, 4) + (0.13 * max(0.0, 1 - abs(u - 0.42) / 0.07) if k == 1 else 0) \
                 + (0.07 * max(0.0, 1 - abs(u - (0.7 if k == 0 else 0.3)) / 0.05) if k != 1 else 0)
@@ -408,8 +413,15 @@ def build_cloth():
             g = sstep(0.1, 0.8, v); fold = g * (0.014 * sin(2 * pi * 2.2 * u + k * 1.9) + 0.008 * sin(2 * pi * 4.3 * u + k)) + 0.008 * g * noise(v * 4 + k, 8)
             c = cos(th)
             return Vector(((Rx + fold) * sin(th), -((Rb + fold) * c if c < 0 else (rf + off + 0.04 * t + fold) * c), z))
-        wc = w_chain('rear' + str(k))
-        out.add(weigh(sheet(panel, 16, 34, thick=0.006, tag=REAR, q=lambda u, v: (0, v, 1), inner_q=lining, out_from=Vector((0, 0, 0.6))), lambda p, wc=wc: wc(p.z)))
+        panel = drape('rear%d' % k, panel0, 20, 40, 0.14)
+        # two chains a panel, near its edges (rear<2k> and rear<2k+1>): blended across by the angle round the body
+        wa = w_chain('rear' + str(2 * k)); wb = w_chain('rear' + str(2 * k + 1)); ta, tb = ((88, 142), (160, 200), (218, 272))[k]
+        def w_panel(p, wa=wa, wb=wb, ta=ta, tb=tb):
+            a = clamp((math.degrees(math.atan2(p.x, -p.y)) % 360 - ta) / (tb - ta)); w = {}
+            for n, x in wa(p.z).items(): w[n] = w.get(n, 0) + x * (1 - a)
+            for n, x in wb(p.z).items(): w[n] = w.get(n, 0) + x * a
+            return w
+        out.add(weigh(sheet(panel, 16, 34, thick=0.006, tag=REAR, q=lambda u, v: (0, v, 1), inner_q=lining, out_from=Vector((0, 0, 0.6))), w_panel))
     return out
 
 # ================================================================ the helmet (helm.py's, fitted to the head) and the plume
@@ -576,7 +588,8 @@ coll = setup_scene()
 exec(open(os.path.join(HERE, '..', 'load-rig.py')).read(), {'RIG_JSON': RIG_FILE, '__name__': 'rig'})
 helm, crease, helm_ns = build_helm()
 head, hair, marks = build_head()
-PARTS = {'mail': build_mail(), 'plate': build_plate(), 'cloth': build_cloth(), 'helm': helm, 'plume': build_plume(helm_ns), 'head': head, 'hair': hair}
+MAIL, PLATE = build_mail(), build_plate()
+PARTS = {'mail': MAIL, 'plate': PLATE, 'cloth': build_cloth(MAIL, PLATE), 'helm': helm, 'plume': build_plume(helm_ns), 'head': head, 'hair': hair}
 VIEW = {'mail': [(0.30, 0.10, 0.10, 1), (0.22, 0.13, 0.08, 1), (0.36, 0.33, 0.16, 1), (0.16, 0.10, 0.07, 1)],
         'plate': {0: (0.62, 0.64, 0.67, 1), 1: (0.22, 0.23, 0.26, 1), 2: (0.80, 0.80, 0.78, 1), 3: (0.30, 0.31, 0.34, 1), 3.5: (0.83, 0.62, 0.18, 1), 4: (0.02, 0.02, 0.02, 1)},
         'cloth': [(0.85, 0.80, 0.66, 1), (0.62, 0.58, 0.50, 1)], 'plume': [(0.6, 0.07, 0.07, 1)], 'head': [(0.80, 0.60, 0.48, 1)], 'hair': [(0.16, 0.10, 0.06, 1)]}
@@ -587,6 +600,7 @@ for name, part in PARTS.items():
 bpy.context.preferences.filepaths.save_version = 0   # no body.blend1 beside it
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ASSETS, 'body.blend'))
 g = lambda v: [round(v.x, 4), round(v.z, 4), round(-v.y, 4)]   # game axes
+print('drape (blender units):', DRAPE)
 print('paladin body:', {k: len(p.v) for k, p in PARTS.items()}, 'points')
 print('FACE (game axes): eyeL', g(marks['eyeL']), 'mouth', g(marks['mouth']), 'slit', g(helm_pt((0, 0.006 - 0.1475, 0.081))))
 for k, p in PARTS.items(): print(' ', k, 'y', round(min(v.z for v in p.v), 3), round(max(v.z for v in p.v), 3), 'x', round(min(v.x for v in p.v), 3), round(max(v.x for v in p.v), 3))

@@ -5,6 +5,8 @@ import type { BuiltIn, V3 } from '../built';
 import { GEAR_SLOT } from '../gear/slots';
 import { GEAR_BIT } from '../gear/table';
 import { onBone } from '../skin/bones';
+import { CLOTH } from '../skin/cloth';
+import { CLOTH_DEV } from '../skin/clothDev';
 import { B, BONES, GEAR_BASE, RIG } from './body';
 import { RANGER_DEV, RANGER_FIGURE } from './figure';
 import type { RangerMotion } from './pose';
@@ -65,13 +67,26 @@ describe('the Ranger off its feet', () => {
         for (let i = 0; i < BONES * 16; i++) expect(Number.isFinite(b[i])).toBe(true);
       }
       const { b } = drawn(s, 2, m), hips = boneAt(b, 'hips');
-      for (const name of ['cape03', 'cape23', 'cape43', 'hair2']) expect(dist(boneAt(b, name), hips), `${JSON.stringify(o)} ${name}`).toBeLessThan(1.6);
+      for (const name of ['cape03', 'cape23', 'cape43', 'skirtF', 'hair2']) expect(dist(boneAt(b, name), hips), `${JSON.stringify(o)} ${name}`).toBeLessThan(1.6);
     }
   });
 
-  it('in a fall the cape streams up: its last row is at the hips\' height, far over where it hangs', () => {
-    const { b } = drawn(idle({ falling: true }), 1.5), stand = drawn(idle(), 1.5);
-    expect(boneAt(b, 'cape23')[1]).toBeGreaterThan(boneAt(stand.b, 'cape23')[1] + 0.2);
-    expect(boneAt(b, 'cape23')[1]).toBeGreaterThan(boneAt(b, 'hips')[1] - 0.1);
+  it('in a fall the solver is given the fall\'s air and no floor; standing, the floor and no air', () => {
+    const seen = (o: Partial<BuiltIn>) => {
+      CLOTH_DEV.dbg = true; CLOTH_DEV.seen.length = 0;
+      try { drawn(idle(o), 1); return CLOTH_DEV.seen.at(-1)!.f; } finally { CLOTH_DEV.dbg = false; CLOTH_DEV.seen.length = 0; }
+    };
+    const fall = seen({ falling: true }), stand = seen({});
+    expect([fall.up, fall.ground]).toEqual([CLOTH.fallAir, false]);
+    expect([stand.up, stand.ground]).toEqual([0, true]);
+  });
+
+  it('in a fall the air lifts the cloak: its hem row sits clearly higher over the hips than standing, and stays finite', () => {
+    const hemOver = (o: Partial<BuiltIn>): number => {
+      const m = RANGER_FIGURE.newMem(), b = drawn(idle(o), 1.5, m).b, s = (m as { motion: RangerMotion }).motion.cloth[0];
+      expect(Array.from(s.pos).every(Number.isFinite)).toBe(true);
+      return s.mp[(4 * 5 + 2) * 3 + 1] - b[B.hips * 16 + 13];
+    };
+    expect(hemOver({ falling: true })).toBeGreaterThan(hemOver({}) + 0.1);
   });
 });

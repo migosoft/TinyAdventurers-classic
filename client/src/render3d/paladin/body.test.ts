@@ -18,18 +18,18 @@ const range = (k: keyof PaladinSkin, c: number, only: (v: number) => boolean = (
 const tag = (k: keyof PaladinSkin, v: number) => s[k].info[v * 4] / PALADIN_BUILD.tag;
 
 describe('the Paladin skin', () => {
-  it('has the human 23, 8 plate bones, 24 cloth bones and the 10 gear slots, parents first', () => {
-    expect(BONES).toBe(65);
+  it('has the human 23, 8 plate bones, 36 cloth bones and the 10 gear slots, parents first', () => {
+    expect(BONES).toBe(77);
     expect(RIG.n).toBe(BONES);
-    expect(GEAR_BASE).toBe(55);
-    expect(PALADIN_EXTRA.map((d) => d[0]).slice(32)).toEqual([...GEAR_SLOTS]);
+    expect(GEAR_BASE).toBe(67);
+    expect(PALADIN_EXTRA.map((d) => d[0]).slice(44)).toEqual([...GEAR_SLOTS]);
     GEAR_SLOTS.forEach((n, i) => expect(B[n]).toBe(GEAR_BASE + i));
     expect(B.pauldronL).toBe(HUMAN_BONES.length);
-    expect([B.tassetR, B.tabard00, B.tabard12, B.rear00, B.rear23, B.plume00, B.plume21]).toEqual([30, 31, 36, 37, 48, 49, 54]);
+    expect([B.tassetR, B.tabard00, B.tabard12, B.rear00, B.rear53, B.plume00, B.plume21]).toEqual([30, 31, 36, 37, 60, 61, 66]);
     expect(PALADIN_TOP).toBe(18);
     expect(PALADIN_UNIT * PALADIN_PROPS.crown).toBeCloseTo(18);
     // the right side's bones are the left side's, mirrored
-    for (const [l, r] of [['pauldronL', 'pauldronR'], ['elbowL', 'elbowR'], ['kneeL', 'kneeR'], ['tassetL', 'tassetR'], ['tabard01', 'tabard11'], ['rear03', 'rear23'], ['plume01', 'plume21']]) {
+    for (const [l, r] of [['pauldronL', 'pauldronR'], ['elbowL', 'elbowR'], ['kneeL', 'kneeR'], ['tassetL', 'tassetR'], ['tabard01', 'tabard11'], ['rear03', 'rear53'], ['rear13', 'rear43'], ['rear23', 'rear33'], ['plume01', 'plume21']]) {
       const a = RIG.bs.at.slice(B[l] * 3, B[l] * 3 + 3), b = RIG.bs.at.slice(B[r] * 3, B[r] * 3 + 3);
       expect([-b[0], b[1], b[2]]).toEqual(Array.from(a));
     }

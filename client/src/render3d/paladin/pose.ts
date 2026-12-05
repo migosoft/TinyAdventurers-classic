@@ -3,11 +3,11 @@
 // Pure, allocates nothing per call; the scratch is this module's (as `ranger/pose.ts`'s).
 //
 // Frames and signs are the human skeleton's (../human/skeleton.ts): builder units, left +x, up +y, front +z; a turn + to the figure's
-// right, a lean + forward, a roll + to its right. Of the plate and cloth bones the stance turns only the elbow guards, the tassets and the
-// tabard (`pose.extra`); the rest follow their parents until the style task.
+// right, a lean + forward, a roll + to its right. Of the plate and cloth bones the stance turns only the elbow guards and the tassets
+// (`pose.extra`); the tabard and the rear panels are the cloth solver's (`cloth.ts`, #524), the plume's bones a chain's.
 import type { BuiltIn } from '../built';
 import { about, euler, mul3 } from '../skin/bones';
-import { CHAIN } from '../skin/chain';
+import { newClothState, type ClothState } from '../skin/cloth';
 import type { V } from '../skin/sdf';
 import { clothStep } from '../human/chains';
 import { HUMAN_MOTION, HUMAN_ROW, humanMotion, newHumanMem, type HumanMem, type HumanMoved } from '../human/motion';
@@ -18,6 +18,7 @@ import { GEAR_BIT, SHEATH_OF, type BladeKey } from '../gear/table';
 import { SHIELD } from '../gear/shapes';
 import { PALADIN_ACT, actArms, actBody, actShield, armAngles, newPaladinActs, type PaladinActs } from './acts';
 import { B, GEAR_BASE, PALADIN_BUILD, PALADIN_UNIT, RIG } from './body';
+import { PALADIN_PIECES } from './cloth';
 
 /** Where a gear part's own frame sits on its bone in the bind pose: `at` a point (builder units), `turn` about the part's own axes (x, y, z; `euler`'s order) on top of the hold's base frame. */
 interface Hold { at: V; turn: V }
@@ -56,8 +57,6 @@ export const PALADIN_STANCE = {
   armR: [-0.25, -0.3, -0.1, 0.12, 0, -0.35, 0.9],
   /** The plates that ride a joint: the share of the elbow's bend its guard takes, and each tasset's swing forward with its thigh (rad; left, right). */
   plates: { elbow: 0.5, tasset: [0.2, 0.05] },
-  /** The tabard's two columns (left, right) lie over the thighs: each row's swing forward on top of the row above (rad). */
-  tabard: [[0.25, 0, -0.15], [0.06, 0, 0]],
   /** The sword in the right fist: `at` off the fist's grip point (`PALM_R`), `turn` the fist's grip line (`fistTurn`), so the grip runs through the closed fingers. Base frame: the blade straight down, its flat to the sides. (The shield's hold was solved for the stance's arm: change that arm and the shield turns with it.) */
   hand: { at: [0, 0, 0], turn: fistTurn(PALADIN_BUILD.fist.turn) } as Hold,
   /** The scabbard at the left hip (on the hips): `at` its mouth. Base frame: straight down, the opening up. */
@@ -90,12 +89,9 @@ export function standStance(pose: HumanPose, shield = true): void {
     EXTRA.set(TURN, ((k ? B.elbowR : B.elbowL) - BODY) * 9);
     euler(-S.plates.tasset[k], 0, 0, TURN);
     EXTRA.set(TURN, ((k ? B.tassetR : B.tassetL) - BODY) * 9);
-    for (let r = 0; r < 3; r++) { euler(-S.tabard[k][r], 0, 0, TURN); EXTRA.set(TURN, (TABARD_BONE[k][r] - BODY) * 9); }
   }
   pose.extra = extra;
 }
-/** The tabard's bone numbers by column and row, looked up once (no string built per frame). */
-const TABARD_BONE = [0, 1].map((k) => [0, 1, 2].map((r) => B[`tabard${k}${r}`]));
 const SIN = Math.sin(HUMAN.armOut), COS = Math.cos(HUMAN.armOut), BODY = HUMAN_BONES.length;
 /** The own bones' local turns `standStance` wrote, 9 each from bone `BODY` on (the identity but for the plates): what `pose.extra` hands out. */
 const EXTRA = new Float64Array((RIG.n - BODY) * 9);
@@ -108,19 +104,13 @@ export const PALADIN_STYLE: HumanStyle = { stride: 3.5, track: 0.2, bounce: 0.04
 
 /**
  * The Paladin's own motion numbers (the look task's, #493). `plates`: the share of the upper arm's raise its pauldron
- * takes, of an elbow's and a knee's bend its guard takes (`joint`), and of its thigh's forward swing a tasset takes. `cloth`: the chains'
- * rates root to tip (1/s) for the tabard (3 rows), the rear panels (4) and the plume (2); `bend` the share of its link's swing each row
- * turns by (the tabard's and the rear panels': sideways only; forward and back a row lies where its link is); `damping`, `drag` (rad per
- * unit/s the rear panels and the plume trail the way it goes; a rear panel's row by its `trail` share of it, the hem most, so the panel
- * streams in a curve), `press` (the same for the tabard, which the air presses on the legs), `turn`
- * (rad per rad/s it lags a turn), `wind` [rad, rad/s] the idle sway, `flutter` (rad with the steps), `jolt` (rad at a blow), `floor` (rad:
- * the tabard hangs no further back than this, a rear panel no further forward; the legs are there); a thigh pushes its tabard column `by`
- * of its forward swing forward and its rear panel `by` of its swing back beyond `gap` (rad: the panel hangs that far behind the thigh),
- * a rear row by its `fall` share of that (below the thigh the panel hangs off it), and the other side's cloth goes `with` of a push along.
- * The cloth's phases and the like (1/s, rad, or a factor): `windStep` the idle sway's phase between neighbouring chains, `windRear` and
- * `windPlume` its offset for the rear panels and the plume, `plumeWind` the plume's share more of the sway, `plumeJolt` its share of a
- * blow's jolt, `flutterStep` the flutter's phase between neighbours, `flutterRear` and `flutterPlume` its offset for them, `most` the
- * chains' largest swing of a link (rad).
+ * takes, of an elbow's and a knee's bend its guard takes (`joint`), and of its thigh's forward swing a tasset takes. `cloth`: the plume's
+ * chains (the tabard and the rear panels are the cloth solver's, `cloth.ts`): its rates root to tip (1/s) and `bend` the share of its
+ * link's swing each bone turns by; `damping`, `drag` (rad per unit/s it trails the way it goes), `turn`
+ * (rad per rad/s it lags a turn), `wind` [rad, rad/s] the idle sway, `flutter` (rad with the steps), `jolt` (rad at a blow).
+ * The plume's phases and the like (1/s, rad, or a factor): `windStep` the idle sway's phase between neighbouring chains, `windPlume` its
+ * offset, `plumeWind` the plume's share more of the sway, `plumeJolt` its share of a blow's jolt, `flutterStep` the flutter's phase
+ * between neighbours, `flutterPlume` its offset, `most` the chains' largest swing of a link (rad).
  * `walkArms`: the arms going (the shield arm: a little forward and up; the sword arm trailing low), `keep` the share of the runner's
  * swing each keeps, `phase` (rad) the arms' lag behind the legs' cycle, `base` the swing's share at a standstill (the rest comes with the speed). `hurt`: the trunk and the hips give `give` of the shared jolt's way, into it at `jerk` 1/s and back at `recover` 1/s (plate: less far,
  * more slowly); the shield arm's `shieldUp` (elbow) and `shieldSwing` (forward) rad at a blow from the front or the left, lowered as slowly.
@@ -128,19 +118,17 @@ export const PALADIN_STYLE: HumanStyle = { stride: 3.5, track: 0.2, bounce: 0.04
  */
 export const PALADIN_MOTION = {
   plates: { pauldron: 0.5, joint: 0.5, tasset: 0.6 },
-  cloth: { tabard: [13, 10, 8], rear: [13, 10, 8, 6.5], plume: [16, 12], bendTabard: [0.5, 0.4, 0.3], bendRear: [0.2, 0.3, 0.4, 0.45], bendPlume: [0.4, 0.5],
-    damping: 0.55, drag: 0.05, press: 0.02, trail: [0.2, 0.7, 1.2, 1.7], turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25, floor: -0.05, by: 0.9, with: 0.35, gap: 0.15, fall: [1, 0.9, 0.65, 0.4],
-    windStep: 1.3, windRear: 2.6, windPlume: 4, plumeWind: 1.5, plumeJolt: 0.6, flutterStep: 0.9, flutterRear: 1.8, flutterPlume: 3, most: 1.2 },
+  cloth: { plume: [16, 12], bendPlume: [0.4, 0.5],
+    damping: 0.55, drag: 0.05, turn: 0.05, wind: [0.025, 1.1], flutter: 0.06, jolt: 0.25,
+    windStep: 1.3, windPlume: 4, plumeWind: 1.5, plumeJolt: 0.6, flutterStep: 0.9, flutterPlume: 3, most: 1.2 },
   walkArms: { shield: [-0.25, 0.25, 0.35, 0.9, 0, 0, 0.9], sword: [-0.18, -0.4, -0.1, 0.2, 0, -0.35, 0.9], keep: [0.4, 0.6], phase: 0.3, base: 0.5 },
   hurt: { give: 0.6, jerk: 25, recover: 3, shieldUp: 0.7, shieldSwing: 0.3 },
   breath: { shoulders: 0.03 },
   /**
-   * Off its feet (stage 4), the cloth. In the water (`wet`): the tabard drifts `tabard` rad off the legs, the rear panels `rear` rad
-   * off the back of them and the plume lifts `plume` rad, each `swell` rad more and less at `swellRate` rad/s (neighbours `swellStep`
-   * rad apart); the idle sway is `wave` times wider and the free cloth drags `drag` times more.
-   * In a fall (`fall`): the air from below streams the tabard `tabard` rad up before the chest, the rear panels `rear` rad up behind
-   * the back and the plume `plume` rad up off the helmet, each flapping `flap` rad at `flapRate` rad/s (neighbours `flapStep` rad
-   * apart); a chain may then bend as far as `most` rad.
+   * Off its feet (stage 4), the plume's. In the water (`wet`): the plume lifts `plume` rad, `swell` rad more and less at `swellRate`
+   * rad/s (neighbours `swellStep` rad apart); the idle sway is `wave` times wider and the plume drags `drag` times more.
+   * In a fall (`fall`): the air from below streams the plume `plume` rad up off the helmet, flapping `flap` rad at `flapRate` rad/s
+   * (neighbours `flapStep` rad apart); a chain may then bend as far as `most` rad. (The tabard and the rear panels are the solver's.)
    */
   off: {
     /**
@@ -149,15 +137,13 @@ export const PALADIN_MOTION = {
      * slower. `grip`: the curl of a fist that holds on to its gear off its feet.
      */
     swim: { sink: [0.07, 0.2], lean: 0.3, reach: [0.3, 0.16], elbow: [0.55, 0.3], slow: 0.25, grip: 0.9 },
-    wet: { tabard: 0.3, rear: 0.25, plume: 0.5, swell: 0.14, swellRate: 1.7, swellStep: 0.8, wave: 3, drag: 1.5 },
-    fall: { tabard: 1.9, rear: 2.4, plume: 2.2, flap: 0.3, flapRate: 14, flapStep: 1.9, most: 3 },
+    wet: { plume: 0.5, swell: 0.14, swellRate: 1.7, swellStep: 0.8, wave: 3, drag: 1.5 },
+    fall: { plume: 2.2, flap: 0.3, flapRate: 14, flapStep: 1.9, most: 3 },
     /**
      * Lying (a fallen hero), in place of the shared row's pose: flat on its back in its plate, a little askew, the head rolled to the
      * side, the sword arm flung out with the hand open, the shield arm out and bent, the right knee a little up. `hips` (x, the hip
      * joint's height over the floor, z, yaw, lean, roll), then `spine`, `head`, the arms, `leg` (left, right) and `foot` (yaw, pitch,
-     * toe each) as `HUMAN_MOTION.lie`'s. The cloth: the tabard's columns (left, right) spread `tabard` rad apart and `sag` rad onto the legs, the
-     * rear panels (left, middle, right) fan `rear` rad out from under the body and lie `rearBack` rad back onto the floor, the plume
-     * falls `plume` rad to the floor. The gear, the Ranger's bow's way: the `sword` lies beside the open hand (`ahead` and `right` of
+     * toe each) as `HUMAN_MOTION.lie`'s. The plume falls `plume` rad to the floor (the tabard and the rear panels lie by the solver). The gear, the Ranger's bow's way: the `sword` lies beside the open hand (`ahead` and `right` of
      * the palm, builder units; `up` off the floor; the blade `turn` rad from pointing ahead), the `shield` face up on the floor half
      * under the forearm (the same off its strap's place on the arm; its top `turn` rad from pointing ahead).
      */
@@ -165,7 +151,7 @@ export const PALADIN_MOTION = {
       hips: [0, 0.2, 0.1, 0.15, -1.54, 0.08], spine: [0.08, 0.03, 0.05, 0.1, 0.03, 0.06, 0, 0.02, 0], head: [0.6, 0.05, 0.1],
       armL: [0.35, -0.55, 1.2, 0.9, 0, 0, 0.4], armR: [0.45, -0.6, 0, 0.5, 0, 0, 0.25],
       leg: [0.24, -0.1, 0.1, 0.2, 0.35, 0.8], foot: [-0.5, 0.45, 0, 0.5, 0.2, 0],
-      tabard: [0.5, -0.5], sag: 0.35, rear: [0.9, 0.1, -0.9], rearBack: -0.05, plume: 0.6,
+      plume: 0.6,
       sword: { ahead: 0.1, right: 0.12, up: 0.03, turn: 0.5 }, shield: { ahead: -0.06, right: -0.05, up: 0.04, turn: -2.7 },
     },
   },
@@ -173,12 +159,12 @@ export const PALADIN_MOTION = {
 const M = PALADIN_MOTION, TAU = 2 * Math.PI;
 
 
-/** What one Paladin's motion keeps between frames: the shared motion's memory, the pose shown, the chains ([yaw, pitch] per link, and their speeds), the thighs' forward swing and knees' bend of the last frame (rad), how much it went then (`gait`, 0..1), the level of a blow's jolt it still braces against (`brace`, 0..1) and the way it came (`braceAhead`, `braceAside`: the blow's direction, eased so a second blow from another side turns it smoothly), and how far the air lays the rear panels back (`stream`, rad). */
-export interface PaladinMotion { human: HumanMem; pose: HumanPose; act: PaladinActs; tabard: Float32Array[]; tabardV: Float32Array[]; panels: Float32Array[]; panelsV: Float32Array[]; plume: Float32Array[]; plumeV: Float32Array[]; thigh: Float64Array; knee: Float64Array; gait: number; brace: number; braceAhead: number; braceAside: number; stream: number }
+/** What one Paladin's motion keeps between frames: the shared motion's memory, the pose shown, the chains ([yaw, pitch] per link, and their speeds), the thighs' forward swing and knees' bend of the last frame (rad), how much it went then (`gait`, 0..1), the level of a blow's jolt it still braces against (`brace`, 0..1) and the way it came (`braceAhead`, `braceAside`: the blow's direction, eased so a second blow from another side turns it smoothly), and the cloth solver's states of the tabard and the three rear panels (`PALADIN_PIECES`' order). */
+export interface PaladinMotion { human: HumanMem; pose: HumanPose; act: PaladinActs; plume: Float32Array[]; plumeV: Float32Array[]; thigh: Float64Array; knee: Float64Array; gait: number; brace: number; braceAhead: number; braceAside: number; cloth: ClothState[] }
 export { newPaladinActs, type PaladinActs };
 export function newPaladinMotion(): PaladinMotion {
   const arrays = (n: number, len: number): Float32Array[] => Array.from({ length: n }, () => new Float32Array(len));
-  return { human: newHumanMem(PALADIN_UNIT), pose: newHumanPose(), act: newPaladinActs(), tabard: arrays(2, 6), tabardV: arrays(2, 6), panels: arrays(3, 8), panelsV: arrays(3, 8), plume: arrays(3, 4), plumeV: arrays(3, 4), thigh: new Float64Array(2), knee: new Float64Array(2), gait: 0, brace: 0, braceAhead: 0, braceAside: 0, stream: 0 };
+  return { human: newHumanMem(PALADIN_UNIT), pose: newHumanPose(), act: newPaladinActs(), plume: arrays(3, 4), plumeV: arrays(3, 4), thigh: new Float64Array(2), knee: new Float64Array(2), gait: 0, brace: 0, braceAhead: 0, braceAside: 0, cloth: PALADIN_PIECES.map(newClothState) };
 }
 
 const TURN_Z = new Float64Array(9);
@@ -299,58 +285,22 @@ function lieDown(pose: HumanPose, w: number): void {
   for (let i = 0; i < 6; i++) { pose.leg[i] += (Y.leg[i] - H.leg[i]) * w; pose.foot[(i < 3 ? 3 : 6) + i] += (Y.foot[i] - H.foot[i]) * w; }
 }
 
-/** How far forward (rad) the tabard's column over thigh `k` is pushed by it (0: the thigh is not forward). */
-const pushOf = (fwd: number): number => (fwd > 0 ? M.cloth.by * fwd : 0);
-/** How far back (rad) rear panel `c` (0 left, 1 middle, 2 right) is pushed by the thigh going back (the middle one: the further of the two). */
-function pushedBack(m: PaladinMotion, c: number): number {
-  const L = Math.max(0, -m.thigh[0] - M.cloth.gap), R = Math.max(0, -m.thigh[1] - M.cloth.gap);
-  return M.cloth.by * (c === 0 ? L : c === 2 ? R : Math.max(L, R));
-}
-
 /**
- * The chains' steps: the cloth trails the way the body goes and a turn, flutters with the steps, sways standing and is thrown by a blow.
- * A tabard link's pitch is how far back of its rest hang that row lies, a rear panel's how far back of straight down (both from the belt,
- * not from the row above). A thigh pushes its cloth here, in the chain, so the cloth it lets go falls back by its own lag, the hem last:
- * no tabard row lies behind its thigh's front and no rear row in front of the thigh's back.
+ * The plume's chains' steps: the plume trails the way the body goes and a turn, flutters with the steps, sways standing and is thrown by
+ * a blow. (The tabard and the rear panels are the cloth solver's, #524: `cloth.ts`, stepped in `draw`.)
  */
 function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
   const C = M.cloth, t = m.human.t, g = mv.gait;
   const jy = C.jolt * mv.hurt * mv.hurtAside - C.turn * mv.turn, jp = C.jolt * mv.hurt * mv.hurtAhead;
-  // off its feet: in the water the cloth floats off the body and waves slowly
+  // off its feet: in the water the plume floats off the body and waves slowly
   // (a swimmer goes head first: what trails behind it lies along the body already, so the way ahead lifts no cloth off it)
   const W = M.off.wet, wet = mv.afloat, wave = 1 + W.wave * wet;
   // in a fall the air from below streams it upward and it flaps
   const F = M.off.fall, fl = mv.fall, flap = t * F.flapRate;
   // lying, it is spread on the floor
   const Y = M.off.lie, lie = mv.lie;
-  AIR.ahead = mv.ahead * (1 - wet); AIR.aside = mv.aside; AIR.most = C.most + (F.most - C.most) * fl; AIR.floor = undefined;
+  AIR.ahead = mv.ahead * (1 - wet); AIR.aside = mv.aside; AIR.most = C.most + (F.most - C.most) * fl;
   m.gait = g;
-  // the tabard: its own thigh pushes a column forward, the other thigh lifts it a little (it is one cloth); the air presses it on the legs
-  AIR.drag = C.press;
-  for (let k = 0; k < 2; k++) {
-    AIR.wind = C.wind[0] * wave * Math.sin(t * C.wind[1] + k * C.windStep);
-    const l = m.tabard[k], v = m.tabardV[k], keep = Math.max(pushOf(m.thigh[k]), C.floor);
-    const off = wet * (W.tabard + W.swell * Math.sin(t * W.swellRate + k * W.swellStep)) + fl * (F.tabard + F.flap * Math.sin(flap + k * F.flapStep));
-    clothStep(l, v, jy + lie * Y.tabard[k], jp - off + lie * Y.sag - C.with * g * pushOf(m.thigh[1 - k]) + C.flutter * g * Math.sin(2 * TAU * mv.phase + k * C.flutterStep), C.tabard, cdt, AIR);
-    let rest = 0;
-    for (let r = 0; r < 3; r++) {
-      rest += (1 - g) * S.tabard[k][r];
-      // (lying on its back the tabard sags onto the legs: `sag` behind where a standing thigh's front would stop it)
-      const most = rest - keep + lie * Y.sag;
-      if (l[r * 2 + 1] > most) { l[r * 2 + 1] = most; if (v[r * 2 + 1] > 0) v[r * 2 + 1] = 0; }
-    }
-  }
-  // the rear panels (left, middle, right): a thigh going back pushes its panel back, and lifts the other side's a little
-  // (what the air does to them is `stream`: it sets in at the hem's rate, and `rideCloth` lays it on the rows, the hem most)
-  AIR.drag = 0;
-  m.stream = cdt > CHAIN.maxDt ? C.drag * Math.max(0, mv.ahead) : m.stream + (C.drag * Math.max(0, mv.ahead) - m.stream) * (1 - Math.exp(-cdt * C.rear[3]));
-  for (let c = 0; c < 3; c++) {
-    AIR.wind = C.wind[0] * wave * Math.sin(t * C.wind[1] + C.windRear + c * C.windStep);
-    const l = m.panels[c], v = m.panelsV[c], keep = pushedBack(m, c);
-    const off = wet * (W.rear + W.swell * Math.sin(t * W.swellRate + C.windRear + c * W.swellStep)) + fl * (F.rear + F.flap * Math.sin(flap + C.flutterRear + c * F.flapStep));
-    clothStep(l, v, jy + lie * Y.rear[c], jp + off + lie * Y.rearBack + (c === 1 ? 0 : C.with * g * pushedBack(m, 2 - c)) + C.flutter * g * Math.sin(2 * TAU * mv.phase + C.flutterRear + c * C.flutterStep), C.rear, cdt, AIR);
-    for (let r = 0; r < 4; r++) { const least = Math.max(C.fall[r] * keep, C.floor), i = r * 2 + 1; if (l[i] < least) { l[i] = least; if (v[i] < 0) v[i] = 0; } }
-  }
   // the plume is free
   AIR.drag = C.drag * (1 + W.drag * wet);
   for (let c = 0; c < 3; c++) {
@@ -360,27 +310,11 @@ function chains(mv: HumanMoved, m: PaladinMotion, cdt: number): void {
   }
 }
 
-/** The cloth's bones from the chains: a tabard or rear row turns by what its link lies further out than the row above (the tabard on top of its rest, which fades as it walks), and sideways by its share of the link's swing. */
+/** The plume's bones from its chains: each turns by its share of its link's swing. */
 function rideCloth(m: PaladinMotion): void {
   const C = M.cloth;
-  for (let k = 0; k < 2; k++) {
-    const l = m.tabard[k];
-    let rest = 0, above = 0;
-    for (let r = 0; r < 3; r++) {
-      rest += (1 - m.gait) * S.tabard[k][r];
-      const front = rest - l[r * 2 + 1];
-      turned(TABARD_BONE[k][r], above - front, 0, C.bendTabard[r] * l[r * 2]);
-      above = front;
-    }
-  }
-  for (let c = 0; c < 3; c++) {
-    const l = m.panels[c];
-    let above = 0;
-    for (let r = 0; r < 4; r++) { const back = l[r * 2 + 1] + C.trail[r] * m.stream; turned(REAR_BONE[c][r], back - above, 0, C.bendRear[r] * l[r * 2]); above = back; }
-  }
   for (let c = 0; c < 3; c++) for (let r = 0; r < 2; r++) turned(PLUME_BONE[c][r], C.bendPlume[r] * m.plume[c][r * 2 + 1], 0, C.bendPlume[r] * m.plume[c][r * 2]);
 }
-const REAR_BONE = [0, 1, 2].map((c) => [0, 1, 2, 3].map((r) => B[`rear${c}${r}`]));
 const PLUME_BONE = [0, 1, 2].map((c) => [0, 1].map((r) => B[`plume${c}${r}`]));
 
 // ---------------------------------------------------------------- gear
