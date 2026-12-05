@@ -36,8 +36,8 @@ export type GearSkin = Record<GearPart, SkinPart>;
 export const GEAR_MAT = {
   wood: 0, yew: 1, wrap: 2, band: 3, horn: 4, string: 5, steel: 6, leather: 7, feather: 8, brass: 9, shaft: 10,
   // The sword's and the shield's materials (#493) lie 0.2 or 0.4 beside a whole number: a holder whose material does not know them
-  // (the Ranger's, whose shader stays as it was) rounds them to that one (steel, leather, brass, the string's pale cord), and the
-  // file's bytes (steps of 0.044) still tell them apart.
+  // (the Ranger's paint tests each id within 0.5) rounds them to that one (steel, leather, brass, the string's pale cord), and the
+  // file's bytes (steps of about 0.087 tag units, 1/63.75 of info.x) still tell them apart.
   shieldFace: 5.2, shieldRim: 5.6, guard: 5.8, blade: 6.2, rust: 6.4, scabbard: 7.2, shieldBack: 7.4, gilt: 9.2,
   // the matte gold of the shield's sun, a relief on its face (lib.py `sun`): brass to a holder that does not know it
   gold: 9.4,
@@ -45,10 +45,10 @@ export const GEAR_MAT = {
 
 /** The build's measures that the bones, the pose, the paint and the tests read (builder units); the shapes' own are in the Blender scripts. */
 export const GEAR_BUILD = {
-  /** info.x is the material times this: the skin file keeps 0 to 2, the materials go to 10. */ tag: 0.18,
+  /** info.x is the material times this: the skin file keeps info.x from 0 to 4 (1/63.75 a step), the materials go to 10. */ tag: 0.18,
   /** The string: each half's length in its own frame. */ stringHalf: 0.5,
   /** The arrow: from the nock to the head's point. */ arrow: { length: 0.86 },
-  /** The quiver: how far its mouth is over the origin, its length. */ quiver: { mouth: 0.2, length: 0.6 },
+  /** The quiver: how far its mouth is over the origin. */ quiver: { mouth: 0.2 },
   /** The blades: where the sheath's mouth is, where the blade ends (so its length is `tip` less `from`). */
   rapier: { mouth: 0.078, from: 0.07, tip: 0.925 }, knife: { mouth: 0.066, from: 0.064, tip: 0.346 },
   /** The three swords (gear.py's measures): the scabbard's mouth, the blade's ends. */
