@@ -133,7 +133,7 @@ export function stepCloth(p: ClothPiece, s: ClothState, cs: readonly ClothCollid
     else if (!f.held) {
       if (f.dt > CLOTH.maxDt || Math.hypot(f.x - s.x, f.z - s.z) > CLOTH.jump) settle(p, s, cs.length, f);
       else {
-        const sub = Math.ceil(f.dt / CLOTH.step - 1e-6), h = f.dt / sub;
+        const sub = Math.max(1, Math.ceil(f.dt / CLOTH.step - 1e-6)), h = f.dt / sub;
         for (let i = 0; i < sub; i++) substep(p, s, cs.length, f, h, (i + 1) / sub, true);
       }
     }

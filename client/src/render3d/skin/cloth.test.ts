@@ -43,7 +43,7 @@ describe('clothPiece', () => {
 
 describe('stepCloth', () => {
   it('stays at rest', () => {
-    const p = piece(), s = newClothState(p), f = frame(pose()), start = new Float64Array(0);
+    const p = piece(), s = newClothState(p), f = frame(pose());
     stepCloth(p, s, [SIDE], f);
     const first = Float64Array.from(s.pos);
     let maxMove = 0, maxSpeed = 0;
@@ -51,7 +51,6 @@ describe('stepCloth', () => {
       stepCloth(p, s, [SIDE], f);
       for (let j = 0; j < N; j++) { if (PIN[j] >= 0) continue; maxMove = Math.max(maxMove, dist(at(s.pos, j), at(first, j))); if (i >= 540) maxSpeed = Math.max(maxSpeed, dist(at(s.pos, j), at(s.prev, j)) * 120); }
     }
-    expect(start.length).toBe(0);
     expect(maxSpeed).toBeLessThan(1e-4);
     expect(maxMove).toBeLessThan(1e-3);
   });
@@ -67,7 +66,7 @@ describe('stepCloth', () => {
 
   it('keeps every particle out of a capsule swept through the cloth', () => {
     const p = piece(), s = newClothState(p), probe: ClothCollider = { a: PROBE, pa: [0, 0, 0], b: PROBE, pb: [0, 0.3, 0], r: 0.1 };
-    let closest = Infinity;
+    let closest = Infinity, pushed = 0;
     for (let i = 0; i < 60; i++) {
       const bones = pose(); bones[PROBE * 16 + 12] = -0.5 + 1.3 * i / 60; bones[PROBE * 16 + 13] = 1.4; bones[PROBE * 16 + 14] = 0;
       const f = frame(bones); stepCloth(p, s, [probe], f);
@@ -75,8 +74,10 @@ describe('stepCloth', () => {
       for (let j = 0; j < N; j++) {
         const t = Math.min(1, Math.max(0, (s.pos[j * 3 + 1] - ay) / 0.3));
         closest = Math.min(closest, Math.hypot(s.pos[j * 3] - ax, s.pos[j * 3 + 1] - (ay + 0.3 * t), s.pos[j * 3 + 2] - az) - (0.1 + LOOK.thick));
+        pushed = Math.max(pushed, Math.hypot(s.pos[j * 3] - REST[j][2], s.pos[j * 3 + 1] - REST[j][1], s.pos[j * 3 + 2] + REST[j][0]));
       }
     }
+    expect(pushed).toBeGreaterThan(0.05);   // the capsule really moved the cloth (a model-frame rest place is (z, y, -x) of the builder's)
     expect(closest).toBeGreaterThanOrEqual(-2e-3);
   });
 
